@@ -1,0 +1,26 @@
+# Secrets and signing material — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android
+android/local.properties
+android/.gradle/
+*.iml
+.idea/
+
+# OS / editors
+.DS_Store
+.vscode/
