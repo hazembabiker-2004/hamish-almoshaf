@@ -553,6 +553,11 @@ def main(argv: list[str] | None = None) -> int:
             verification = verify_database(tmp_db, uthmani, simple,
                                            notice_u, notice_s, meta,
                                            structure)
+            # تطبيع رقم إصدار SQLite في الترويسة (بايتات 96-99) حتى
+            # تكون البصمة ثابتة عبر إصدارات SQLite في CI والمحلي.
+            raw_db = bytearray(tmp_db.read_bytes())
+            raw_db[96:100] = b"\x00\x00\x00\x00"
+            tmp_db.write_bytes(bytes(raw_db))
             db_bytes = tmp_db.read_bytes()
             # gzip حتمي: mtime=0 وبلا اسم ملف، فالبصمة ثابتة عبر البناءات.
             gz_bytes = gzip.compress(db_bytes, compresslevel=9, mtime=0)
