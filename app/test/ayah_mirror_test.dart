@@ -151,6 +151,13 @@ class _RecordingGateway implements ReciterAudioGateway {
     _playback.value = const AudioPlaybackState.idle();
   }
 
+  final List<double> speeds = <double>[];
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    speeds.add(speed);
+  }
+
   @override
   Future<void> download(AudioTrackRequest request) async {
     downloaded.add(request);

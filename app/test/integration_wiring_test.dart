@@ -131,7 +131,11 @@ final class _FakeUser implements UserRepository {
   Future<void> setBookmarkNote(int ayahId, String? note) async {}
 
   @override
-  Future<void> saveLastPosition({required int ayahId, int? page}) async {}
+  Future<void> saveLastPosition({
+    required int ayahId,
+    int? page,
+    DateTime? updatedAt,
+  }) async {}
 
   @override
   Future<void> recordReading({
@@ -142,6 +146,19 @@ final class _FakeUser implements UserRepository {
 
   @override
   Future<ReadingProgress?> readingProgressFor(String day) async => null;
+
+  @override
+  Future<List<ReadingProgress>> allReadingProgress() async =>
+      const <ReadingProgress>[];
+
+  @override
+  Future<void> setReadingProgress(ReadingProgress progress) async {}
+
+  @override
+  Future<void> replaceBookmarks(List<Bookmark> bookmarks) async {}
+
+  @override
+  Future<void> clearLastPosition() async {}
 
   @override
   Future<void> close() async {}
@@ -388,7 +405,7 @@ void main() {
     await tester.tap(find.text('ابدأ التركيز 30 دقيقة'));
     await tester.pumpAndSettle();
     // خطوة إذن واحدة بشرحها، ولا جلسة بعد.
-    expect(find.textContaining('إذن الوصول إلى الاستعمال'), findsOneWidget);
+    expect(find.textContaining('إذن معرفة التطبيق المفتوح'), findsOneWidget);
     expect(platform.session.active, isFalse);
 
     await tester.ensureVisible(find.text('فتح صفحة الإذن في الإعدادات'));

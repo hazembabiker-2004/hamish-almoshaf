@@ -15,6 +15,10 @@ enum FocusPermission {
   /// إظهار شاشة التركيز الكاملة فوق التطبيق المحظور. إلزامي.
   overlay,
 
+  /// رؤية المحظور في نصف الشاشة أو نافذة صغيرة أو من إشعار
+  /// أو رابط لحظة ظهوره. يقوّي الحجب ويجوز تخطيه.
+  windowGuard,
+
   /// عدم الإزعاج أثناء الجلسة بسياسة تسمح بالمكالمات والمنبهات.
   doNotDisturb,
 
@@ -34,6 +38,7 @@ extension FocusPermissionInfo on FocusPermission {
   String get id => switch (this) {
         FocusPermission.usageAccess => 'usageAccess',
         FocusPermission.overlay => 'overlay',
+        FocusPermission.windowGuard => 'windowGuard',
         FocusPermission.doNotDisturb => 'doNotDisturb',
         FocusPermission.notifications => 'notifications',
         FocusPermission.exactAlarms => 'exactAlarms',
@@ -45,8 +50,9 @@ extension FocusPermissionInfo on FocusPermission {
       this == FocusPermission.usageAccess || this == FocusPermission.overlay;
 
   String get titleAr => switch (this) {
-        FocusPermission.usageAccess => 'الوصول إلى الاستعمال',
+        FocusPermission.usageAccess => 'معرفة التطبيق المفتوح',
         FocusPermission.overlay => 'الظهور فوق التطبيقات',
+        FocusPermission.windowGuard => 'حارس فتح التطبيقات',
         FocusPermission.doNotDisturb => 'عدم الإزعاج',
         FocusPermission.notifications => 'الإشعارات',
         FocusPermission.exactAlarms => 'المنبهات الدقيقة',
@@ -56,28 +62,17 @@ extension FocusPermissionInfo on FocusPermission {
   /// لماذا يحتاجه التركيز، وما الذي يحدث إن رفض، بصدق.
   String get explanationAr => switch (this) {
         FocusPermission.usageAccess =>
-          'به يعرف التطبيق أي تطبيق فتحته الآن، فإذا كان من '
-              'المحظورين أظهر شاشة التركيز فوقه. لا يقرأ محتوى '
-              'أي تطبيق ولا يغادر هذا البيان جهازك. بدونه لا حظر.',
+          'يعرف التطبيق المفتوح الآن ليحجبه وقت التركيز. بدونه لا حظر.',
         FocusPermission.overlay =>
-          'به تظهر شاشة التركيز كاملة فوق التطبيق المحظور عند '
-              'فتحه. بدونه لا يستطيع التطبيق مقاطعة فتحه، فلا حظر.',
+          'يظهر شاشة التركيز فوق التطبيق المحجوب. بدونه لا حظر.',
+        FocusPermission.windowGuard =>
+          'يراقب فتح المحجوب من أي طريق ويغلقه فوراً. يجوز تخطيه.',
         FocusPermission.doNotDisturb =>
-          'يهدئ الإشعارات المشتتة أثناء جلستك، بسياسة تسمح دائماً '
-              'بالمكالمات والمنبهات والتذكيرات فلا يحجب مكالمة ولا '
-              'منبهاً ولا تنبيه مواقيت. يجوز تخطيه ويعمل الحظر بدونه.',
+          'يهدئ الإشعارات وقت التركيز، والمكالمات تصلك دائماً.',
         FocusPermission.notifications =>
-          'به يبقى إشعار ظاهر بأن التركيز يعمل ومتى ينتهي، وينبهك '
-              'عند انتهاء الوقت ورفع الحظر. يجوز تخطيه، لكنك لن '
-              'تتلقى تنبيه الانتهاء.',
-        FocusPermission.exactAlarms =>
-          'به يرفع الحظر في لحظة انتهاء الوقت ولو كان التطبيق '
-              'مغلقاً والهاتف نائماً. بدونه قد يتأخر الرفع دقائق '
-              'حتى يستيقظ الهاتف. يجوز تخطيه.',
-        FocusPermission.boot =>
-          'به تستأنف جلسة سارية بعد إعادة تشغيل الهاتف. يمنح '
-              'عادة بالتثبيت، وبعض الهواتف تضيف «بدءاً تلقائياً» '
-              'من إعداداتها تراجعه بنفسك. يجوز تخطيه.',
+          'ينبهك عند انتهاء وقت التركيز ورفع الحجب.',
+        FocusPermission.exactAlarms => 'ينهي التركيز في وقته تماماً.',
+        FocusPermission.boot => 'يكمل جلستك بعد إعادة تشغيل الهاتف.',
       };
 
   /// زر الانتقال المباشر إلى صفحة الإذن في الإعدادات.

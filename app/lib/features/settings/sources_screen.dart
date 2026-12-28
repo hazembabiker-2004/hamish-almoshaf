@@ -77,56 +77,62 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   Semantics(
                     button: true,
                     label: 'رجوع',
-                    child: InkWell(
-                      onTap: widget.onBack,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minHeight: 56,
-                          minWidth: 116,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.paperWarm,
-                          border: Border.all(color: AppColors.goldDark),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            HamishIconView(
-                              icon: HamishIcon.chevron,
-                              flipHorizontal: true,
-                              size: 24,
-                              color: AppColors.mosque,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              'رجوع',
-                              style: TextStyle(
-                                fontFamily: 'IBMPlexSansArabic',
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.ink,
+                    onTap: widget.onBack,
+                    child: ExcludeSemantics(
+                      child: InkWell(
+                        onTap: widget.onBack,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minHeight: 56,
+                            minWidth: 116,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.paperWarm,
+                            border: Border.all(color: AppColors.goldDark),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              HamishIconView(
+                                icon: HamishIcon.chevron,
+                                flipHorizontal: true,
+                                size: 24,
+                                color: AppColors.mosque,
                               ),
-                            ),
-                          ],
+                              SizedBox(width: 8),
+                              Text(
+                                'رجوع',
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
-                    child: Text(
-                      'المصادر',
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: const Text(
+                        'المصادر',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
                       ),
                     ),
                   ),
@@ -216,13 +222,26 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'تطبيق مجاني مع ذكر القارئ والمصدر، بلا بيع '
                     'وبلا تغيير في التلاوة.',
               ),
+              const SectionTitle(title: 'Quran.com والتفسير'),
+              const _SourceRow(
+                label: 'Quran.com',
+                value: 'قراء Quran.com السبعة عشر بأصواتهم '
+                    'وصورهم، والتفسير آية آية عند طلبك. '
+                    'Quran data provided by Quran Foundation. '
+                    'كل تلاوة منسوبة لقارئها وكل تفسير لمصدره '
+                    'ومؤلفه. الاستماع مباشرة، والتنزيل إلى ذاكرة '
+                    'الهاتف العامة ينتظر إذناً مكتوباً من صاحب '
+                    'الحق، ونص التفسير لا يحفظ على هاتفك أكثر '
+                    'من أسبوع.',
+              ),
               const SectionTitle(title: 'صور القراء المرخصة'),
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'سبع صور حقيقية فقط من Wikimedia Commons، '
-                  'قصّت وصغّرت للبطاقات. من عداهم بورتريه مرسوم '
-                  'حتى إذن مكتوب، ولا صورة مولدة تقدم كحقيقية.',
+                  'سبع صور من Wikimedia Commons بتراخيصها تحت، '
+                  'وصور قراء Quran.com السبعة عشر من مصدرهم '
+                  'منسوبة إليه. من عداهم بورتريه مرسوم حتى إذن '
+                  'مكتوب، ولا صورة مولدة تقدم كحقيقية.',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 15,
@@ -289,8 +308,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   notice: simpleNotice,
                 ),
               const SizedBox(height: 22),
-              SizedBox(
-                height: 56,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
                 child: FilledButton(
                   onPressed: widget.onBack,
                   style: FilledButton.styleFrom(
@@ -403,7 +422,7 @@ class _NoticeCard extends StatelessWidget {
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.left,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 height: 1.6,
                 color: AppColors.ink,
               ),

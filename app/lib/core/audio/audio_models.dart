@@ -167,6 +167,8 @@ final class PlayerSnapshot {
     required this.duration,
     required this.speed,
     this.errorMessage,
+    this.hasNext = false,
+    this.hasPrevious = false,
   });
 
   /// الحالة الابتدائية قبل أي تشغيل.
@@ -195,6 +197,14 @@ final class PlayerSnapshot {
 
   /// رسالة خطأ عربية صالحة للعرض عند [PlaybackStatus.error].
   final String? errorMessage;
+
+  /// هل يوجد مقطع تالٍ معروف ينتقل إليه زر التالي في الواجهة
+  /// وإشعار التحكم معاً، من قائمة أو رد نداء التالي؟
+  final bool hasNext;
+
+  /// هل يوجد مقطع سابق معروف يرجع إليه زر السابق، من قائمة
+  /// أو رد نداء السابق أو سجل ما شغّل في هذه الجلسة؟
+  final bool hasPrevious;
 
   /// نسبة التقدم 0..1، وصفر إن لم تعرف المدة بعد.
   double get progress {

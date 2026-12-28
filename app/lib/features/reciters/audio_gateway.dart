@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/audio/audio.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
+import 'package:hamish_almushaf/features/reciters/qurancom_reciters.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -158,12 +159,14 @@ class AudioPlaybackState {
     required this.status,
     this.request,
     this.message,
+    this.completed = false,
   });
 
   const AudioPlaybackState.idle()
       : status = AudioPlaybackStatus.idle,
         request = null,
-        message = null;
+        message = null,
+        completed = false;
 
   final AudioPlaybackStatus status;
 
@@ -172,6 +175,10 @@ class AudioPlaybackState {
 
   /// رسالة عربية تظهر للمستخدم عند عدم التوفر أو الخطأ.
   final String? message;
+
+  /// انتهى المقطع فعلاً ووصل المشغل لنهايته؛ به يقود لوح
+  /// تعلّم التلاوة تكرار الآية، لا بمؤقت كلمات تقديري.
+  final bool completed;
 
   bool get isPlaying => status == AudioPlaybackStatus.playing;
   bool get isPaused => status == AudioPlaybackStatus.paused;
@@ -376,6 +383,10 @@ abstract interface class ReciterAudioGateway {
   /// إيقاف كامل وإخلاء المشغل.
   Future<void> stop();
 
+  /// سرعة المشغل الفعلية (1 طبيعية)؛ تضبطها أزرار سرعة
+  /// تعلّم التلاوة وتبقى للمقاطع التالية حتى تغيّر.
+  Future<void> setSpeed(double speed);
+
   /// تنزيل سورة الطلب إلى تخزين الهاتف العام إن سمحت حقوقها.
   /// طلب الآية الحية يعطّل بصدق وسببه في حالة التنزيل.
   Future<void> download(AudioTrackRequest request);
@@ -467,6 +478,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       },
       request: request,
       message: snapshot.errorMessage,
+      completed: snapshot.status == PlaybackStatus.completed,
     );
   }
 
@@ -536,13 +548,63 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     return _remoteTrack(request);
   }
 
+  /// المقطع السابق لزر السابق وإشعار المشغل: آية سابقة في
+  /// الدرس نفسه، أو سورة سابقة متاحة عند القارئ. التالي لآية
+  /// مفردة لا يربط هنا عمداً: تقدم الدرس وتكراره بيد الطالب
+  /// وانتهاء الصوت، لا انتقال تلقائي يقطع الترديد.
+  Future<AudioTrack?> _previousTrack(AudioTrack current) async {
+    final AudioTrackRequest? request = _requestsByKey[current.id];
+    if (request == null) {
+      return null;
+    }
+    final int? ayah = request.ayahNumber;
+    if (ayah != null) {
+      final Reciter? teacher = reciterById(request.reciterId) ??
+          quranComReciterById(request.reciterId);
+      if (teacher == null || ayah <= 1) {
+        return null;
+      }
+      final AudioTrackRequest previous = AudioTrackRequest.forTeacherAyah(
+        teacher,
+        request.surahNumber,
+        ayah - 1,
+      );
+      _requestsByKey[previous.key] = previous;
+      final AyahSegment segment = await _timings.segment(
+        previous.ayahTeacher!,
+        previous.surahNumber,
+        previous.ayahNumber!,
+      );
+      return _segmentTrack(previous, segment);
+    }
+    final Reciter? reciter = reciterById(request.reciterId) ??
+        quranComReciterById(request.reciterId);
+    if (reciter == null) {
+      return null;
+    }
+    int? previousSurah;
+    for (int surah = request.surahNumber - 1; surah >= 1; surah--) {
+      if (reciter.playableSurahs.contains(surah)) {
+        previousSurah = surah;
+        break;
+      }
+    }
+    if (previousSurah == null) {
+      return null;
+    }
+    return _trackFor(
+      AudioTrackRequest.forReciter(reciter, previousSurah),
+    );
+  }
+
   /// السورة التالية المتاحة عند القارئ نفسه بعد المنتهية.
   Future<AudioTrack?> _nextTrack(AudioTrack finished) async {
     final AudioTrackRequest? current = _requestsByKey[finished.id];
     if (current == null || current.ayahNumber != null) {
       return null;
     }
-    final Reciter? reciter = reciterById(current.reciterId);
+    final Reciter? reciter = reciterById(current.reciterId) ??
+        quranComReciterById(current.reciterId);
     final int? nextSurah = reciter?.nextSurahAfter(current.surahNumber);
     if (reciter == null || nextSurah == null) {
       return null;
@@ -602,7 +664,11 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         track = await _trackFor(request);
       }
       try {
-        await _player.playTrack(track, nextTrackProvider: _nextTrack);
+        await _player.playTrack(
+          track,
+          nextTrackProvider: _nextTrack,
+          previousTrackProvider: _previousTrack,
+        );
       } on Object {
         // تعذر الأساسي: يجرب بديل الملف نفسه مرة واحدة إن وجد
         // وكان المشغّل من الرابط لا من ملف منزّل على الهاتف.
@@ -615,6 +681,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         await _player.playTrack(
           _remoteTrack(request, url: fallback),
           nextTrackProvider: _nextTrack,
+          previousTrackProvider: _previousTrack,
         );
       }
     } on Object catch (error) {
@@ -666,6 +733,15 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
           ? error.message
           : 'تعذّر تشغيل التلاوة، حاول مرة أخرى.',
     );
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    try {
+      await _player.setSpeed(speed);
+    } on Object catch (error) {
+      _reportError(error);
+    }
   }
 
   @override

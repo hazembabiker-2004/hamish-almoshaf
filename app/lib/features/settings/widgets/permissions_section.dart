@@ -41,45 +41,36 @@ class _PermissionsSectionState extends State<PermissionsSection>
       AppPermission.coarseLocation,
       HamishIcon.compass,
       'الموقع التقريبي (اختياري)',
-      'إن منحته عرف التطبيق مدينتك التقريبية لحساب مواقيتها '
-          'واتجاه القبلة على هاتفك، ولا يغادر موقعك هاتفك. '
-          'وبدونه تختار مدينتك بنفسك من قائمة المدن ويعمل كل شيء.',
+      'يعرف مدينتك لمواقيت الصلاة والقبلة. بدونه تختار '
+          'مدينتك بنفسك.',
       'فتح صفحة الموقع في الإعدادات',
     ),
     (
       AppPermission.notifications,
       HamishIcon.lantern,
       'الإشعارات',
-      'لتنبيهك عند دخول وقت الصلاة ووقت أذكارك ووردك اليومي، '
-          'ولا إشعارات غيرها. تفعيلها وإيقافها من قسم الإشعارات '
-          'تحت، ومنح إذنها من صفحة النظام.',
+      'ينبهك لوقت الصلاة والأذكار والورد فقط.',
       'فتح صفحة الإشعارات في الإعدادات',
     ),
     (
       AppPermission.exactAlarms,
       HamishIcon.minaret,
       'المنبهات الدقيقة',
-      'حتى يصلك تنبيه الأذان ويرفع حظر التركيز في وقتهما '
-          'تماماً لا بعدهما بدقائق. بدونه تعمل التنبيهات لكنها '
-          'قد تتأخر قليلاً.',
+      'يجعل التنبيه يصلك في وقته تماماً.',
       'فتح صفحة المنبهات الدقيقة في الإعدادات',
     ),
     (
       AppPermission.publicStorage,
       HamishIcon.download,
       'التخزين العام',
-      'لحفظ التلاوات التي تنزّلها في Music/هامش المصحف داخل '
-          'ذاكرة هاتفك العامة، فتبقى لك ولو حذفت التطبيق، '
-          'ولرؤية ما نزلته من تثبيت سابق.',
+      'يحفظ التلاوات التي تنزّلها في ذاكرة هاتفك.',
       'فتح صفحة التخزين في الإعدادات',
     ),
     (
       AppPermission.orientationSensor,
       HamishIcon.kaaba,
-      'حساس الاتجاه',
-      'به تدور بوصلة القبلة مع هاتفك لتشير إلى الكعبة. لا إذن '
-          'تشغيل له في النظام؛ إن غاب من هاتفك بقي اتجاه القبلة '
-          'مكتوباً بالدرجات من مدينتك.',
+      'اتجاه القبلة',
+      'يساعد على معرفة اتجاه القبلة من هاتفك.',
       'فتح صفحة التطبيق في الإعدادات',
     ),
   ];
@@ -125,10 +116,8 @@ class _PermissionsSectionState extends State<PermissionsSection>
     setState(() {
       _opening = null;
       _note = opened
-          ? 'فتحنا صفحة «$title» في إعدادات هاتفك؛ قرر هناك ثم '
-              'عد، وستتحدث الحالة هنا وحدها.'
-          : 'تعذر فتح صفحة «$title» من هذا البناء الآن؛ افتح '
-              'إعدادات هاتفك ثم التطبيقات ثم هامش المصحف.';
+          ? 'فتحنا صفحة «$title» في إعدادات هاتفك. قرر هناك ثم عد.'
+          : 'تعذر فتح الصفحة. افتح إعدادات هاتفك ثم التطبيقات.';
     });
     if (opened) {
       await _reload();
@@ -146,10 +135,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
       children: [
         const SectionTitle(
           title: 'الأذونات',
-          subtitle: 'حالة كل إذن كما هي فعلاً على هاتفك الآن، '
-              'مشروحاً قبل أن يطلب منك. فتح هذا القسم لا يطلب '
-              'إذناً؛ الزر يفتح صفحة الإذن في إعدادات هاتفك '
-              'وأنت تقرر هناك.',
+          subtitle: 'اضغط الزر لتقرر بنفسك في إعدادات هاتفك.',
         ),
         if (loading)
           const Padding(
@@ -195,8 +181,8 @@ class _PermissionsSectionState extends State<PermissionsSection>
               ),
             ),
           ),
-        SizedBox(
-          height: 52,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
           child: OutlinedButton(
             onPressed: () => unawaited(_reload()),
             style: OutlinedButton.styleFrom(
@@ -287,8 +273,8 @@ class _PermissionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 52,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
             child: OutlinedButton(
               onPressed: opening ? null : onOpen,
               style: OutlinedButton.styleFrom(
@@ -319,20 +305,14 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool granted = status.state == PermissionState.granted ||
         status.state == PermissionState.notRequired;
-    return Semantics(
-      liveRegion: true,
-      label: status.labelAr,
-      child: Text(
-        status.detailAr == null
-            ? status.labelAr
-            : '${status.labelAr}، ${status.detailAr}',
-        style: TextStyle(
-          fontFamily: 'IBMPlexSansArabic',
-          fontSize: 13,
-          height: 1.6,
-          fontWeight: FontWeight.w800,
-          color: granted ? AppColors.mosque : AppColors.goldDark,
-        ),
+    return Text(
+      status.labelAr,
+      style: TextStyle(
+        fontFamily: 'IBMPlexSansArabic',
+        fontSize: 14,
+        height: 1.6,
+        fontWeight: FontWeight.w800,
+        color: granted ? AppColors.mosque : AppColors.goldDark,
       ),
     );
   }
@@ -356,6 +336,7 @@ class _FocusPermissionsCard extends StatelessWidget {
   static const List<AppPermission> _focusPermissions = <AppPermission>[
     AppPermission.focusUsageAccess,
     AppPermission.focusOverlay,
+    AppPermission.focusWindowGuard,
     AppPermission.focusDoNotDisturb,
     AppPermission.focusNotifications,
     AppPermission.focusExactAlarms,
@@ -399,11 +380,8 @@ class _FocusPermissionsCard extends StatelessWidget {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'أذونات حظر التطبيقات المشتتة أثناء جلستك. '
-                      'لا تطلب إلا عند أول ضغط على بدء التركيز '
-                      'في قسمه تحت، واحداً واحداً بشرحه؛ وهنا '
-                      'حالتها الآن وطريق صفحاتها. المكالمات '
-                      'والطوارئ والمنبهات والمواقيت لا تحظر أبداً.',
+                      'يحجب التطبيقات المشتتة وقت جلستك. '
+                      'المكالمات والطوارئ تصلك دائماً.',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14,
@@ -450,7 +428,7 @@ class _FocusPermissionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final FocusPermission focus = permission.focusPermission!;
     final String title =
-        focus.isRequired ? '${focus.titleAr} (إلزامي للحظر)' : focus.titleAr;
+        focus.isRequired ? '${focus.titleAr} · لازم' : focus.titleAr;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -476,8 +454,8 @@ class _FocusPermissionRow extends StatelessWidget {
         const SizedBox(height: 6),
         _StatusLine(status: status),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 52,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
           child: OutlinedButton(
             onPressed: opening ? null : () => onOpen(permission, focus.titleAr),
             style: OutlinedButton.styleFrom(
@@ -505,26 +483,13 @@ class _FocusPermissionRow extends StatelessWidget {
 /// التركيز المعتمد وبلا كلمات محظورة في الإعدادات.
 String _focusExplanation(FocusPermission focus) => switch (focus) {
       FocusPermission.usageAccess =>
-        'به يعرف التطبيق أي تطبيق فتحته الآن، فإذا كان من '
-            'المحظورين أظهر شاشة التركيز فوقه. لا يقرأ محتوى '
-            'أي تطبيق ولا يغادر هذا البيان جهازك. بدونه لا حظر.',
-      FocusPermission.overlay =>
-        'به تظهر شاشة التركيز كاملة فوق التطبيق المحظور عند '
-            'فتحه. بدونه لا يستطيع التطبيق مقاطعة فتحه، فلا حظر.',
+        'يعرف التطبيق المفتوح الآن ليحجبه وقت التركيز.',
+      FocusPermission.overlay => 'يظهر شاشة التركيز فوق التطبيق المحجوب.',
       FocusPermission.doNotDisturb =>
-        'يهدئ الإشعارات المشتتة أثناء جلستك، بسياسة تسمح دائماً '
-            'بالمكالمات والمنبهات والتذكيرات فلا يحجب مكالمة ولا '
-            'منبهاً ولا تنبيه مواقيت. اختياري ويعمل الحظر بدونه.',
-      FocusPermission.notifications =>
-        'به يبقى إشعار ظاهر بأن التركيز يعمل ومتى ينتهي، وينبهك '
-            'عند انتهاء الوقت ورفع الحظر. اختياري، لكنك لن '
-            'تتلقى تنبيه الانتهاء بدونه.',
-      FocusPermission.exactAlarms =>
-        'به يرفع الحظر في لحظة انتهاء الوقت ولو كان التطبيق '
-            'مغلقاً والهاتف نائماً. بدونه قد يتأخر الرفع دقائق '
-            'حتى يستيقظ الهاتف. اختياري.',
-      FocusPermission.boot =>
-        'به تستأنف جلسة سارية بعد إعادة تشغيل الهاتف. يمنح '
-            'عادة بالتثبيت، وبعض الهواتف تضيف «بدءاً تلقائياً» '
-            'من إعداداتها تراجعه بنفسك. اختياري.',
+        'يهدئ الإشعارات وقت التركيز، والمكالمات تصلك دائماً.',
+      FocusPermission.notifications => 'ينبهك عند انتهاء وقت التركيز.',
+      FocusPermission.exactAlarms => 'ينهي التركيز في وقته تماماً.',
+      FocusPermission.boot => 'يكمل جلستك بعد إعادة تشغيل الهاتف.',
+      FocusPermission.windowGuard =>
+        'يراقب فتح التطبيقات المحجوبة وقت التركيز.',
     };

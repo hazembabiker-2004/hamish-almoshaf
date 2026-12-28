@@ -6,17 +6,27 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 /// بوصلة قبلة مرسومة محفورة: درجات وجهات وعلامة كعبة عند درجة القبلة،
 /// والإرشاد مكتوب بجانبها فلا يعتمد على الرسم وحده.
 class QiblaCompass extends StatelessWidget {
-  const QiblaCompass({super.key, required this.degrees, this.size = 248});
+  const QiblaCompass({
+    super.key,
+    required this.degrees,
+    this.directionName,
+    this.size = 248,
+  });
 
   final double degrees;
+
+  /// اسم الجهة مكتوباً لقارئ الشاشة إن مرر.
+  final String? directionName;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: 'بوصلة القبلة، اتجاه القبلة ${degrees.round()} درجة '
-          'من الشمال',
+      label: 'بوصلة قبلة مرسومة ثابتة الشمال في أعلاها، '
+          'اتجاه القبلة ${degrees.round()} درجة من الشمال'
+          '${directionName == null ? '' : ' نحو $directionName'}، '
+          'وهي لا تتحرك مع دوران الهاتف',
       child: SizedBox(
         width: size,
         height: size,

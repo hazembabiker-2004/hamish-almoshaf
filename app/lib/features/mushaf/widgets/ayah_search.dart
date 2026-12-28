@@ -99,6 +99,7 @@ class _AyahSearchState extends State<AyahSearch> {
             color: AppColors.ink,
           ),
           decoration: InputDecoration(
+            labelText: 'بحث في الآيات',
             hintText: 'ابحث في الآيات بلا تشكيل، مثل: اياك نعبد',
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
@@ -130,28 +131,28 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           ),
         ),
-        if (_controller.text.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 56,
-            child: OutlinedButton(
-              onPressed: () {
-                _controller.clear();
-                _onChanged('');
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.mosqueDark,
-                side: const BorderSide(color: AppColors.goldDark, width: 1.4),
-                textStyle: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
+        const SizedBox(height: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: OutlinedButton(
+            onPressed: _controller.text.trim().isEmpty
+                ? null
+                : () {
+                    _controller.clear();
+                    _onChanged('');
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.mosqueDark,
+              side: const BorderSide(color: AppColors.goldDark, width: 1.4),
+              textStyle: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
               ),
-              child: const Text('امسح عبارة البحث'),
             ),
+            child: const Text('امسح عبارة البحث'),
           ),
-        ],
+        ),
         const SizedBox(height: 10),
         if (_searching)
           Semantics(
@@ -182,8 +183,8 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 56,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
             child: FilledButton(
               onPressed: () => unawaited(_search(_controller.text.trim())),
               style: FilledButton.styleFrom(
@@ -212,17 +213,20 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           )
         else if (_searched) ...[
-          Text(
-            _hits.length >= 100
-                ? 'وجدنا مواضع كثيرة، تظهر أول 100 موضع بترتيب المصحف.'
-                : 'وجدنا ${_hits.length} '
-                    '${_hits.length == 1 ? 'موضعاً واحداً' : 'موضعاً'} '
-                    'بترتيب المصحف، اضغط الموضع لفتحه.',
-            style: const TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.goldDark,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _hits.length >= 100
+                  ? 'وجدنا مواضع كثيرة، تظهر أول 100 موضع بترتيب المصحف.'
+                  : 'وجدنا ${_hits.length} '
+                      '${_hits.length == 1 ? 'موضعاً واحداً' : 'موضعاً'} '
+                      'بترتيب المصحف، اضغط الموضع لفتحه.',
+              style: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.goldDark,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -270,42 +274,45 @@ class _HitRow extends StatelessWidget {
         'الجزء ${ayah.juz}';
     return Semantics(
       button: true,
-      label: '$place. اضغط لفتح الموضع',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 64),
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.paper,
-            border: Border.all(color: AppColors.gold),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                place,
-                style: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.mosque,
+      label: '$place: ${ayah.textUthmani}. اضغط لفتح الموضع',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.paper,
+              border: Border.all(color: AppColors.gold),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  place,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosque,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                ayah.textUthmani,
-                style: const TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 23,
-                  height: 1.9,
-                  color: AppColors.ink,
+                const SizedBox(height: 4),
+                Text(
+                  ayah.textUthmani,
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 23,
+                    height: 1.9,
+                    color: AppColors.ink,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

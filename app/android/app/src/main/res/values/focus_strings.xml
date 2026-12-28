@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="focus_window_guard_label">حارس نوافذ التركيز</string>
+    <string name="focus_window_guard_description">يرى ظهور تطبيق محظور في نصف الشاشة أو نافذة صغيرة أو من إشعار أو رابط، فيغلقه بشاشة التركيز. لا يقرأ ما داخل التطبيقات ولا يكتب فيها.</string>
+</resources>

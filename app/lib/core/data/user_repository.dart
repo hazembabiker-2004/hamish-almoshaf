@@ -28,8 +28,21 @@ abstract interface class UserRepository {
   Future<LastPosition?> lastPosition();
 
   /// حفظ آخر موضع. الواجهة تؤجل النداء وتكرره عند إيقاف دورة
-  /// الحياة، والمستودع يكتب فوراً عند كل نداء.
-  Future<void> saveLastPosition({required int ayahId, int? page});
+  /// الحياة، والمستودع يكتب فوراً عند كل نداء. [updatedAt]
+  /// اختياري لاستعادة النسخ الاحتياطي بطابعه الأصلي؛ بلا تمرير
+  /// يختم بوقت الكتابة.
+  Future<void> saveLastPosition({
+    required int ayahId,
+    int? page,
+    DateTime? updatedAt,
+  });
+
+  /// مسح آخر موضع قراءة، لاستعادة نسخة لا موضع فيها.
+  Future<void> clearLastPosition();
+
+  /// استبدال العلامات كلها دفعة واحدة داخل معاملة، بطوابعها
+  /// الأصلية، لاستعادة النسخ الاحتياطي.
+  Future<void> replaceBookmarks(List<Bookmark> bookmarks);
 
   /// تسجيل قراءة يوم: آخر آية ذلك اليوم وعدد آيات يضاف تراكمياً.
   Future<void> recordReading({
@@ -40,6 +53,13 @@ abstract interface class UserRepository {
 
   /// تقدم يوم واحد بصيغة YYYY-MM-DD، أو فارغ إن لم يسجل.
   Future<ReadingProgress?> readingProgressFor(String day);
+
+  /// تقدم القراءة كله مرتباً باليوم تصاعدياً، لتصدير النسخ.
+  Future<List<ReadingProgress>> allReadingProgress();
+
+  /// وضع تقدم يوم بقيمة مطلقة تستبدل الموجود، لاستعادة النسخ؛
+  /// بخلاف [recordReading] الذي يجمع تراكمياً.
+  Future<void> setReadingProgress(ReadingProgress progress);
 
   /// إغلاق القاعدة. نداء لاحق يعيد الفتح.
   Future<void> close();
@@ -297,7 +317,11 @@ CREATE TABLE reading_progress (
   }
 
   @override
-  Future<void> saveLastPosition({required int ayahId, int? page}) async {
+  Future<void> saveLastPosition({
+    required int ayahId,
+    int? page,
+    DateTime? updatedAt,
+  }) async {
     _checkAyahId(ayahId);
     if (page != null) {
       RangeError.checkValueInInterval(page, 1, 604, 'page');
@@ -309,10 +333,53 @@ CREATE TABLE reading_progress (
           'id': 1,
           'ayah_id': ayahId,
           'page': page,
-          'updated_at': _nowMs(),
+          'updated_at': updatedAt?.toUtc().millisecondsSinceEpoch ?? _nowMs(),
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+    });
+  }
+
+  @override
+  Future<void> clearLastPosition() async {
+    await _guard((Database db) {
+      return db.delete('last_position', where: 'id = 1');
+    });
+  }
+
+  @override
+  Future<void> replaceBookmarks(List<Bookmark> bookmarks) async {
+    final Set<int> seen = <int>{};
+    for (final Bookmark bookmark in bookmarks) {
+      _checkAyahId(bookmark.ayahId);
+      if (!seen.add(bookmark.ayahId)) {
+        throw ArgumentError.value(
+          bookmark.ayahId,
+          'bookmarks',
+          'علامة مكررة على الآية نفسها',
+        );
+      }
+      final String? note = bookmark.note;
+      if (note != null && note.length > 2000) {
+        throw ArgumentError.value(
+          note.length,
+          'bookmarks',
+          'ملاحظة العلامة حتى 2000 حرف',
+        );
+      }
+    }
+    await _guard((Database db) {
+      return db.transaction((Transaction txn) async {
+        await txn.delete('bookmarks');
+        for (final Bookmark bookmark in bookmarks) {
+          await txn.insert('bookmarks', <String, Object?>{
+            'ayah_id': bookmark.ayahId,
+            'note': bookmark.note,
+            'created_at': bookmark.createdAt.toUtc().millisecondsSinceEpoch,
+            'updated_at': bookmark.updatedAt.toUtc().millisecondsSinceEpoch,
+          });
+        }
+      });
     });
   }
 
@@ -348,6 +415,43 @@ CREATE TABLE reading_progress (
         whereArgs: <Object?>[day],
       );
       return rows.isEmpty ? null : ReadingProgress.fromRow(rows.single);
+    });
+  }
+
+  @override
+  Future<List<ReadingProgress>> allReadingProgress() {
+    return _guard((Database db) async {
+      final List<Map<String, Object?>> rows = await db.query(
+        'reading_progress',
+        orderBy: 'day ASC',
+      );
+      return List<ReadingProgress>.unmodifiable(
+        rows.map(ReadingProgress.fromRow),
+      );
+    });
+  }
+
+  @override
+  Future<void> setReadingProgress(ReadingProgress progress) async {
+    _checkDay(progress.day);
+    _checkAyahId(progress.ayahId);
+    if (progress.ayahsRead < 0) {
+      throw ArgumentError.value(
+        progress.ayahsRead,
+        'progress.ayahsRead',
+        'لا يكون سالباً',
+      );
+    }
+    await _guard((Database db) {
+      return db.insert(
+        'reading_progress',
+        <String, Object?>{
+          'day': progress.day,
+          'ayah_id': progress.ayahId,
+          'ayahs_read': progress.ayahsRead,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     });
   }
 

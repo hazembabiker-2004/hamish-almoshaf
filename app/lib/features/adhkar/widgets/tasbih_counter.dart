@@ -92,7 +92,7 @@ class _TasbihCounterState extends State<TasbihCounter>
     _offset = ValueNotifier<double>(_targetOffset);
     _spin = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 540),
     )..addListener(_onSpinTick);
   }
 
@@ -120,7 +120,7 @@ class _TasbihCounterState extends State<TasbihCounter>
   }
 
   void _onSpinTick() {
-    final t = Curves.easeOutCubic.transform(_spin.value);
+    final t = Curves.easeOutQuint.transform(_spin.value);
     _offset.value = _spinFrom + (_spinTo - _spinFrom) * t;
   }
 
@@ -179,9 +179,67 @@ class _TasbihCounterState extends State<TasbihCounter>
     }
   }
 
-  void _setGoal(_GoalMode mode) {
+  Future<void> _setGoal(_GoalMode mode) async {
     if (mode == _goalMode) {
       return;
+    }
+    if (_count > 0) {
+      final bool? confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: AppColors.paper,
+          title: const Text(
+            'تغيير هدف العدّ؟',
+            style: TextStyle(
+              fontFamily: _font,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          content: Text(
+            'عددك الآن ${_ar(_count)}، وتغيير الهدف يبدأ العدّ '
+            'من صفر. هل أنت متأكد؟',
+            style: const TextStyle(
+              fontFamily: _font,
+              fontSize: 16,
+              height: 1.6,
+              color: AppColors.ink,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(96, 56),
+                foregroundColor: AppColors.mosque,
+                textStyle: const TextStyle(
+                  fontFamily: _font,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('إبقاء هدفي وعددي'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(96, 56),
+                backgroundColor: AppColors.mosque,
+                foregroundColor: AppColors.paper,
+                textStyle: const TextStyle(
+                  fontFamily: _font,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('نعم، غيّر الهدف'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
     }
     _advanceTimer?.cancel();
     unawaited(HapticFeedback.lightImpact());
@@ -252,7 +310,7 @@ class _TasbihCounterState extends State<TasbihCounter>
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             style: TextButton.styleFrom(
-              minimumSize: const Size(96, 52),
+              minimumSize: const Size(96, 56),
               foregroundColor: AppColors.mosque,
               textStyle: const TextStyle(
                 fontFamily: _font,
@@ -265,7 +323,7 @@ class _TasbihCounterState extends State<TasbihCounter>
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
-              minimumSize: const Size(96, 52),
+              minimumSize: const Size(96, 56),
               backgroundColor: AppColors.clay,
               foregroundColor: AppColors.paper,
               textStyle: const TextStyle(
@@ -329,13 +387,16 @@ class _TasbihCounterState extends State<TasbihCounter>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'السبحة',
-            style: TextStyle(
-              fontFamily: _font,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+          Semantics(
+            header: true,
+            child: const Text(
+              'السبحة',
+              style: TextStyle(
+                fontFamily: _font,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -344,8 +405,8 @@ class _TasbihCounterState extends State<TasbihCounter>
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Amiri',
-              fontSize: 27,
-              height: 1.9,
+              fontSize: 25,
+              height: 1.8,
               color: AppColors.ink,
             ),
           ),
@@ -357,7 +418,7 @@ class _TasbihCounterState extends State<TasbihCounter>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: _font,
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               height: 1.6,
               color: _muted,
@@ -365,11 +426,11 @@ class _TasbihCounterState extends State<TasbihCounter>
           ),
           const SizedBox(height: 12),
           _buildProgress(target),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _buildGoals(),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _buildSwatches(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
           _buildCountButton(),
           const SizedBox(height: 10),
           Wrap(
@@ -428,7 +489,8 @@ class _TasbihCounterState extends State<TasbihCounter>
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: _stageFocused ? AppColors.gold : Colors.transparent,
+                color:
+                    _stageFocused ? AppColors.mosqueDark : Colors.transparent,
                 width: 3,
               ),
             ),
@@ -453,43 +515,40 @@ class _TasbihCounterState extends State<TasbihCounter>
                   child: Align(
                     alignment: const Alignment(0, -0.163),
                     child: ExcludeSemantics(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _ar(_count),
-                              style: const TextStyle(
-                                fontFamily: _font,
-                                fontSize: 64,
-                                fontWeight: FontWeight.w800,
-                                height: 1,
-                                color: AppColors.mosqueDark,
-                                shadows: [
-                                  Shadow(
-                                    offset: Offset(0, 2),
-                                    color: Color(0xE6FFFDF4),
-                                  ),
-                                ],
-                              ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _ar(_count),
+                            style: const TextStyle(
+                              fontFamily: _font,
+                              fontSize: 64,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                              color: AppColors.mosqueDark,
+                              shadows: [
+                                Shadow(
+                                  offset: Offset(0, 2),
+                                  color: Color(0xE6FFFDF4),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _completed
-                                  ? 'أتممت الذكر — تقبل الله'
-                                  : target == null
-                                      ? 'سبحة حرة — بلا حد'
-                                      : 'من ${_ar(target)}',
-                              style: const TextStyle(
-                                fontFamily: _font,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.goldDark,
-                              ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _completed
+                                ? 'أتممت الذكر — تقبل الله'
+                                : target == null
+                                    ? 'سبحة حرة — بلا حد'
+                                    : 'من ${_ar(target)}',
+                            style: const TextStyle(
+                              fontFamily: _font,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.goldDark,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -506,12 +565,14 @@ class _TasbihCounterState extends State<TasbihCounter>
                       onKeyEvent: _onStageKey,
                       onFocusChange: (focused) =>
                           setState(() => _stageFocused = focused),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _addCount(1),
-                        onHorizontalDragStart: _onDragStart,
-                        onHorizontalDragUpdate: _onDragUpdate,
-                        child: const SizedBox.expand(),
+                      child: ExcludeSemantics(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _addCount(1),
+                          onHorizontalDragStart: _onDragStart,
+                          onHorizontalDragUpdate: _onDragUpdate,
+                          child: const SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),
@@ -551,17 +612,21 @@ class _TasbihCounterState extends State<TasbihCounter>
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          _completed
-              ? 'أنجزت ${_ar(_count)} من ${_ar(target)} — أتممت الهدف، '
-                  'تقبل الله'
-              : 'أنجزت ${_ar(_count)} من ${_ar(target)} (${_ar(percent)}٪)',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: _font,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppColors.goldDark,
+        Semantics(
+          liveRegion: _completed,
+          child: Text(
+            _completed
+                ? 'أنجزت ${_ar(_count)} من ${_ar(target)} — أتممت الهدف، '
+                    'تقبل الله'
+                : 'أنجزت ${_ar(_count)} من ${_ar(target)} '
+                    '(${_ar(percent)}٪)',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: _font,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
           ),
         ),
       ],
@@ -593,24 +658,24 @@ class _TasbihCounterState extends State<TasbihCounter>
               _GoalChip(
                 label: 'هدف الذكر (${_ar(widget.initialTarget)})',
                 selected: _goalMode == _GoalMode.dhikr,
-                onTap: () => _setGoal(_GoalMode.dhikr),
+                onTap: () => unawaited(_setGoal(_GoalMode.dhikr)),
               ),
             _GoalChip(
               label: 'الهدف ٣٣',
               selected: _goalMode == _GoalMode.thirtyThree ||
                   (_goalMode == _GoalMode.dhikr && widget.initialTarget == 33),
-              onTap: () => _setGoal(_GoalMode.thirtyThree),
+              onTap: () => unawaited(_setGoal(_GoalMode.thirtyThree)),
             ),
             _GoalChip(
               label: 'الهدف ١٠٠',
               selected: _goalMode == _GoalMode.hundred ||
                   (_goalMode == _GoalMode.dhikr && widget.initialTarget == 100),
-              onTap: () => _setGoal(_GoalMode.hundred),
+              onTap: () => unawaited(_setGoal(_GoalMode.hundred)),
             ),
             _GoalChip(
               label: 'حر بلا حد',
               selected: _goalMode == _GoalMode.free,
-              onTap: () => _setGoal(_GoalMode.free),
+              onTap: () => unawaited(_setGoal(_GoalMode.free)),
             ),
           ],
         ),
@@ -623,7 +688,7 @@ class _TasbihCounterState extends State<TasbihCounter>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'لون الخرز',
+          'مظهر السبحة ولون خرزها',
           style: TextStyle(
             fontFamily: _font,
             fontSize: 16,
@@ -706,28 +771,51 @@ class _GoalChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paperWarm : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  const Text(
+                    '✓',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.paperWarm,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paperWarm : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -754,55 +842,58 @@ class _BeadSwatch extends StatelessWidget {
       button: true,
       selected: selected,
       label: 'خرز ${color.label}${selected ? ' — مختار الآن' : ''}',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.32, -0.4),
-                    radius: 1.05,
-                    colors: [color.highlight, color.base, color.dark],
-                    stops: const [0, 0.58, 1],
-                  ),
-                  border: Border.all(
-                    color: selected ? AppColors.gold : AppColors.mist,
-                    width: selected ? 3.5 : 3,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.ink.withValues(alpha: 0.28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.32, -0.4),
+                      radius: 1.05,
+                      colors: [color.highlight, color.base, color.dark],
+                      stops: const [0, 0.58, 1],
                     ),
-                    if (selected)
+                    border: Border.all(
+                      color: selected ? AppColors.gold : AppColors.mist,
+                      width: selected ? 3.5 : 3,
+                    ),
+                    boxShadow: [
                       BoxShadow(
-                        color: AppColors.gold.withValues(alpha: 0.45),
-                        blurRadius: 0,
-                        spreadRadius: 3,
+                        color: AppColors.ink.withValues(alpha: 0.28),
+                        blurRadius: 10,
+                        offset: const Offset(0, 5),
                       ),
-                  ],
+                      if (selected)
+                        BoxShadow(
+                          color: AppColors.gold.withValues(alpha: 0.45),
+                          blurRadius: 0,
+                          spreadRadius: 3,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                color.label,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? AppColors.mosqueDark : AppColors.ink,
+                const SizedBox(height: 6),
+                Text(
+                  color.label,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? AppColors.mosqueDark : AppColors.ink,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

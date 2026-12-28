@@ -62,6 +62,7 @@ class _SurahIndexState extends State<SurahIndex> {
             color: AppColors.ink,
           ),
           decoration: InputDecoration(
+            labelText: 'بحث في فهرس السور',
             hintText: 'ابحث باسم السورة أو رقمها',
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
@@ -91,6 +92,23 @@ class _SurahIndexState extends State<SurahIndex> {
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.mosque, width: 2),
             ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: OutlinedButton(
+            onPressed: _query.trim().isEmpty ? null : _clear,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.mosqueDark,
+              side: const BorderSide(color: AppColors.goldDark, width: 1.4),
+              textStyle: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: const Text('امسح بحث السور'),
           ),
         ),
         const SizedBox(height: 10),
@@ -126,8 +144,8 @@ class _SurahIndexState extends State<SurahIndex> {
               ),
             ),
           ),
-          SizedBox(
-            height: 56,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
             child: FilledButton(
               onPressed: _clear,
               style: FilledButton.styleFrom(
@@ -173,77 +191,88 @@ class _SurahRow extends StatelessWidget {
       label: 'سورة ${surah.nameAr}، ${surah.ayahCount} آية، '
           '${revelationLabel(surah.revelationType)}'
           '${selected ? '، مفتوحة الآن' : ''}',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mist : Colors.transparent,
-            border: const Border(
-              bottom: BorderSide(color: AppColors.paperWarm, width: 1),
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mist : Colors.transparent,
+              border: const Border(
+                bottom: BorderSide(color: AppColors.paperWarm, width: 1),
+              ),
+              borderRadius: BorderRadius.circular(12),
             ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? AppColors.mosque : AppColors.goldDark,
-                    width: selected ? 2 : 1.2,
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? AppColors.mosque : AppColors.goldDark,
+                      width: selected ? 2 : 1.2,
+                    ),
+                    color: AppColors.paper,
                   ),
-                  color: AppColors.paper,
+                  child: Text(
+                    '${surah.id}',
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
                 ),
-                child: Text(
-                  '${surah.id}',
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        surah.nameAr,
+                        style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 21,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      Text(
+                        '${surah.ayahCount} آية · '
+                        '${revelationLabel(surah.revelationType)}'
+                        '${selected ? ' · مفتوحة الآن' : ''}',
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 24,
+                    color: AppColors.mosque,
+                  )
+                else
+                  const HamishIconView(
+                    icon: HamishIcon.chevron,
+                    size: 22,
                     color: AppColors.goldDark,
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      surah.nameAr,
-                      style: const TextStyle(
-                        fontFamily: 'Amiri',
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    Text(
-                      '${surah.ayahCount} آية · '
-                      '${revelationLabel(surah.revelationType)}'
-                      '${selected ? ' · مفتوحة الآن' : ''}',
-                      style: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.goldDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const HamishIconView(
-                icon: HamishIcon.chevron,
-                size: 22,
-                color: AppColors.goldDark,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

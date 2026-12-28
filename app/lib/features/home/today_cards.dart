@@ -33,7 +33,7 @@ TextStyle _muted() => TextStyle(
       fontFamily: _plex,
       fontSize: 14,
       height: 1.75,
-      color: AppColors.ink.withValues(alpha: 0.66),
+      color: AppColors.ink.withValues(alpha: 0.72),
     );
 
 /// إطار بطاقة بهامش ذهبي في جهة البداية كما في النموذج.
@@ -87,56 +87,55 @@ class AyahTodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       label: 'آية اليوم: ألا بذكر الله تطمئن القلوب، سورة الرعد الآية ٢٨',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              AppColors.paperWarm,
-              AppColors.mist.withValues(alpha: 0.55),
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                AppColors.paperWarm,
+                AppColors.mist.withValues(alpha: 0.55),
+              ],
+            ),
+            border: Border.all(color: AppColors.gold, width: 1.8),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: AppColors.goldDark.withValues(alpha: 0.18),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
             ],
           ),
-          border: Border.all(color: AppColors.gold, width: 1.8),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: AppColors.goldDark.withValues(alpha: 0.18),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
+              borderRadius: BorderRadius.circular(14),
             ),
-          ],
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            children: <Widget>[
-              const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+            child: Column(
+              children: <Widget>[
+                const Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: <Widget>[
-                    const HamishIconView(
+                    HamishIconView(
                       icon: HamishIcon.star,
                       size: 18,
                       color: AppColors.goldDark,
                     ),
-                    SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'آية اليوم',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: _plex,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                         color: AppColors.goldDark,
                       ),
                     ),
-                    SizedBox(width: 8),
                     HamishIconView(
                       icon: HamishIcon.star,
                       size: 18,
@@ -144,28 +143,28 @@ class AyahTodayCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: _amiri,
-                  fontSize: 34,
-                  height: 1.95,
-                  color: AppColors.mosqueDark,
+                const SizedBox(height: 6),
+                const Text(
+                  'أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: _amiri,
+                    fontSize: 34,
+                    height: 1.95,
+                    color: AppColors.mosqueDark,
+                  ),
                 ),
-              ),
-              Text(
-                'سورة الرعد · الآية ٢٨',
-                style: TextStyle(
-                  fontFamily: _plex,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink.withValues(alpha: 0.66),
+                Text(
+                  'سورة الرعد · الآية ٢٨',
+                  style: TextStyle(
+                    fontFamily: _plex,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink.withValues(alpha: 0.72),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -183,19 +182,20 @@ class NextPrayerCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               const HamishIconView(
                 icon: HamishIcon.minaret,
                 size: 24,
                 color: AppColors.mosque,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: Text('الصلاة القادمة: العصر', style: _cardTitle())),
+              Text('الصلاة القادمة: العصر', style: _cardTitle()),
               const Text(
                 'بعد ١:٢٤',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: _plex,
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
@@ -307,13 +307,18 @@ class WirdCard extends StatelessWidget {
     }
     return Semantics(
       button: true,
-      label: 'ورد اليوم، اضغط لفتح الورد والختمة والحفظ',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: card,
+      label: 'ورد اليوم، الجزء الخامس، سورة النساء من الآية ٢٤ '
+          'إلى ٤٠، أكملت ٦ من ١٧ آية، حضرت ٢١ من ٢٨ يوماً. '
+          'اضغط لفتح الورد والختمة والحفظ',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(18),
+            child: card,
+          ),
         ),
       ),
     );
@@ -325,51 +330,57 @@ class _PresenceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int done =
+        todayPresence.where((int state) => state == 1 || state == 2).length;
+    // عند خط مكبّر تقل الأعمدة فتكبر الخلية ويبقى الرقم مقروءاً
+    // بحجمه الحقيقي بلا تصغير قسري، والأرقام مستبعدة دلالياً
+    // والاسم الجامع وحده يقرأ (م-5).
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return Semantics(
-      label: 'شبكة حضور ٢٨ يوماً',
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: todayPresence.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7,
-          mainAxisSpacing: 7,
-          crossAxisSpacing: 7,
-        ),
-        itemBuilder: (BuildContext context, int index) {
-          final int state = todayPresence[index];
-          final bool done = state == 1;
-          final bool isToday = state == 2;
-          return Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: done || isToday ? AppColors.mosque : AppColors.mist,
-              border: Border.all(
-                color: isToday ? AppColors.goldDark : AppColors.gold,
-                width: isToday ? 3 : 2,
+      label: 'شبكة حضور ٢٨ يوماً، حضرت ${_arabicNumber(done)} منها',
+      child: ExcludeSemantics(
+        child: GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: todayPresence.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: textScale > 1.4 ? 4 : 7,
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+          ),
+          itemBuilder: (BuildContext context, int index) {
+            final int state = todayPresence[index];
+            final bool doneDay = state == 1;
+            final bool isToday = state == 2;
+            return Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: doneDay || isToday ? AppColors.mosque : AppColors.mist,
+                border: Border.all(
+                  color: isToday ? AppColors.goldDark : AppColors.gold,
+                  width: isToday ? 3 : 2,
+                ),
               ),
-            ),
-            alignment: Alignment.center,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+              alignment: Alignment.center,
               child: Padding(
                 padding: const EdgeInsets.all(2),
                 child: Text(
                   _arabicNumber(index + 1),
+                  softWrap: false,
                   style: TextStyle(
                     fontFamily: _plex,
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight:
-                        done || isToday ? FontWeight.w800 : FontWeight.w500,
-                    color: done || isToday
+                        doneDay || isToday ? FontWeight.w800 : FontWeight.w600,
+                    color: doneDay || isToday
                         ? Colors.white
-                        : AppColors.ink.withValues(alpha: 0.55),
+                        : AppColors.ink.withValues(alpha: 0.72),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
@@ -13,13 +14,15 @@ import 'package:hamish_almushaf/features/home/today_data.dart';
 /// وسكة قراء، الصلاة القادمة، الورد والحضور، وآخر موضع.
 ///
 /// كل البيانات نموذج موسوم. تتجاوب من 280 إلى 1440 بلا تمرير أفقي
-/// للصفحة وبلا قص، وأهداف اللمس لا تقل عن 48.
+/// للصفحة وبلا قص، وأهداف اللمس لا تقل عن 56، والتاريخ حقيقي من ساعة الجهاز.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
     required this.onOpenReciters,
     required this.onOpenSettings,
     this.onOpenWird,
+    this.onOpenNamesDuas,
+    this.onOpenCalendar,
   });
 
   final VoidCallback onOpenReciters;
@@ -28,6 +31,12 @@ class TodayScreen extends StatefulWidget {
   /// فتح شاشة الورد والختمة والحفظ من بطاقة ورد اليوم؛ يمرره
   /// الهيكل، وبلا تمرير تبقى البطاقة عرضاً فقط.
   final VoidCallback? onOpenWird;
+
+  /// فتح أسماء الله الحسنى والأدعية والرقية، يمرره الهيكل.
+  final VoidCallback? onOpenNamesDuas;
+
+  /// فتح التقويم الهجري والمناسبات، يمرره الهيكل.
+  final VoidCallback? onOpenCalendar;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -63,22 +72,18 @@ class _TodayScreenState extends State<TodayScreen> {
             const SizedBox(height: 8),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: _modelTag(),
-              ),
+              child: _modelTag(),
             ),
             const SizedBox(height: 14),
             HeroSlide(
               reciters: todayReciters,
               onOpenReciters: widget.onOpenReciters,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
             const AyahTodayCard(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
             _categoryChips(),
-            const SizedBox(height: 6),
+            const SizedBox(height: 18),
             _railHeader(),
             _reciterRail(width),
             const Padding(
@@ -102,114 +107,216 @@ class _TodayScreenState extends State<TodayScreen> {
             ],
             const SizedBox(height: 14),
             WirdCard(onTap: widget.onOpenWird),
+            if (widget.onOpenNamesDuas != null ||
+                widget.onOpenCalendar != null) ...<Widget>[
+              const SizedBox(height: 14),
+              _moreEntries(),
+            ],
           ],
         );
       },
     );
   }
 
-  Widget _topBar(double width) {
-    final bool narrow = width < 400;
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.paperWarm,
-            border: Border.all(color: AppColors.gold, width: 1.8),
-          ),
-          alignment: Alignment.center,
-          child: const HamishIconView(
-            icon: HamishIcon.star,
-            size: 28,
-            color: AppColors.mosque,
+  String _todayLine() {
+    final DateTime now = DateTime.now();
+    final HijriDate hijri = HijriDate.fromGregorian(now);
+    return '${weekdayNamesAr[now.weekday - 1]} '
+        '${arabicIndicDigits(now.day)} '
+        '${gregorianMonthNamesAr[now.month - 1]} · '
+        '${arabicIndicDigits(hijri.day)} ${hijri.monthNameAr} '
+        '${arabicIndicDigits(hijri.year)}هـ';
+  }
+
+  Widget _settingsButton() {
+    return Semantics(
+      button: true,
+      label: 'فتح الإعدادات',
+      child: Material(
+        color: AppColors.paperWarm,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: AppColors.gold.withValues(alpha: 0.6),
+            width: 1.5,
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              // FittedBox يصغّر الاسم كاملاً عند الضيق أو خط نظام
-              // مكبّر، بدل حذفه بنقاط كما كان يحدث عند 280 و200%.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: AppFonts.ruqaaNamePadding(narrow ? 34 : 42),
-                  child: Text(
-                    'هامش المصحف',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: AppFonts.ruqaaNameStyle(
-                      fontSize: narrow ? 34 : 42,
+        child: InkWell(
+          onTap: widget.onOpenSettings,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(
+              minWidth: 56,
+              minHeight: 56,
+              maxWidth: 260,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                HamishIconView(
+                  icon: HamishIcon.settings,
+                  size: 32,
+                  color: AppColors.mosqueDark,
+                ),
+                SizedBox(width: 7),
+                Flexible(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'الإعدادات',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mosqueDark,
+                      ),
                     ),
-                    strutStyle: AppFonts.ruqaaNameStrut(narrow ? 34 : 42),
                   ),
                 ),
-              ),
-              Text(
-                'الاثنين ٢٨ ديسمبر · ٨ رجب ١٤٤٨هـ — الخرطوم',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 13.5,
-                  height: 1.6,
-                  color: AppColors.ink.withValues(alpha: 0.66),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(width: 8),
-        Semantics(
-          button: true,
-          label: 'فتح الإعدادات',
-          child: Material(
-            color: AppColors.paperWarm,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: AppColors.gold.withValues(alpha: 0.6),
-                width: 1.5,
-              ),
+      ),
+    );
+  }
+
+  Widget _topBar(double width) {
+    final bool narrow = width < 400;
+    final Widget nameAndDate = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        // الاسم يلتف عند الضيق وخط نظام مكبّر بدل تصغيره قسراً.
+        Padding(
+          padding: AppFonts.ruqaaNamePadding(narrow ? 30 : 42),
+          child: Semantics(
+            header: true,
+            child: Text(
+              'هامش المصحف',
+              style: AppFonts.ruqaaNameStyle(fontSize: narrow ? 30 : 42),
+              strutStyle: AppFonts.ruqaaNameStrut(narrow ? 30 : 42),
             ),
-            child: InkWell(
-              onTap: widget.onOpenSettings,
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 52, minHeight: 56),
-                padding: EdgeInsets.symmetric(horizontal: narrow ? 10 : 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const HamishIconView(
-                      icon: HamishIcon.settings,
-                      size: 24,
-                      color: AppColors.mosqueDark,
-                    ),
-                    if (!narrow) ...<Widget>[
-                      const SizedBox(width: 7),
-                      const Text(
-                        'الإعدادات',
+          ),
+        ),
+        Text(
+          _todayLine(),
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            height: 1.6,
+            color: AppColors.ink.withValues(alpha: 0.72),
+          ),
+        ),
+      ],
+    );
+    final Widget star = Container(
+      width: 46,
+      height: 46,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.paperWarm,
+        border: Border.all(color: AppColors.gold, width: 1.8),
+      ),
+      alignment: Alignment.center,
+      child: const HamishIconView(
+        icon: HamishIcon.star,
+        size: 28,
+        color: AppColors.mosque,
+      ),
+    );
+    // عند ضيق الشاشة ينزل زر الإعدادات المكتوب تحت الاسم بعرض
+    // كامل، فلا يزاحم الاسم ولا يضغطه في عمود ضيق يلتف حروفاً.
+    if (narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          nameAndDate,
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _settingsButton(),
+          ),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        star,
+        const SizedBox(width: 10),
+        Expanded(child: nameAndDate),
+        const SizedBox(width: 8),
+        _settingsButton(),
+      ],
+    );
+  }
+
+  /// مدخلا الأسماء والأدعية والتقويم الهجري بأزرار مكتوبة 56.
+  Widget _moreEntries() {
+    Widget entry(String label, HamishIcon icon, VoidCallback onTap) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: AppColors.paperWarm,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.gold, width: 1.5),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: <Widget>[
+                  HamishIconView(icon: icon, size: 28, color: AppColors.mosque),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Text(
+                        label,
                         style: const TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.mosqueDark,
+                          fontSize: 16,
+                          height: 1.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
                         ),
                       ),
-                    ],
-                  ],
-                ),
+                    ),
+                  ),
+                  const HamishIconView(
+                    icon: HamishIcon.chevron,
+                    size: 22,
+                    color: AppColors.goldDark,
+                  ),
+                ],
               ),
             ),
           ),
         ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (widget.onOpenNamesDuas != null)
+          entry(
+            'أسماء الله الحسنى والأدعية والرقية',
+            HamishIcon.lantern,
+            widget.onOpenNamesDuas!,
+          ),
+        if (widget.onOpenNamesDuas != null && widget.onOpenCalendar != null)
+          const SizedBox(height: 12),
+        if (widget.onOpenCalendar != null)
+          entry(
+            'التقويم الهجري والمناسبات',
+            HamishIcon.star,
+            widget.onOpenCalendar!,
+          ),
       ],
     );
   }
@@ -225,7 +332,7 @@ class _TodayScreenState extends State<TodayScreen> {
         'نموذج تصميم للتجربة — بيانات مثال',
         style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
-          fontSize: 13,
+          fontSize: 14,
           height: 1.7,
           fontWeight: FontWeight.w700,
           color: Color(0xFFFFF8E6),
@@ -235,73 +342,93 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _categoryChips() {
-    final double textScale = MediaQuery.textScalerOf(context).scale(1);
-    return SizedBox(
-      height: textScale > 1 ? 30 * textScale + 18 : 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: todayCategories.length,
-        separatorBuilder: (BuildContext context, int index) =>
-            const SizedBox(width: 8),
-        itemBuilder: (BuildContext context, int index) {
-          final TodayCategory category = todayCategories[index];
-          final bool selected = category.key == _category;
-          return Semantics(
-            button: true,
-            selected: selected,
-            label: 'تصنيف ${category.label}',
-            child: Material(
-              color: selected ? AppColors.mosque : AppColors.paperWarm,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-                side: const BorderSide(color: AppColors.gold, width: 1.5),
-              ),
-              child: InkWell(
-                onTap: () => setState(() => _category = category.key),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  alignment: Alignment.center,
-                  child: Text(
-                    category.label,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: selected
-                          ? const Color(0xFFFFF8E6)
-                          : AppColors.mosqueDark,
+    // Wrap ظاهر كاملاً بدل تمرير أفقي يقصّ شريحة عند الحافة
+    // فيصغر هدفها المرئي عن 56.
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        for (final TodayCategory category in todayCategories)
+          _categoryChip(category),
+      ],
+    );
+  }
+
+  Widget _categoryChip(TodayCategory category) {
+    final bool selected = category.key == _category;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'تصنيف ${category.label}',
+      onTap: () => setState(() => _category = category.key),
+      child: Material(
+        color: selected ? AppColors.mosque : AppColors.paperWarm,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: const BorderSide(color: AppColors.gold, width: 1.5),
+        ),
+        child: InkWell(
+          onTap: () => setState(() => _category = category.key),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (selected) ...<Widget>[
+                    const HamishIconView(
+                      icon: HamishIcon.check,
+                      size: 20,
+                      color: Color(0xFFFFF8E6),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      category.label,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15.5,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected
+                            ? const Color(0xFFFFF8E6)
+                            : AppColors.mosqueDark,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 
   Widget _railHeader() {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
       children: <Widget>[
-        const Expanded(
-          child: const Text(
-            'قراء ينتظرونك',
-            style: const TextStyle(
-              fontFamily: 'Amiri',
-              fontSize: 25,
-              height: 1.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.mosqueDark,
-            ),
+        const Text(
+          'قراء ينتظرونك',
+          style: TextStyle(
+            fontFamily: 'Amiri',
+            fontSize: 25,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.mosqueDark,
           ),
         ),
         TextButton(
           onPressed: widget.onOpenReciters,
           style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
+            minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
           ),
           child: const Row(
@@ -334,7 +461,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final double photoHeight = itemWidth * 158 / 138;
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
     // ارتفاع النصين تحت الصورة يكبر مع تكبير خط النظام حتى لا يُقصّا.
-    final double textHeight = (17.5 * 1.35 * 2 + 12.5 * 1.6) * textScale;
+    final double textHeight = (17.5 * 1.35 * 2 + 14 * 1.6) * textScale;
     return SizedBox(
       height: photoHeight + 20 + textHeight,
       child: ListView.separated(
@@ -348,68 +475,71 @@ class _TodayScreenState extends State<TodayScreen> {
           return Semantics(
             button: true,
             label: 'الشيخ ${reciter.name}، ${reciter.riwaya}، اضغط لفتح القراء',
-            child: InkWell(
-              onTap: widget.onOpenReciters,
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                width: itemWidth,
-                child: Column(
-                  children: <Widget>[
-                    Container(
-                      width: itemWidth,
-                      height: photoHeight,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: AppColors.gold, width: 2.5),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(72),
-                          bottom: Radius.circular(20),
-                        ),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: AppColors.ink.withValues(alpha: 0.16),
-                            blurRadius: 16,
-                            offset: const Offset(0, 8),
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: widget.onOpenReciters,
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  width: itemWidth,
+                  child: Column(
+                    children: <Widget>[
+                      Container(
+                        width: itemWidth,
+                        height: photoHeight,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.gold, width: 2.5),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(72),
+                            bottom: Radius.circular(20),
                           ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(70),
-                          bottom: Radius.circular(18),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: AppColors.ink.withValues(alpha: 0.16),
+                              blurRadius: 16,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
                         ),
-                        child: ReciterPortrait(
-                          seed: reciter.seed,
-                          semanticLabel: 'بورتريه مرسوم للشيخ ${reciter.name}',
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(70),
+                            bottom: Radius.circular(18),
+                          ),
+                          child: ReciterPortrait(
+                            seed: reciter.seed,
+                            semanticLabel:
+                                'بورتريه مرسوم للشيخ ${reciter.name}',
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      reciter.name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Amiri',
-                        fontSize: 17.5,
-                        height: 1.35,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.mosqueDark,
+                      const SizedBox(height: 7),
+                      Text(
+                        reciter.name,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 17.5,
+                          height: 1.35,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosqueDark,
+                        ),
                       ),
-                    ),
-                    Text(
-                      reciter.riwaya,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 12.5,
-                        height: 1.6,
-                        color: AppColors.ink.withValues(alpha: 0.62),
+                      Text(
+                        reciter.riwaya,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          height: 1.6,
+                          color: AppColors.ink.withValues(alpha: 0.72),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

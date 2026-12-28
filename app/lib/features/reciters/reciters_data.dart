@@ -31,6 +31,7 @@ enum ReciterAudioSource {
   islamWeb('IslamWeb'),
   assabile('Assabile'),
   ayahByAyahProject('مشروع تلاوات سودانية آية بآية'),
+  quranCom('Quran.com'),
   collecting('قيد الجمع');
 
   const ReciterAudioSource(this.label);
@@ -85,6 +86,7 @@ class Reciter {
     this.availableSurahs,
     this.audioBaseUrl,
     this.ayahTeacher,
+    this.explicitSurahUrls,
     this.needsReferer = false,
     this.collecting = false,
     _UrlPattern pattern = _UrlPattern.none,
@@ -135,6 +137,10 @@ class Reciter {
   /// وإلا `null`.
   final AyahTeacher? ayahTeacher;
 
+  /// روابط سور صريحة موثقة لكل سورة كما في كتالوج Quran.com،
+  /// تتقدم قالب الرابط؛ `null` لمن يعمل بالقالب وحده.
+  final Map<int, String>? explicitSurahUrls;
+
   /// مصدره يحمي الربط الساخن: يجب إرسال ترويسة Referer من
   /// IslamWeb وإلا ردّ صفحة HTML لا صوتاً (فحص فعلي في الكتالوج).
   final bool needsReferer;
@@ -146,6 +152,10 @@ class Reciter {
 
   /// السور القابلة للتشغيل فعلاً بترتيب المصحف.
   List<int> get playableSurahs {
+    final Map<int, String>? explicit = explicitSurahUrls;
+    if (explicit != null) {
+      return explicit.keys.toList()..sort();
+    }
     final List<int> surahs = availableSurahs ??
         List<int>.generate(114, (int i) => i + 1, growable: false);
     if (_pattern == _UrlPattern.none || audioBaseUrl == null) {
@@ -168,6 +178,10 @@ class Reciter {
   String? surahAudioUrl(int surahNumber) {
     if (surahNumber < 1 || surahNumber > 114) {
       return null;
+    }
+    final String? explicit = explicitSurahUrls?[surahNumber];
+    if (explicit != null) {
+      return explicit;
     }
     final List<int>? available = availableSurahs;
     if (available != null && !available.contains(surahNumber)) {

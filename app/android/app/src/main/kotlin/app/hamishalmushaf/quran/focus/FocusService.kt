@@ -10,28 +10,43 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
-import android.provider.Settings
 
 /**
- * الخدمة الأمامية التي تراقب التطبيق الأمامي أثناء التركيز.
+ * الخدمة الأمامية التي تراقب النوافذ الظاهرة أثناء التركيز.
  *
- * تعرف التطبيق الأمامي من أحداث UsageStats (آخر نشاط استؤنف)،
- * فإذا كان من المختارين للحظر ولم يكن مما لا يحظر أبداً أظهرت
- * شاشة تركيز كاملة فوقه. تبقى بعد إغلاق واجهة التطبيق لأنها
- * خدمة أمامية بإشعار دائم، ويعيدها النظام بـSTART_STICKY إن
- * قتلت العملية، ويستأنفها مستقبل الإقلاع بعد إعادة التشغيل.
+ * تعرف الظاهر من أحداث UsageStats بدورة حياة كل نشاط لا
+ * بآخر مستأنف فقط: المستأنف ظاهر، والموقوف مؤقتاً بلا
+ * إيقاف كامل ظاهر أيضاً (نصف شاشة ثانٍ، نافذة صغيرة، صورة
+ * داخل صورة، أو تحت ستارة إشعارات)، والموقوف كاملاً غائب.
+ * فإذا كان أي ظاهر من المحظورين أغلق بشاشة الحجب مهما كان
+ * طريق فتحه: أيقونة أو إشعار أو رابط أو أخيرة أو تقسيم.
+ * وحارس النوافذ [FocusAccessibilityService] إن فعّله
+ * المستخدم يغلق اللحظة نفسها بلا انتظار دورة مراقبة.
  *
- * حدود صادقة: أحداث الاستعمال تتأخر نحو ثانية، فقد يلمح
- * المستخدم التطبيق المحظور لحظة قبل الشاشة. وبعض واجهات
- * المصنّعين تقتل الخدمات رغم ذلك؛ لا وعد بقفل مطلق أبداً.
+ * تبقى بعد إغلاق واجهة التطبيق لأنها خدمة أمامية بإشعار
+ * دائم، ويعيدها النظام بـSTART_STICKY إن قتلت العملية،
+ * ويستأنفها مستقبل الإقلاع بعد إعادة التشغيل.
+ *
+ * حدود صادقة: أحداث الاستعمال تتأخر نحو ثانية فقد يلمح
+ * المحظور لحظة قبل الشاشة، وفقاعة عائمة أو صورة داخل
+ * صورة قد تبقى فوق شاشة الحجب لأن النظام لا يعطي تطبيقاً
+ * آخر إغلاقها، وبعض واجهات المصنّعين تقتل الخدمات رغم
+ * ذلك؛ لا وعد بقفل مطلق أبداً.
  */
 internal class FocusService : Service() {
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
-    private var lastForegroundPackage: String? = null
-    private var lastShieldAtMillis = 0L
-    private var lastShieldPackage: String? = null
+
+    /** حزم نوافذها ظاهرة الآن: مستأنفة أو موقوفة مؤقتاً فقط. */
+    private val visiblePackages = LinkedHashSet<String>()
+
+    /** آخر حزمة استؤنفت أو لمست، وهي وجه الشاشة الآن. */
+    private var topPackage: String? = null
+
+    /** آخر وقت حدث استعمال عولج، فلا يعاد مسح التاريخ كله. */
+    private var lastEventMillis = 0L
+    private var seeded = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -105,92 +120,99 @@ internal class FocusService : Service() {
                 FocusSessionManager.onTimeExpired(this@FocusService)
                 return
             }
-            checkForeground(session, now)
+            checkVisible(session, now)
             handler?.postDelayed(this, POLL_MILLIS)
         }
     }
 
-    private fun checkForeground(session: FocusStore.Session, now: Long) {
-        val foreground = foregroundPackage(now) ?: return
-        lastForegroundPackage = foreground
-        if (foreground !in session.blockedPackages) return
-        if (FocusGuard.isNeverBlocked(this, foreground)) return
-        if (FocusGuard.isCallInProgress(this)) return
-        if (FocusShieldActivity.isShowing) return
-        // لا إغراق بإطلاق الشاشة كل دورة فوق التطبيق نفسه.
-        if (foreground == lastShieldPackage &&
-            now - lastShieldAtMillis < SHIELD_THROTTLE_MILLIS
+    private fun checkVisible(session: FocusStore.Session, now: Long) {
+        updateVisible(now)
+        // وجه الشاشة مكالمة أو طوارئ أو منبه أو مواقيت أو
+        // إعدادات: لا شاشة حجب فوقها أبداً، ولو كان محظور
+        // موقوفاً مؤقتاً خلفها. أما الرئيسية وستارة النظام
+        // وتطبيقنا فقد تطفو فوقها نافذة محظورة صغيرة أو نصف
+        // شاشة، والمحظور في الخلفية العادية موقوف كاملاً
+        // فلا يظهر في مجموعة الظاهر أصلاً.
+        val top = topPackage
+        if (top != null && top != packageName &&
+            top != SYSTEM_UI_PACKAGE &&
+            !FocusGuard.isHomePackage(this, top) &&
+            FocusGuard.isNeverBlocked(this, top)
         ) {
             return
         }
-        lastShieldPackage = foreground
-        lastShieldAtMillis = now
-        showShield(foreground)
-    }
-
-    private fun showShield(blockedPackage: String) {
-        val label = appLabel(blockedPackage)
-        if (Settings.canDrawOverlays(this)) {
-            // إذن الظهور فوق التطبيقات يعفي أيضاً من قيود إطلاق
-            // النشاط من الخلفية، فتظهر الشاشة الكاملة مباشرة.
-            try {
-                startActivity(
-                    Intent(this, FocusShieldActivity::class.java)
-                        .putExtra(FocusShieldActivity.EXTRA_BLOCKED_LABEL, label)
-                        .addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
-                        ),
-                )
+        if (FocusGuard.isCallInProgress(this)) return
+        // أي محظور ظاهر يغلق، لا وجه الشاشة وحده: نصف ثانٍ
+        // أو نافذة صغيرة أو تحت ستارة أو أخيرة.
+        for (visible in visiblePackages) {
+            if (visible in session.blockedPackages &&
+                FocusShieldLauncher.maybeShow(this, visible)
+            ) {
                 return
-            } catch (_: RuntimeException) {
-                // يسقط إلى إشعار ملء الشاشة البديل أدناه.
             }
         }
-        FocusNotifications.notifyShieldFallback(this, label)
-    }
-
-    private fun appLabel(packageName: String): String = try {
-        val info = packageManager.getApplicationInfo(packageName, 0)
-        packageManager.getApplicationLabel(info).toString()
-    } catch (_: RuntimeException) {
-        packageName
     }
 
     /**
-     * آخر حزمة استؤنف نشاطها بحسب أحداث الاستعمال. النافذة
-     * قصيرة ومتداخلة مع كل دورة حتى لا يفوت حدث بين دورتين.
+     * يحدث مجموعة الظاهر من أحداث الاستعمال: أول مرة من
+     * نصف ساعة مضت حتى يعرف ما كان مفتوحاً قبل بدء الجلسة
+     * أو قبل إحياء الخدمة، ثم من آخر حدث عولج وحده.
      */
-    private fun foregroundPackage(now: Long): String? {
+    private fun updateVisible(now: Long) {
         val usage = getSystemService(Context.USAGE_STATS_SERVICE)
-            as? UsageStatsManager ?: return lastForegroundPackage
+            as? UsageStatsManager ?: return
+        val begin = if (seeded) {
+            lastEventMillis
+        } else {
+            now - SEED_WINDOW_MILLIS
+        }
         val events = try {
-            usage.queryEvents(now - QUERY_WINDOW_MILLIS, now)
+            usage.queryEvents(begin, now)
         } catch (_: RuntimeException) {
-            return lastForegroundPackage
+            return
         }
         val event = UsageEvents.Event()
-        var foreground = lastForegroundPackage
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val resumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
-            } else {
-                @Suppress("DEPRECATION")
-                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            val packageName = event.packageName ?: continue
+            if (event.timeStamp > lastEventMillis) {
+                lastEventMillis = event.timeStamp
             }
-            if (resumed && event.packageName != null) {
-                foreground = event.packageName
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED,
+                UsageEvents.Event.USER_INTERACTION,
+                UsageEvents.Event.SHORTCUT_INVOCATION -> {
+                    visiblePackages.add(packageName)
+                    topPackage = packageName
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        // موقوف مؤقتاً بلا إيقاف كامل: نافذته
+                        // ما تزال ظاهرة (نصف شاشة أو صغيرة أو
+                        // ستارة)، ويزيله حدث الإيقاف الكامل.
+                        visiblePackages.add(packageName)
+                    } else {
+                        // قبل Android 10 لا حدث إيقاف كامل،
+                        // فالإيقاف المؤقت هو الغياب نفسه.
+                        visiblePackages.remove(packageName)
+                    }
+                }
+                UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    visiblePackages.remove(packageName)
+                    if (topPackage == packageName) {
+                        topPackage = visiblePackages.lastOrNull()
+                    }
+                }
+                else -> Unit
             }
         }
-        return foreground
+        seeded = true
     }
 
     companion object {
-        private const val POLL_MILLIS = 700L
-        private const val QUERY_WINDOW_MILLIS = 15_000L
-        private const val SHIELD_THROTTLE_MILLIS = 3_000L
+        private const val POLL_MILLIS = 400L
+        private const val SEED_WINDOW_MILLIS = 30 * 60_000L
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
 
         fun start(context: Context) {
             val intent = Intent(context, FocusService::class.java)

@@ -42,9 +42,9 @@ class ReciterPortraitNote extends StatelessWidget {
       textAlign: TextAlign.center,
       style: TextStyle(
         fontFamily: 'IBMPlexSansArabic',
-        fontSize: 12.5,
+        fontSize: 14,
         height: 1.7,
-        color: AppColors.ink.withValues(alpha: 0.62),
+        color: AppColors.ink.withValues(alpha: 0.72),
       ),
     );
   }

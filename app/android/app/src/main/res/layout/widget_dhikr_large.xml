@@ -19,8 +19,8 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:contentDescription="@string/widget_dhikr_name"
             android:src="@drawable/widget_ic_tasbih" />
 
@@ -42,12 +42,14 @@
             android:id="@+id/widget_app_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
+            android:fontFamily="@font/aref_ruqaa"
             android:gravity="end"
+            android:includeFontPadding="true"
+            android:lineSpacingMultiplier="1.4"
             android:maxLines="1"
             android:text="@string/widget_app_name"
             android:textColor="#7A5A1E"
-            android:textSize="13sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
 

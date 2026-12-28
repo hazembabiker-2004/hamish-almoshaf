@@ -226,7 +226,7 @@ class _WirdScreenState extends State<WirdScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     _header(),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     if (_failed)
                       _failureCard()
                     else if (state == null)
@@ -242,7 +242,7 @@ class _WirdScreenState extends State<WirdScreen> {
                         const SizedBox(height: 14),
                       ],
                       _tabChips(),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 8),
                       _section(state),
                     ],
                   ],
@@ -257,32 +257,56 @@ class _WirdScreenState extends State<WirdScreen> {
 
   Widget _header() {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (widget.onBack != null) ...<Widget>[
           Semantics(
             button: true,
             label: 'رجوع',
-            child: Material(
-              color: AppColors.paperWarm,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: AppColors.gold.withValues(alpha: 0.6),
-                  width: 1.5,
+            onTap: widget.onBack,
+            child: ExcludeSemantics(
+              child: Material(
+                color: AppColors.paperWarm,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: AppColors.gold.withValues(alpha: 0.6),
+                    width: 1.5,
+                  ),
                 ),
-              ),
-              child: InkWell(
-                onTap: widget.onBack,
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  constraints:
-                      const BoxConstraints(minWidth: 52, minHeight: 52),
-                  alignment: Alignment.center,
-                  child: const HamishIconView(
-                    icon: HamishIcon.chevron,
-                    size: 24,
-                    color: AppColors.mosqueDark,
-                    flipHorizontal: true,
+                child: InkWell(
+                  onTap: widget.onBack,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    constraints:
+                        const BoxConstraints(minWidth: 116, minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        HamishIconView(
+                          icon: HamishIcon.chevron,
+                          size: 24,
+                          color: AppColors.mosqueDark,
+                          flipHorizontal: true,
+                        ),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'رجوع',
+                            style: TextStyle(
+                              fontFamily: AppFonts.plexArabic,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -290,55 +314,66 @@ class _WirdScreenState extends State<WirdScreen> {
           ),
           const SizedBox(width: 10),
         ],
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'الورد والختمة والحفظ',
-                style: TextStyle(
-                  fontFamily: AppFonts.amiri,
-                  fontSize: 30,
-                  height: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.mosqueDark,
+              Semantics(
+                header: true,
+                child: const Text(
+                  'الورد والختمة والحفظ',
+                  style: TextStyle(
+                    fontFamily: AppFonts.amiri,
+                    fontSize: 28,
+                    height: 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosqueDark,
+                  ),
                 ),
               ),
-              WirdBodyText(
+              const WirdBodyText(
                 'كل شيء محفوظ على هاتفك وحده، بلا حساب.',
                 muted: true,
               ),
             ],
           ),
         ),
-        const HamishIconView(
-          icon: HamishIcon.lantern,
-          size: 34,
-          color: AppColors.goldDark,
-        ),
+        if (MediaQuery.textScalerOf(context).scale(1) <= 1.4)
+          const HamishIconView(
+            icon: HamishIcon.lantern,
+            size: 34,
+            color: AppColors.goldDark,
+          ),
       ],
     );
   }
 
   Widget _tabChips() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        WirdChoiceChip(
-          label: 'الورد اليومي',
-          selected: _tab == _WirdTab.daily,
-          onTap: () => setState(() => _tab = _WirdTab.daily),
+        Expanded(
+          child: WirdChoiceChip(
+            label: 'الورد اليومي',
+            selected: _tab == _WirdTab.daily,
+            onTap: () => setState(() => _tab = _WirdTab.daily),
+          ),
         ),
-        WirdChoiceChip(
-          label: 'خطة الختمة',
-          selected: _tab == _WirdTab.khatma,
-          onTap: () => setState(() => _tab = _WirdTab.khatma),
+        const SizedBox(width: 8),
+        Expanded(
+          child: WirdChoiceChip(
+            label: 'خطة الختمة',
+            selected: _tab == _WirdTab.khatma,
+            onTap: () => setState(() => _tab = _WirdTab.khatma),
+          ),
         ),
-        WirdChoiceChip(
-          label: 'الحفظ والمراجعة',
-          selected: _tab == _WirdTab.hifz,
-          onTap: () => setState(() => _tab = _WirdTab.hifz),
+        const SizedBox(width: 8),
+        Expanded(
+          child: WirdChoiceChip(
+            label: 'الحفظ والمراجعة',
+            selected: _tab == _WirdTab.hifz,
+            onTap: () => setState(() => _tab = _WirdTab.hifz),
+          ),
         ),
       ],
     );

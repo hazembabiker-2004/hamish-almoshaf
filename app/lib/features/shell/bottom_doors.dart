@@ -148,8 +148,8 @@ class _DoorButtonState extends State<_DoorButton> {
               ),
               const SizedBox(height: 3),
               SizedBox(
-                width: 52,
-                height: 38,
+                width: 60,
+                height: 52,
                 child: Stack(
                   alignment: Alignment.center,
                   children: <Widget>[
@@ -159,8 +159,8 @@ class _DoorButtonState extends State<_DoorButton> {
                           : const Duration(milliseconds: 260),
                       opacity: selected ? 1 : 0,
                       child: Container(
-                        width: 48,
-                        height: 38,
+                        width: 56,
+                        height: 48,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(999),
                           gradient: RadialGradient(
@@ -187,7 +187,7 @@ class _DoorButtonState extends State<_DoorButton> {
                           (BuildContext context, double factor, Widget? _) {
                         return HamishIconView(
                           icon: door.icon,
-                          size: 25 * factor,
+                          size: 30 * factor,
                           color: selected
                               ? AppColors.goldDark
                               : AppColors.ink.withValues(alpha: 0.72),
@@ -198,16 +198,19 @@ class _DoorButtonState extends State<_DoorButton> {
                 ),
               ),
               const SizedBox(height: 2),
-              // الاسم كامل دائماً: يتدرج قليلاً على أضيق شاشة
-              // بدل أن يقص بنقاط.
-              FittedBox(
-                fit: BoxFit.scaleDown,
+              // الاسم مكتوب دائماً ويكبر مع خط النظام فعلاً بلا
+              // تصغير قسري (ع-9)؛ الاسم الدلالي الكامل في عقدة
+              // الباب، فالنص المرئي زخرفة مكررة لقارئ الشاشة.
+              ExcludeSemantics(
                 child: Text(
                   door.label,
                   maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.5,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     color: selected ? AppColors.mosqueDark : AppColors.ink,

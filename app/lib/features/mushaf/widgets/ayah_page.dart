@@ -267,7 +267,7 @@ class _AyahLine extends StatelessWidget {
                     text: '  موضع سجدة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: AppColors.mosque,
                     ),
@@ -277,7 +277,7 @@ class _AyahLine extends StatelessWidget {
                     text: '  عليها علامة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: AppColors.mosque,
                     ),
@@ -287,7 +287,7 @@ class _AyahLine extends StatelessWidget {
                     text: '  مختارة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: AppColors.mosque,
                     ),
@@ -465,7 +465,7 @@ class _WordByWordPanel extends StatelessWidget {
                         meaning,
                         style: const TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 13,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: AppColors.goldDark,
                         ),

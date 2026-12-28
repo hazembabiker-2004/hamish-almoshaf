@@ -156,20 +156,24 @@ void main() {
             }
 
             expect(exception, isNull, reason: 'استثناء تخطيط في $place');
-            // سطر واحد دائماً، بلا حذف ولا التفاف.
-            expect(text.maxLines, 1,
-                reason: 'الاسم ليس سطراً واحداً في $place');
+            // بلا حذف بنقاط أبداً. الإنترو سطر واحد كما اعتمد،
+            // وبقية المواضع تلتف عند خط النظام المكبر بدل تصغير
+            // قسري يلغي التكبير (مراجعة الوصول ع-9).
+            if (place == 'intro') {
+              expect(text.maxLines, 1,
+                  reason: 'الاسم ليس سطراً واحداً في $place');
+              expect(text.softWrap, isFalse, reason: 'الاسم قد يلتف في $place');
+            }
             expect(
               text.overflow,
               isNot(TextOverflow.ellipsis),
               reason: 'الاسم معرّض للحذف بنقاط في $place',
             );
-            expect(text.softWrap, isFalse, reason: 'الاسم قد يلتف في $place');
             // صندوق السطر لا يقل عن الارتفاع الطبيعي للخط (1.563em)
             // بهامش أمان لذيول الميم والحاء ونقاط الشين والفاء.
             expect(
               text.style?.height,
-              greaterThanOrEqualTo(1.75),
+              greaterThanOrEqualTo(1.9),
               reason: 'ارتفاع سطر الرقعة يضغط الذيول في $place',
             );
             expect(
@@ -177,13 +181,13 @@ void main() {
               isTrue,
               reason: 'لا strut قسري يحفظ ارتفاع السطر في $place',
             );
-            // FittedBox يصغّر الاسم كاملاً بدل حذفه أو التفافه،
-            // وحشوة حوله تحمي حواف الحروف من أي قصّ.
+            // الإنترو وحده FittedBox كما اعتمد؛ بقية المواضع بلا
+            // تصغير قسري، وحشوة حول الاسم تحمي حواف الحروف.
             expect(
               find.ancestor(
                   of: nameFinder.first, matching: find.byType(FittedBox)),
-              findsWidgets,
-              reason: 'لا FittedBox يحفظ الاسم كاملاً في $place',
+              place == 'intro' ? findsWidgets : findsNothing,
+              reason: 'FittedBox على الاسم في $place',
             );
             expect(
               find.ancestor(

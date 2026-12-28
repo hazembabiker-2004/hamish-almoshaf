@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
@@ -13,10 +14,13 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 /// وعدّاد لكل ذكر، وسبحة كاملة بعدّاد يعمل وأهداف وتصفير آمن.
 /// التصميم المعتمد كما هو، والبيانات من أصل محلي على الهاتف.
 class AdhkarScreen extends StatefulWidget {
-  const AdhkarScreen({super.key, this.repository});
+  const AdhkarScreen({super.key, this.repository, this.onOpenNamesDuas});
 
   /// مستودع الأذكار الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
   final AdhkarRepository? repository;
+
+  /// فتح أسماء الله الحسنى والأدعية والرقية، يمرره الهيكل.
+  final VoidCallback? onOpenNamesDuas;
 
   @override
   State<AdhkarScreen> createState() => _AdhkarScreenState();
@@ -33,10 +37,47 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   late AdhkarCategory _category;
   Dhikr? _tasbihDhikr;
   final Map<Object, int> _cardCounts = <Object, int>{};
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _tasbihKey = GlobalKey();
 
   /// ذكر أتمّته السبحة للتو: تصفيرها التلقائي بعد الانتقال لا
   /// يمحو عدد بطاقته المكتمل.
   Object? _tasbihJustCompletedId;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// إرسال ذكر إلى السبحة مع تمرير ظاهر إليها وإعلان لقارئ
+  /// الشاشة، فلا يبدو الضغط بلا أثر (ع-5).
+  void _sendToTasbih(Dhikr item) {
+    setState(() => _tasbihDhikr = item);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final BuildContext? tasbihContext = _tasbihKey.currentContext;
+      if (tasbihContext != null && mounted) {
+        unawaited(
+          Scrollable.ensureVisible(
+            tasbihContext,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 450),
+            curve: Curves.easeOutCubic,
+            alignment: 0.05,
+          ),
+        );
+      }
+    });
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      'السبحة الآن على ذكر: ${_shortDhikr(item.text)}',
+      TextDirection.rtl,
+    );
+  }
+
+  String _shortDhikr(String text) =>
+      text.length <= 48 ? text : '${text.substring(0, 48)}…';
 
   @override
   void initState() {
@@ -119,6 +160,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       _tasbihDhikr = next;
       _category = next.category;
     });
+    if (mounted) {
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        'أتممت ذكر ${_shortDhikr(current.text)}، تقبل الله. '
+        'انتقلنا في السبحة إلى ${_shortDhikr(next.text)}',
+        TextDirection.rtl,
+      );
+    }
   }
 
   /// كل عدّة في السبحة تحدّث عدّاد بطاقة ذكرها نفسه، فلا
@@ -165,8 +214,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                   ),
                   if (_failed) ...[
                     const SizedBox(height: 16),
-                    SizedBox(
-                      height: 52,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
                       child: FilledButton(
                         onPressed: () => unawaited(_load()),
                         style: FilledButton.styleFrom(
@@ -234,26 +283,37 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             onCount: () => setState(() {
               _cardCounts[item.id] = (_cardCounts[item.id] ?? 0) + 1;
             }),
-            onSendToTasbih: () => setState(() => _tasbihDhikr = item),
+            onUndo: () => setState(() {
+              final int current = _cardCounts[item.id] ?? 0;
+              if (current > 0) {
+                _cardCounts[item.id] = current - 1;
+              }
+            }),
+            onReset: () => setState(() => _cardCounts[item.id] = 0),
+            onSendToTasbih: () => _sendToTasbih(item),
           ),
       ],
     );
 
     final tasbih = tasbihDhikr == null
         ? const SizedBox.shrink()
-        : TasbihCounter(
-            // مفتاح بالذكر: انتقال السبحة لذكر جديد يبدأ عدّه
-            // من عدد بطاقته المحفوظ لا من صفر دائماً.
-            key: ValueKey<Object>(tasbihDhikr.id),
-            dhikrText: tasbihDhikr.text,
-            initialTarget: tasbihDhikr.repeat < 1 ? 1 : tasbihDhikr.repeat,
-            initialCount: _cardCounts[tasbihDhikr.id] ?? 0,
-            onCompleted: () => _onTasbihCompleted(tasbihDhikr),
-            onCountChanged: (count) =>
-                _onTasbihCountChanged(tasbihDhikr, count),
+        : KeyedSubtree(
+            key: _tasbihKey,
+            child: TasbihCounter(
+              // مفتاح بالذكر: انتقال السبحة لذكر جديد يبدأ عدّه
+              // من عدد بطاقته المحفوظ لا من صفر دائماً.
+              key: ValueKey<Object>(tasbihDhikr.id),
+              dhikrText: tasbihDhikr.text,
+              initialTarget: tasbihDhikr.repeat < 1 ? 1 : tasbihDhikr.repeat,
+              initialCount: _cardCounts[tasbihDhikr.id] ?? 0,
+              onCompleted: () => _onTasbihCompleted(tasbihDhikr),
+              onCountChanged: (count) =>
+                  _onTasbihCountChanged(tasbihDhikr, count),
+            ),
           );
 
     return SingleChildScrollView(
+      controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       child: Center(
         child: ConstrainedBox(
@@ -268,9 +328,38 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                     _HeroDhikr(
                       title: hero.title,
                       dhikr: heroDhikr,
-                      onUseInTasbih: () =>
-                          setState(() => _tasbihDhikr = heroDhikr),
+                      onUseInTasbih: () => _sendToTasbih(heroDhikr),
                     ),
+                  if (widget.onOpenNamesDuas != null) ...[
+                    const SizedBox(height: 14),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 64),
+                      child: OutlinedButton.icon(
+                        onPressed: widget.onOpenNamesDuas,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.mosqueDark,
+                          backgroundColor: AppColors.paperWarm,
+                          side: const BorderSide(
+                            color: AppColors.gold,
+                            width: 1.5,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        icon: const HamishIconView(
+                          icon: HamishIcon.lantern,
+                          size: 26,
+                          color: AppColors.mosque,
+                        ),
+                        label: const Text(
+                          'أسماء الله الحسنى والأدعية والرقية',
+                        ),
+                      ),
+                    ),
+                  ],
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,20 +411,19 @@ class _HeroDhikr extends StatelessWidget {
         children: [
           Row(
             children: [
-              const HamishIconView(
-                icon: HamishIcon.lantern,
-                size: 28,
-                color: AppColors.mosque,
-              ),
-              const SizedBox(width: 10),
+              _DhikrMedallion(icon: _dhikrIcon(dhikr), size: 64),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
                   ),
                 ),
               ),
@@ -347,8 +435,8 @@ class _HeroDhikr extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Amiri',
-              fontSize: 30,
-              height: 1.9,
+              fontSize: 25,
+              height: 1.8,
               color: AppColors.mosqueDark,
             ),
           ),
@@ -368,8 +456,8 @@ class _HeroDhikr extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            height: 54,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
             child: FilledButton.icon(
               onPressed: onUseInTasbih,
               style: FilledButton.styleFrom(
@@ -412,28 +500,47 @@ class _CategoryChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52, minWidth: 112),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 112),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paper : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -442,12 +549,52 @@ class _CategoryChip extends StatelessWidget {
   }
 }
 
+/// مدالية ذكر دائرية كبيرة كصورة القارئ في بطاقته: دائرة
+/// خضراء بإطار ذهبي وأيقونة إسلامية كبيرة واضحة داخلها.
+class _DhikrMedallion extends StatelessWidget {
+  const _DhikrMedallion({required this.icon, this.size = 76});
+
+  final HamishIcon icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.mosqueDark,
+        border: Border.all(color: AppColors.gold, width: 2.5),
+      ),
+      alignment: Alignment.center,
+      child: HamishIconView(
+        icon: icon,
+        size: 36,
+        color: AppColors.gold,
+      ),
+    );
+  }
+}
+
+/// أيقونة مدالية الذكر بحسب فئته.
+HamishIcon _dhikrIcon(Dhikr item) => switch (item.category) {
+      AdhkarCategory.morning => HamishIcon.today,
+      AdhkarCategory.evening => HamishIcon.lantern,
+      AdhkarCategory.afterPrayer => HamishIcon.minaret,
+      AdhkarCategory.sleep => HamishIcon.star,
+      AdhkarCategory.istighfar => HamishIcon.tasbih,
+      AdhkarCategory.ruqyah => HamishIcon.mushaf,
+    };
+
 class _DhikrCard extends StatelessWidget {
   const _DhikrCard({
     required this.item,
     required this.count,
     required this.inTasbih,
     required this.onCount,
+    required this.onUndo,
+    required this.onReset,
     required this.onSendToTasbih,
   });
 
@@ -455,7 +602,184 @@ class _DhikrCard extends StatelessWidget {
   final int count;
   final bool inTasbih;
   final VoidCallback onCount;
+  final VoidCallback onUndo;
+  final VoidCallback onReset;
   final VoidCallback onSendToTasbih;
+
+  Future<void> _confirmReset(BuildContext context) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        title: const Text(
+          'تصفير عدّ هذا الذكر؟',
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        content: Text(
+          'عددك الآن $count، وسيعود إلى صفر. هل أنت متأكد؟',
+          style: const TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 16,
+            height: 1.6,
+            color: AppColors.ink,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(96, 56),
+              foregroundColor: AppColors.mosque,
+              textStyle: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: const Text('إبقاء العدد'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(96, 56),
+              backgroundColor: AppColors.clay,
+              foregroundColor: AppColors.paper,
+              textStyle: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: const Text('نعم، صفّر'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      onReset();
+    }
+  }
+
+  /// لوح سفلي بالذكر كبيراً وعدّاده، كلوح القارئ تماماً.
+  void _openSheet(BuildContext context) {
+    final int target = item.repeat < 1 ? 1 : item.repeat;
+    var sheetCount = count;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.paper,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: _DhikrMedallion(
+                      icon: _dhikrIcon(item),
+                      size: 96,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    item.text,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 30,
+                      height: 1.9,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'عددك $sheetCount من $target · '
+                    'يكرر ${repeatLabel(item.repeat)}'
+                    '${dhikrSourceLine(item).isEmpty ? '' : ' · ${dhikrSourceLine(item)}'}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 64),
+                    child: FilledButton(
+                      onPressed: () {
+                        onCount();
+                        setSheetState(() => sheetCount++);
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.mosque,
+                        foregroundColor: AppColors.paper,
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: const Text('عدّ مرة'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        onSendToTasbih();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.mosque,
+                        side: const BorderSide(
+                          color: AppColors.mosque,
+                          width: 1.4,
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: const Text('إلى السبحة'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.mosqueDark,
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: const Text('إغلاق'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -476,13 +800,36 @@ class _DhikrCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            item.text,
-            style: const TextStyle(
-              fontFamily: 'Amiri',
-              fontSize: 24,
-              height: 1.9,
-              color: AppColors.ink,
+          // كتصميم القراء: مدالية دائرية صغيرة بجانب النص،
+          // وضغط البطاقة يفتح لوحاً من الأسفل بالذكر كبيراً.
+          Semantics(
+            button: true,
+            label: 'افتح الذكر كبيراً: '
+                '${item.text.length <= 48 ? item.text : '${item.text.substring(0, 48)}…'}',
+            onTap: () => _openSheet(context),
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: () => _openSheet(context),
+                borderRadius: BorderRadius.circular(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _DhikrMedallion(icon: _dhikrIcon(item)),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        item.text,
+                        style: const TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 21,
+                          height: 1.8,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -500,50 +847,99 @@ class _DhikrCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: FilledButton(
-                    onPressed: onCount,
-                    style: FilledButton.styleFrom(
-                      backgroundColor:
-                          done ? AppColors.mosqueDark : AppColors.mosque,
-                      foregroundColor: AppColors.paper,
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
+              Semantics(
+                button: true,
+                label: '${done ? 'زد مرة أخرى' : 'عدّ مرة'}: '
+                    '${item.text.length <= 48 ? item.text : '${item.text.substring(0, 48)}…'}، '
+                    'عددك $count من $target',
+                onTap: onCount,
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: FilledButton(
+                      onPressed: onCount,
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            done ? AppColors.mosqueDark : AppColors.mosque,
+                        foregroundColor: AppColors.paper,
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
+                      child: Text(done ? 'زد مرة أخرى' : 'عدّ مرة'),
                     ),
-                    child: Text(done ? 'زد مرة أخرى' : 'عدّ مرة'),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: onSendToTasbih,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.mosque,
-                      backgroundColor: inTasbih ? AppColors.mist : null,
-                      side: const BorderSide(
-                        color: AppColors.mosque,
-                        width: 1.4,
+              Semantics(
+                button: true,
+                label: inTasbih
+                    ? 'هذا الذكر في السبحة الآن، اضغط للذهاب إلى السبحة'
+                    : 'إلى السبحة: عدّ هذا الذكر في السبحة',
+                onTap: onSendToTasbih,
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: OutlinedButton(
+                      onPressed: onSendToTasbih,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.mosque,
+                        backgroundColor: inTasbih ? AppColors.mist : null,
+                        side: const BorderSide(
+                          color: AppColors.mosque,
+                          width: 1.4,
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                      child: Text(
+                        inTasbih ? 'في السبحة الآن' : 'إلى السبحة',
                       ),
-                    ),
-                    child: Text(
-                      inTasbih ? 'في السبحة الآن' : 'إلى السبحة',
                     ),
                   ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton(
+                  onPressed: count == 0 ? null : onUndo,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.mosqueDark,
+                    side: const BorderSide(color: AppColors.goldDark),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('تراجع مرة'),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton(
+                  onPressed: count == 0
+                      ? null
+                      : () => unawaited(_confirmReset(context)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.clay,
+                    side: const BorderSide(color: AppColors.clay),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('صفّر عدّ هذا الذكر'),
                 ),
               ),
             ],
