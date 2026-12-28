@@ -1,19 +1,20 @@
 /// قسم فتح التطبيق من نقر ودجت الشاشة الرئيسية: قيمة extra
 /// باسم hamish_section في Intent، يقرؤها MainActivity ويمررها
 /// عبر قناة الودجتات، فيوجهها الهيكل إلى بابها. القيم حرفياً
-/// كما في مقدمي الودجتات الستة في Kotlin.
+/// كما في مقدمي الودجتات السبعة في Kotlin.
 library;
 
 import 'package:flutter/services.dart';
 
-/// أبواب الفتح من الودجتات الستة.
+/// أبواب الفتح من الودجتات السبعة.
 enum AppSection {
   prayer('prayer'),
   mushaf('mushaf'),
   adhkar('adhkar'),
   reciters('reciters'),
   ayah('ayah'),
-  qibla('qibla');
+  qibla('qibla'),
+  ramadan('ramadan');
 
   const AppSection(this.id);
 
@@ -32,8 +33,10 @@ enum AppSection {
 
   /// باب الهيكل السفلي الذي يفتحه القسم: اليوم 0، المصحف 1،
   /// القراء 2، الأذكار 3، المواقيت والقبلة 4. آية اليوم تفتح
-  /// باب المصحف عند موضعها، والورد يفتح المصحف عند آخر موضع.
+  /// باب المصحف عند موضعها، والورد يفتح المصحف عند آخر موضع،
+  /// ورمضان يفتح باب اليوم حيث بطاقة وضع رمضان وشاشته.
   int get doorIndex => switch (this) {
+        AppSection.ramadan => 0,
         AppSection.mushaf || AppSection.ayah => 1,
         AppSection.reciters => 2,
         AppSection.adhkar => 3,

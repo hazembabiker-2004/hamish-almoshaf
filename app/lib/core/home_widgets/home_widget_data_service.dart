@@ -1,4 +1,4 @@
-/// كاتب بيانات ودجتات الشاشة الرئيسية الستة: يجمع عند فتح
+/// كاتب بيانات ودجتات الشاشة الرئيسية السبعة: يجمع عند فتح
 /// التطبيق مواقيت اليوم من الحاسبة والمدينة المحفوظة، والورد
 /// والحضور، وآخر موضع، وذكر الفترة، وآية اليوم، والقبلة،
 /// ويكتبها عبر القناة الأصلية في SharedPreferences باسم
@@ -27,6 +27,12 @@ import 'package:hamish_almushaf/core/home_widgets/app_section.dart';
 typedef HomeWidgetDataWriter = Future<int> Function(
   Map<String, Object?> values,
 );
+
+/// جامع بيانات إضافي يدمج في الخريطة نفسها، لودجت رمضان
+/// الذي تجمع بياناته شريحة رمضان من مواقيتها وحالتها
+/// (features/ramadan/ramadan_widget_data.dart) فيبقى هذا
+/// الكاتب في core بلا اعتماد على features.
+typedef HomeWidgetExtraCollector = Future<Map<String, Object?>> Function();
 
 /// آيات يوم قصيرة كاملة تدور بالأيام، بمرجعها سورة:آية؛ نصها
 /// يقرأ من مستودع المصحف حرفياً لا يكتب هنا.
@@ -84,6 +90,7 @@ final class HomeWidgetDataService {
     DateTime Function()? clock,
     HomeWidgetDataWriter? writer,
     MethodChannel? channel,
+    HomeWidgetExtraCollector? extraCollector,
   })  : _citiesRepository = citiesRepository,
         _quranRepository = quranRepository,
         _userRepository = userRepository,
@@ -92,6 +99,7 @@ final class HomeWidgetDataService {
             wirdRepository ?? const SharedPreferencesWirdRepository(),
         _clock = clock ?? DateTime.now,
         _writer = writer,
+        _extraCollector = extraCollector,
         _channel = channel ?? const MethodChannel(HomeWidgetsChannel.name);
 
   final CitiesRepository _citiesRepository;
@@ -101,6 +109,7 @@ final class HomeWidgetDataService {
   final WirdRepository _wirdRepository;
   final DateTime Function() _clock;
   final HomeWidgetDataWriter? _writer;
+  final HomeWidgetExtraCollector? _extraCollector;
   final MethodChannel _channel;
 
   /// يجمع البيانات ويكتبها ويبث تحديث الودجتات؛ ينادى عند فتح
@@ -142,6 +151,14 @@ final class HomeWidgetDataService {
     await _collectWirdAndLastPosition(values, now);
     await _collectDhikr(values, now);
     await _collectAyahOfDay(values, now);
+    final HomeWidgetExtraCollector? extraCollector = _extraCollector;
+    if (extraCollector != null) {
+      try {
+        values.addAll(await extraCollector());
+      } on Object {
+        // تعذر الجامع الإضافي لا يفرغ بقية الودجتات.
+      }
+    }
     return values;
   }
 

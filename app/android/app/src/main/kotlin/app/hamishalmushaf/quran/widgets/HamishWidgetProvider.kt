@@ -26,7 +26,7 @@ data class HamishWidgetLines(
 )
 
 /**
- * أساس الودجتات الستة: هوية الهامش الحي (أخضر/ذهبي/عاجي) وRTL في
+ * أساس الودجتات السبعة: هوية الهامش الحي (أخضر/ذهبي/عاجي) وRTL في
  * التخطيطات، ونقر يفتح التطبيق بقسم الودجت عبر
  * [HamishWidgetData.EXTRA_SECTION]، وتحديث دوري ثلاثين دقيقة كما
  * في ملفات `widget_*_info.xml` بلا عدّ ثوانٍ حيّ ولا شاشة قفل.
@@ -37,7 +37,7 @@ data class HamishWidgetLines(
  */
 abstract class HamishWidgetProvider : AppWidgetProvider() {
 
-    /** قيمة `hamish_section`: prayer/mushaf/adhkar/reciters/ayah/qibla. */
+    /** قيمة `hamish_section`: prayer/mushaf/adhkar/reciters/ayah/qibla/ramadan. */
     protected abstract val section: String
 
     /** رمز طلب PendingIntent فريد لكل ودجت حتى لا تتداخل النقرات. */

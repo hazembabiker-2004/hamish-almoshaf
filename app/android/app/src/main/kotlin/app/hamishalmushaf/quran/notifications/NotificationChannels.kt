@@ -5,7 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 
 /**
- * قنوات إشعارات «هامش المصحف» الثلاث: مواقيت وأذكار وورد.
+ * قنوات إشعارات «هامش المصحف» الأربع: مواقيت وأذكار وورد ورمضان.
  *
  * إشعارات محلية خالصة: لا Firebase ولا Supabase ولا أي خادم.
  * يتحكم المستخدم في كل قناة من إعدادات النظام، فلا نفرض صوتاً
@@ -22,8 +22,11 @@ object NotificationChannels {
     /** قناة الورد اليومي. */
     const val WIRD = "hamish_wird"
 
+    /** قناة رمضان: قبل الإفطار وعنده وقبل الإمساك وعنده. */
+    const val RAMADAN = "hamish_ramadan"
+
     /** كل القنوات المعروفة؛ ما عداها مرفوض عند الجدولة. */
-    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD)
+    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN)
 
     /**
      * ينشئ القنوات إن لم توجد. آمن للتكرار: إنشاء قناة موجودة
@@ -56,6 +59,14 @@ object NotificationChannels {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "تذكير بورد القرآن اليومي"
+                },
+                NotificationChannel(
+                    RAMADAN,
+                    "رمضان: الإفطار والإمساك",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description =
+                        "تنبيه قبل الإفطار وعنده وقبل الإمساك وعنده في رمضان"
                 },
             ),
         )

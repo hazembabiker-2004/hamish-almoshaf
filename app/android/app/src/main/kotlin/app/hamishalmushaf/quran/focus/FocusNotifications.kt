@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.os.Build
 
 /**
  * إشعارات التركيز المحلية: إشعار الخدمة الأمامية الدائم أثناء
@@ -122,8 +121,8 @@ internal object FocusNotifications {
 
     /**
      * بديل صادق إن سحب إذن الظهور فوق التطبيقات أثناء الجلسة:
-     * إشعار عالٍ بملء الشاشة إن سمح النظام، وإلا تنبيه ظاهر فقط.
-     * لا يدّعى هنا حظر كامل بلا إذن الظهور.
+     * إشعار عالٍ ظاهر يفتح شاشة التركيز عند ضغطه فقط، بلا
+     * إشعار ملء شاشة. لا يدّعى هنا حظر كامل بلا إذن الظهور.
      */
     fun notifyShieldFallback(context: Context, blockedLabel: String) {
         ensureChannels(context)
@@ -135,24 +134,19 @@ internal object FocusNotifications {
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP,
             )
-        val fullScreen = PendingIntent.getActivity(
+        val openShield = PendingIntent.getActivity(
             context,
             1,
             shieldIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val canFullScreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-            manager.canUseFullScreenIntent()
         val builder = Notification.Builder(context, CHANNEL_SHIELD)
             .setSmallIcon(smallIcon(context))
             .setContentTitle("هذا التطبيق محظور أثناء التركيز")
             .setContentText("«$blockedLabel» ينتظر حتى ينتهي وقت وردك")
-            .setContentIntent(fullScreen)
+            .setContentIntent(openShield)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-        if (canFullScreen) {
-            builder.setFullScreenIntent(fullScreen, true)
-        }
         try {
             manager.notify(SHIELD_ID, builder.build())
         } catch (_: SecurityException) {

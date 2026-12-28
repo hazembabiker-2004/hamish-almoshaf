@@ -27,7 +27,6 @@ internal object FocusPermissions {
 
     const val USAGE_ACCESS = "usageAccess"
     const val OVERLAY = "overlay"
-    const val WINDOW_GUARD = "windowGuard"
     const val DO_NOT_DISTURB = "doNotDisturb"
     const val NOTIFICATIONS = "notifications"
     const val EXACT_ALARMS = "exactAlarms"
@@ -35,7 +34,7 @@ internal object FocusPermissions {
 
     /** ترتيب الطلب واحداً واحداً كما في عقد Dart. */
     val ORDER = listOf(
-        USAGE_ACCESS, OVERLAY, WINDOW_GUARD, DO_NOT_DISTURB,
+        USAGE_ACCESS, OVERLAY, DO_NOT_DISTURB,
         NOTIFICATIONS, EXACT_ALARMS, BOOT,
     )
 
@@ -47,7 +46,6 @@ internal object FocusPermissions {
     fun status(context: Context): Map<String, Boolean> = mapOf(
         USAGE_ACCESS to hasUsageAccess(context),
         OVERLAY to Settings.canDrawOverlays(context),
-        WINDOW_GUARD to hasWindowGuard(context),
         DO_NOT_DISTURB to hasDoNotDisturbAccess(context),
         NOTIFICATIONS to hasNotifications(context),
         EXACT_ALARMS to hasExactAlarms(context),
@@ -63,27 +61,6 @@ internal object FocusPermissions {
             context.packageName,
         )
         return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    /**
-     * حارس النوافذ مفعّل؟ يفحص قائمة خدمات إمكانية الوصول
-     * المفعلة عند النظام، فلا يعتمد على علم محفوظ قد يكذب.
-     */
-    fun hasWindowGuard(context: Context): Boolean {
-        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE)
-            as? android.view.accessibility.AccessibilityManager ?: return false
-        val enabled = try {
-            manager.getEnabledAccessibilityServiceList(
-                android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_GENERIC,
-            )
-        } catch (_: RuntimeException) {
-            return false
-        }
-        return enabled.any { info ->
-            info.resolveInfo.serviceInfo.packageName == context.packageName &&
-                info.resolveInfo.serviceInfo.name ==
-                FocusAccessibilityService::class.java.name
-        }
     }
 
     fun hasDoNotDisturbAccess(context: Context): Boolean {
@@ -129,7 +106,6 @@ internal object FocusPermissions {
         val intent: Intent = when (permission) {
             USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri)
-            WINDOW_GUARD -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             DO_NOT_DISTURB -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             NOTIFICATIONS -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

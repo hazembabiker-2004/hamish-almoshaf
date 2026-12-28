@@ -1,5 +1,5 @@
 <!--
-  مقتطف AndroidManifest الجاهز لودجتات «هامش المصحف» الستة.
+  مقتطف AndroidManifest الجاهز لودجتات «هامش المصحف» السبعة.
   يُلصق داخل <application> في
   android/app/src/main/AndroidManifest.xml
   (لم يُعدَّل الـManifest نفسه في هذه الشريحة).
@@ -10,7 +10,7 @@
   شاشة قفل: widgetCategory=home_screen فقط).
 
   النقر يفتح MainActivity مع extra باسم hamish_section وقيم:
-  prayer / mushaf / adhkar / reciters / ayah / qibla
+  prayer / mushaf / adhkar / reciters / ayah / qibla / ramadan
   ويحتاج Dart/MainActivity لقراءته وتوجيه التنقل (خطوة دمج لاحقة).
 -->
 <receiver
@@ -78,4 +78,15 @@
     <meta-data
         android:name="android.appwidget.provider"
         android:resource="@xml/widget_qibla_info" />
+</receiver>
+<receiver
+    android:name=".widgets.RamadanWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_ramadan_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_ramadan_info" />
 </receiver>

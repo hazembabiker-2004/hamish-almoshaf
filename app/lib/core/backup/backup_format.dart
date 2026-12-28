@@ -733,7 +733,10 @@ abstract final class BackupFormat {
         'prayerEnabled',
         'adhkarEnabled',
         'wirdEnabled',
+        'ramadanEnabled',
         'prayerReminderMinutesBefore',
+        'iftarMinutesBefore',
+        'imsakMinutesBefore',
         'morningAdhkarTime',
         'eveningAdhkarTime',
         'wirdTime',
@@ -752,7 +755,19 @@ abstract final class BackupFormat {
         );
       }
     }
+    if (json.containsKey('ramadanEnabled') && json['ramadanEnabled'] is! bool) {
+      throw const BackupException(
+        'إعداد إشعار في النسخة غير سليم، لم يتغير شيء على هاتفك.',
+        code: 'invalid_notification_flag',
+      );
+    }
     _intIn(json['prayerReminderMinutesBefore'], 0, 60, 'تذكير الصلاة');
+    if (json.containsKey('iftarMinutesBefore')) {
+      _intIn(json['iftarMinutesBefore'], 0, 60, 'تذكير الإفطار');
+    }
+    if (json.containsKey('imsakMinutesBefore')) {
+      _intIn(json['imsakMinutesBefore'], 0, 60, 'تذكير الإمساك');
+    }
     _dayTimeOf(json['morningAdhkarTime']);
     _dayTimeOf(json['eveningAdhkarTime']);
     _dayTimeOf(json['wirdTime']);

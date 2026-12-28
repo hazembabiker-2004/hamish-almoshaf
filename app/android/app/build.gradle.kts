@@ -1,7 +1,57 @@
+import java.io.FileInputStream
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// توقيع الإصدار (مفتاح الرفع Upload Key) — لا مفتاح ولا كلمة مرور في
+// المستودع العام أبداً. يقرأ الإعداد من ملف key.properties خارج Git:
+// إما المسار في متغير البيئة HAMISH_KEY_PROPERTIES (الأفضل: ملف خارج
+// مجلد المشروع أصلاً)، أو android/key.properties وهو مستثنى في
+// .gitignore ويرفضه فاحص الأسرار tool/secret_scan.py إن دخل الشجرة.
+// المثال الموثق بلا أي قيم: android/key.properties.example
+// والشرح الكامل: play/12-aab-signing-and-size.md
+// عند غياب الملف يوقّع الإصدار بمفتاح debug للقياس والتجربة فقط مع
+// تحذير صريح، ولا يصلح ذلك AAB للنشر. وللبناء الرسمي اضبط
+// HAMISH_REQUIRE_RELEASE_SIGNING=1 فيفشل البناء مغلقاً بلا مفتاح رفع
+// بدل إنتاج حزمة موقعة خطأً بصمت.
+val keyPropertiesFile = System.getenv("HAMISH_KEY_PROPERTIES")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { File(it) }
+    ?: rootProject.file("key.properties")
+val keyProperties = Properties()
+val hasReleaseKey = keyPropertiesFile.exists()
+if (hasReleaseKey) {
+    FileInputStream(keyPropertiesFile).use { keyProperties.load(it) }
+    val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val missingKeys = requiredKeys.filter { keyProperties.getProperty(it).isNullOrBlank() }
+    if (missingKeys.isNotEmpty()) {
+        // أسماء المفاتيح الناقصة فقط، لا أي قيمة أبداً.
+        throw GradleException(
+            "key.properties ناقص: ${missingKeys.joinToString(", ")} " +
+                "(انظر android/key.properties.example)"
+        )
+    }
+    if (!file(keyProperties.getProperty("storeFile")).exists()) {
+        throw GradleException(
+            "ملف مخزن المفتاح storeFile في key.properties غير موجود؛ " +
+                "اجعله مساراً مطلقاً خارج المستودع"
+        )
+    }
+} else if (System.getenv("HAMISH_REQUIRE_RELEASE_SIGNING") == "1") {
+    throw GradleException(
+        "HAMISH_REQUIRE_RELEASE_SIGNING=1 ولا يوجد key.properties؛ " +
+            "أوقف البناء حتى لا يخرج AAB بلا مفتاح رفع"
+    )
+} else {
+    logger.warn(
+        "تحذير: لا يوجد key.properties؛ بناء الإصدار سيوقّع بمفتاح debug " +
+            "للقياس والتجربة فقط ولا يصلح للنشر في Google Play"
+    )
 }
 
 android {
@@ -32,11 +82,28 @@ android {
         noCompress += "gz"
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+                // مسار مطلق خارج المستودع هو المعتمد؛ النسبي يحسب من android/app.
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // بمفتاح الرفع عند وجود key.properties، وإلا debug للقياس
+            // فقط مع التحذير أعلاه (وHAMISH_REQUIRE_RELEASE_SIGNING=1
+            // يجعل غيابه فشلاً مغلقاً في بناء النشر الرسمي).
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             // تقليص مكتبات وموارد R8 لهدف 24.0MB وسقف 25MB
             // (SIZE_BUDGET.md): يزيل كود/موارد مكتبات لا تصل إليها
             // أي ميزة، بلا حذف ميزة وبلا تعمية أسماء (proguard-rules.pro).
@@ -58,4 +125,17 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // FileProvider لمشاركة صورة الآية (share/ShareAyahChannelHandler)
+    // صراحة، لا اعتماداً على تبعية عابرة من طبقة تضمين Flutter.
+    // الإصدار نفسه المحسوم في البناء اليدوي (resolved.tsv).
+    implementation("androidx.core:core:1.13.1")
+    // Firebase Cloud Messaging بقرار حازم: تدخل التبعية فقط عند
+    // وجود google-services.json محلياً خارج Git، وبدونه يبقى
+    // التطبيق كاملاً بالإشعارات المحلية وبلا أي مفتاح في المستودع.
+    if (file("google-services.json").exists()) {
+        implementation("com.google.firebase:firebase-messaging:24.1.0")
+    }
 }

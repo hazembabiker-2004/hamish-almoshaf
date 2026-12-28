@@ -15,10 +15,6 @@ enum FocusPermission {
   /// إظهار شاشة التركيز الكاملة فوق التطبيق المحظور. إلزامي.
   overlay,
 
-  /// رؤية المحظور في نصف الشاشة أو نافذة صغيرة أو من إشعار
-  /// أو رابط لحظة ظهوره. يقوّي الحجب ويجوز تخطيه.
-  windowGuard,
-
   /// عدم الإزعاج أثناء الجلسة بسياسة تسمح بالمكالمات والمنبهات.
   doNotDisturb,
 
@@ -38,7 +34,6 @@ extension FocusPermissionInfo on FocusPermission {
   String get id => switch (this) {
         FocusPermission.usageAccess => 'usageAccess',
         FocusPermission.overlay => 'overlay',
-        FocusPermission.windowGuard => 'windowGuard',
         FocusPermission.doNotDisturb => 'doNotDisturb',
         FocusPermission.notifications => 'notifications',
         FocusPermission.exactAlarms => 'exactAlarms',
@@ -52,7 +47,6 @@ extension FocusPermissionInfo on FocusPermission {
   String get titleAr => switch (this) {
         FocusPermission.usageAccess => 'معرفة التطبيق المفتوح',
         FocusPermission.overlay => 'الظهور فوق التطبيقات',
-        FocusPermission.windowGuard => 'حارس فتح التطبيقات',
         FocusPermission.doNotDisturb => 'عدم الإزعاج',
         FocusPermission.notifications => 'الإشعارات',
         FocusPermission.exactAlarms => 'المنبهات الدقيقة',
@@ -65,8 +59,6 @@ extension FocusPermissionInfo on FocusPermission {
           'يعرف التطبيق المفتوح الآن ليحجبه وقت التركيز. بدونه لا حظر.',
         FocusPermission.overlay =>
           'يظهر شاشة التركيز فوق التطبيق المحجوب. بدونه لا حظر.',
-        FocusPermission.windowGuard =>
-          'يراقب فتح المحجوب من أي طريق ويغلقه فوراً. يجوز تخطيه.',
         FocusPermission.doNotDisturb =>
           'يهدئ الإشعارات وقت التركيز، والمكالمات تصلك دائماً.',
         FocusPermission.notifications =>

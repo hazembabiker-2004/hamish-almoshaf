@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * عقد بيانات الودجتات الستة المعتمدة في «هامش المصحف».
+ * عقد بيانات الودجتات السبعة المعتمدة في «هامش المصحف».
  *
  * المصدر الوحيد: SharedPreferences باسم [PREFS_NAME] يقرؤها الكود
  * الأصلي هنا، ويكتبها التطبيق (Dart عبر قناة أصلية لاحقاً) في نفس
@@ -38,6 +38,13 @@ import android.content.SharedPreferences
  * - قبلة/تاريخ: `qibla_degrees_label`، `qibla_city`،
  *   `qibla_distance_label`، `qibla_friday_label`،
  *   `qibla_hijri_label`، `qibla_gregorian_label`.
+ * - رمضان: `ramadan_city`، `ramadan_trial` (Boolean)،
+ *   ولكل إزاحة يوم 0..2: `ramadan_iftar_N_at_epoch_millis`
+ *   و`ramadan_imsak_N_at_epoch_millis` (Long، لحظة المغرب
+ *   والفجر) و`ramadan_iftar_N_time_label` و
+ *   `ramadan_imsak_N_time_label` (ساعة منسقة). يوم رمضان
+ *   والمتبقي يعيد الودجت حسابهما عند كل تحديث دوري من
+ *   التقويم الحسابي وهذه اللحظات، بلا عدّ ثوانٍ حيّ.
  *
  * التحديث صادق بحدود أندرويد: `updatePeriodMillis` ثلاثون دقيقة
  * (الحد الأدنى للنظام)، ويستطيع التطبيق طلب تحديث فوري بإرسال

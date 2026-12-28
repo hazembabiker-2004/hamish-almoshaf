@@ -13,6 +13,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer.dart';
 import 'package:hamish_almushaf/core/notifications/notification_models.dart';
 import 'package:hamish_almushaf/core/notifications/notification_planner.dart';
@@ -76,13 +77,16 @@ final class NotificationsService {
   /// اختيار المواقيت الحالي نفسه في شاشة المواقيت.
   /// [requestPermissionIfNeeded] يبقى true عند تفعيل المستخدم
   /// فئة فقط؛ تغيير وقت أو إغلاق فئة يمرره false فلا يعاد طلب
-  /// الإذن في غير لحظة التفعيل.
+  /// الإذن في غير لحظة التفعيل. [ramadanManualTrial] حالة
+  /// تجربة وضع رمضان اليدوية من مستودعها، فتجدول تنبيهات
+  /// الإفطار والإمساك في أيام التجربة أيضاً خارج الشهر.
   Future<NotificationsApplyResult> applySettings(
     NotificationSettings settings, {
     required City city,
     CalculationMethod method = CalculationMethod.egyptian,
     int asrFactor = 1,
     bool requestPermissionIfNeeded = true,
+    bool ramadanManualTrial = false,
   }) async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
@@ -94,7 +98,14 @@ final class NotificationsService {
       await _platform.requestNotificationPermission();
       status = await _platform.permissionStatus();
     }
-    return _reschedule(settings, city, method, asrFactor, status);
+    return _reschedule(
+      settings,
+      city,
+      method,
+      asrFactor,
+      status,
+      ramadanManualTrial: ramadanManualTrial,
+    );
   }
 
   /// يجدد أفق الجدولة بالإعدادات المحفوظة، وينادى عند فتح
@@ -104,6 +115,7 @@ final class NotificationsService {
     required City city,
     CalculationMethod method = CalculationMethod.egyptian,
     int asrFactor = 1,
+    bool ramadanManualTrial = false,
   }) async {
     final NotificationSettings settings = await loadSettings();
     if (!settings.anyEnabled) {
@@ -111,7 +123,14 @@ final class NotificationsService {
     }
     final NotificationPermissionStatus status =
         await _platform.permissionStatus();
-    return _reschedule(settings, city, method, asrFactor, status);
+    return _reschedule(
+      settings,
+      city,
+      method,
+      asrFactor,
+      status,
+      ramadanManualTrial: ramadanManualTrial,
+    );
   }
 
   /// حالة الإذنين الآن لعرضها في الإعدادات، بلا أي طلب.
@@ -143,8 +162,9 @@ final class NotificationsService {
     City city,
     CalculationMethod method,
     int asrFactor,
-    NotificationPermissionStatus status,
-  ) async {
+    NotificationPermissionStatus status, {
+    required bool ramadanManualTrial,
+  }) async {
     for (final NotificationCategory category in NotificationCategory.values) {
       if (!settings.isEnabled(category)) {
         await _platform.cancelCategory(category);
@@ -158,6 +178,7 @@ final class NotificationsService {
         method: method,
         asrFactor: asrFactor,
       ),
+      ramadanDayForDay: ramadanDayForDay(manualTrial: ramadanManualTrial),
       cityNameAr: city.nameAr,
     );
     final ScheduleResult result = await _platform.schedule(plan);
@@ -166,6 +187,21 @@ final class NotificationsService {
       permissionStatus: status,
       scheduleResult: result,
     );
+  }
+
+  /// يوم رمضان لكل يوم في الأفق من التقويم الهجري الحسابي
+  /// الجدولي نفسه في وضع رمضان: ١..٣٠ داخل الشهر، وصفر في
+  /// يوم تجربة يدوية خارجه، وفارغ فيما عدا ذلك فلا تنبيه
+  /// إفطار ولا إمساك. الحساب قد يختلف عن رؤية الهلال أو
+  /// إعلان البلد بيوم، وإعلانه هو المعتمد في الصيام.
+  static RamadanDayForDay ramadanDayForDay({required bool manualTrial}) {
+    return (DateTime day) {
+      final HijriDate hijri = HijriDate.fromGregorian(day);
+      if (hijri.month == 9) {
+        return hijri.day;
+      }
+      return manualTrial ? 0 : null;
+    };
   }
 
   /// مواقيت يوم واحد كلحظات إطلاق حقيقية من حاسبة المواقيت.

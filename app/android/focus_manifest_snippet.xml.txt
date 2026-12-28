@@ -47,11 +47,9 @@
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission
     android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-<!-- اختياري: إشعار ملء الشاشة بديلاً إن سحب إذن الظهور أثناء
-     الجلسة. أندرويد 14+ يقصره تلقائياً على تطبيقات الاتصال
-     والمنبه، وقد يراجعه المتجر؛ احذفه إن رفض، فالكود يتحقق
-     بـcanUseFullScreenIntent ويسقط إلى إشعار عالٍ بدونه. -->
-<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+<!-- لا إشعار ملء شاشة ولا خدمة إمكانية وصول: إن سحب إذن
+     الظهور أثناء الجلسة ظهر إشعار عالٍ يفتح شاشة التركيز
+     عند ضغطه فقط. -->
 
 <!-- داخل <application>: -->
 

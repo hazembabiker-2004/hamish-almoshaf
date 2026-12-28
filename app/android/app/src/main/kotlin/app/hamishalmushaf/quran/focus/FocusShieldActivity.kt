@@ -84,8 +84,8 @@ internal class FocusShieldActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // ظاهرة فعلاً الآن وحدها؛ إن غطاها شيء آخر عرف
-        // الحارس أنها ليست وجه الشاشة فأعادها عند الحاجة.
+        // ظاهرة فعلاً الآن وحدها؛ إن غطاها شيء آخر عرفت
+        // مراقبة التركيز أنها ليست وجه الشاشة فأعادتها.
         isShowing = true
         handler.removeCallbacks(ticker)
         handler.post(ticker)
