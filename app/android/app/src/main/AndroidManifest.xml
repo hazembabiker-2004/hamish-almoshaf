@@ -253,16 +253,14 @@
         <!-- دفع Firebase: مهيأ بقرار حازم، يعمل عند وصول
              google-services.json وإعادة البناء به، وبدونه يبقى
              التطبيق كاملاً بالإشعارات المحلية. لا مفتاح في Git. -->
-        <!-- لا تهيئة Firebase عند إقلاع التطبيق أبداً: مزوّد
-             التهيئة التلقائية معطّل، والتهيئة يدوية عند تفعيل
-             المستخدم للمناسبات والتحديثات فقط، فلا يعطل أي
-             خلل فيها فتح التطبيق. -->
-        <provider
-            android:name="com.google.firebase.provider.FirebaseInitProvider"
-            android:authorities="${applicationId}.firebaseinitprovider"
-            android:exported="false"
-            android:enabled="false"
-            tools:replace="android:enabled"/>
+        <!-- 0.1.3 تشخيصية آمنة بعد انهيار إقلاع 0.1.2: لا
+             Firebase في هذه الحزمة أصلاً (لا تبعية ولا موارد
+             google-services ولا مزوّد تهيئة)، وخدمة الدفع هي
+             البديل المحلي في src/noFirebase. عند عودة Firebase
+             بعد ثبوت الفتح على الجهاز يعاد معها مزوّد
+             FirebaseInitProvider معطّلاً بـtools:replace كما كان،
+             فلا تهيئة تلقائية عند الإقلاع أبداً، والتهيئة يدوية
+             عند تفعيل المستخدم للمناسبات والتحديثات فقط. -->
         <service
             android:name=".push.HamishPushService"
             android:exported="false">
@@ -270,9 +268,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT"/>
             </intent-filter>
         </service>
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="hamish_ramadan"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

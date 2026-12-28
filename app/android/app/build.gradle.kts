@@ -104,6 +104,23 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
         noCompress += "gz"
     }
 
+    // 0.1.3 تشخيصية آمنة: المكتبات الأصلية مضغوطة في APK
+    // وتستخرج عند التثبيت (extractNativeLibs=true) بدل تحميلها
+    // مباشرة من الحزمة بمحاذاة صفحات 16KB كما في 0.1.2، فيزول
+    // أي احتمال انهيار تحميل libflutter/libapp على أجهزة
+    // سامسونج، وينكمش حجم التنزيل بضغط المكتبات. وملف
+    // baseline profile الذي أضافه Gradle في 0.1.2 وحده يستبعد
+    // حتى لا يبقى متغير إقلاع غير مختبر على الجهاز.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += "assets/dexopt/baseline.prof"
+            excludes += "assets/dexopt/baseline.profm"
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {
@@ -126,11 +143,18 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
             } else {
                 signingConfigs.getByName("debug")
             }
-            // تقليص مكتبات وموارد R8 لهدف 24.0MB وسقف 25MB
-            // (SIZE_BUDGET.md): يزيل كود/موارد مكتبات لا تصل إليها
-            // أي ميزة، بلا حذف ميزة وبلا تعمية أسماء (proguard-rules.pro).
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // 0.1.3 تشخيصية آمنة بعد انهيار إقلاع 0.1.2 على جهاز
+            // حازم (ثبتت ولم تفتح): R8 وتقليص الموارد معطّلان
+            // عمداً في هذا الإصدار. آخر نسخة فتحت على الجهاز كانت
+            // يدوية بلا R8 بنمط Gradle الكامل وبلا Firebase، وفحص
+            // APK ‏0.1.2 المنشور أثبت سلامة المانيفست والمكتبات
+            // ومحاذاة 16KB وdex بنيوياً، فالعزل هنا يزيل الطبقات
+            // غير المختبرة على الجهاز دفعة واحدة حتى يثبت الفتح،
+            // ثم يعاد تفعيل R8 وحده في إصدار تالٍ ويختبر على
+            // الجهاز قبل عودة Firebase. قواعد proguard-rules.pro
+            // باقية كما هي لذلك اليوم، ولا ميزة حذفت.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
