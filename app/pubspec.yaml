@@ -42,6 +42,8 @@ flutter:
     # قاعدة بذرة المصحف المضغوطة: تولّد وقت البناء بـ
     # tool/build_quran_seed.py ولا تدخل Git (انظر .gitignore).
     - assets/quran_seed.db.gz
+    # أذكار حصن المسلم والمدن: أصول JSON صغيرة محلية بلا إنترنت.
+    - assets/data/
   fonts:
     - family: Amiri
       fonts:

@@ -120,7 +120,6 @@ class _TasbihCounterState extends State<TasbihCounter> {
                   ),
                 ),
               ),
-              SampleTag(),
             ],
           ),
           const SizedBox(height: 8),

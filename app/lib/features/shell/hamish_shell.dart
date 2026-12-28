@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
+import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_screen.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
@@ -40,6 +42,8 @@ class _HamishShellState extends State<HamishShell> {
   /// مستودعا بيانات المصحف والمستخدم ينشآن مرة واحدة لعمر الهيكل.
   late final QuranRepository _quranRepository = SqliteQuranRepository.app();
   late final UserRepository _userRepository = SqliteUserRepository.app();
+  late final AdhkarRepository _adhkarRepository = createAdhkarRepository();
+  late final CitiesRepository _citiesRepository = createCitiesRepository();
 
   /// null حتى تُقرأ حالة الإنترو المحفوظة؛ عندها يبدأ الإنترو فوراً.
   bool? _fullIntro;
@@ -227,8 +231,8 @@ class _HamishShellState extends State<HamishShell> {
         userRepository: _userRepository,
       ),
       const RecitersScreen(),
-      const AdhkarScreen(),
-      const PrayerScreen(),
+      AdhkarScreen(repository: _adhkarRepository),
+      PrayerScreen(citiesRepository: _citiesRepository),
     ];
     return Stack(
       children: <Widget>[

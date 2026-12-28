@@ -4,24 +4,49 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_compass.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// شاشة المواقيت: بطل الصلاة القادمة بعدّ تنازلي حيّ من ساعة الجهاز،
-/// بطاقات الصلوات والشروق بأجراس تنبيه تعمل، وقبلة ببوصلة مرسومة ودرجة
-/// وإرشاد مكتوب. الأوقات نموذج موسوم حتى يدخل الحساب المحلي لمدينتك.
+/// شاشة المواقيت مربوطة بالحساب المحلي الحقيقي: بطل الصلاة القادمة
+/// بعدّ تنازلي حيّ من ساعة الجهاز، مواقيت اليوم لمدينة مختارة
+/// (الخرطوم افتراضياً) بطريقة حساب وعامل عصر يختارهما المستخدم
+/// ويحفظان على هاتفه، بطاقات الصلوات والشروق بأجراس تنبيه تعمل،
+/// وقبلة ببوصلة مرسومة ودرجة محسوبة من المدينة المختارة وإرشاد
+/// مكتوب. التصميم المعتمد كما هو، وكل الحساب على الهاتف.
 class PrayerScreen extends StatefulWidget {
-  const PrayerScreen({super.key});
+  const PrayerScreen({super.key, this.citiesRepository});
+
+  /// مستودع المدن الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
+  final CitiesRepository? citiesRepository;
 
   @override
   State<PrayerScreen> createState() => _PrayerScreenState();
 }
 
 class _PrayerScreenState extends State<PrayerScreen> {
+  static const String _cityKey = 'hamish_prayer_city';
+  static const String _methodKey = 'hamish_prayer_method';
+  static const String _asrKey = 'hamish_prayer_asr_factor';
+
+  late final CitiesRepository _citiesRepository =
+      widget.citiesRepository ?? createCitiesRepository();
+
   Timer? _timer;
   DateTime _now = DateTime.now();
+  bool _loading = true;
+  bool _failed = false;
+  List<City> _cities = const <City>[];
+  City? _city;
+  CalculationMethod _method = CalculationMethod.egyptian;
+  int _asrFactor = 1;
   final Set<String> _alertsOn = <String>{
-    for (final p in kPrayerTimesSample.where((p) => p.isPrayer)) p.name,
+    'الفجر',
+    'الظهر',
+    'العصر',
+    'المغرب',
+    'العشاء',
   };
 
   @override
@@ -32,12 +57,89 @@ class _PrayerScreenState extends State<PrayerScreen> {
         setState(() => _now = DateTime.now());
       }
     });
+    unawaited(_load());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final cities = await loadCities(_citiesRepository);
+      String? savedCity;
+      String? savedMethod;
+      int? savedAsr;
+      try {
+        final prefs = await SharedPreferences.getInstance()
+            .timeout(const Duration(milliseconds: 300));
+        savedCity = prefs.getString(_cityKey);
+        savedMethod = prefs.getString(_methodKey);
+        savedAsr = prefs.getInt(_asrKey);
+      } on Object {
+        // بلا تفضيلات محفوظة نبدأ بالخرطوم والطريقة المصرية.
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _cities = cities;
+        _city = _pickCity(cities, savedCity);
+        _method = CalculationMethod.values.firstWhere(
+          (m) => m.name == savedMethod,
+          orElse: () => CalculationMethod.egyptian,
+        );
+        _asrFactor = savedAsr == 2 ? 2 : 1;
+        _loading = false;
+        _failed = cities.isEmpty;
+      });
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
+  /// المدينة المحفوظة إن وجدت، وإلا الخرطوم، وإلا أول مدينة.
+  City? _pickCity(List<City> cities, String? saved) {
+    if (cities.isEmpty) {
+      return null;
+    }
+    for (final city in cities) {
+      if ('${city.nameAr}|${city.countryAr}' == saved) {
+        return city;
+      }
+    }
+    for (final city in cities) {
+      if (city.nameAr.contains('الخرطوم')) {
+        return city;
+      }
+    }
+    return cities.first;
+  }
+
+  Future<void> _remember() async {
+    try {
+      final prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(milliseconds: 300));
+      final city = _city;
+      if (city != null) {
+        await prefs.setString(_cityKey, '${city.nameAr}|${city.countryAr}');
+      }
+      await prefs.setString(_methodKey, _method.name);
+      await prefs.setInt(_asrKey, _asrFactor);
+    } on Object {
+      // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
+    }
   }
 
   String _countdownLabel(Duration remaining) {
@@ -48,30 +150,208 @@ class _PrayerScreenState extends State<PrayerScreen> {
     return '${two(hours)}:${two(minutes)}:${two(seconds)}';
   }
 
+  Future<void> _chooseCity() async {
+    final chosen = await showModalBottomSheet<City>(
+      context: context,
+      backgroundColor: AppColors.paper,
+      isScrollControlled: true,
+      builder: (context) => _CityPicker(
+        cities: _cities,
+        selected: _city,
+      ),
+    );
+    if (chosen != null && mounted) {
+      setState(() => _city = chosen);
+      unawaited(_remember());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final next = nextPrayer(_now);
+    final city = _city;
+    if (_loading || _failed || city == null) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: MarginFrame(
+              marginLabel: 'المواقيت',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _failed
+                        ? 'تعذر تجهيز المواقيت على هاتفك، حاول مرة أخرى.'
+                        : 'لحظة هادئة… جارٍ تجهيز المواقيت على هاتفك.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.7,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  if (_failed) ...[
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: () => unawaited(_load()),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mosque,
+                          foregroundColor: AppColors.paper,
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: const Text('إعادة المحاولة'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final today = computePrayerDay(
+      city: city,
+      date: _now,
+      method: _method,
+      asrFactor: _asrFactor,
+    );
+    final tomorrow = computePrayerDay(
+      city: city,
+      date: _now.add(const Duration(days: 1)),
+      method: _method,
+      asrFactor: _asrFactor,
+    );
+    final next = nextPrayerEntry(_now, today, tomorrow);
     final remaining = next.at.difference(_now);
+    final qiblaDegrees = qiblaDegreesFor(city);
+
+    final settingsCard = MarginFrame(
+      marginLabel: 'المدينة والحساب',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'المدينة وطريقة الحساب',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 56,
+            child: OutlinedButton(
+              onPressed: () => unawaited(_chooseCity()),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.mosque,
+                side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: Text(
+                'المدينة: ${city.nameAr}، ${city.countryAr} · تغيير المدينة',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'طريقة الحساب',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.goldDark,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final method in CalculationMethod.values)
+                _ChoiceChip(
+                  label: method.nameAr,
+                  selected: _method == method,
+                  onTap: () {
+                    setState(() => _method = method);
+                    unawaited(_remember());
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'حساب العصر',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.goldDark,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _ChoiceChip(
+                label: 'الجمهور: ظل المثل',
+                selected: _asrFactor == 1,
+                onTap: () {
+                  setState(() => _asrFactor = 1);
+                  unawaited(_remember());
+                },
+              ),
+              _ChoiceChip(
+                label: 'الحنفية: ظل المثلين',
+                selected: _asrFactor == 2,
+                onTap: () {
+                  setState(() => _asrFactor = 2);
+                  unawaited(_remember());
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
 
     final timesColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle(
+        SectionTitle(
           title: 'مواقيت اليوم',
-          subtitle:
-              'أوقات نموذج، والحساب المحلي لمدينتك يدخل في موجة المواقيت.',
+          subtitle: 'مواقيت ${city.nameAr} اليوم بطريقة '
+              '${_method.nameAr}، محسوبة على هاتفك.',
         ),
-        for (final prayer in kPrayerTimesSample)
+        for (final entry in today)
           _PrayerRow(
-            prayer: prayer,
-            isNext: prayer.name == next.prayer.name,
-            alertOn: _alertsOn.contains(prayer.name),
-            onToggleAlert: prayer.isPrayer
+            entry: entry,
+            isNext: entry.name == next.name && entry.at.day == _now.day,
+            alertOn: _alertsOn.contains(entry.name),
+            onToggleAlert: entry.isPrayer
                 ? () => setState(() {
-                      if (_alertsOn.contains(prayer.name)) {
-                        _alertsOn.remove(prayer.name);
+                      if (_alertsOn.contains(entry.name)) {
+                        _alertsOn.remove(entry.name);
                       } else {
-                        _alertsOn.add(prayer.name);
+                        _alertsOn.add(entry.name);
                       }
                     })
                 : null,
@@ -79,31 +359,33 @@ class _PrayerScreenState extends State<PrayerScreen> {
       ],
     );
 
-    const qiblaColumn = Column(
+    final qiblaColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: const [
+      children: [
         SectionTitle(
           title: 'القبلة',
-          subtitle: 'درجة نموذج، وتحسب من موقعك على هاتفك في موجة المواقيت.',
+          subtitle: 'محسوبة من مدينة ${city.nameAr} على هاتفك.',
         ),
         MarginFrame(
           marginLabel: 'القبلة',
           child: Column(
             children: [
-              QiblaCompass(degrees: kQiblaDegreesSample),
-              SizedBox(height: 14),
+              QiblaCompass(degrees: qiblaDegrees),
+              const SizedBox(height: 14),
               Text(
-                'اتجاه القبلة 58 درجة من الشمال',
+                'اتجاه القبلة ${qiblaDegrees.round()} درجة من الشمال '
+                'نحو ${qiblaDirectionName(qiblaDegrees)} '
+                'من ${city.nameAr}',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
                 ),
               ),
-              SizedBox(height: 6),
-              Text(
+              const SizedBox(height: 6),
+              const Text(
                 'قف ووجه الهاتف أمامك، ثم در ببطء حتى يستقر سهم الكعبة '
                 'في الأعلى، فذلك وجهك إلى القبلة بإذن الله. '
                 'أبعد الهاتف عن الحديد والمغناطيس حتى لا تختل البوصلة.',
@@ -115,8 +397,6 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   color: AppColors.ink,
                 ),
               ),
-              SizedBox(height: 10),
-              SampleTag(label: 'درجة نموذج'),
             ],
           ),
         ),
@@ -157,12 +437,11 @@ class _PrayerScreenState extends State<PrayerScreen> {
                                 ),
                               ),
                             ),
-                            SampleTag(label: 'وقت نموذج'),
                           ],
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          next.prayer.name,
+                          next.name,
                           style: const TextStyle(
                             fontFamily: 'Amiri',
                             fontSize: 52,
@@ -171,7 +450,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                           ),
                         ),
                         Text(
-                          'عند الساعة ${next.prayer.clockLabel}',
+                          'عند الساعة ${next.clockLabel} في ${city.nameAr}',
                           style: const TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 17,
@@ -182,7 +461,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                         const SizedBox(height: 12),
                         Semantics(
                           label:
-                              'المتبقي على ${next.prayer.name} ${_countdownLabel(remaining)}',
+                              'المتبقي على ${next.name} ${_countdownLabel(remaining)}',
                           child: Text(
                             _countdownLabel(remaining),
                             style: const TextStyle(
@@ -205,13 +484,15 @@ class _PrayerScreenState extends State<PrayerScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 18),
+                  settingsCard,
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(flex: 6, child: timesColumn),
                         const SizedBox(width: 24),
-                        const Expanded(flex: 5, child: qiblaColumn),
+                        Expanded(flex: 5, child: qiblaColumn),
                       ],
                     )
                   else ...[
@@ -228,15 +509,209 @@ class _PrayerScreenState extends State<PrayerScreen> {
   }
 }
 
+/// شريحة اختيار بأسلوب شرائح الأذكار نفسه وهدف لمس كبير.
+class _ChoiceChip extends StatelessWidget {
+  const _ChoiceChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52, minWidth: 112),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.mosque : AppColors.paperWarm,
+            border: Border.all(
+              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+              width: 1.2,
+            ),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: selected ? AppColors.paper : AppColors.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// قائمة المدن من الأسفل ببحث مكتوب وأهداف لمس كبيرة.
+class _CityPicker extends StatefulWidget {
+  const _CityPicker({required this.cities, required this.selected});
+
+  final List<City> cities;
+  final City? selected;
+
+  @override
+  State<_CityPicker> createState() => _CityPickerState();
+}
+
+class _CityPickerState extends State<_CityPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim();
+    final visible = query.isEmpty
+        ? widget.cities
+        : widget.cities
+            .where(
+              (c) => c.nameAr.contains(query) || c.countryAr.contains(query),
+            )
+            .toList();
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'اختر مدينتك',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (value) => setState(() => _query = value),
+                style: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 17,
+                  color: AppColors.ink,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'ابحث باسم المدينة أو البلد',
+                  hintStyle: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    color: AppColors.goldDark,
+                  ),
+                  border: OutlineInputBorder(),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: AppColors.mosque, width: 1.6),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: visible.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'لا مدينة بهذا الاسم في القائمة.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final city = visible[index];
+                          final selectedCity = widget.selected;
+                          final selected = selectedCity != null &&
+                              city.nameAr == selectedCity.nameAr &&
+                              city.countryAr == selectedCity.countryAr;
+                          return Semantics(
+                            button: true,
+                            selected: selected,
+                            label: '${city.nameAr}، ${city.countryAr}',
+                            child: InkWell(
+                              onTap: () => Navigator.of(context).pop(city),
+                              child: Container(
+                                constraints:
+                                    const BoxConstraints(minHeight: 60),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.mist
+                                      : AppColors.paper,
+                                  border: const Border(
+                                    bottom: BorderSide(color: AppColors.gold),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${city.nameAr}، ${city.countryAr}',
+                                        style: const TextStyle(
+                                          fontFamily: 'IBMPlexSansArabic',
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    if (selected)
+                                      const HamishIconView(
+                                        icon: HamishIcon.check,
+                                        size: 24,
+                                        color: AppColors.mosque,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PrayerRow extends StatelessWidget {
   const _PrayerRow({
-    required this.prayer,
+    required this.entry,
     required this.isNext,
     required this.alertOn,
     required this.onToggleAlert,
   });
 
-  final PrayerTimeSample prayer;
+  final PrayerEntry entry;
   final bool isNext;
   final bool alertOn;
   final VoidCallback? onToggleAlert;
@@ -262,7 +737,7 @@ class _PrayerRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  prayer.name,
+                  entry.name,
                   style: const TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 25,
@@ -272,10 +747,10 @@ class _PrayerRow extends StatelessWidget {
                 ),
                 Text(
                   isNext
-                      ? 'الصلاة القادمة · وقت نموذج'
-                      : prayer.isPrayer
-                          ? 'وقت نموذج'
-                          : 'علامة وقت الشروق · نموذج',
+                      ? 'الصلاة القادمة'
+                      : entry.isPrayer
+                          ? 'محسوبة لمدينتك'
+                          : 'علامة وقت الشروق',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 13,
@@ -287,7 +762,7 @@ class _PrayerRow extends StatelessWidget {
             ),
           ),
           Text(
-            prayer.clockLabel,
+            entry.clockLabel,
             style: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 22,
@@ -301,8 +776,8 @@ class _PrayerRow extends StatelessWidget {
               button: true,
               selected: alertOn,
               label: alertOn
-                  ? 'تنبيه ${prayer.name} يعمل، اضغط لإسكاته'
-                  : 'تنبيه ${prayer.name} صامت، اضغط لتشغيله',
+                  ? 'تنبيه ${entry.name} يعمل، اضغط لإسكاته'
+                  : 'تنبيه ${entry.name} صامت، اضغط لتشغيله',
               child: InkWell(
                 onTap: onToggleAlert,
                 borderRadius: BorderRadius.circular(12),

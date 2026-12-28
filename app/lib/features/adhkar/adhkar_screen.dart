@@ -1,40 +1,151 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_counter.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// شاشة الأذكار: بطل ذكر الوقت، شرائح فئات، بطاقات أذكار بعدّاد لكل ذكر،
-/// وسبحة كاملة بعدّاد يعمل وأهداف وتصفير آمن.
+/// شاشة الأذكار مربوطة بالمستودع الحقيقي: بطل ذكر الوقت، شرائح
+/// الفئات الست، بطاقات أذكار حقيقية بتكرارها ومصدرها ودرجتها مكتوبة
+/// وعدّاد لكل ذكر، وسبحة كاملة بعدّاد يعمل وأهداف وتصفير آمن.
+/// التصميم المعتمد كما هو، والبيانات من أصل محلي على الهاتف.
 class AdhkarScreen extends StatefulWidget {
-  const AdhkarScreen({super.key});
+  const AdhkarScreen({super.key, this.repository});
+
+  /// مستودع الأذكار الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
+  final AdhkarRepository? repository;
 
   @override
   State<AdhkarScreen> createState() => _AdhkarScreenState();
 }
 
 class _AdhkarScreenState extends State<AdhkarScreen> {
-  int _categoryIndex = 0;
-  late DhikrSample _tasbihDhikr;
-  final Map<String, int> _cardCounts = <String, int>{};
+  late final AdhkarRepository _repository =
+      widget.repository ?? createAdhkarRepository();
+
+  bool _loading = true;
+  bool _failed = false;
+  Map<AdhkarCategory, List<Dhikr>> _byCategory =
+      const <AdhkarCategory, List<Dhikr>>{};
+  late AdhkarCategory _category;
+  Dhikr? _tasbihDhikr;
+  final Map<Object, int> _cardCounts = <Object, int>{};
 
   @override
   void initState() {
     super.initState();
-    _tasbihDhikr = dhikrOfTheTime(DateTime.now()).dhikr;
-    final hour = DateTime.now().hour;
-    _categoryIndex = hour >= 4 && hour < 12
-        ? 0
-        : hour >= 16 && hour < 22
-            ? 1
-            : 4;
+    _category = adhkarOfTheTime(DateTime.now()).category;
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final lists = await Future.wait<List<Dhikr>>(<Future<List<Dhikr>>>[
+        for (final category in kAdhkarCategoryOrder)
+          loadAdhkarCategory(_repository, category),
+      ]);
+      if (!mounted) {
+        return;
+      }
+      final byCategory = <AdhkarCategory, List<Dhikr>>{
+        for (var i = 0; i < kAdhkarCategoryOrder.length; i++)
+          kAdhkarCategoryOrder[i]: lists[i],
+      };
+      setState(() {
+        _byCategory = byCategory;
+        _loading = false;
+        _tasbihDhikr ??= _heroDhikr(byCategory);
+      });
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
+  /// ذكر البطل: أول ذكر في فئة الوقت، وإن خلت فأول ذكر متاح.
+  Dhikr? _heroDhikr(Map<AdhkarCategory, List<Dhikr>> byCategory) {
+    final heroCategory = adhkarOfTheTime(DateTime.now()).category;
+    final heroItems = byCategory[heroCategory] ?? const <Dhikr>[];
+    if (heroItems.isNotEmpty) {
+      return heroItems.first;
+    }
+    for (final category in kAdhkarCategoryOrder) {
+      final items = byCategory[category] ?? const <Dhikr>[];
+      if (items.isNotEmpty) {
+        return items.first;
+      }
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final hero = dhikrOfTheTime(DateTime.now());
-    final category = kAdhkarCategoriesSample[_categoryIndex];
+    if (_loading || _failed) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: MarginFrame(
+              marginLabel: 'الأذكار',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _failed
+                        ? 'تعذر تجهيز الأذكار على هاتفك، حاول مرة أخرى.'
+                        : 'لحظة هادئة… جارٍ تجهيز الأذكار على هاتفك.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.7,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  if (_failed) ...[
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: () => unawaited(_load()),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mosque,
+                          foregroundColor: AppColors.paper,
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: const Text('إعادة المحاولة'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final hero = adhkarOfTheTime(DateTime.now());
+    final heroDhikr = _heroDhikr(_byCategory);
+    final items = _byCategory[_category] ?? const <Dhikr>[];
+    final tasbihDhikr = _tasbihDhikr ?? heroDhikr;
 
     final listColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -44,33 +155,48 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            for (var i = 0; i < kAdhkarCategoriesSample.length; i++)
+            for (final category in kAdhkarCategoryOrder)
               _CategoryChip(
-                label: kAdhkarCategoriesSample[i].name,
-                selected: _categoryIndex == i,
-                onTap: () => setState(() => _categoryIndex = i),
+                label: adhkarCategoryLabel(category),
+                selected: _category == category,
+                onTap: () => setState(() => _category = category),
               ),
           ],
         ),
         const SizedBox(height: 16),
-        for (final item in category.items)
+        if (items.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'لا أذكار في هذه الفئة بعد.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ),
+        for (final item in items)
           _DhikrCard(
             item: item,
-            count: _cardCounts['${category.name}:${item.text}'] ?? 0,
-            inTasbih: _tasbihDhikr.text == item.text,
+            count: _cardCounts[item.id] ?? 0,
+            inTasbih: tasbihDhikr?.id == item.id,
             onCount: () => setState(() {
-              final key = '${category.name}:${item.text}';
-              _cardCounts[key] = (_cardCounts[key] ?? 0) + 1;
+              _cardCounts[item.id] = (_cardCounts[item.id] ?? 0) + 1;
             }),
             onSendToTasbih: () => setState(() => _tasbihDhikr = item),
           ),
       ],
     );
 
-    final tasbih = TasbihCounter(
-      dhikrText: _tasbihDhikr.text,
-      initialTarget: _tasbihDhikr.target,
-    );
+    final tasbih = tasbihDhikr == null
+        ? const SizedBox.shrink()
+        : TasbihCounter(
+            dhikrText: tasbihDhikr.text,
+            initialTarget: tasbihDhikr.repeat < 1 ? 1 : tasbihDhikr.repeat,
+          );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -83,12 +209,13 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _HeroDhikr(
-                    title: hero.title,
-                    dhikr: hero.dhikr,
-                    onUseInTasbih: () =>
-                        setState(() => _tasbihDhikr = hero.dhikr),
-                  ),
+                  if (heroDhikr != null)
+                    _HeroDhikr(
+                      title: hero.title,
+                      dhikr: heroDhikr,
+                      onUseInTasbih: () =>
+                          setState(() => _tasbihDhikr = heroDhikr),
+                    ),
                   if (wide)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,11 +254,12 @@ class _HeroDhikr extends StatelessWidget {
   });
 
   final String title;
-  final DhikrSample dhikr;
+  final Dhikr dhikr;
   final VoidCallback onUseInTasbih;
 
   @override
   Widget build(BuildContext context) {
+    final sourceLine = dhikrSourceLine(dhikr);
     return MarginFrame(
       marginLabel: title,
       child: Column(
@@ -156,7 +284,6 @@ class _HeroDhikr extends StatelessWidget {
                   ),
                 ),
               ),
-              const SampleTag(),
             ],
           ),
           const SizedBox(height: 12),
@@ -173,7 +300,10 @@ class _HeroDhikr extends StatelessWidget {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              dhikr.note,
+              sourceLine.isEmpty
+                  ? repeatLabel(dhikr.repeat)
+                  : '${repeatLabel(dhikr.repeat)} · $sourceLine',
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
@@ -266,7 +396,7 @@ class _DhikrCard extends StatelessWidget {
     required this.onSendToTasbih,
   });
 
-  final DhikrSample item;
+  final Dhikr item;
   final int count;
   final bool inTasbih;
   final VoidCallback onCount;
@@ -274,7 +404,9 @@ class _DhikrCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final done = count >= item.target;
+    final target = item.repeat < 1 ? 1 : item.repeat;
+    final done = count >= target;
+    final sourceLine = dhikrSourceLine(item);
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
@@ -301,8 +433,10 @@ class _DhikrCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             done
-                ? 'أتممت هذا الذكر: $count من ${item.target} · ${item.note}'
-                : 'عددك $count من ${item.target} · ${item.note}',
+                ? 'أتممت هذا الذكر: $count من $target'
+                    '${sourceLine.isEmpty ? '' : ' · $sourceLine'}'
+                : 'عددك $count من $target · يكرر ${repeatLabel(item.repeat)}'
+                    '${sourceLine.isEmpty ? '' : ' · $sourceLine'}',
             style: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,

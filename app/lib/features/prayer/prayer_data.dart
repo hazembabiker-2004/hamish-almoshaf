@@ -1,51 +1,56 @@
-/// بيانات نموذج لهيكل المواقيت: أوقات ثابتة موسومة «نموذج» حتى يدخل
-/// الحساب المحلي لمدينة المستخدم في موجة المواقيت الحقيقية.
-/// العد التنازلي حيّ من ساعة الجهاز إلى أقرب وقت نموذج قادم.
-class PrayerTimeSample {
-  const PrayerTimeSample({
+/// نماذج عرض المواقيت الحقيقية: صلاة أو علامة شروق بوقتها المحسوب
+/// محلياً لمدينة المستخدم، وأسماء طرق الحساب وعامل العصر وجهات
+/// القبلة مكتوبة بالعربية فلا يعتمد المعنى على رمز وحده.
+library;
+
+/// موعد واحد في يوم محسوب: صلاة، أو الشروق علامة وقت لا صلاة.
+class PrayerEntry {
+  const PrayerEntry({
     required this.name,
-    required this.hour,
-    required this.minute,
+    required this.at,
     required this.isPrayer,
   });
 
   final String name;
-  final int hour;
-  final int minute;
+  final DateTime at;
 
   /// الشروق علامة وقت لا صلاة، فيعامل بلا جرس تنبيه صلاة.
   final bool isPrayer;
 
   String get clockLabel {
-    final h = hour.toString().padLeft(2, '0');
-    final m = minute.toString().padLeft(2, '0');
+    final h = at.hour.toString().padLeft(2, '0');
+    final m = at.minute.toString().padLeft(2, '0');
     return '$h:$m';
   }
-
-  DateTime onDay(DateTime day) =>
-      DateTime(day.year, day.month, day.day, hour, minute);
 }
 
-const List<PrayerTimeSample> kPrayerTimesSample = [
-  PrayerTimeSample(name: 'الفجر', hour: 4, minute: 35, isPrayer: true),
-  PrayerTimeSample(name: 'الشروق', hour: 5, minute: 55, isPrayer: false),
-  PrayerTimeSample(name: 'الظهر', hour: 12, minute: 10, isPrayer: true),
-  PrayerTimeSample(name: 'العصر', hour: 15, minute: 30, isPrayer: true),
-  PrayerTimeSample(name: 'المغرب', hour: 18, minute: 5, isPrayer: true),
-  PrayerTimeSample(name: 'العشاء', hour: 19, minute: 25, isPrayer: true),
-];
-
-/// الصلاة القادمة ووقتها، وإن مضت صلوات اليوم ففجر الغد.
-({PrayerTimeSample prayer, DateTime at}) nextPrayer(DateTime now) {
-  for (final prayer in kPrayerTimesSample.where((p) => p.isPrayer)) {
-    final at = prayer.onDay(now);
-    if (at.isAfter(now)) {
-      return (prayer: prayer, at: at);
+/// الصلاة القادمة من مواقيت اليوم، وإن مضت صلوات اليوم ففجر الغد
+/// من مواقيت الغد المحسوبة بنفس المدينة والطريقة.
+PrayerEntry nextPrayerEntry(
+  DateTime now,
+  List<PrayerEntry> today,
+  List<PrayerEntry> tomorrow,
+) {
+  for (final entry in today.where((e) => e.isPrayer)) {
+    if (entry.at.isAfter(now)) {
+      return entry;
     }
   }
-  final fajr = kPrayerTimesSample.first;
-  return (prayer: fajr, at: fajr.onDay(now.add(const Duration(days: 1))));
+  return tomorrow.firstWhere((e) => e.isPrayer);
 }
 
-/// درجة قبلة نموذج لعرض البوصلة، والحساب الحقيقي من موقع المستخدم لاحقاً.
-const double kQiblaDegreesSample = 58;
+/// اسم جهة القبلة مكتوباً من درجتها من الشمال، بثماني جهات.
+String qiblaDirectionName(double degrees) {
+  const names = <String>[
+    'الشمال',
+    'الشمال الشرقي',
+    'الشرق',
+    'الجنوب الشرقي',
+    'الجنوب',
+    'الجنوب الغربي',
+    'الغرب',
+    'الشمال الغربي',
+  ];
+  final index = ((degrees % 360) / 45).round() % 8;
+  return names[index];
+}
