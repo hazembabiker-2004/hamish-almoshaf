@@ -2,38 +2,40 @@ package app.hamishalmushaf.quran.push
 
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import app.hamishalmushaf.quran.MainActivity
 import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.notifications.NotificationChannels
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 
 /**
- * استقبال دفع Firebase Cloud Messaging.
+ * استقبال دفع Firebase Cloud Messaging فعلياً.
  *
- * مهيأ بقرار حازم ويعمل عند وصول google-services.json وإعادة
- * البناء به (عندها تدخل تبعية firebase-messaging من Gradle
- * شرطياً). بدونه لا يصل دفع ويبقى التطبيق كاملاً محلياً.
+ * تدخل هذه النسخة البناء فقط عند وجود google-services.json محلياً
+ * خارج Git (عندها تدخل تبعية firebase-messaging وموارد
+ * google_app_id وغيرها). بدونه يستبدلها البناء بالبديل في
+ * src/noFirebase فلا تنكسر الترجمة ويبقى التطبيق كاملاً محلياً.
  * يعرض الإشعار على قناة المناسبات المحلية نفسها فلا يكسر
- * الإشعارات المحلية ولا يكررها.
+ * الإشعارات المحلية ولا يكررها. رسائل notification في الخلفية
+ * يعرضها النظام بنفسه على القناة الافتراضية في المانيفست، وهذه
+ * الخدمة تعالج ما يصل التطبيق في المقدمة ورسائل البيانات.
  */
-class HamishPushService : Service() {
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val extras = intent?.extras
-        val title = extras?.getString("gcm.notification.title")
-            ?: extras?.getString("title")
-        val body = extras?.getString("gcm.notification.body")
-            ?: extras?.getString("body")
+class HamishPushService : FirebaseMessagingService() {
+    override fun onMessageReceived(message: RemoteMessage) {
+        val title = message.notification?.title ?: message.data["title"]
+        val body = message.notification?.body ?: message.data["body"]
         if (!title.isNullOrBlank() || !body.isNullOrBlank()) {
             show(title ?: "هامش المصحف", body ?: "")
         }
-        stopSelf(startId)
-        return START_NOT_STICKY
+    }
+
+    override fun onNewToken(token: String) {
+        // لا خادم خاصاً بنا يرسل إليه الرمز: الاشتراك في مواضيع
+        // المناسبات والتحديثات وحده طريق الإرسال، فلا يحفظ الرمز
+        // ولا يرسل إلى أي جهة.
     }
 
     private fun show(title: String, body: String) {

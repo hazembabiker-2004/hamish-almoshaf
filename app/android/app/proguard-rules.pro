@@ -73,3 +73,16 @@
 # غير موجودة في الحزمة عمداً ويتحقق الكود من وجودها وقت التشغيل.
 -dontwarn androidx.window.extensions.**
 -dontwarn androidx.window.sidecar.**
+
+# Firebase Cloud Messaging (يدخل فقط مع google-services.json محلياً):
+# المكوّنات تكتشف بالانعكاس من meta-data في المانيفست
+# (ComponentDiscoveryService) ومزوّد التهيئة وخدمة الرسائل
+# ومستقبل IID تناديها Play services بالاسم، فتبقى كلها.
+-keep class com.google.firebase.provider.FirebaseInitProvider { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.firebase.messaging.FirebaseMessagingService { *; }
+-keep class com.google.firebase.iid.FirebaseInstanceIdReceiver { *; }
+-keep class app.hamishalmushaf.quran.push.HamishPushService { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+-dontwarn com.google.android.datatransport.**

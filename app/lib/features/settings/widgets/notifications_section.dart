@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart'
     show arabicDigits;
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
+import 'package:hamish_almushaf/core/push/push_service.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وورد ورمضان
 /// (قبل الإفطار وعنده وقبل الإمساك وعنده) وأوقاتها ودقائق
@@ -22,10 +24,14 @@ class NotificationsSection extends StatefulWidget {
     super.key,
     this.service,
     this.citiesRepository,
+    this.pushService,
   });
 
   /// خدمة الإشعارات يمررها الهيكل؛ بلا تمرير تنشأ هنا.
   final NotificationsService? service;
+
+  /// خدمة دفع Firebase؛ بلا تمرير تنشأ هنا.
+  final PushService? pushService;
 
   /// مستودع المدن لقراءة اختيار المواقيت المحفوظ؛ يمرره الهيكل.
   final CitiesRepository? citiesRepository;
@@ -46,6 +52,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
   ScheduleResult? _scheduleResult;
   SavedPrayerChoice? _choice;
   bool _ramadanManualTrial = false;
+  bool _pushEnabled = false;
+  PushState? _pushState;
   bool _busy = false;
   String? _note;
 
@@ -98,7 +106,27 @@ class _NotificationsSectionState extends State<NotificationsSection>
       _choice = choice;
       _ramadanManualTrial = ramadanManualTrial;
     });
+    unawaited(_loadPush());
     await _reloadStatus();
+  }
+
+  Future<void> _loadPush() async {
+    bool pushEnabled = false;
+    PushState pushState = PushState.unavailable;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      pushEnabled = prefs.getBool('push_enabled') ?? false;
+      pushState = await (widget.pushService ?? PushService()).state();
+    } on Object {
+      pushEnabled = false;
+      pushState = PushState.unavailable;
+    }
+    if (mounted) {
+      setState(() {
+        _pushEnabled = pushEnabled;
+        _pushState = pushState;
+      });
+    }
   }
 
   Future<void> _reloadStatus() async {
@@ -163,6 +191,44 @@ class _NotificationsSectionState extends State<NotificationsSection>
         _note = 'تعذر تطبيق الإشعارات على هذا الجهاز الآن، حاول مرة أخرى.';
       });
     }
+  }
+
+  /// تفعيل دفع Firebase أو إيقافه: الإذن يطلب عند التفعيل
+  /// فقط، والاشتراك في مواضيع المناسبات والتحديثات.
+  Future<void> _applyPush(bool value) async {
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    final PushService push = widget.pushService ?? PushService();
+    bool ok = false;
+    try {
+      ok = value ? await push.enable() : await push.disable();
+      if (ok) {
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('push_enabled', value);
+      }
+    } on Object {
+      ok = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _busy = false;
+      if (ok) {
+        _pushEnabled = value;
+        _note = value
+            ? 'فعّلنا إشعارات المناسبات والتحديثات.'
+            : 'أوقفنا إشعارات المناسبات والتحديثات.';
+      } else {
+        _note = value
+            ? 'تعذر تفعيل إشعارات المناسبات والتحديثات الآن؛ '
+                'تأكد من إذن الإشعارات وحاول مرة أخرى.'
+            : 'تعذر إيقاف إشعارات المناسبات والتحديثات الآن، '
+                'حاول مرة أخرى.';
+      }
+    });
   }
 
   Future<void> _pickTime(
@@ -390,6 +456,22 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                       _testButton(NotificationCategory.ramadan),
                     ],
+                    _categoryRow(
+                      icon: HamishIcon.star,
+                      title: 'المناسبات والتحديثات',
+                      explanation: _pushState == PushState.ready
+                          ? 'إشعارات تصل هاتفك في المناسبات '
+                              'الإسلامية وعند صدور تحديث مهم '
+                              'للتطبيق، ولا يطلب إذنها إلا عند '
+                              'تفعيلك لها.'
+                          : 'إشعارات المناسبات الإسلامية وتحديثات '
+                              'التطبيق غير مهيأة في هذه النسخة بعد، '
+                              'وتنبيهاتك المحلية تعمل كما هي.',
+                      enabled: _pushEnabled,
+                      onChanged: _pushState == PushState.ready
+                          ? (bool value) => unawaited(_applyPush(value))
+                          : (bool value) {},
+                    ),
                     ..._warnings(settings),
                     if (_note != null) ...<Widget>[
                       const SizedBox(height: 12),
