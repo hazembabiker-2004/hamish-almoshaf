@@ -73,7 +73,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     if (!hasGoogleServices) {
         sourceSets {
             getByName("main") {
-                kotlin.filter.exclude("**/push/HamishPushService.kt")
+                kotlin.excludes.add("**/push/HamishPushService.kt")
                 kotlin.directories.add("src/noFirebase/kotlin")
             }
         }
