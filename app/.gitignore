@@ -52,3 +52,8 @@ android/.cxx/
 *.aab
 *.apks
 *.idsig
+
+# قاعدة بذرة المصحف المولّدة وقت البناء — لا تدخل Git أبداً
+# (المولّد والبصمات في المستودع، والنص والقاعدة خارجه)
+assets/quran_seed.db.gz
+assets/quran_seed.db

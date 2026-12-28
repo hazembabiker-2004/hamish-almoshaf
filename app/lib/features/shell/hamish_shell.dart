@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
@@ -35,6 +36,10 @@ class _HamishShellState extends State<HamishShell> {
   static const String _introSeenKey = 'hamish_intro_seen';
 
   bool _introDone = false;
+
+  /// مستودعا بيانات المصحف والمستخدم ينشآن مرة واحدة لعمر الهيكل.
+  late final QuranRepository _quranRepository = SqliteQuranRepository.app();
+  late final UserRepository _userRepository = SqliteUserRepository.app();
 
   /// null حتى تُقرأ حالة الإنترو المحفوظة؛ عندها يبدأ الإنترو فوراً.
   bool? _fullIntro;
@@ -217,7 +222,10 @@ class _HamishShellState extends State<HamishShell> {
         onOpenReciters: () => _selectDoor(2),
         onOpenSettings: _openSettings,
       ),
-      const MushafScreen(),
+      MushafScreen(
+        repository: _quranRepository,
+        userRepository: _userRepository,
+      ),
       const RecitersScreen(),
       const AdhkarScreen(),
       const PrayerScreen(),
@@ -240,7 +248,10 @@ class _HamishShellState extends State<HamishShell> {
               color: AppColors.paper,
               child: _PageEntry(
                 entryToken: _settingsEntryToken,
-                child: SettingsScreen(onBack: _closeSettings),
+                child: SettingsScreen(
+                  onBack: _closeSettings,
+                  repository: _quranRepository,
+                ),
               ),
             ),
           ),

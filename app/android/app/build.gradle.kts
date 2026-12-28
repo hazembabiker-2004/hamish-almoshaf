@@ -26,6 +26,12 @@ android {
         versionName = flutter.versionName
     }
 
+    // أصل بذرة المصحف مضغوط gzip أصلاً: لا يعاد ضغطه في الحزمة
+    // حتى يبقى حجم التنزيل 653,855 بايت كما قيس (TANZIL_SLICE.md §9.3).
+    aaptOptions {
+        noCompress += "gz"
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

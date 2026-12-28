@@ -1,51 +1,8 @@
-/// بيانات نموذج لهيكل المصحف في الموجة الأولى.
-/// الفهرس مختصر موسوم «نموذج»، وآيات قصار السور المعروضة نصها الحقيقي،
-/// وبقية السور تدخل مع نص المصحف الكامل المراجع في موجة لاحقة.
-class SurahSample {
-  const SurahSample({
-    required this.number,
-    required this.name,
-    required this.ayahCount,
-    required this.revelation,
-  });
-
-  final int number;
-  final String name;
-  final int ayahCount;
-  final String revelation;
-}
-
-const List<SurahSample> kSurahIndexSample = [
-  SurahSample(number: 1, name: 'الفاتحة', ayahCount: 7, revelation: 'مكية'),
-  SurahSample(number: 2, name: 'البقرة', ayahCount: 286, revelation: 'مدنية'),
-  SurahSample(number: 3, name: 'آل عمران', ayahCount: 200, revelation: 'مدنية'),
-  SurahSample(number: 4, name: 'النساء', ayahCount: 176, revelation: 'مدنية'),
-  SurahSample(number: 5, name: 'المائدة', ayahCount: 120, revelation: 'مدنية'),
-  SurahSample(number: 6, name: 'الأنعام', ayahCount: 165, revelation: 'مكية'),
-  SurahSample(number: 7, name: 'الأعراف', ayahCount: 206, revelation: 'مكية'),
-  SurahSample(number: 8, name: 'الأنفال', ayahCount: 75, revelation: 'مدنية'),
-  SurahSample(number: 9, name: 'التوبة', ayahCount: 129, revelation: 'مدنية'),
-  SurahSample(number: 10, name: 'يونس', ayahCount: 109, revelation: 'مكية'),
-  SurahSample(number: 11, name: 'هود', ayahCount: 123, revelation: 'مكية'),
-  SurahSample(number: 12, name: 'يوسف', ayahCount: 111, revelation: 'مكية'),
-  SurahSample(number: 18, name: 'الكهف', ayahCount: 110, revelation: 'مكية'),
-  SurahSample(number: 19, name: 'مريم', ayahCount: 98, revelation: 'مكية'),
-  SurahSample(number: 20, name: 'طه', ayahCount: 135, revelation: 'مكية'),
-  SurahSample(number: 36, name: 'يس', ayahCount: 83, revelation: 'مكية'),
-  SurahSample(number: 55, name: 'الرحمن', ayahCount: 78, revelation: 'مدنية'),
-  SurahSample(number: 56, name: 'الواقعة', ayahCount: 96, revelation: 'مكية'),
-  SurahSample(number: 67, name: 'الملك', ayahCount: 30, revelation: 'مكية'),
-  SurahSample(number: 78, name: 'النبأ', ayahCount: 40, revelation: 'مكية'),
-  SurahSample(number: 87, name: 'الأعلى', ayahCount: 19, revelation: 'مكية'),
-  SurahSample(number: 93, name: 'الضحى', ayahCount: 11, revelation: 'مكية'),
-  SurahSample(number: 94, name: 'الشرح', ayahCount: 8, revelation: 'مكية'),
-  SurahSample(number: 97, name: 'القدر', ayahCount: 5, revelation: 'مكية'),
-  SurahSample(number: 103, name: 'العصر', ayahCount: 3, revelation: 'مكية'),
-  SurahSample(number: 108, name: 'الكوثر', ayahCount: 3, revelation: 'مكية'),
-  SurahSample(number: 112, name: 'الإخلاص', ayahCount: 4, revelation: 'مكية'),
-  SurahSample(number: 113, name: 'الفلق', ayahCount: 5, revelation: 'مكية'),
-  SurahSample(number: 114, name: 'الناس', ayahCount: 6, revelation: 'مكية'),
-];
+/// بيانات نموذج باقية لهياكل لم تدخل شريحة بيانات المصحف بعد:
+/// آيات قصار السور لهيكل «القرآن المعلم» في شاشة القراء، وشرح تفسير
+/// نموذج، ومعاني كلمات نموذج. شاشة المصحف والبحث تقرآن الآن من
+/// مستودع بيانات Tanzil الحقيقي، لا من هذا الملف.
+library;
 
 /// آيات حقيقية للسور القصيرة المعروضة في هيكل الصفحة.
 const Map<int, List<String>> kAyahsSample = {

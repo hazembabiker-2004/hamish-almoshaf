@@ -7,23 +7,41 @@ environment:
   sdk: ">=3.5.0 <4.0.0"
   flutter: ">=3.24.0"
 
-# تبعيات أقل ما يمكن في هذه الشريحة: بلا Supabase وبلا Firebase.
+# تبعيات أقل ما يمكن: بلا Supabase وبلا Firebase في هذه الشريحة.
 # shared_preferences لحالة الإنترو/الإعدادات المحلية فقط.
+# طبقة بيانات المصحف (TANZIL_SLICE.md §9.1): sqflite لقاعدة البذرة
+# للقراءة فقط وقاعدة المستخدم المنفصلة، وpath_provider لمجلد دعم
+# التطبيق، وcrypto لبصمة SHA-256 للبذرة.
+# قياس فرق الحجم 2026-12-28 (arm64 release، بلا Gradle لعطل daemon
+# الموثق): libapp.so مجرّدة 5,506,008 قبل و5,571,544 بعد استيراد
+# طبقة البيانات = +65,536؛ dex ملحقي sqflite_android وjni_flutter
+# مجمّعاً بـd8 = 51,632 خاماً ونحو 24,035 مضغوطاً؛ path_provider_android
+# بلا كود أصلي ومكتبة jni موجودة أصلاً. المجموع التقديري للتبعيات
+# والطبقة نحو +89,571، ومع أصل البذرة 653,855 يصير APK اليدوي
+# 21,831,046 نحو 22,574,472، تحت الهدف 24.0MB والسقف 25MB.
 dependencies:
+  crypto: ^3.0.8
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  path_provider: ^2.1.7
   shared_preferences: ^2.3.2
+  sqflite: ^2.4.8
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # للاختبارات على المضيف فقط، لا يدخل حزمة التطبيق.
+  sqflite_common_ffi: ^2.4.8
 
 flutter:
   uses-material-design: true
   assets:
     - assets/licenses/
+    # قاعدة بذرة المصحف المضغوطة: تولّد وقت البناء بـ
+    # tool/build_quran_seed.py ولا تدخل Git (انظر .gitignore).
+    - assets/quran_seed.db.gz
   fonts:
     - family: Amiri
       fonts:
