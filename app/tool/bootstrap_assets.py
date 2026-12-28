@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import math
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -81,8 +82,15 @@ def fetch_fonts() -> None:
     for local_name, remote_path, unicodes in FONTS:
         url = f"{BASE}/{remote_path}"
         print(f"جلب {local_name} من {url}")
-        with urllib.request.urlopen(url, timeout=60) as response:
-            data = response.read()
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as response:
+                    data = response.read()
+                break
+            except Exception:
+                if attempt == 4:
+                    raise
+                time.sleep(5 * (attempt + 1))
         font = TTFont(io.BytesIO(data))
         options = subset.Options(
             flavor=None,
