@@ -70,12 +70,14 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
-    if (!hasGoogleServices) {
-        sourceSets {
-            getByName("main") {
-                kotlin.excludes.add("**/push/HamishPushService.kt")
-                kotlin.directories.add("src/noFirebase/kotlin")
-            }
+    // HamishPushService في src/firebase لا يدخل إلا مع Firebase،
+    // وبدونه يدخل البديل من src/noFirebase.
+    sourceSets {
+        getByName("main") {
+            kotlin.directories.add(
+                if (hasGoogleServices) "src/firebase/kotlin"
+                else "src/noFirebase/kotlin"
+            )
         }
     }
 
