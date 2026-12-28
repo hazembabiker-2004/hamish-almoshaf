@@ -253,6 +253,16 @@
         <!-- دفع Firebase: مهيأ بقرار حازم، يعمل عند وصول
              google-services.json وإعادة البناء به، وبدونه يبقى
              التطبيق كاملاً بالإشعارات المحلية. لا مفتاح في Git. -->
+        <!-- لا تهيئة Firebase عند إقلاع التطبيق أبداً: مزوّد
+             التهيئة التلقائية معطّل، والتهيئة يدوية عند تفعيل
+             المستخدم للمناسبات والتحديثات فقط، فلا يعطل أي
+             خلل فيها فتح التطبيق. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            android:exported="false"
+            android:enabled="false"
+            tools:replace="android:enabled"/>
         <service
             android:name=".push.HamishPushService"
             android:exported="false">
