@@ -7,8 +7,8 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 
-/// الأذونات بحالتها الحقيقية من المنصة: موقع تقريبي اختياري،
-/// إشعارات ومنبهات دقيقة، تخزين عام، حساس اتجاه، وأذونات
+/// الأذونات بحالتها الحقيقية من المنصة: إشعارات ومنبهات
+/// دقيقة، تخزين عام، حساس اتجاه، وأذونات
 /// التركيز الصارم الستة، كل واحد مشروحاً قبل أي طلب وله زر
 /// يفتح صفحته الصحيحة في إعدادات النظام.
 ///
@@ -37,14 +37,6 @@ class _PermissionsSectionState extends State<PermissionsSection>
 
   static const List<(AppPermission, HamishIcon, String, String, String)>
       _items = [
-    (
-      AppPermission.coarseLocation,
-      HamishIcon.compass,
-      'الموقع التقريبي (اختياري)',
-      'يعرف مدينتك لمواقيت الصلاة والقبلة. بدونه تختار '
-          'مدينتك بنفسك.',
-      'فتح صفحة الموقع في الإعدادات',
-    ),
     (
       AppPermission.notifications,
       HamishIcon.lantern,
@@ -336,7 +328,6 @@ class _FocusPermissionsCard extends StatelessWidget {
   static const List<AppPermission> _focusPermissions = <AppPermission>[
     AppPermission.focusUsageAccess,
     AppPermission.focusOverlay,
-    AppPermission.focusWindowGuard,
     AppPermission.focusDoNotDisturb,
     AppPermission.focusNotifications,
     AppPermission.focusExactAlarms,
@@ -490,6 +481,4 @@ String _focusExplanation(FocusPermission focus) => switch (focus) {
       FocusPermission.notifications => 'ينبهك عند انتهاء وقت التركيز.',
       FocusPermission.exactAlarms => 'ينهي التركيز في وقته تماماً.',
       FocusPermission.boot => 'يكمل جلستك بعد إعادة تشغيل الهاتف.',
-      FocusPermission.windowGuard =>
-        'يراقب فتح التطبيقات المحجوبة وقت التركيز.',
     };

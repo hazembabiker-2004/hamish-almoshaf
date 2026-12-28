@@ -4,13 +4,9 @@
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- موقع تقريبي اختياري وحده لمدينة المواقيت والقبلة إن منحه
-         المستخدم من إعدادات النظام؛ لا موقع دقيق أبداً، ولا
-         كاميرا ولا ميكروفون ولا جهات اتصال في هذا التطبيق.
-         فحص حالته وفتح صفحته من قناة الأذونات في الإعدادات،
-         ولا يطلب عند فتح التطبيق. -->
-    <uses-permission
-        android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- لا إذن موقع في هذا التطبيق أبداً: المدينة تختار يدوياً
+         لمواقيت الصلاة والقبلة، ولا كاميرا ولا ميكروفون ولا
+         جهات اتصال. -->
     <!-- استمرار صوت التلاوة والشاشة مطفأة وفي الخلفية. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- خدمة تشغيل التلاوة الأمامية بإشعار تحكمها (تشغيل
@@ -63,11 +59,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-    <!-- اختياري: إشعار ملء الشاشة بديلاً إن سحب إذن الظهور أثناء
-         جلسة التركيز. Android 14+ يقصره على الاتصال والمنبه،
-         والكود يتحقق بـcanUseFullScreenIntent ويسقط إلى إشعار
-         عالٍ بدونه، فحذفه عند مراجعة المتجر لا يكسر شيئاً. -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <!-- لا إشعار ملء شاشة: إن سحب إذن الظهور أثناء جلسة التركيز
+         ظهر إشعار عالٍ يفتح شاشة التركيز عند ضغطه فقط، بصدق
+         وبلا ادعاء حجب كامل بلا إذن الظهور. -->
     <application
         android:label="هامش المصحف"
         android:name="${applicationName}"
@@ -95,12 +89,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- ودجتات الشاشة الرئيسية الستة: exported=true لأن مشغّل
+        <!-- ودجتات الشاشة الرئيسية السبعة: exported=true لأن مشغّل
              الشاشة الرئيسية يرسل إليها، وlabel عربي في منتقي
              الودجتات، وتحديث دوري ٣٠ دقيقة من ملفات xml بلا عدّ
              ثوانٍ حيّ ولا شاشة قفل. النقر يفتح MainActivity مع
              extra باسم hamish_section (prayer/mushaf/adhkar/
-             reciters/ayah/qibla) فيوجهه الهيكل إلى بابه. -->
+             reciters/ayah/qibla/ramadan) فيوجهه الهيكل إلى بابه. -->
         <receiver
             android:name=".widgets.PrayerWidgetProvider"
             android:exported="true"
@@ -171,6 +165,17 @@
              ومستقبل إقلاع النظام وتحديث التطبيق وتغيير الساعة
              (بثوث محمية لا ترسلها التطبيقات الأخرى). -->
         <receiver
+            android:name=".widgets.RamadanWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ramadan_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ramadan_info"/>
+        </receiver>
+        <receiver
             android:name=".notifications.NotificationReceiver"
             android:exported="false"/>
         <receiver
@@ -194,7 +199,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Strict focus mode: watches the foreground app during a user-started timed session and shows a full-screen focus shield over user-selected distracting apps; calls, emergency, alarms and prayer times are never blocked."/>
         </service>
-        <!-- صفحة الحجب الكاملة فوق المحظور بأي طريق فتح؛
+        <!-- صفحة الحجب الكاملة فوق المحظور عند رصده مفتوحاً؛
              لا تقسم ولا تصغر فتغطي الشاشة كلها دائماً. -->
         <activity
             android:name=".focus.FocusShieldActivity"
@@ -206,22 +211,9 @@
             android:taskAffinity="app.hamishalmushaf.quran.focus"
             android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
-        <!-- حارس نوافذ التركيز الاختياري: يرى المحظور في
-             نصف الشاشة أو نافذة صغيرة أو من إشعار أو رابط
-             لحظة ظهوره فيغلقه بصفحة الحجب، بلا قراءة محتوى
-             أي تطبيق. يفعله المستخدم بنفسه من الإعدادات. -->
-        <service
-            android:name=".focus.FocusAccessibilityService"
-            android:exported="true"
-            android:label="@string/focus_window_guard_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService"/>
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/focus_accessibility_service"/>
-        </service>
+        <!-- لا خدمة إمكانية وصول في هذا التطبيق أبداً: حجب
+             التركيز بمعرفة التطبيق المفتوح والظهور فوقه فقط،
+             وحد نصف الشاشة موثق بصدق في lib/core/focus. -->
         <!-- منبه انتهاء وقت التركيز يرفع الحظر وينبه ولو أغلق التطبيق. -->
         <receiver
             android:name=".focus.FocusEndReceiver"
@@ -258,6 +250,19 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"/>
         </provider>
+        <!-- دفع Firebase: مهيأ بقرار حازم، يعمل عند وصول
+             google-services.json وإعادة البناء به، وبدونه يبقى
+             التطبيق كاملاً بالإشعارات المحلية. لا مفتاح في Git. -->
+        <service
+            android:name=".push.HamishPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="hamish_ramadan"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

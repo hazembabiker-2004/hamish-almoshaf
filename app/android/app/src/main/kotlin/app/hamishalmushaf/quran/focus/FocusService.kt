@@ -3,8 +3,10 @@ package app.hamishalmushaf.quran.focus
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -12,26 +14,38 @@ import android.os.HandlerThread
 import android.os.IBinder
 
 /**
- * الخدمة الأمامية التي تراقب النوافذ الظاهرة أثناء التركيز.
+ * الخدمة الأمامية التي تراقب التطبيق المفتوح أثناء التركيز،
+ * بمعرفة التطبيق المفتوح والظهور فوقه فقط، وبلا أي خدمة
+ * إمكانية وصول في هذا التطبيق أبداً.
  *
  * تعرف الظاهر من أحداث UsageStats بدورة حياة كل نشاط لا
  * بآخر مستأنف فقط: المستأنف ظاهر، والموقوف مؤقتاً بلا
  * إيقاف كامل ظاهر أيضاً (نصف شاشة ثانٍ، نافذة صغيرة، صورة
- * داخل صورة، أو تحت ستارة إشعارات)، والموقوف كاملاً غائب.
- * فإذا كان أي ظاهر من المحظورين أغلق بشاشة الحجب مهما كان
- * طريق فتحه: أيقونة أو إشعار أو رابط أو أخيرة أو تقسيم.
- * وحارس النوافذ [FocusAccessibilityService] إن فعّله
- * المستخدم يغلق اللحظة نفسها بلا انتظار دورة مراقبة.
+ * داخل صورة، أو تحت ستارة إشعارات)، والموقوف كاملاً غائب. فإذا كان أي ظاهر من المحظورين أغلق بشاشة
+ * الحجب مهما كان طريق فتحه بقدر ما ترصده الأحداث: أيقونة
+ * أو إشعار أو رابط من تطبيق آخر أو أخيرة أو تقسيم شاشة.
+ *
+ * المراقبة سريعة بقدر الإمكان بلا إمكانية وصول: دورة كل
+ * 150ms أثناء الجلسة وحدها، وكل دورة تعيد مسح آخر ثلاث
+ * ثوانٍ متداخلة مع إزالة المكرر، فلا يفوت حدث وصل متأخراً
+ * من النظام، وفحص فوري عند إضاءة الشاشة وفتح قفلها فلا
+ * ينتظر فتحٌ من إشعار على شاشة مطفأة دورة كاملة.
  *
  * تبقى بعد إغلاق واجهة التطبيق لأنها خدمة أمامية بإشعار
  * دائم، ويعيدها النظام بـSTART_STICKY إن قتلت العملية،
  * ويستأنفها مستقبل الإقلاع بعد إعادة التشغيل.
  *
- * حدود صادقة: أحداث الاستعمال تتأخر نحو ثانية فقد يلمح
- * المحظور لحظة قبل الشاشة، وفقاعة عائمة أو صورة داخل
- * صورة قد تبقى فوق شاشة الحجب لأن النظام لا يعطي تطبيقاً
- * آخر إغلاقها، وبعض واجهات المصنّعين تقتل الخدمات رغم
- * ذلك؛ لا وعد بقفل مطلق أبداً.
+ * حدود صادقة لحد نصف الشاشة وما يشبهه: أحداث الاستعمال قد
+ * تتأخر عن الظهور الفعلي فقد يلمح المحظور لحظة قصيرة قبل
+ * شاشة الحجب، ولا سبيل بلا إمكانية وصول إلى لحظة الظهور
+ * نفسها. المحظور في نصف الشاشة الثاني يرصد ما دام موقوفاً
+ * مؤقتاً بلا إيقاف كامل فيحجب، إلا إن كان وجه الشاشة
+ * مكالمة أو طوارئ أو منبهاً أو مواقيت أو إعدادات فلا شاشة
+ * حجب فوقها أبداً ولو كان المحظور بجانبها في نصف آخر،
+ * فيبقى ظاهراً حتى يظهر وحده أو يزول وجه الشاشة ذاك.
+ * وفقاعة عائمة أو صورة داخل صورة قد تبقى فوق شاشة الحجب
+ * لأن النظام لا يعطي تطبيقاً آخر إغلاقها، وبعض واجهات
+ * المصنّعين تقتل الخدمات رغم ذلك؛ لا وعد بقفل مطلق أبداً.
  */
 internal class FocusService : Service() {
 
@@ -47,6 +61,31 @@ internal class FocusService : Service() {
     /** آخر وقت حدث استعمال عولج، فلا يعاد مسح التاريخ كله. */
     private var lastEventMillis = 0L
     private var seeded = false
+
+    /**
+     * مفاتيح أحداث عولجت في نافذة التداخل ووقتها، فإعادة
+     * مسح الثواني الأخيرة لا تكرر أثر حدث واحد مرتين.
+     */
+    private val processedEvents = LinkedHashMap<String, Long>()
+
+    /**
+     * آخر وقت حدث طبق على كل حزمة؛ حدث يصل متأخراً أقدم من
+     * حدث طبق بعده على الحزمة نفسها باطل فلا يعيد إظهار
+     * محظور أغلق فعلاً.
+     */
+    private val lastAppliedByPackage = HashMap<String, Long>()
+
+    /**
+     * إضاءة الشاشة وفتح قفلها: فحص فوري لا ينتظر الدورة،
+     * فالفتح من إشعار على شاشة مطفأة يرصد عند أول لحظة.
+     */
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            handler?.removeCallbacks(watch)
+            handler?.post(watch)
+        }
+    }
+    private var wakeReceiverRegistered = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -67,6 +106,23 @@ internal class FocusService : Service() {
         val worker = HandlerThread("hamish-focus-watch").apply { start() }
         thread = worker
         handler = Handler(worker.looper)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(
+                    wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED,
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(wakeReceiver, filter)
+            }
+            wakeReceiverRegistered = true
+        } catch (_: RuntimeException) {
+            // بلا مستقبل إيقاظ تبقى الدورة السريعة وحدها.
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -100,6 +156,14 @@ internal class FocusService : Service() {
     }
 
     override fun onDestroy() {
+        if (wakeReceiverRegistered) {
+            try {
+                unregisterReceiver(wakeReceiver)
+            } catch (_: RuntimeException) {
+                // مسجل أصلاً من النظام؛ لا شيء يحرر.
+            }
+            wakeReceiverRegistered = false
+        }
         handler?.removeCallbacks(watch)
         thread?.quitSafely()
         handler = null
@@ -156,13 +220,17 @@ internal class FocusService : Service() {
     /**
      * يحدث مجموعة الظاهر من أحداث الاستعمال: أول مرة من
      * نصف ساعة مضت حتى يعرف ما كان مفتوحاً قبل بدء الجلسة
-     * أو قبل إحياء الخدمة، ثم من آخر حدث عولج وحده.
+     * أو قبل إحياء الخدمة، ثم كل دورة من ثلاث ثوانٍ قبل
+     * آخر حدث عولج، فحدثٌ سلّمه النظام متأخراً داخل هذه
+     * النافذة لا يفوت. المكرر يزال بمفتاحه، والمتأخر
+     * الأقدم من حدث طبق بعده على حزمته يهمل فلا يحيي
+     * محظوراً أغلق.
      */
     private fun updateVisible(now: Long) {
         val usage = getSystemService(Context.USAGE_STATS_SERVICE)
             as? UsageStatsManager ?: return
         val begin = if (seeded) {
-            lastEventMillis
+            (lastEventMillis - OVERLAP_MILLIS).coerceAtLeast(0L)
         } else {
             now - SEED_WINDOW_MILLIS
         }
@@ -171,10 +239,23 @@ internal class FocusService : Service() {
         } catch (_: RuntimeException) {
             return
         }
+        // مفاتيح أقدم من نافذة التداخل لا تعاد رؤيتها.
+        val pruneBefore = now - OVERLAP_MILLIS
+        processedEvents.entries.removeAll { it.value < pruneBefore }
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val packageName = event.packageName ?: continue
+            val key = "${event.timeStamp}|$packageName|" +
+                "${event.eventType}|${event.className}"
+            if (processedEvents.put(key, event.timeStamp) != null) {
+                continue
+            }
+            val lastApplied = lastAppliedByPackage[packageName] ?: 0L
+            if (event.timeStamp < lastApplied) {
+                continue
+            }
+            lastAppliedByPackage[packageName] = event.timeStamp
             if (event.timeStamp > lastEventMillis) {
                 lastEventMillis = event.timeStamp
             }
@@ -210,7 +291,8 @@ internal class FocusService : Service() {
     }
 
     companion object {
-        private const val POLL_MILLIS = 400L
+        private const val POLL_MILLIS = 150L
+        private const val OVERLAP_MILLIS = 3_000L
         private const val SEED_WINDOW_MILLIS = 30 * 60_000L
         private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
 

@@ -7,7 +7,7 @@ import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// قسم الـWidgets: ست قصاصات هامش كما في النموذج المعتمد بمرجع
+/// قسم الـWidgets: سبع قصاصات هامش كما في النموذج المعتمد بمرجع
 /// داوِم للودجت، وقوة محتوى مرجع أنصت (مواقيت بعدّ تنازلي وآية
 /// اليوم وسور في متناول لمسة) بهوية هامش المصحف الأصلية.
 ///
@@ -115,6 +115,22 @@ class WidgetsSection extends StatelessWidget {
         'الجمعة القادمة والتاريخ الهجري',
       ],
     ),
+    _HamishWidget(
+      key: 'ramadan',
+      icon: HamishIcon.lantern,
+      name: 'رمضان: الإفطار والإمساك',
+      door: 'يفتح باب اليوم وبطاقة وضع رمضان',
+      small: 'يوم رمضان والمتبقي على الإفطار أو الإمساك بخط كبير',
+      medium: 'يوم رمضان وموعد الإفطار أو الإمساك القادم والمتبقي عليه ومدينتك',
+      large: 'يوم رمضان وجزء اليوم وموعدا الإفطار والإمساك والمتبقي على القادم',
+      previewSmall: ['اليوم من رمضان', 'الإفطار بعد'],
+      previewMedium: ['اليوم من رمضان', 'الإفطار ووقته · المتبقي عليه'],
+      previewLarge: [
+        'اليوم من رمضان وجزؤه',
+        'الإفطار ووقته · الإمساك ووقته',
+        'المتبقي على القادم منهما',
+      ],
+    ),
   ];
 
   @override
@@ -124,7 +140,7 @@ class WidgetsSection extends StatelessWidget {
       children: [
         const SectionTitle(
           title: 'الـWidgets على شاشتك الرئيسية',
-          subtitle: 'ست قصاصات هامش بنفس ورق التطبيق وحبره، كل واحدة '
+          subtitle: 'سبع قصاصات هامش بنفس ورق التطبيق وحبره، كل واحدة '
               'بمقاساتها الثلاثة، ولمسها على شاشتك يفتح بابها.',
         ),
         LayoutBuilder(
@@ -398,6 +414,8 @@ class _WidgetPreview extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   widget.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: 'IBMPlexSansArabic',
                                     fontSize: 15,
@@ -663,8 +681,8 @@ class _AndroidHonestyNote extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
-        'تتحدث الودجتات عند فتح التطبيق ومواعيد الصلاة. '
-        'كبّر أي ودجت أو صغّره من حوافه بعد إضافته.',
+        'تتحدث الودجتات عند فتح التطبيق وكل ٣٠ دقيقة تقريباً '
+        'بحسب هاتفك. كبّر أي ودجت أو صغّره من حوافه بعد إضافته.',
         style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
           fontSize: 14,

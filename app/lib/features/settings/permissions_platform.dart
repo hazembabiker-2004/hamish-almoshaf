@@ -4,8 +4,8 @@
 /// لا إذن يطلب عند فتح التطبيق ولا عند فتح الإعدادات ولا عند
 /// قراءة الحالة هنا؛ القراءة فحص فقط، والزر يفتح صفحة الإذن
 /// في النظام ليقرر المستخدم هناك. لا أذونات حساسة أخرى في
-/// هذا التطبيق أبداً، ولا موقع دقيق: التقريبي وحده اختيارياً
-/// إن أعلن أصلاً.
+/// هذا التطبيق أبداً، ولا إذن موقع أصلاً: المدينة تختار
+/// يدوياً لمواقيت الصلاة والقبلة.
 ///
 /// مصادر الحالة الحقيقية اليوم:
 /// - الإشعارات والمنبهات الدقيقة: قناة الإشعارات الأصلية
@@ -13,17 +13,15 @@
 ///   صفحتا إشعارات التطبيق والمنبهات الدقيقة في النظام.
 /// - أذونات التركيز الصارم الستة: قناة التركيز الأصلية
 ///   المسجلة (`MethodChannelFocusPlatform`)، ولكل واحد صفحته.
-/// - الموقع التقريبي والتخزين العام وحساس الاتجاه: قناة
+/// - التخزين العام وحساس الاتجاه: قناة
 ///   `app.hamishalmushaf.quran/permissions` بالعقد التالي،
 ///   يسجلها الأصلي في MainActivity:
-///   * `getPermissionStatus` يعيد خريطة بمفاتيح
-///     `coarseLocation` و`publicStorage` و`orientationSensor`،
+///   * `getPermissionStatus` يعيد خريطة بمفتاحي
+///     `publicStorage` و`orientationSensor`،
 ///     قيمة كل واحد خريطة `{state, detail}` حيث state واحد من
 ///     granted/denied/notRequired/unavailable، وdetail شرح
 ///     عربي قصير اختياري، ومعها `sdkInt`.
-///     الموقع: checkSelfPermission لـ ACCESS_COARSE_LOCATION
-///     وحده (يعلن في المانيفست اختيارياً، ولا إذن موقع دقيق
-///     أبداً). التخزين: من Android 10 كتابة Music/هامش المصحف
+///     التخزين: من Android 10 كتابة Music/هامش المصحف
 ///     عبر MediaStore بلا إذن كتابة فالحالة notRequired للكتابة،
 ///     وقراءة ملفات تثبيت سابق بـ READ_MEDIA_AUDIO من 33 أو
 ///     READ_EXTERNAL_STORAGE حتى 32، وقبل 29 WRITE_EXTERNAL_
@@ -33,10 +31,10 @@
 ///     تسارع، وunavailable إن غاب الحساس من الجهاز.
 ///   * `openPermissionSettings` بوسيط `{permission: id}` يفتح
 ///     صفحة التطبيق في الإعدادات (ACTION_APPLICATION_DETAILS_
-///     SETTINGS) للموقع والتخزين والحساس، فهي الصفحة التي
+///     SETTINGS) للتخزين والحساس، فهي الصفحة التي
 ///     تدار منها أذونات التطبيق، ويعيد هل فتحت.
 ///   هذه القناة مسجلة في MainActivity؛ وإن غابت في بناء آخر
-///   تعرض الواجهة لهذه الثلاثة «تعذر قراءة الحالة من هذا
+///   تعرض الواجهة لهذين «تعذر قراءة الحالة من هذا
 ///   البناء» بصدق، ولا تدعي حالة.
 library;
 
@@ -49,9 +47,6 @@ import 'package:hamish_almushaf/core/notifications/notifications_platform.dart';
 
 /// أذونات يعرضها قسم الأذونات، بمعرفات ثابتة في عقد القنوات.
 enum AppPermission {
-  /// موقع تقريبي اختياري لمدينة المواقيت والقبلة.
-  coarseLocation,
-
   /// إشعارات المواقيت والأذكار والورد.
   notifications,
 
@@ -70,9 +65,6 @@ enum AppPermission {
   /// تركيز صارم: الظهور فوق التطبيقات.
   focusOverlay,
 
-  /// تركيز صارم: مراقبة فتح التطبيقات المحجوبة.
-  focusWindowGuard,
-
   /// تركيز صارم: عدم الإزعاج.
   focusDoNotDisturb,
 
@@ -89,14 +81,12 @@ enum AppPermission {
 /// معرف الإذن الثابت كما يعبر MethodChannel.
 extension AppPermissionId on AppPermission {
   String get id => switch (this) {
-        AppPermission.coarseLocation => 'coarseLocation',
         AppPermission.notifications => 'notifications',
         AppPermission.exactAlarms => 'exactAlarms',
         AppPermission.publicStorage => 'publicStorage',
         AppPermission.orientationSensor => 'orientationSensor',
         AppPermission.focusUsageAccess => FocusPermission.usageAccess.id,
         AppPermission.focusOverlay => FocusPermission.overlay.id,
-        AppPermission.focusWindowGuard => FocusPermission.windowGuard.id,
         AppPermission.focusDoNotDisturb => FocusPermission.doNotDisturb.id,
         AppPermission.focusNotifications => FocusPermission.notifications.id,
         AppPermission.focusExactAlarms => FocusPermission.exactAlarms.id,
@@ -107,7 +97,6 @@ extension AppPermissionId on AppPermission {
   FocusPermission? get focusPermission => switch (this) {
         AppPermission.focusUsageAccess => FocusPermission.usageAccess,
         AppPermission.focusOverlay => FocusPermission.overlay,
-        AppPermission.focusWindowGuard => FocusPermission.windowGuard,
         AppPermission.focusDoNotDisturb => FocusPermission.doNotDisturb,
         AppPermission.focusNotifications => FocusPermission.notifications,
         AppPermission.focusExactAlarms => FocusPermission.exactAlarms,
@@ -172,13 +161,13 @@ abstract interface class PermissionsGateway {
   Future<bool> openSettings(AppPermission permission);
 }
 
-/// اسم قناة الموقع والتخزين والحساس حرفياً كما في العقد أعلاه.
+/// اسم قناة التخزين والحساس حرفياً كما في العقد أعلاه.
 abstract final class PermissionsChannel {
   static const String name = 'app.hamishalmushaf.quran/permissions';
 }
 
 /// تنفيذ البوابة فوق قنوات المنصة الحقيقية المسجلة، وقناة
-/// الموقع والتخزين والحساس بالعقد الموثق في رأس الملف. كل
+/// التخزين والحساس بالعقد الموثق في رأس الملف. كل
 /// مصدر يفحص وحده: غياب قناة لا يحجب حالات بقية الأذونات.
 final class PlatformPermissionsGateway implements PermissionsGateway {
   PlatformPermissionsGateway({
@@ -257,7 +246,6 @@ final class PlatformPermissionsGateway implements PermissionsGateway {
         return;
       }
       for (final AppPermission permission in const <AppPermission>[
-        AppPermission.coarseLocation,
         AppPermission.publicStorage,
         AppPermission.orientationSensor,
       ]) {
@@ -297,7 +285,6 @@ final class PlatformPermissionsGateway implements PermissionsGateway {
           await _notifications.openNotificationSettings(),
         AppPermission.exactAlarms =>
           await _notifications.openExactAlarmSettings(),
-        AppPermission.coarseLocation ||
         AppPermission.publicStorage ||
         AppPermission.orientationSensor =>
           await _channel.invokeMethod<bool>(

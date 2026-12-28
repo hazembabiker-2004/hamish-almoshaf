@@ -8,8 +8,9 @@ import app.hamishalmushaf.quran.widgets.HamishWidgetData.labelled
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
 
 /**
- * الودجتات الستة المعتمدة بمقاسات داوم ٢×٢ و٤×٢ و٤×٤:
- * مواقيت، ورد/حضور، ذكر/سبحة، تلاوة سريعة، آية اليوم، قبلة/تاريخ.
+ * ستة من الودجتات السبعة المعتمدة بمقاسات داوم ٢×٢ و٤×٢
+ * و٤×٤: مواقيت، ورد/حضور، ذكر/سبحة، تلاوة سريعة، آية
+ * اليوم، قبلة/تاريخ، والسابع رمضان في RamadanWidget.kt.
  * المحتوى لكل مقاس يطابق قسم الودجتات في الإعدادات، والبيانات من
  * SharedPreferences باسم `hamish_widgets` (العقد في
  * [HamishWidgetData])، والنقر يفتح باب كل ودجت في التطبيق.

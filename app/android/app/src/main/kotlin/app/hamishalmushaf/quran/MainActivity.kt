@@ -23,12 +23,14 @@ import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
 import app.hamishalmushaf.quran.notifications.NotificationsPlugin
+import app.hamishalmushaf.quran.push.PushChannelHandler
 import app.hamishalmushaf.quran.share.ShareAyahChannelHandler
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
 import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
 import app.hamishalmushaf.quran.widgets.HamishWidgetData
 import app.hamishalmushaf.quran.widgets.PrayerWidgetProvider
 import app.hamishalmushaf.quran.widgets.QiblaWidgetProvider
+import app.hamishalmushaf.quran.widgets.RamadanWidgetProvider
 import app.hamishalmushaf.quran.widgets.RecitationWidgetProvider
 import app.hamishalmushaf.quran.widgets.WirdWidgetProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -65,8 +67,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * للتنزيل (lib/core/audio)، وقناة التركيز (lib/core/focus)،
  * وقناة الإشعارات (lib/core/notifications)، وقناة الأذونات
  * [PERMISSIONS_CHANNEL] (lib/features/settings/
- * permissions_platform.dart): فحص حالة الموقع التقريبي وحده
- * والتخزين العام وحساس الاتجاه فقط، وفتح صفحة التطبيق في
+ * permissions_platform.dart): فحص حالة التخزين العام
+ * وحساس الاتجاه فقط، وفتح صفحة التطبيق في
  * إعدادات النظام بضغط المستخدم؛ لا طلب إذن من هذه القناة
  * أبداً، وقناة الودجتات
  * [WIDGETS_CHANNEL] (lib/core/home_widgets): كتابة بيانات
@@ -102,6 +104,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, FocusChannelHandler.CHANNEL)
             .setMethodCallHandler(FocusChannelHandler(this))
         notificationsPlugin = NotificationsPlugin.register(messenger, this)
+        PushChannelHandler.register(messenger, this)
         MethodChannel(messenger, PERMISSIONS_CHANNEL)
             .setMethodCallHandler(PermissionsChannelHandler(this))
         MethodChannel(messenger, BackupChannelHandler.CHANNEL)
@@ -163,7 +166,7 @@ class MainActivity : FlutterActivity() {
     /**
      * يكتب بيانات الودجتات التي جمعها Dart في SharedPreferences
      * باسم hamish_widgets بالمفاتيح نفسها في HamishWidgetData،
-     * ثم يبث APPWIDGET_UPDATE لمعرفات الودجتات الستة الموجودة
+     * ثم يبث APPWIDGET_UPDATE لمعرفات الودجتات السبعة الموجودة
      * فعلاً على الشاشة. القيمة الفارغة تحذف مفتاحها فلا تعرض
      * بيانات قديمة أو نموذجية مزيفة.
      */
@@ -209,6 +212,7 @@ class MainActivity : FlutterActivity() {
             "recitation" -> RecitationWidgetProvider::class.java
             "ayah" -> AyahWidgetProvider::class.java
             "qibla" -> QiblaWidgetProvider::class.java
+            "ramadan" -> RamadanWidgetProvider::class.java
             else -> null
         }
         if (provider == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -292,7 +296,7 @@ class MainActivity : FlutterActivity() {
         const val PERMISSIONS_CHANNEL =
             "app.hamishalmushaf.quran/permissions"
 
-        /** مقدمو الودجتات الستة لبث تحديثهم بعد كتابة بياناتهم. */
+        /** مقدمو الودجتات السبعة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
             PrayerWidgetProvider::class.java,
             WirdWidgetProvider::class.java,
@@ -300,6 +304,7 @@ class MainActivity : FlutterActivity() {
             RecitationWidgetProvider::class.java,
             AyahWidgetProvider::class.java,
             QiblaWidgetProvider::class.java,
+            RamadanWidgetProvider::class.java,
         )
     }
 }
@@ -904,8 +909,8 @@ private class DownloadHandler(
  * الإعدادات؛ الزر في الواجهة يفتح صفحة التطبيق في إعدادات
  * النظام ليقرر المستخدم هناك وحده.
  *
- * - الموقع التقريبي الاختياري: ACCESS_COARSE_LOCATION وحده
- *   المعلن في المانيفست، ولا موقع دقيق في التطبيق أبداً.
+ * - لا إذن موقع في التطبيق أبداً، فلا حالة موقع هنا؛
+ *   المدينة تختار يدوياً لمواقيت الصلاة والقبلة.
  * - التخزين العام: من Android 10 كتابة Music/هامش المصحف عبر
  *   MediaStore بلا إذن كتابة فالحالة notRequired للكتابة، مع
  *   شرح حالة قراءة ملفات تثبيت سابق في detail (READ_MEDIA_AUDIO
@@ -943,7 +948,6 @@ private class PermissionsChannelHandler(
 
     private fun permissionStatuses(): Map<String, Any> {
         return mapOf(
-            "coarseLocation" to coarseLocationStatus(),
             "publicStorage" to publicStorageStatus(),
             "orientationSensor" to orientationSensorStatus(),
             "sdkInt" to Build.VERSION.SDK_INT,
@@ -957,24 +961,6 @@ private class PermissionsChannelHandler(
     private fun hasPermission(permission: String): Boolean {
         return activity.checkSelfPermission(permission) ==
             PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun coarseLocationStatus(): Map<String, String> {
-        val granted = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
-        return if (granted) {
-            status(
-                "granted",
-                "الموقع التقريبي وحده ممنوح الآن لمدينة المواقيت " +
-                    "والقبلة على هاتفك، ولا موقع دقيق في التطبيق أبداً.",
-            )
-        } else {
-            status(
-                "denied",
-                "الموقع التقريبي الاختياري وحده غير ممنوح الآن، " +
-                    "ولا موقع دقيق في التطبيق أبداً؛ اختر مدينتك " +
-                    "بنفسك ويعمل كل شيء.",
-            )
-        }
     }
 
     private fun publicStorageStatus(): Map<String, String> {
@@ -1069,7 +1055,6 @@ private class PermissionsChannelHandler(
 
     private companion object {
         val KNOWN_PERMISSIONS = setOf(
-            "coarseLocation",
             "publicStorage",
             "orientationSensor",
         )

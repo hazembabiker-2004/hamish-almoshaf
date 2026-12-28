@@ -82,11 +82,6 @@ class _TodayScreenState extends State<TodayScreen> {
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 28),
           children: <Widget>[
             _topBar(width),
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _modelTag(),
-            ),
             const SizedBox(height: 14),
             HeroSlide(
               reciters: todayReciters,
@@ -342,26 +337,6 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _modelTag() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.goldDark,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: const Text(
-        'نموذج تصميم للتجربة — بيانات مثال',
-        style: TextStyle(
-          fontFamily: 'IBMPlexSansArabic',
-          fontSize: 14,
-          height: 1.7,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFFFFF8E6),
-        ),
-      ),
-    );
-  }
-
   Widget _categoryChips() {
     // Wrap ظاهر كاملاً بدل تمرير أفقي يقصّ شريحة عند الحافة
     // فيصغر هدفها المرئي عن 56.
@@ -378,6 +353,8 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget _categoryChip(TodayCategory category) {
     final bool selected = category.key == _category;
     return Semantics(
+      container: true,
+      excludeSemantics: true,
       button: true,
       selected: selected,
       label: 'تصنيف ${category.label}',
@@ -392,7 +369,8 @@ class _TodayScreenState extends State<TodayScreen> {
           onTap: () => setState(() => _category = category.key),
           borderRadius: BorderRadius.circular(999),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+            height: 56,
+            constraints: const BoxConstraints(minWidth: 56),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
             child: ExcludeSemantics(
               child: Row(

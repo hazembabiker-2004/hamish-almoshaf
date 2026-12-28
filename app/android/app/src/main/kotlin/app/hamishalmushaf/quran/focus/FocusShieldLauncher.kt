@@ -5,10 +5,11 @@ import android.content.Intent
 import android.provider.Settings
 
 /**
- * إطلاق شاشة الحجب من كل طريق فتح: مراقبة الاستعمال في
- * [FocusService] وحارس النوافذ في [FocusAccessibilityService]
- * يمران هنا وحدهما، فالحكم واحد مهما كان طريق الفتح: أيقونة
- * أو إشعار أو رابط أو نافذة صغيرة أو نصف شاشة أو أخيرة.
+ * إطلاق شاشة الحجب عند رصد المحظور مفتوحاً: مراقبة
+ * الاستعمال في [FocusService] تمر هنا وحدها، فالحكم واحد
+ * مهما كان طريق الفتح: أيقونة أو إشعار أو رابط أو نافذة
+ * صغيرة أو نصف شاشة أو أخيرة، بقدر ما ترصده أحداث
+ * الاستعمال وحدها بلا خدمة إمكانية وصول.
  *
  * لا تظهر الشاشة فوق مكالمة أو طوارئ أو منبه أو مواقيت أو
  * نظام، ولا فوق تطبيقنا نفسه، ولا تعاد فوق نفسها وهي ظاهرة.
@@ -19,7 +20,7 @@ import android.provider.Settings
  */
 internal object FocusShieldLauncher {
 
-    private const val THROTTLE_MILLIS = 2_500L
+    private const val THROTTLE_MILLIS = 1_000L
 
     @Volatile
     private var lastShieldAtMillis = 0L
@@ -72,7 +73,7 @@ internal object FocusShieldLauncher {
                 )
                 return
             } catch (_: RuntimeException) {
-                // يسقط إلى إشعار ملء الشاشة البديل أدناه.
+                // يسقط إلى الإشعار العالي البديل أدناه.
             }
         }
         FocusNotifications.notifyShieldFallback(context, blockedLabel)

@@ -201,7 +201,6 @@ final class _FakePermissionsGateway implements PermissionsGateway {
 
 Map<AppPermission, PermissionStatus> _allPermissionStatuses() {
   return const <AppPermission, PermissionStatus>{
-    AppPermission.coarseLocation: PermissionStatus.denied(),
     AppPermission.notifications: PermissionStatus.granted(),
     AppPermission.exactAlarms: PermissionStatus.denied(),
     // تفصيل تقني ترسله المنصة: المطلوب ألا يصل إلى عين المستخدم.
@@ -658,7 +657,7 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('.xml'))
           .toList();
-      expect(widgetLayouts, hasLength(18),
+      expect(widgetLayouts, hasLength(21),
           reason: 'ستة ودجتات بثلاثة مقاسات = 18 تخطيطاً');
       final List<String> broken = <String>[];
       for (final File file in widgetLayouts) {
@@ -1446,7 +1445,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets('ستة ودجتات بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
+    testWidgets('سبعة ودجتات بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
         (WidgetTester tester) async {
       await pumpWidgets(tester);
       for (final String name in <String>[
@@ -1456,18 +1455,19 @@ void main() {
         'تلاوة سريعة',
         'آية اليوم',
         'قبلة وموعد',
+        'رمضان: الإفطار والإمساك',
       ]) {
         expect(find.text(name), findsWidgets,
             reason: 'الودجت «$name» غائب من قسم الودجتات');
       }
       for (final String size in <String>['٢×٢', '٤×٢', '٤×٤']) {
-        expect(find.text(size), findsNWidgets(6),
-            reason: 'مقاس داوم «$size» ليس لكل ودجت من الستة');
+        expect(find.text(size), findsNWidgets(7),
+            reason: 'مقاس داوم «$size» ليس لكل ودجت من السبعة');
       }
       final List<String> texts = _allTexts(tester);
       expect(
         texts.where((String t) => t.startsWith('يفتح')).length,
-        greaterThanOrEqualTo(6),
+        greaterThanOrEqualTo(7),
         reason: 'باب فتح كل ودجت عند لمسه غير مكتوب',
       );
     });
@@ -1534,7 +1534,7 @@ void main() {
           reason: 'محتوى الودجت لا يتغير بين ٢×٢ و٤×٤');
     });
 
-    test('مقدمو الودجت الأصليون: ستة قابلة للتحجيم بمعاينة ومقاس هدف', () {
+    test('مقدمو الودجت الأصليون: سبعة قابلة للتحجيم بمعاينة ومقاس هدف', () {
       final Directory xmlDir = Directory('android/app/src/main/res/xml');
       final List<File> infos = xmlDir
           .listSync()
@@ -1543,7 +1543,7 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('_info.xml'))
           .toList();
-      expect(infos, hasLength(6), reason: 'مقدمو الودجت الستة ناقصون');
+      expect(infos, hasLength(7), reason: 'مقدمو الودجت السبعة ناقصون');
       for (final File file in infos) {
         final String xml = file.readAsStringSync();
         expect(xml, contains('android:resizeMode="horizontal|vertical"'),
@@ -1567,8 +1567,8 @@ void main() {
         RegExp(r'android\.appwidget\.action\.APPWIDGET_UPDATE')
             .allMatches(manifest)
             .length,
-        greaterThanOrEqualTo(6),
-        reason: 'مستقبلات الودجت الستة غير مسجلة في المانيفست',
+        greaterThanOrEqualTo(7),
+        reason: 'مستقبلات الودجت السبعة غير مسجلة في المانيفست',
       );
     });
   });

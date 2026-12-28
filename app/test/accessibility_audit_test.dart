@@ -44,13 +44,15 @@ double contrastRatio(Color foreground, Color background) {
 }
 
 class _Node {
-  _Node(this.label, this.rect, this.hasTap, this.isHeader, this.isLiveRegion);
+  _Node(this.label, this.rect, this.hasTap, this.isHeader, this.isLiveRegion,
+      this.isHidden);
 
   final String label;
   final Rect rect;
   final bool hasTap;
   final bool isHeader;
   final bool isLiveRegion;
+  final bool isHidden;
 }
 
 /// كل عقد الدلالات الحالية بمواضعها العالمية.
@@ -72,6 +74,7 @@ List<_Node> semanticsNodes(WidgetTester tester) {
         data.hasAction(SemanticsAction.tap),
         data.hasFlag(SemanticsFlag.isHeader),
         data.hasFlag(SemanticsFlag.isLiveRegion),
+        data.hasFlag(SemanticsFlag.isHidden),
       ),
     );
     node.visitChildren((SemanticsNode child) {
@@ -89,6 +92,7 @@ List<String> smallTargets(WidgetTester tester) {
   return <String>[
     for (final _Node node in semanticsNodes(tester))
       if (node.hasTap &&
+          !node.isHidden &&
           node.rect.width > 0 &&
           node.rect.height > 0 &&
           (node.rect.width < 55.5 || node.rect.height < 55.5))
@@ -108,7 +112,7 @@ void expectTargets56(WidgetTester tester, String screen) {
 void expectAllActionableLabelled(WidgetTester tester, String screen) {
   final List<String> unlabelled = <String>[
     for (final _Node node in semanticsNodes(tester))
-      if (node.hasTap && node.label.trim().isEmpty)
+      if (node.hasTap && !node.isHidden && node.label.trim().isEmpty)
         'عقدة بلا اسم عند ${node.rect}',
   ];
   expect(

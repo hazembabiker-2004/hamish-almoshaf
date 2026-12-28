@@ -398,7 +398,7 @@ void main() {
         city: _khartoum,
       );
       expect(platform.permissionRequests, 0);
-      expect(platform.cancelledCategories, hasLength(3));
+      expect(platform.cancelledCategories, hasLength(4));
       expect(await service.refresh(city: _khartoum), isNull);
     });
 

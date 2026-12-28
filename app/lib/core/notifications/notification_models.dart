@@ -1,6 +1,7 @@
 /// نماذج الإشعارات المحلية في «هامش المصحف»: قنوات مواقيت
-/// وأذكار وورد، وإعدادات أوقات قابلة للضبط، بلا Firebase
-/// وبلا Supabase. العقد الكامل في README.md بجانب هذا الملف.
+/// وأذكار وورد ورمضان (إفطار وإمساك)، وإعدادات أوقات قابلة
+/// للضبط، بلا Firebase وبلا Supabase. العقد الكامل في
+/// README.md بجانب هذا الملف.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -14,7 +15,11 @@ enum NotificationCategory {
   adhkar('hamish_adhkar', 'الأذكار'),
 
   /// الورد اليومي.
-  wird('hamish_wird', 'الورد اليومي');
+  wird('hamish_wird', 'الورد اليومي'),
+
+  /// رمضان: تنبيه قبل الإفطار وعنده، وقبل الإمساك وعنده،
+  /// في أيام رمضان بالتقويم الحسابي أو تجربة وضع رمضان.
+  ramadan('hamish_ramadan', 'رمضان: الإفطار والإمساك');
 
   const NotificationCategory(this.channelId, this.nameAr);
 
@@ -97,13 +102,24 @@ final class NotificationSettings {
     this.prayerEnabled = false,
     this.adhkarEnabled = false,
     this.wirdEnabled = false,
+    this.ramadanEnabled = false,
     this.prayerReminderMinutesBefore = 0,
+    this.iftarMinutesBefore = 15,
+    this.imsakMinutesBefore = 0,
     this.morningAdhkarTime = const DayTime(6, 0),
     this.eveningAdhkarTime = const DayTime(17, 0),
     this.wirdTime = const DayTime(20, 0),
-  }) : assert(
+  })  : assert(
           prayerReminderMinutesBefore >= 0 && prayerReminderMinutesBefore <= 60,
           'التذكير قبل الصلاة 0..60 دقيقة',
+        ),
+        assert(
+          iftarMinutesBefore >= 0 && iftarMinutesBefore <= 60,
+          'التذكير قبل الإفطار 0..60 دقيقة',
+        ),
+        assert(
+          imsakMinutesBefore >= 0 && imsakMinutesBefore <= 60,
+          'التذكير قبل الإمساك 0..60 دقيقة',
         );
 
   factory NotificationSettings.fromJson(Map<String, Object?> json) {
@@ -113,12 +129,21 @@ final class NotificationSettings {
     }
 
     const NotificationSettings defaults = NotificationSettings();
-    final Object? reminder = json['prayerReminderMinutesBefore'];
+    int minutes(String key, int fallback) {
+      final Object? raw = json[key];
+      return raw is int ? raw.clamp(0, 60) : fallback;
+    }
+
     return NotificationSettings(
       prayerEnabled: json['prayerEnabled'] == true,
       adhkarEnabled: json['adhkarEnabled'] == true,
       wirdEnabled: json['wirdEnabled'] == true,
-      prayerReminderMinutesBefore: reminder is int ? reminder.clamp(0, 60) : 0,
+      ramadanEnabled: json['ramadanEnabled'] == true,
+      prayerReminderMinutesBefore: minutes('prayerReminderMinutesBefore', 0),
+      iftarMinutesBefore:
+          minutes('iftarMinutesBefore', defaults.iftarMinutesBefore),
+      imsakMinutesBefore:
+          minutes('imsakMinutesBefore', defaults.imsakMinutesBefore),
       morningAdhkarTime: time('morningAdhkarTime', defaults.morningAdhkarTime),
       eveningAdhkarTime: time('eveningAdhkarTime', defaults.eveningAdhkarTime),
       wirdTime: time('wirdTime', defaults.wirdTime),
@@ -134,8 +159,19 @@ final class NotificationSettings {
   /// تنبيه الورد اليومي.
   final bool wirdEnabled;
 
+  /// تنبيهات رمضان: قبل الإفطار وعنده وقبل الإمساك وعنده.
+  final bool ramadanEnabled;
+
   /// دقائق التذكير قبل وقت الصلاة؛ صفر يعني عند الوقت نفسه.
   final int prayerReminderMinutesBefore;
+
+  /// دقائق التنبيه قبل مغرب الإفطار؛ صفر يعني عند المغرب فقط
+  /// بلا تنبيه قبله، وتنبيه عند المغرب نفسه دائماً.
+  final int iftarMinutesBefore;
+
+  /// دقائق التنبيه قبل فجر الإمساك؛ صفر يعني عند الفجر فقط
+  /// بلا تنبيه قبله، وتنبيه عند الفجر نفسه دائماً.
+  final int imsakMinutesBefore;
 
   /// وقت أذكار الصباح على ساعة الجهاز.
   final DayTime morningAdhkarTime;
@@ -147,20 +183,25 @@ final class NotificationSettings {
   final DayTime wirdTime;
 
   /// هل أي فئة مفعلة؟
-  bool get anyEnabled => prayerEnabled || adhkarEnabled || wirdEnabled;
+  bool get anyEnabled =>
+      prayerEnabled || adhkarEnabled || wirdEnabled || ramadanEnabled;
 
   /// هل الفئة مفعلة في هذه الإعدادات؟
   bool isEnabled(NotificationCategory category) => switch (category) {
         NotificationCategory.prayer => prayerEnabled,
         NotificationCategory.adhkar => adhkarEnabled,
         NotificationCategory.wird => wirdEnabled,
+        NotificationCategory.ramadan => ramadanEnabled,
       };
 
   NotificationSettings copyWith({
     bool? prayerEnabled,
     bool? adhkarEnabled,
     bool? wirdEnabled,
+    bool? ramadanEnabled,
     int? prayerReminderMinutesBefore,
+    int? iftarMinutesBefore,
+    int? imsakMinutesBefore,
     DayTime? morningAdhkarTime,
     DayTime? eveningAdhkarTime,
     DayTime? wirdTime,
@@ -169,8 +210,11 @@ final class NotificationSettings {
       prayerEnabled: prayerEnabled ?? this.prayerEnabled,
       adhkarEnabled: adhkarEnabled ?? this.adhkarEnabled,
       wirdEnabled: wirdEnabled ?? this.wirdEnabled,
+      ramadanEnabled: ramadanEnabled ?? this.ramadanEnabled,
       prayerReminderMinutesBefore:
           prayerReminderMinutesBefore ?? this.prayerReminderMinutesBefore,
+      iftarMinutesBefore: iftarMinutesBefore ?? this.iftarMinutesBefore,
+      imsakMinutesBefore: imsakMinutesBefore ?? this.imsakMinutesBefore,
       morningAdhkarTime: morningAdhkarTime ?? this.morningAdhkarTime,
       eveningAdhkarTime: eveningAdhkarTime ?? this.eveningAdhkarTime,
       wirdTime: wirdTime ?? this.wirdTime,
@@ -181,7 +225,10 @@ final class NotificationSettings {
         'prayerEnabled': prayerEnabled,
         'adhkarEnabled': adhkarEnabled,
         'wirdEnabled': wirdEnabled,
+        'ramadanEnabled': ramadanEnabled,
         'prayerReminderMinutesBefore': prayerReminderMinutesBefore,
+        'iftarMinutesBefore': iftarMinutesBefore,
+        'imsakMinutesBefore': imsakMinutesBefore,
         'morningAdhkarTime': morningAdhkarTime.toJson(),
         'eveningAdhkarTime': eveningAdhkarTime.toJson(),
         'wirdTime': wirdTime.toJson(),
@@ -193,7 +240,10 @@ final class NotificationSettings {
       other.prayerEnabled == prayerEnabled &&
       other.adhkarEnabled == adhkarEnabled &&
       other.wirdEnabled == wirdEnabled &&
+      other.ramadanEnabled == ramadanEnabled &&
       other.prayerReminderMinutesBefore == prayerReminderMinutesBefore &&
+      other.iftarMinutesBefore == iftarMinutesBefore &&
+      other.imsakMinutesBefore == imsakMinutesBefore &&
       other.morningAdhkarTime == morningAdhkarTime &&
       other.eveningAdhkarTime == eveningAdhkarTime &&
       other.wirdTime == wirdTime;
@@ -203,7 +253,10 @@ final class NotificationSettings {
         prayerEnabled,
         adhkarEnabled,
         wirdEnabled,
+        ramadanEnabled,
         prayerReminderMinutesBefore,
+        iftarMinutesBefore,
+        imsakMinutesBefore,
         morningAdhkarTime,
         eveningAdhkarTime,
         wirdTime,

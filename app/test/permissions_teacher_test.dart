@@ -80,7 +80,6 @@ void main() {
     testWidgets('يعرض كل إذن مشروحاً بحالته وبلا مفاتيح هيكل', (tester) async {
       final _FakePermissionsGateway gateway = _FakePermissionsGateway(
         const <AppPermission, PermissionStatus>{
-          AppPermission.coarseLocation: PermissionStatus.denied(),
           AppPermission.notifications: PermissionStatus.granted(),
           AppPermission.exactAlarms: PermissionStatus.denied(),
           AppPermission.publicStorage: PermissionStatus(
@@ -109,7 +108,6 @@ void main() {
       expect(find.textContaining('هيكل نموذج'), findsNothing);
 
       for (final String title in <String>[
-        'الموقع التقريبي (اختياري)',
         'الإشعارات',
         'المنبهات الدقيقة',
         'التخزين العام',
@@ -136,11 +134,11 @@ void main() {
 
       // زر كل إذن يفتح صفحته هو، لا غيره.
       await tester.ensureVisible(
-        find.text('فتح صفحة الموقع في الإعدادات'),
+        find.text('فتح صفحة التخزين في الإعدادات'),
       );
-      await tester.tap(find.text('فتح صفحة الموقع في الإعدادات'));
+      await tester.tap(find.text('فتح صفحة التخزين في الإعدادات'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(gateway.opened, <AppPermission>[AppPermission.coarseLocation]);
+      expect(gateway.opened, <AppPermission>[AppPermission.publicStorage]);
 
       await tester.ensureVisible(
         find.text('فتح صفحة «الظهور فوق التطبيقات» في الإعدادات'),
@@ -150,7 +148,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(gateway.opened, <AppPermission>[
-        AppPermission.coarseLocation,
+        AppPermission.publicStorage,
         AppPermission.focusOverlay,
       ]);
       expect(tester.takeException(), isNull);
@@ -205,7 +203,6 @@ void main() {
       mock(PermissionsChannel.name, (MethodCall call) {
         return switch (call.method) {
           'getPermissionStatus' => <String, Object?>{
-              'coarseLocation': <String, Object?>{'state': 'denied'},
               'publicStorage': <String, Object?>{
                 'state': 'notRequired',
                 'detail': 'الكتابة عبر مكتبة الوسائط',
@@ -224,8 +221,6 @@ void main() {
           PermissionState.granted);
       expect(
           statuses[AppPermission.exactAlarms]?.state, PermissionState.denied);
-      expect(statuses[AppPermission.coarseLocation]?.state,
-          PermissionState.denied);
       expect(statuses[AppPermission.publicStorage]?.state,
           PermissionState.notRequired);
       expect(statuses[AppPermission.orientationSensor]?.state,
@@ -242,7 +237,7 @@ void main() {
 
       expect(await gateway.openSettings(AppPermission.notifications), isTrue);
       expect(await gateway.openSettings(AppPermission.exactAlarms), isTrue);
-      expect(await gateway.openSettings(AppPermission.coarseLocation), isTrue);
+      expect(await gateway.openSettings(AppPermission.publicStorage), isTrue);
       expect(await gateway.openSettings(AppPermission.focusOverlay), isTrue);
       expect(
         calls.map((call) => '${call.$1}:${call.$2}'),
@@ -255,7 +250,7 @@ void main() {
       );
     });
 
-    test('غياب قناة الموقع والتخزين والحساس لا يحجب بقية الحالات', () async {
+    test('غياب قناة التخزين والحساس لا يحجب بقية الحالات', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -278,8 +273,6 @@ void main() {
           await PlatformPermissionsGateway().statuses();
       expect(
           statuses[AppPermission.notifications]?.state, PermissionState.denied);
-      expect(statuses[AppPermission.coarseLocation]?.state,
-          PermissionState.unknown);
       expect(statuses[AppPermission.publicStorage]?.state,
           PermissionState.unknown);
       expect(statuses[AppPermission.orientationSensor]?.state,

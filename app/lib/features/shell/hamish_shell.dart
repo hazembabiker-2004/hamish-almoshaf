@@ -20,6 +20,10 @@ import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/names_duas/names_duas_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_screen.dart';
+import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart'
+    show SharedPreferencesRamadanRepository;
+import 'package:hamish_almushaf/features/ramadan/ramadan_widget_data.dart'
+    show collectRamadanWidgetValues;
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
@@ -66,7 +70,7 @@ class _HamishShellState extends State<HamishShell> {
       CoreReciterAudioGateway();
 
   /// خدمتا الدمج عند فتح التطبيق: تجديد أفق الإشعارات المحلية
-  /// وكتابة بيانات الودجتات الستة وبث تحديثها، بلا طلب إذن.
+  /// وكتابة بيانات الودجتات السبعة وبث تحديثها، بلا طلب إذن.
   late final NotificationsService _notificationsService =
       NotificationsService();
   late final HomeWidgetDataService _homeWidgetDataService =
@@ -75,6 +79,8 @@ class _HamishShellState extends State<HamishShell> {
     quranRepository: _quranRepository,
     userRepository: _userRepository,
     adhkarRepository: _adhkarRepository,
+    extraCollector: () =>
+        collectRamadanWidgetValues(citiesRepository: _citiesRepository),
   );
   final AppSectionReceiver _sectionReceiver = AppSectionReceiver();
 
@@ -109,10 +115,19 @@ class _HamishShellState extends State<HamishShell> {
       final SavedPrayerChoice? choice =
           await loadSavedPrayerChoice(_citiesRepository);
       if (choice != null) {
+        bool ramadanManualTrial = false;
+        try {
+          ramadanManualTrial =
+              (await const SharedPreferencesRamadanRepository().load())
+                  .manualTrial;
+        } on Object {
+          ramadanManualTrial = false;
+        }
         await _notificationsService.refresh(
           city: choice.city,
           method: choice.method,
           asrFactor: choice.asrFactor,
+          ramadanManualTrial: ramadanManualTrial,
         );
       }
     } on Object {

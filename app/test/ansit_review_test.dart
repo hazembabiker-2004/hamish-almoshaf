@@ -1,7 +1,7 @@
 /// مراجعة نبيل الهامش بمرجع أنصت Ansit (بنية وتدفق وتجربة، بهوية
 /// هامش المصحف الأصلية): أدوات الآية في متناول اليد أعلى الصفحة،
 /// تنقل آية آية بذاكرة، حالات مكتوبة، أهداف لمس 56، وودجتات
-/// النموذج المعتمد الستة بمقاساتها الثلاثة وخطوة إضافة صادقة.
+/// النموذج المعتمد السبعة بمقاساتها الثلاثة وخطوة إضافة صادقة.
 ///
 /// اللقطات قبل/بعد في `../../ansit-review/`:
 ///   flutter test --update-goldens --dart-define=ANSIT_PHASE=before \
@@ -184,7 +184,7 @@ void main() {
     expect(find.text('الإخلاص'), findsOneWidget);
   });
 
-  testWidgets('الودجتات الستة المعتمدة بمقاساتها وخطوة إضافة صادقة',
+  testWidgets('الودجتات السبعة المعتمدة بمقاساتها وخطوة إضافة صادقة',
       (tester) async {
     await pumpScreen(
       tester,
@@ -199,13 +199,14 @@ void main() {
       'تلاوة سريعة',
       'آية اليوم',
       'قبلة وموعد',
+      'رمضان: الإفطار والإمساك',
     ]) {
       expect(find.text(name), findsWidgets, reason: name);
     }
     // مقاسات النموذج الثلاثة مكتوبة لكل ودجت.
-    expect(find.text('٢×٢'), findsNWidgets(6));
-    expect(find.text('٤×٢'), findsNWidgets(6));
-    expect(find.text('٤×٤'), findsNWidgets(6));
+    expect(find.text('٢×٢'), findsNWidgets(7));
+    expect(find.text('٤×٢'), findsNWidgets(7));
+    expect(find.text('٤×٤'), findsNWidgets(7));
     // تبديل المقاس يبدّل محتوى المعاينة المكتوب.
     await tester.tap(find.text('٤×٤').first);
     await tester.pump(const Duration(milliseconds: 200));

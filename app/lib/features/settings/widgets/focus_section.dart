@@ -353,6 +353,21 @@ class _FocusSectionState extends State<FocusSection>
               'والمنبهات والمواقيت لا تحجب أبداً، ولا قفل مطلق '
               'على جهازك فإعداداته بيدك دائماً.',
         ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(
+            'قد يظهر التطبيق المحجوب لحظة قصيرة قبل الحجب. '
+            'وإذا كان في نصف الشاشة بجانب مكالمة أو منبه، '
+            'فقد يبقى ظاهراً حتى يظهر وحده.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              height: 1.6,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+        ),
         MarginFrame(
           marginLabel: 'التركيز',
           child: Column(

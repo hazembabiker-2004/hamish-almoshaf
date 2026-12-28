@@ -8,9 +8,11 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
+import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
 
-/// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وورد وأوقاتها
-/// ودقائق التذكير قبل الصلاة، تستعمل [NotificationsService]
+/// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وورد ورمضان
+/// (قبل الإفطار وعنده وقبل الإمساك وعنده) وأوقاتها ودقائق
+/// التذكير قبلها، تستعمل [NotificationsService]
 /// باختيار المواقيت المحفوظ نفسه. إذن الإشعارات يطلب عند تفعيل
 /// فئة فقط، لا عند فتح الإعدادات ولا عند تغيير وقت، وتحذيرا
 /// رفض الإذن والمنبهات غير الدقيقة يعرضان بصدق مع طريقهما
@@ -43,6 +45,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
   NotificationPermissionStatus? _status;
   ScheduleResult? _scheduleResult;
   SavedPrayerChoice? _choice;
+  bool _ramadanManualTrial = false;
   bool _busy = false;
   String? _note;
 
@@ -80,12 +83,20 @@ class _NotificationsSectionState extends State<NotificationsSection>
     } on Object {
       choice = null;
     }
+    bool ramadanManualTrial = false;
+    try {
+      ramadanManualTrial =
+          (await const SharedPreferencesRamadanRepository().load()).manualTrial;
+    } on Object {
+      ramadanManualTrial = false;
+    }
     if (!mounted) {
       return;
     }
     setState(() {
       _settings = settings;
       _choice = choice;
+      _ramadanManualTrial = ramadanManualTrial;
     });
     await _reloadStatus();
   }
@@ -131,6 +142,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
         method: choice.method,
         asrFactor: choice.asrFactor,
         requestPermissionIfNeeded: enabling,
+        ramadanManualTrial: _ramadanManualTrial,
       );
       if (!mounted) {
         return;
@@ -203,7 +215,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
         const SectionTitle(
           title: 'الإشعارات',
           subtitle: 'تنبيهات محلية على هاتفك وحده لمواقيتك وأذكارك '
-              'ووردك، ولا يطلب إذنها إلا عند تفعيلك لها.',
+              'ووردك وإفطار رمضان وإمساكه، ولا يطلب إذنها إلا عند '
+              'تفعيلك لها.',
         ),
         MarginFrame(
           marginLabel: 'الإشعارات',
@@ -343,6 +356,40 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                       _testButton(NotificationCategory.wird),
                     ],
+                    _categoryRow(
+                      icon: HamishIcon.lantern,
+                      title: 'رمضان: الإفطار والإمساك',
+                      explanation: 'تنبيه قبل إفطار المغرب وعنده وقبل '
+                          'إمساك الفجر وعنده في أيام رمضان بالتقويم '
+                          'الهجري الحسابي، وفي تجربة وضع رمضان إن '
+                          'فعّلتها. إعلان بلدك للصيام هو المعتمد، '
+                          'وإن فعّلت مواقيت الصلاة عند الوقت نفسه '
+                          'لم يتكرر التنبيه في اللحظة نفسها.',
+                      enabled: settings.ramadanEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(ramadanEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.ramadanEnabled) ...<Widget>[
+                      _minutesChips(
+                        label: 'التنبيه قبل الإفطار',
+                        zeroLabel: 'عند المغرب فقط',
+                        selectedMinutes: settings.iftarMinutesBefore,
+                        onPick: (int minutes) => settings.copyWith(
+                          iftarMinutesBefore: minutes,
+                        ),
+                      ),
+                      _minutesChips(
+                        label: 'التنبيه قبل الإمساك',
+                        zeroLabel: 'عند الفجر فقط',
+                        selectedMinutes: settings.imsakMinutesBefore,
+                        onPick: (int minutes) => settings.copyWith(
+                          imsakMinutesBefore: minutes,
+                        ),
+                      ),
+                      _testButton(NotificationCategory.ramadan),
+                    ],
                     ..._warnings(settings),
                     if (_note != null) ...<Widget>[
                       const SizedBox(height: 12),
@@ -362,6 +409,51 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     ],
                   ],
                 ),
+        ),
+      ],
+    );
+  }
+
+  /// شرائح دقائق التنبيه قبل موعد رمضاني: صفر يعني عند
+  /// الموعد فقط، وتنبيه عند الموعد نفسه دائماً.
+  Widget _minutesChips({
+    required String label,
+    required String zeroLabel,
+    required int selectedMinutes,
+    required NotificationSettings Function(int minutes) onPick,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SizedBox(height: 8),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: <Widget>[
+            for (final int minutes in <int>[0, 5, 10, 15, 30])
+              _choiceChip(
+                label: minutes == 0
+                    ? zeroLabel
+                    : 'قبل ${arabicDigits(minutes)} دقيقة',
+                selected: selectedMinutes == minutes,
+                onTap: _busy
+                    ? null
+                    : () => unawaited(_apply(
+                          onPick(minutes),
+                          enabling: false,
+                        )),
+              ),
+          ],
         ),
       ],
     );
