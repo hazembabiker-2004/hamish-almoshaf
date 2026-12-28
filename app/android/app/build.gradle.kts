@@ -65,7 +65,7 @@ if (hasReleaseKey) {
     )
 }
 
-android {
+extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
     namespace = "app.hamishalmushaf.quran"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
@@ -73,10 +73,8 @@ android {
     if (!hasGoogleServices) {
         sourceSets {
             getByName("main") {
-                kotlin.exclude(
-                    "app/hamishalmushaf/quran/push/HamishPushService.kt"
-                )
-                kotlin.srcDir("src/noFirebase/kotlin")
+                kotlin.exclude("**/push/HamishPushService.kt")
+                kotlin.directories.add("src/noFirebase/kotlin")
             }
         }
     }
@@ -100,7 +98,7 @@ android {
 
     // أصل بذرة المصحف مضغوط gzip أصلاً: لا يعاد ضغطه في الحزمة
     // حتى يبقى حجم التنزيل 653,855 بايت كما قيس (TANZIL_SLICE.md §9.3).
-    aaptOptions {
+    androidResources {
         noCompress += "gz"
     }
 
