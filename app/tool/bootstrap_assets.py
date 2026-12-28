@@ -142,6 +142,9 @@ def make_icons() -> None:
         # يتكرر مورد ic_launcher بصيغتين؛ build_icon.py هو مولّد
         # الأيقونة الرسمي وهذه أيقونة احتياطية عند غيابه فقط.
         out = out_dir / "ic_launcher.webp"
+        if out.exists():
+            print(f"أيقونة رسمية موجودة تبقى كما هي {out.relative_to(ROOT)}")
+            continue
         image.save(out, "WEBP", quality=95, method=6)
         stale_png = out_dir / "ic_launcher.png"
         if stale_png.exists():
