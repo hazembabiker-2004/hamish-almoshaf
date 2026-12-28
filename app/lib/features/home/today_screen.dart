@@ -8,6 +8,7 @@ import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 import 'package:hamish_almushaf/features/home/hero_slide.dart';
 import 'package:hamish_almushaf/features/home/today_cards.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
+import 'package:hamish_almushaf/features/ramadan/ramadan_models.dart';
 
 /// صفحة «اليوم» المتألقة بهيكل النموذج المعتمد دون ازدحام: اسم التطبيق
 /// بالرقعة والإعدادات فوق، هيدر Slide للشيوخ، آية اليوم، شرائح تصنيفات
@@ -45,6 +46,18 @@ class TodayScreen extends StatefulWidget {
 class _TodayScreenState extends State<TodayScreen> {
   String _category = 'all';
 
+  /// وضع رمضان ظاهر الآن: تلقائياً في الشهر بالتقويم الهجري
+  /// الحسابي من أول إطار، أو بتجربة يدوية تعلمها البطاقة بعد
+  /// قراءة حالتها المحفوظة. عند ظهوره تتقدم بطاقته بعد آية
+  /// اليوم، وخارج الشهر تهدأ أسفل بطاقة الورد.
+  bool _ramadanActive = RamadanStatus.of(DateTime.now()).isRamadan;
+
+  void _onRamadanActiveChanged(bool active) {
+    if (mounted && active != _ramadanActive) {
+      setState(() => _ramadanActive = active);
+    }
+  }
+
   List<TodayReciter> get _railReciters {
     if (_category == 'all') {
       return todayReciters;
@@ -81,6 +94,10 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
             const SizedBox(height: 24),
             const AyahTodayCard(),
+            if (_ramadanActive) ...<Widget>[
+              const SizedBox(height: 16),
+              RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
+            ],
             const SizedBox(height: 24),
             _categoryChips(),
             const SizedBox(height: 18),
@@ -107,6 +124,10 @@ class _TodayScreenState extends State<TodayScreen> {
             ],
             const SizedBox(height: 14),
             WirdCard(onTap: widget.onOpenWird),
+            if (!_ramadanActive) ...<Widget>[
+              const SizedBox(height: 14),
+              RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
+            ],
             if (widget.onOpenNamesDuas != null ||
                 widget.onOpenCalendar != null) ...<Widget>[
               const SizedBox(height: 14),
@@ -151,7 +172,7 @@ class _TodayScreenState extends State<TodayScreen> {
               maxWidth: 260,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 HamishIconView(
@@ -159,7 +180,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   size: 32,
                   color: AppColors.mosqueDark,
                 ),
-                SizedBox(width: 7),
+                const SizedBox(width: 7),
                 Flexible(
                   child: ExcludeSemantics(
                     child: Text(
@@ -218,7 +239,7 @@ class _TodayScreenState extends State<TodayScreen> {
         border: Border.all(color: AppColors.gold, width: 1.8),
       ),
       alignment: Alignment.center,
-      child: const HamishIconView(
+      child: HamishIconView(
         icon: HamishIcon.star,
         size: 28,
         color: AppColors.mosque,
@@ -261,7 +282,7 @@ class _TodayScreenState extends State<TodayScreen> {
           color: AppColors.paperWarm,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.gold, width: 1.5),
+            side: BorderSide(color: AppColors.gold, width: 1.5),
           ),
           child: InkWell(
             onTap: onTap,
@@ -277,7 +298,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     child: ExcludeSemantics(
                       child: Text(
                         label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 16,
                           height: 1.5,
@@ -287,7 +308,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       ),
                     ),
                   ),
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.chevron,
                     size: 22,
                     color: AppColors.goldDark,
@@ -365,7 +386,7 @@ class _TodayScreenState extends State<TodayScreen> {
         color: selected ? AppColors.mosque : AppColors.paperWarm,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(999),
-          side: const BorderSide(color: AppColors.gold, width: 1.5),
+          side: BorderSide(color: AppColors.gold, width: 1.5),
         ),
         child: InkWell(
           onTap: () => setState(() => _category = category.key),
@@ -415,7 +436,7 @@ class _TodayScreenState extends State<TodayScreen> {
       crossAxisAlignment: WrapCrossAlignment.center,
       alignment: WrapAlignment.spaceBetween,
       children: <Widget>[
-        const Text(
+        Text(
           'قراء ينتظرونك',
           style: TextStyle(
             fontFamily: 'Amiri',
@@ -431,19 +452,19 @@ class _TodayScreenState extends State<TodayScreen> {
             minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
+              const Text(
                 'كل القراء',
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              SizedBox(width: 4),
-              const HamishIconView(
+              const SizedBox(width: 4),
+              HamishIconView(
                 icon: HamishIcon.chevron,
                 size: 18,
                 color: AppColors.mosque,
@@ -518,7 +539,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: 17.5,
                           height: 1.35,

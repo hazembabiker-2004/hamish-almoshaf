@@ -12,6 +12,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 import 'package:hamish_almushaf/features/settings/sources_screen.dart';
 import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
+import 'package:hamish_almushaf/features/settings/widgets/appearance_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/focus_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/notifications_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/permissions_section.dart';
@@ -130,7 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -177,7 +178,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -187,7 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 4),
                         Text(
                           description,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 15,
                             height: 1.7,
@@ -197,7 +198,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   ),
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.chevron,
                     size: 24,
                     color: AppColors.goldDark,
@@ -246,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             border: Border.all(color: AppColors.goldDark),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               HamishIconView(
@@ -255,7 +256,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 size: 24,
                                 color: AppColors.mosque,
                               ),
-                              SizedBox(width: 8),
+                              const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
                                   'رجوع',
@@ -277,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: const Text(
+                      child: Text(
                         'الإعدادات',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -291,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: عن التطبيق، '
                 'والمصادر، والأذونات المشروحة، والإشعارات، وودجتات '
                 'شاشتك، والتركيز.',
@@ -306,7 +307,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 14),
               Semantics(
                 header: true,
-                child: const Text(
+                child: Text(
                   'فهرس أقسام الإعدادات',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -397,6 +398,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: FocusSection(),
                 ),
               ),
+              const AppearanceSection(),
               KeyedSubtree(key: _aboutKey, child: const AboutCard()),
               const SizedBox(height: 22),
               ConstrainedBox(
@@ -442,7 +444,7 @@ class _FoldedSection extends StatelessWidget {
           header: true,
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 19,
               fontWeight: FontWeight.w800,

@@ -97,7 +97,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
                 header: true,
                 child: Text(
                   'تفسير الآية ${widget.ayah.ayahNo} من سورة ${widget.surah.nameAr}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
@@ -116,7 +116,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
                 child: Text(
                   widget.ayah.textUthmani,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 26,
                     height: 1.9,
@@ -168,7 +168,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (_choice.id == choice.id) ...[
-                                  const HamishIconView(
+                                  HamishIconView(
                                     icon: HamishIcon.check,
                                     size: 20,
                                     color: AppColors.paper,
@@ -200,7 +200,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
               ),
               const SizedBox(height: 16),
               if (_loading)
-                const Text(
+                Text(
                   'جارٍ جلب التفسير، لحظة هادئة…',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -211,7 +211,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
                   ),
                 )
               else if (_failed) ...[
-                const Text(
+                Text(
                   'تعذر جلب التفسير الآن. '
                   'تحقق من اتصالك وحاول مرة أخرى.',
                   textAlign: TextAlign.center,
@@ -230,7 +230,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
                     onPressed: () => unawaited(_load()),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.mosque,
-                      side: const BorderSide(
+                      side: BorderSide(
                         color: AppColors.mosque,
                         width: 1.4,
                       ),
@@ -246,7 +246,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
               ] else
                 Text(
                   _text ?? '',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 17,
                     height: 1.8,
@@ -257,7 +257,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
               Text(
                 '${_choice.nameAr} · ${_choice.authorAr} · من Quran.com\n'
                 '$kQuranComAttribution',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   height: 1.6,

@@ -93,7 +93,7 @@ class _AyahSearchState extends State<AyahSearch> {
           onSubmitted: (value) {
             if (value.trim().length >= 2) unawaited(_search(value.trim()));
           },
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 16,
             color: AppColors.ink,
@@ -103,12 +103,12 @@ class _AyahSearchState extends State<AyahSearch> {
             hintText: 'ابحث في الآيات بلا تشكيل، مثل: اياك نعبد',
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               color: AppColors.goldDark,
             ),
-            prefixIcon: const Padding(
-              padding: EdgeInsets.all(12),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.all(12),
               child: HamishIconView(
                 icon: HamishIcon.search,
                 size: 24,
@@ -119,15 +119,15 @@ class _AyahSearchState extends State<AyahSearch> {
             fillColor: AppColors.paperWarm,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.gold),
+              borderSide: BorderSide(color: AppColors.gold),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.gold),
+              borderSide: BorderSide(color: AppColors.gold),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.mosque, width: 2),
+              borderSide: BorderSide(color: AppColors.mosque, width: 2),
             ),
           ),
         ),
@@ -143,7 +143,7 @@ class _AyahSearchState extends State<AyahSearch> {
                   },
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.mosqueDark,
-              side: const BorderSide(color: AppColors.goldDark, width: 1.4),
+              side: BorderSide(color: AppColors.goldDark, width: 1.4),
               textStyle: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,
@@ -157,12 +157,12 @@ class _AyahSearchState extends State<AyahSearch> {
         if (_searching)
           Semantics(
             liveRegion: true,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
               child: Text(
                 'جارٍ البحث في المصحف…',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -172,7 +172,7 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           )
         else if (_failed) ...[
-          const Text(
+          Text(
             'تعذر إتمام البحث، حاول مرة أخرى.',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -200,8 +200,8 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           ),
         ] else if (_searched && _hits.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
               'لا موضع بهذه العبارة، جرّب كلمات أقل أو صورة أخرى للكلمة.',
               textAlign: TextAlign.center,
@@ -221,7 +221,7 @@ class _AyahSearchState extends State<AyahSearch> {
                   : 'وجدنا ${_hits.length} '
                       '${_hits.length == 1 ? 'موضعاً واحداً' : 'موضعاً'} '
                       'بترتيب المصحف، اضغط الموضع لفتحه.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -237,8 +237,8 @@ class _AyahSearchState extends State<AyahSearch> {
               onTap: () => widget.onOpenHit(hit),
             ),
         ] else
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
             child: Text(
               'اكتب عبارة من الآية بلا تشكيل وبلا همزات إن شئت، '
               'وتظهر مواضعها في المصحف كله.',
@@ -294,7 +294,7 @@ class _HitRow extends StatelessWidget {
               children: [
                 Text(
                   place,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -304,7 +304,7 @@ class _HitRow extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   ayah.textUthmani,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 23,
                     height: 1.9,

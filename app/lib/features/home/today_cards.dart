@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
+import 'package:hamish_almushaf/features/ramadan/ramadan_card.dart';
 
 /// بطاقات صفحة «اليوم» بهيكل النموذج المعتمد: آية اليوم في هامش مذهب،
 /// والصلاة القادمة، وورد اليوم مع شبكة الحضور، وآخر موضع.
@@ -14,7 +15,7 @@ import 'package:hamish_almushaf/features/home/today_data.dart';
 const String _plex = 'IBMPlexSansArabic';
 const String _amiri = 'Amiri';
 
-TextStyle _cardTitle() => const TextStyle(
+TextStyle _cardTitle() => TextStyle(
       fontFamily: _plex,
       fontSize: 19,
       height: 1.5,
@@ -22,7 +23,7 @@ TextStyle _cardTitle() => const TextStyle(
       color: AppColors.mosqueDark,
     );
 
-TextStyle _body() => const TextStyle(
+TextStyle _body() => TextStyle(
       fontFamily: _plex,
       fontSize: 16,
       height: 1.8,
@@ -61,7 +62,7 @@ class _MarginCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: Stack(
           children: <Widget>[
-            const PositionedDirectional(
+            PositionedDirectional(
               start: 0,
               top: 0,
               bottom: 0,
@@ -117,7 +118,7 @@ class AyahTodayCard extends StatelessWidget {
             ),
             child: Column(
               children: <Widget>[
-                const Wrap(
+                Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
@@ -144,10 +145,10 @@ class AyahTodayCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: _amiri,
                     fontSize: 34,
                     height: 1.95,
@@ -187,13 +188,13 @@ class NextPrayerCard extends StatelessWidget {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              const HamishIconView(
+              HamishIconView(
                 icon: HamishIcon.minaret,
                 size: 24,
                 color: AppColors.mosque,
               ),
               Text('الصلاة القادمة: العصر', style: _cardTitle()),
-              const Text(
+              Text(
                 'بعد ١:٢٤',
                 style: TextStyle(
                   fontFamily: _plex,
@@ -231,7 +232,7 @@ class WirdCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const HamishIconView(
+              HamishIconView(
                 icon: HamishIcon.bookmark,
                 size: 24,
                 color: AppColors.mosque,
@@ -258,12 +259,12 @@ class WirdCard extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(999),
-                child: const Align(
+                child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: const FractionallySizedBox(
+                  child: FractionallySizedBox(
                     widthFactor: 0.35,
                     heightFactor: 1,
-                    child: const ColoredBox(color: AppColors.mosque),
+                    child: ColoredBox(color: AppColors.mosque),
                   ),
                 ),
               ),
@@ -278,7 +279,7 @@ class WirdCard extends StatelessWidget {
           const _PresenceGrid(),
           if (onTap != null) ...<Widget>[
             const SizedBox(height: 12),
-            const Row(
+            Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
@@ -398,7 +399,7 @@ class LastPositionCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const HamishIconView(
+              HamishIconView(
                 icon: HamishIcon.mushaf,
                 size: 24,
                 color: AppColors.mosque,
@@ -413,6 +414,21 @@ class LastPositionCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// بطاقة «وضع رمضان» في «اليوم»: بارزة تلقائياً في رمضان،
+/// وهادئة خارج الشهر مع تفعيل يدوي للتجربة من البطاقة نفسها.
+/// تنفيذها كله في `features/ramadan`، وهنا ربطها ببطاقات اليوم.
+class RamadanTodayCard extends StatelessWidget {
+  const RamadanTodayCard({super.key, this.onActiveChanged});
+
+  /// يعلم «اليوم» هل الوضع ظاهر الآن ليتقدم موضع البطاقة.
+  final ValueChanged<bool>? onActiveChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return RamadanCard(onActiveChanged: onActiveChanged);
   }
 }
 

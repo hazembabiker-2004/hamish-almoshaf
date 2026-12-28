@@ -108,8 +108,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   Widget _grid(List<Reciter> reciters, {required bool teacher}) {
     if (reciters.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
         child: Text(
           'لا قارئ بهذا الاسم في القائمة، جرّب كلمة أقصر.',
           style: TextStyle(
@@ -174,7 +174,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                   children: [
                     Semantics(
                       header: true,
-                      child: const Text(
+                      child: Text(
                         'القراء',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -185,7 +185,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'قراء السودان الأربعة عشر في المقدمة دائماً، '
                       'ثم الأساسيون الثمانية وعفيف محمد تاج من إثيوبيا.',
                       style: TextStyle(
@@ -199,7 +199,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                     TextField(
                       controller: _searchController,
                       onChanged: (value) => setState(() => _query = value),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
                         color: AppColors.ink,
@@ -207,12 +207,12 @@ class _RecitersScreenState extends State<RecitersScreen> {
                       decoration: InputDecoration(
                         labelText: 'بحث في القراء',
                         hintText: 'ابحث باسم القارئ',
-                        hintStyle: const TextStyle(
+                        hintStyle: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           color: AppColors.goldDark,
                         ),
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.all(12),
+                        prefixIcon: Padding(
+                          padding: const EdgeInsets.all(12),
                           child: HamishIconView(
                             icon: HamishIcon.search,
                             size: 24,
@@ -223,16 +223,16 @@ class _RecitersScreenState extends State<RecitersScreen> {
                         fillColor: AppColors.paperWarm,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.gold),
+                          borderSide: BorderSide(color: AppColors.gold),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.gold),
+                          borderSide: BorderSide(color: AppColors.gold),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                              color: AppColors.mosque, width: 2),
+                          borderSide:
+                              BorderSide(color: AppColors.mosque, width: 2),
                         ),
                       ),
                     ),
@@ -248,7 +248,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                               },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.mosqueDark,
-                          side: const BorderSide(
+                          side: BorderSide(
                             color: AppColors.goldDark,
                             width: 1.4,
                           ),
@@ -268,7 +268,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                         child: Text(
                           'وجدنا ${teachers.length + sudanese.length + general.length + quranCom.length} '
                           'قارئاً بهذا البحث.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -344,8 +344,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
                             'الاستماع مباشرة، والتنزيل ينتظر إذن صاحب الحق.',
                       ),
                       if (quranCom.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
                             'جارٍ تجهيز قراء Quran.com، لحظة هادئة…',
                             style: TextStyle(
@@ -397,7 +397,7 @@ class _PlayerBar extends StatelessWidget {
           AudioPlaybackStatus.idle => '',
         };
         return Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.paperWarm,
             border: Border(
               top: BorderSide(color: AppColors.gold, width: 1.4),
@@ -413,7 +413,7 @@ class _PlayerBar extends StatelessWidget {
                   children: [
                     Text(
                       request.label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -422,7 +422,7 @@ class _PlayerBar extends StatelessWidget {
                     ),
                     Text(
                       statusText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -470,7 +470,7 @@ class _PlayerBar extends StatelessWidget {
                             ),
                             Text(
                               state.isPlaying ? 'إيقاف مؤقت' : 'استئناف',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'IBMPlexSansArabic',
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
@@ -491,7 +491,7 @@ class _PlayerBar extends StatelessWidget {
                   onPressed: gateway.stop,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosque,
-                    side: const BorderSide(
+                    side: BorderSide(
                       color: AppColors.mosque,
                       width: 1.4,
                     ),

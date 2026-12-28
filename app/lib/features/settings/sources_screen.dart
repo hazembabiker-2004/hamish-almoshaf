@@ -96,7 +96,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                             border: Border.all(color: AppColors.goldDark),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               HamishIconView(
@@ -105,7 +105,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                                 size: 24,
                                 color: AppColors.mosque,
                               ),
-                              SizedBox(width: 8),
+                              const SizedBox(width: 8),
                               Text(
                                 'رجوع',
                                 style: TextStyle(
@@ -125,7 +125,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   Expanded(
                     child: Semantics(
                       header: true,
-                      child: const Text(
+                      child: Text(
                         'المصادر',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -144,14 +144,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
+                    Row(
                       children: [
                         HamishIconView(
                           icon: HamishIcon.mushaf,
                           size: 30,
                           color: AppColors.mosque,
                         ),
-                        SizedBox(width: 12),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'نص المصحف وبياناته',
@@ -168,7 +168,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     const SizedBox(height: 12),
                     Text(
                       attribution,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
                         height: 1.8,
@@ -177,7 +177,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     ),
                     if (_failed) ...[
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'تعذر قراءة بيانات المصدر من المصحف، '
                         'والنسبة المعروضة هي الموثقة للمصدر نفسه.',
                         style: TextStyle(
@@ -235,8 +235,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'من أسبوع.',
               ),
               const SectionTitle(title: 'صور القراء المرخصة'),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
                   'سبع صور من Wikimedia Commons بتراخيصها تحت، '
                   'وصور قراء Quran.com السبعة عشر من مصدرهم '
@@ -345,7 +345,7 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const valueStyle = TextStyle(
+    final valueStyle = TextStyle(
       fontFamily: 'IBMPlexSansArabic',
       fontSize: 15,
       height: 1.6,
@@ -364,7 +364,7 @@ class _SourceRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
               fontWeight: FontWeight.w800,
@@ -408,7 +408,7 @@ class _NoticeCard extends StatelessWidget {
         child: ExpansionTile(
           title: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 16,
               fontWeight: FontWeight.w800,
@@ -421,7 +421,7 @@ class _NoticeCard extends StatelessWidget {
               notice,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.left,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 height: 1.6,
                 color: AppColors.ink,

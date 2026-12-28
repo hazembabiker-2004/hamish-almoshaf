@@ -358,7 +358,7 @@ class _FocusSectionState extends State<FocusSection>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const Wrap(
+              Wrap(
                 spacing: 10,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -395,7 +395,7 @@ class _FocusSectionState extends State<FocusSection>
                 ],
               ),
               const SizedBox(height: 18),
-              const Text(
+              Text(
                 'التطبيقات المشتتة التي تحجب أثناء التركيز',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -412,7 +412,7 @@ class _FocusSectionState extends State<FocusSection>
                     ? 'لم تختر تطبيقاً للحجب بعد، اختر واحداً على الأقل قبل البدء.'
                     : 'سيحجب أثناء التركيز ${_blocked.length} '
                         '${_blocked.length == 1 ? 'تطبيق' : 'تطبيقات'} اخترتها.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -423,7 +423,7 @@ class _FocusSectionState extends State<FocusSection>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
@@ -436,7 +436,7 @@ class _FocusSectionState extends State<FocusSection>
                             color: AppColors.ink,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
                           'يهدئ الإشعارات المشتتة، ويسمح دائماً '
                           'بالمكالمات والمنبهات والتذكيرات.',
@@ -481,7 +481,7 @@ class _FocusSectionState extends State<FocusSection>
                     child: ExcludeSemantics(
                       child: Text(
                         _remainingLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 46,
                           fontWeight: FontWeight.w800,
@@ -491,7 +491,7 @@ class _FocusSectionState extends State<FocusSection>
                     ),
                   ),
                 ),
-                const Center(
+                Center(
                   child: Text(
                     'التركيز يعمل الآن، بقي على انتهائه هذا الوقت. '
                     'أنهِ التركيز أولاً إن أردت تغيير المدة أو التطبيقات.',
@@ -511,7 +511,7 @@ class _FocusSectionState extends State<FocusSection>
                     onPressed: _busy ? null : () => unawaited(_stopSession()),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.clay,
-                      side: const BorderSide(color: AppColors.clay, width: 1.4),
+                      side: BorderSide(color: AppColors.clay, width: 1.4),
                       textStyle: const TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
@@ -546,7 +546,7 @@ class _FocusSectionState extends State<FocusSection>
                   liveRegion: true,
                   child: Text(
                     _note!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -566,7 +566,7 @@ class _FocusSectionState extends State<FocusSection>
   List<Widget> _appsArea() {
     final List<FocusAppInfo>? apps = _apps;
     if (apps == null) {
-      return const <Widget>[
+      return <Widget>[
         Text(
           'لحظة هادئة… جارٍ قراءة تطبيقات جهازك.',
           style: TextStyle(
@@ -586,7 +586,7 @@ class _FocusSectionState extends State<FocusSection>
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
-            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            side: BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
@@ -603,7 +603,7 @@ class _FocusSectionState extends State<FocusSection>
         controller: _searchController,
         onChanged: (String value) => setState(() => _query = value),
         textInputAction: TextInputAction.search,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
           fontSize: 16,
           color: AppColors.ink,
@@ -611,12 +611,12 @@ class _FocusSectionState extends State<FocusSection>
         decoration: InputDecoration(
           labelText: 'بحث في التطبيقات',
           hintText: 'ابحث عن تطبيق باسمه',
-          hintStyle: const TextStyle(
+          hintStyle: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 15,
             color: AppColors.goldDark,
           ),
-          prefixIcon: const HamishIconView(
+          prefixIcon: HamishIconView(
             icon: HamishIcon.search,
             size: 24,
             color: AppColors.mosque,
@@ -625,15 +625,15 @@ class _FocusSectionState extends State<FocusSection>
           fillColor: AppColors.paperWarm,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.gold),
+            borderSide: BorderSide(color: AppColors.gold),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.gold),
+            borderSide: BorderSide(color: AppColors.gold),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.mosque, width: 1.6),
+            borderSide: BorderSide(color: AppColors.mosque, width: 1.6),
           ),
         ),
       ),
@@ -655,7 +655,7 @@ class _FocusSectionState extends State<FocusSection>
         liveRegion: true,
         child: Text(
           'التطبيقات المطابقة الآن ${visible.length} تطبيقاً.',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 14,
             fontWeight: FontWeight.w700,
@@ -668,8 +668,8 @@ class _FocusSectionState extends State<FocusSection>
       // لا يحتمل viewport منكمشاً، وصفحة الإعدادات تمرر الكل.
       // يعرض أول ثلاثين مطابقاً والبحث يضيّق بقية التطبيقات.
       if (visible.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(
             'لا تطبيق يطابق بحثك.',
             style: TextStyle(
@@ -705,7 +705,7 @@ class _FocusSectionState extends State<FocusSection>
             child: Text(
               'يعرض أول ٣٠ تطبيقاً من ${visible.length}؛ '
               'ابحث باسم التطبيق لتضييق القائمة.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -737,7 +737,7 @@ class _FocusSectionState extends State<FocusSection>
               'إذن ${permission.titleAr} — بقي ${step.totalMissing} '
               '${step.totalMissing == 1 ? 'إذن' : 'أذونات'}، '
               'واحداً واحداً',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
@@ -748,7 +748,7 @@ class _FocusSectionState extends State<FocusSection>
             const SizedBox(height: 6),
             Text(
               permission.explanationAr,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
                 height: 1.7,
@@ -760,7 +760,7 @@ class _FocusSectionState extends State<FocusSection>
               permission.isRequired
                   ? 'هذا الإذن إلزامي للحجب، وبدونه لا يبدأ التركيز.'
                   : 'هذا الإذن اختياري، ويعمل الحجب بدونه إن تخطيته.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -792,7 +792,7 @@ class _FocusSectionState extends State<FocusSection>
                 onPressed: _busy ? null : () => unawaited(_advanceFlow()),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.mosque,
-                  side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                  side: BorderSide(color: AppColors.mosque, width: 1.4),
                   textStyle: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 15,
@@ -882,7 +882,7 @@ class _FocusChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (selected) ...<Widget>[
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 20,
                     color: AppColors.paper,
@@ -981,7 +981,7 @@ class _BlockedRow extends StatelessWidget {
                       ),
                       Text(
                         detail,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -999,7 +999,7 @@ class _BlockedRow extends StatelessWidget {
                             ? 'محجوب'
                             : 'غير محجوب',
                     textAlign: TextAlign.end,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 14,
                       fontWeight: FontWeight.w800,

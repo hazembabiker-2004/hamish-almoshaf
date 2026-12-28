@@ -18,7 +18,7 @@ class AboutCard extends StatelessWidget {
           marginLabel: 'عن التطبيق',
           child: Column(
             children: [
-              const HamishIconView(
+              HamishIconView(
                 icon: HamishIcon.mushaf,
                 size: 52,
                 color: AppColors.mosque,
@@ -37,7 +37,7 @@ class AboutCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const Text(
+              Text(
                 'كل ما يعينك في كتاب الله في هامش واحد',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -48,7 +48,7 @@ class AboutCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'الإصدار 1.0.0',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -58,7 +58,7 @@ class AboutCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'مصحف وتلاوة وتعلّم وأذكار ومواقيت وقبلة، '
                 'كلها محفوظة على هاتفك وتعمل بهدوء في أي مكان.',
                 textAlign: TextAlign.center,
@@ -73,7 +73,7 @@ class AboutCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        const MarginFrame(
+        MarginFrame(
           marginLabel: 'إهداء',
           child: Column(
             children: [
@@ -82,7 +82,7 @@ class AboutCard extends StatelessWidget {
                 size: 34,
                 color: AppColors.goldDark,
               ),
-              SizedBox(height: 10),
+              const SizedBox(height: 10),
               Text(
                 'صدقة جارية لروح شهداء الجزيرة إسلانج',
                 textAlign: TextAlign.center,
@@ -94,7 +94,7 @@ class AboutCard extends StatelessWidget {
                   color: AppColors.mosqueDark,
                 ),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
                 'تقبلهم الله في الشهداء وجعل هذا العمل نوراً لهم',
                 textAlign: TextAlign.center,
@@ -116,7 +116,7 @@ class AboutCard extends StatelessWidget {
             border: Border.all(color: AppColors.gold),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Row(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               HamishIconView(
@@ -124,7 +124,7 @@ class AboutCard extends StatelessWidget {
                 size: 30,
                 color: AppColors.mosque,
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +138,7 @@ class AboutCard extends StatelessWidget {
                         color: AppColors.ink,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'تطوير تطبيقات الهاتف والويب، وبناء منتجات عربية '
                       'مريحة لكل الأعمار تخدم الناس في السودان وخارجه.',

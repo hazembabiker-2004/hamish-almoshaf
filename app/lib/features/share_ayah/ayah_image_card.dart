@@ -12,7 +12,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
-import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 
 /// مقاسات صورة الآية: مربعة للمنشورات، وطولية، وقصصية طولية
@@ -92,13 +91,13 @@ enum AyahCardPalette {
     id: 'paper',
     label: 'ورق المصحف',
     isDark: false,
-    background: AppColors.paperWarm,
-    inner: AppColors.paper,
-    text: AppColors.ink,
-    secondary: AppColors.goldDark,
-    frameOuter: AppColors.mosque,
-    frameInner: AppColors.gold,
-    star: AppColors.goldDark,
+    background: Color(0xFFFFF8E6),
+    inner: Color(0xFFFFFDF4),
+    text: Color(0xFF2B2118),
+    secondary: Color(0xFF7A5A1E),
+    frameOuter: Color(0xFF17573A),
+    frameInner: Color(0xFFB08A3C),
+    star: Color(0xFF7A5A1E),
   ),
 
   /// ضباب ذهبي فاتح بحبر غامق.
@@ -106,13 +105,13 @@ enum AyahCardPalette {
     id: 'mist',
     label: 'ضباب ذهبي',
     isDark: false,
-    background: AppColors.mist,
-    inner: AppColors.paperWarm,
-    text: AppColors.ink,
-    secondary: AppColors.mosqueDark,
-    frameOuter: AppColors.mosqueDark,
-    frameInner: AppColors.goldDark,
-    star: AppColors.mosque,
+    background: Color(0xFFF0DFAE),
+    inner: Color(0xFFFFF8E6),
+    text: Color(0xFF2B2118),
+    secondary: Color(0xFF0E3D28),
+    frameOuter: Color(0xFF0E3D28),
+    frameInner: Color(0xFF7A5A1E),
+    star: Color(0xFF17573A),
   ),
 
   /// أخضر مسجدي عميق بورق عاجي.
@@ -120,13 +119,13 @@ enum AyahCardPalette {
     id: 'mosque',
     label: 'أخضر مسجدي',
     isDark: true,
-    background: AppColors.mosqueDark,
-    inner: AppColors.mosque,
-    text: AppColors.paper,
-    secondary: AppColors.mist,
-    frameOuter: AppColors.gold,
-    frameInner: AppColors.mist,
-    star: AppColors.mist,
+    background: Color(0xFF0E3D28),
+    inner: Color(0xFF17573A),
+    text: Color(0xFFFFFDF4),
+    secondary: Color(0xFFF0DFAE),
+    frameOuter: Color(0xFFB08A3C),
+    frameInner: Color(0xFFF0DFAE),
+    star: Color(0xFFF0DFAE),
   ),
 
   /// حبر ليلي بورق عاجي وتذهيب.
@@ -134,13 +133,13 @@ enum AyahCardPalette {
     id: 'ink',
     label: 'حبر ليلي',
     isDark: true,
-    background: AppColors.ink,
+    background: Color(0xFF2B2118),
     inner: Color(0xFF3A2C1E),
-    text: AppColors.paper,
-    secondary: AppColors.mist,
-    frameOuter: AppColors.gold,
-    frameInner: AppColors.gold,
-    star: AppColors.mist,
+    text: Color(0xFFFFFDF4),
+    secondary: Color(0xFFF0DFAE),
+    frameOuter: Color(0xFFB08A3C),
+    frameInner: Color(0xFFB08A3C),
+    star: Color(0xFFF0DFAE),
   );
 
   const AyahCardPalette({

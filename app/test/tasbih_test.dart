@@ -203,11 +203,11 @@ void main() {
   testWidgets('لقطة السبحة الذهبية للمعاينة', (tester) async {
     await pumpScreen(
       tester,
-      const ColoredBox(
+      ColoredBox(
         color: AppColors.paperWarm,
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: TasbihCounter(
+        child: const Padding(
+          padding: const EdgeInsets.all(16),
+          child: const TasbihCounter(
             dhikrText: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
             initialTarget: 33,
             initialCount: 7,

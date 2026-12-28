@@ -116,7 +116,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _WeekdayFastCard(fast: fast, today: _today),
           const SizedBox(height: 10),
         ],
-        const Text(
+        Text(
           'لا تعرض أيام العيد وأيام التشريق للصيام أبداً، '
           'وتتخطاها الاقتراحات تلقائياً.',
           style: TextStyle(
@@ -146,7 +146,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       onPressed: widget.onBack,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.mosque,
-                        side: const BorderSide(
+                        side: BorderSide(
                           color: AppColors.mosque,
                           width: 1.4,
                         ),
@@ -156,7 +156,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      icon: const HamishIconView(
+                      icon: HamishIconView(
                         icon: HamishIcon.chevron,
                         size: 22,
                         color: AppColors.mosque,
@@ -231,7 +231,7 @@ class _TodayHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            const Text(
+            Text(
               'التقويم الهجري',
               style: TextStyle(
                 fontFamily: AppFonts.plexArabic,
@@ -243,7 +243,7 @@ class _TodayHeader extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               todayHijri.formatAr(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.amiri,
                 fontSize: 34,
                 height: 1.45,
@@ -253,7 +253,7 @@ class _TodayHeader extends StatelessWidget {
             ),
             Text(
               'الموافق ${formatGregorianAr(today)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.plexArabic,
                 fontSize: 17,
                 height: 1.6,
@@ -287,7 +287,7 @@ class _TodayHeader extends StatelessWidget {
                                 'تقبل الله منا ومنكم'
                             : 'أقرب مناسبة: ${next.nameAr} '
                                 '${next.countdownAr(today)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppFonts.plexArabic,
                           fontSize: 16,
                           height: 1.6,
@@ -323,8 +323,8 @@ class _SightingNotice extends StatelessWidget {
             border: Border.all(color: AppColors.gold),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Padding(
-            padding: EdgeInsets.all(14),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -333,7 +333,7 @@ class _SightingNotice extends StatelessWidget {
                   size: 26,
                   color: AppColors.goldDark,
                 ),
-                SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     IslamicOccasion.sightingNoteAr,
@@ -421,7 +421,7 @@ class _MonthGrid extends StatelessWidget {
                         '${first.monthNameAr} '
                         '${arabicIndicDigits(viewYear)} هـ',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppFonts.amiri,
                           fontSize: 26,
                           height: 1.4,
@@ -432,7 +432,7 @@ class _MonthGrid extends StatelessWidget {
                       Text(
                         gregorianRange,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppFonts.plexArabic,
                           fontSize: 14,
                           height: 1.55,
@@ -460,7 +460,7 @@ class _MonthGrid extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.plexArabic,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -476,7 +476,7 @@ class _MonthGrid extends StatelessWidget {
         // الجوهري، ومنفذ الشبكة لا يدعم ذلك فينهار البناء.
         ..._dayRows(offset: offset, days: days),
         const SizedBox(height: 12),
-        const Wrap(
+        Wrap(
           spacing: 18,
           runSpacing: 6,
           children: <Widget>[
@@ -484,9 +484,9 @@ class _MonthGrid extends StatelessWidget {
               swatch: DecoratedBox(
                 decoration: BoxDecoration(
                   color: AppColors.mosque,
-                  borderRadius: BorderRadius.all(Radius.circular(4)),
+                  borderRadius: const BorderRadius.all(Radius.circular(4)),
                 ),
-                child: SizedBox(width: 16, height: 16),
+                child: const SizedBox(width: 16, height: 16),
               ),
               label: 'اليوم',
             ),
@@ -496,7 +496,7 @@ class _MonthGrid extends StatelessWidget {
                   color: AppColors.goldDark,
                   shape: BoxShape.circle,
                 ),
-                child: SizedBox(width: 10, height: 10),
+                child: const SizedBox(width: 10, height: 10),
               ),
               label: 'مناسبة',
             ),
@@ -591,7 +591,7 @@ class _MonthNavButton extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             padding: EdgeInsets.zero,
             foregroundColor: AppColors.mosque,
-            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            side: BorderSide(color: AppColors.mosque, width: 1.4),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -706,7 +706,7 @@ class _LegendItem extends StatelessWidget {
         const SizedBox(width: 7),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.plexArabic,
             fontSize: 14,
             fontWeight: FontWeight.w700,
@@ -752,7 +752,7 @@ class _SelectedDayDetails extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.plexArabic,
                 fontSize: 16,
                 height: 1.65,
@@ -786,7 +786,7 @@ class _CardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget iconBadge = DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.paperWarm,
         shape: BoxShape.circle,
       ),
@@ -876,7 +876,7 @@ class _OccasionCard extends StatelessWidget {
         children: <Widget>[
           Text(
             occasion.nameAr,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.plexArabic,
               fontSize: 18,
               height: 1.5,
@@ -887,7 +887,7 @@ class _OccasionCard extends StatelessWidget {
           Text(
             '${occasion.hijriDate.formatAr()} · '
             '${formatGregorianAr(occasion.gregorianDate, withWeekday: false)}',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.plexArabic,
               fontSize: 15,
               height: 1.6,
@@ -897,7 +897,7 @@ class _OccasionCard extends StatelessWidget {
           ),
           Text(
             occasion.descriptionAr,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.plexArabic,
               fontSize: 14.5,
               height: 1.6,
@@ -907,7 +907,7 @@ class _OccasionCard extends StatelessWidget {
           if (occasion.extraNoteAr != null)
             Text(
               occasion.extraNoteAr!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.plexArabic,
                 fontSize: 14,
                 height: 1.6,
@@ -939,7 +939,7 @@ class _CountdownChip extends StatelessWidget {
         child: Text(
           label,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.plexArabic,
             fontSize: 14,
             height: 1.4,
@@ -1031,7 +1031,7 @@ class _FastingCard extends StatelessWidget {
         children: <Widget>[
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.plexArabic,
               fontSize: 18,
               height: 1.5,
@@ -1041,7 +1041,7 @@ class _FastingCard extends StatelessWidget {
           ),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppFonts.plexArabic,
               fontSize: 15,
               height: 1.6,
@@ -1051,7 +1051,7 @@ class _FastingCard extends StatelessWidget {
           if (note != null)
             Text(
               note!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.plexArabic,
                 fontSize: 14,
                 height: 1.6,

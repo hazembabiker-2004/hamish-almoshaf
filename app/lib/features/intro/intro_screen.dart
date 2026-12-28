@@ -106,7 +106,7 @@ class _IntroScreenState extends State<IntroScreen>
       label: 'هامش المصحف، كل ما يعينك في كتاب الله في هامش واحد',
       child: ExcludeSemantics(
         child: DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
@@ -172,7 +172,7 @@ class _IntroScreenState extends State<IntroScreen>
             alignment: Alignment.topCenter,
             child: Container(
               width: 12,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.mosque,
                 border: BorderDirectional(
                   end: BorderSide(color: AppColors.gold, width: 2.5),
@@ -343,12 +343,12 @@ class _IntroScreenState extends State<IntroScreen>
     return Container(
       width: 64,
       height: 1.6,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: <Color>[
-            Color(0x00B08A3C),
+            const Color(0x00B08A3C),
             AppColors.gold,
-            Color(0x00B08A3C),
+            const Color(0x00B08A3C),
           ],
         ),
       ),

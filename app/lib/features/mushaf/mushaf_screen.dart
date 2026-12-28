@@ -347,7 +347,7 @@ class _MushafScreenState extends State<MushafScreen>
           backgroundColor: AppColors.paper,
           title: Semantics(
             header: true,
-            child: const Text(
+            child: Text(
               'مشاركة الآية',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
@@ -364,7 +364,7 @@ class _MushafScreenState extends State<MushafScreen>
                 Text(
                   selected.textUthmani,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 24,
                     height: 1.9,
@@ -376,7 +376,7 @@ class _MushafScreenState extends State<MushafScreen>
                   'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
                   'صفحة ${selected.page}. '
                   'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     height: 1.6,
@@ -430,7 +430,7 @@ class _MushafScreenState extends State<MushafScreen>
                     },
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.mosque,
-                      side: const BorderSide(
+                      side: BorderSide(
                         color: AppColors.mosque,
                         width: 1.4,
                       ),
@@ -503,7 +503,7 @@ class _MushafScreenState extends State<MushafScreen>
                     liveRegion: true,
                     child: Text(
                       _restoredNote!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -582,7 +582,7 @@ class _MushafScreenState extends State<MushafScreen>
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 20,
               fontWeight: FontWeight.w800,
@@ -593,7 +593,7 @@ class _MushafScreenState extends State<MushafScreen>
           Text(
             body,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 16,
               height: 1.7,
@@ -684,7 +684,7 @@ class _MushafScreenState extends State<MushafScreen>
             children: [
               Semantics(
                 header: true,
-                child: const Text(
+                child: Text(
                   'المصحف',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -700,7 +700,7 @@ class _MushafScreenState extends State<MushafScreen>
                     ? 'صفحتك وفهرس السور وبحث الآيات في مكان واحد هادئ.'
                     : 'سورة ${_surah!.nameAr} مفتوحة، وآخر موضع محفوظ '
                         'على هاتفك.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
                   height: 1.6,
@@ -819,7 +819,7 @@ class _SwitchHalf extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (selected) ...[
-                    const HamishIconView(
+                    HamishIconView(
                       icon: HamishIcon.check,
                       size: 20,
                       color: AppColors.paper,

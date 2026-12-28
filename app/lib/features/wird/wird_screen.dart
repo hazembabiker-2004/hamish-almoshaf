@@ -284,7 +284,7 @@ class _WirdScreenState extends State<WirdScreen> {
                       horizontal: 14,
                       vertical: 10,
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         HamishIconView(
@@ -293,7 +293,7 @@ class _WirdScreenState extends State<WirdScreen> {
                           color: AppColors.mosqueDark,
                           flipHorizontal: true,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             'رجوع',
@@ -320,7 +320,7 @@ class _WirdScreenState extends State<WirdScreen> {
             children: <Widget>[
               Semantics(
                 header: true,
-                child: const Text(
+                child: Text(
                   'الورد والختمة والحفظ',
                   style: TextStyle(
                     fontFamily: AppFonts.amiri,
@@ -339,7 +339,7 @@ class _WirdScreenState extends State<WirdScreen> {
           ),
         ),
         if (MediaQuery.textScalerOf(context).scale(1) <= 1.4)
-          const HamishIconView(
+          HamishIconView(
             icon: HamishIcon.lantern,
             size: 34,
             color: AppColors.goldDark,
@@ -563,7 +563,7 @@ class _WirdLoading extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          const CircularProgressIndicator(color: AppColors.mosque),
+          CircularProgressIndicator(color: AppColors.mosque),
           const SizedBox(height: 14),
           const WirdBodyText('يُفتح وردك المحفوظ على هاتفك…', muted: true),
         ],

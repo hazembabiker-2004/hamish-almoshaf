@@ -71,7 +71,7 @@ class ReciterSheet extends StatelessWidget {
                 header: true,
                 child: Text(
                   reciter.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
@@ -81,7 +81,7 @@ class ReciterSheet extends StatelessWidget {
               ),
               Text(
                 reciter.note,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -99,7 +99,7 @@ class ReciterSheet extends StatelessWidget {
                             'برواية ${reciter.riwaya}. مصدر التلاوة: '
                             '${reciter.source.label}. '
                             '${reciter.rightsNote}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   height: 1.6,
@@ -131,7 +131,7 @@ class ReciterSheet extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 10),
                     child: Text(
                       text,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -155,7 +155,7 @@ class ReciterSheet extends StatelessWidget {
                             'مرخص لتلاواته.'
                         : 'لا تشغيل من داخل التطبيق بعد كما هو '
                             'موضح أعلاه، فلا أزرار لا صوت خلفها.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -200,7 +200,7 @@ class ReciterSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosque,
-                    side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                    side: BorderSide(color: AppColors.mosque, width: 1.4),
                     textStyle: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 17,
@@ -320,7 +320,7 @@ class _SurahPlayRow extends StatelessWidget {
                             : _paused
                                 ? 'استأنف'
                                 : 'شغّل',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -340,7 +340,7 @@ class _SurahPlayRow extends StatelessWidget {
               children: [
                 Text(
                   'سورة $name',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 21,
                     fontWeight: FontWeight.w700,
@@ -349,7 +349,7 @@ class _SurahPlayRow extends StatelessWidget {
                 ),
                 Text(
                   _playStatus,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -397,7 +397,7 @@ class _SurahPlayRow extends StatelessWidget {
                       Text(
                         _downloadLabel,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w800,

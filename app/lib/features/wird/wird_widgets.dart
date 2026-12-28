@@ -57,7 +57,7 @@ class WirdSectionTitle extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppFonts.amiri,
                 fontSize: 25,
                 height: 1.5,
@@ -98,7 +98,7 @@ class WirdMarginCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: Stack(
           children: <Widget>[
-            const PositionedDirectional(
+            PositionedDirectional(
               start: 0,
               top: 0,
               bottom: 0,
@@ -168,7 +168,7 @@ class WirdProgressBar extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: clamped,
               heightFactor: 1,
-              child: const ColoredBox(color: AppColors.mosque),
+              child: ColoredBox(color: AppColors.mosque),
             ),
           ),
         ),
@@ -202,7 +202,7 @@ class WirdChoiceChip extends StatelessWidget {
           color: selected ? AppColors.mosque : AppColors.paperWarm,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
-            side: const BorderSide(color: AppColors.gold, width: 1.5),
+            side: BorderSide(color: AppColors.gold, width: 1.5),
           ),
           child: InkWell(
             onTap: onTap,
@@ -215,7 +215,7 @@ class WirdChoiceChip extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   if (selected) ...<Widget>[
-                    const HamishIconView(
+                    HamishIconView(
                       icon: HamishIcon.check,
                       size: 20,
                       color: AppColors.paperWarm,
@@ -279,7 +279,7 @@ class WirdStepper extends StatelessWidget {
       children: <Widget>[
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.plexArabic,
             fontSize: 16,
             height: 1.6,
@@ -306,7 +306,7 @@ class WirdStepper extends StatelessWidget {
               alignment: Alignment.center,
               child: Text(
                 '${wirdArabicNumber(value)}$suffix',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppFonts.plexArabic,
                   fontSize: 18,
                   height: 1.5,
@@ -515,7 +515,7 @@ class WirdPresenceGrid extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: present
-                  ? const HamishIconView(
+                  ? HamishIconView(
                       icon: HamishIcon.check,
                       size: 16,
                       color: AppColors.paperWarm,

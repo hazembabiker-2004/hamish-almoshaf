@@ -56,7 +56,7 @@ class _SurahIndexState extends State<SurahIndex> {
         TextField(
           controller: _controller,
           onChanged: (value) => setState(() => _query = value),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 16,
             color: AppColors.ink,
@@ -66,12 +66,12 @@ class _SurahIndexState extends State<SurahIndex> {
             hintText: 'ابحث باسم السورة أو رقمها',
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               color: AppColors.goldDark,
             ),
-            prefixIcon: const Padding(
-              padding: EdgeInsets.all(12),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.all(12),
               child: HamishIconView(
                 icon: HamishIcon.search,
                 size: 24,
@@ -82,15 +82,15 @@ class _SurahIndexState extends State<SurahIndex> {
             fillColor: AppColors.paperWarm,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.gold),
+              borderSide: BorderSide(color: AppColors.gold),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.gold),
+              borderSide: BorderSide(color: AppColors.gold),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.mosque, width: 2),
+              borderSide: BorderSide(color: AppColors.mosque, width: 2),
             ),
           ),
         ),
@@ -101,7 +101,7 @@ class _SurahIndexState extends State<SurahIndex> {
             onPressed: _query.trim().isEmpty ? null : _clear,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.mosqueDark,
-              side: const BorderSide(color: AppColors.goldDark, width: 1.4),
+              side: BorderSide(color: AppColors.goldDark, width: 1.4),
               textStyle: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,
@@ -121,7 +121,7 @@ class _SurahIndexState extends State<SurahIndex> {
                     'اضغط السورة لفتح صفحتها.'
                 : 'وجدنا ${results.length} '
                     '${results.length == 1 ? 'سورة' : 'سور'} بهذا البحث.',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -131,8 +131,8 @@ class _SurahIndexState extends State<SurahIndex> {
         ),
         const SizedBox(height: 8),
         if (results.isEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               'لا سورة بهذا الاسم، جرّب كلمة أقصر أو رقم السورة.',
               textAlign: TextAlign.center,
@@ -201,7 +201,7 @@ class _SurahRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: selected ? AppColors.mist : Colors.transparent,
-              border: const Border(
+              border: Border(
                 bottom: BorderSide(color: AppColors.paperWarm, width: 1),
               ),
               borderRadius: BorderRadius.circular(12),
@@ -222,7 +222,7 @@ class _SurahRow extends StatelessWidget {
                   ),
                   child: Text(
                     '${surah.id}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -249,7 +249,7 @@ class _SurahRow extends StatelessWidget {
                         '${surah.ayahCount} آية · '
                         '${revelationLabel(surah.revelationType)}'
                         '${selected ? ' · مفتوحة الآن' : ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -260,13 +260,13 @@ class _SurahRow extends StatelessWidget {
                   ),
                 ),
                 if (selected)
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 24,
                     color: AppColors.mosque,
                   )
                 else
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.chevron,
                     size: 22,
                     color: AppColors.goldDark,
