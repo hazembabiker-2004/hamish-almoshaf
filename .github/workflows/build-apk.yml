@@ -39,7 +39,7 @@ jobs:
         run: |
           pip install fonttools pillow
           python3 tool/bootstrap_assets.py
-          python3 tool/build_quran_seed.py --source download
+          python3 tool/build_quran_seed.py --source download --out assets/quran_seed.db.gz
       - name: تركيب ملف Firebase من الأسرار إن وجد
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
