@@ -17,9 +17,14 @@ measurement-only. الغرض الوحيد إثبات شكل AAB وقياس حج�
 
 bundletool: من متغير BUNDLETOOL_JAR، أو
 ~/workspace/toolchains/bundletool/bundletool-all-*.jar، أو أمر
-bundletool على PATH. لا مفتاح نشر ولا سر في هذا السكربت؛ مفتاح
-debug المحلي وكلماته العامة الافتراضية للقياس فقط وتستبدل بمتغيرات
-HAMISH_DEBUG_KEYSTORE وHAMISH_DEBUG_ALIAS وHAMISH_DEBUG_PASS.
+bundletool على PATH. لا مفتاح ولا سر في هذا السكربت: عند وجود مفتاح
+الإصدار الثابت في ~/workspace/quran-app/private-signing (مخزن وكلمة
+مرور في ملفين منفصلين خارج Git) يوقّع به AAB باسم release-signed
+وكلمة المرور تمر عبر متغير بيئة لعملية jarsigner فقط ولا تطبع؛
+وبدونه يوقّع بمفتاح debug المحلي للقياس فقط (متغيرات
+HAMISH_DEBUG_KEYSTORE وHAMISH_DEBUG_ALIAS وHAMISH_DEBUG_PASS).
+محتوى FCM يدخل AAB من وسائط بناء APK اليدوي نفسها متى بني بوجود
+google-services.json محلياً.
 """
 
 from __future__ import annotations
@@ -169,6 +174,54 @@ def build_base_module(base_zip: Path) -> None:
     print(f"base.zip: {len(written)} مدخلاً، {base_zip.stat().st_size} بايت")
 
 
+PRIVATE_SIGNING = Path.home() / "workspace/quran-app/private-signing"
+
+
+def sign_release(aab: Path) -> str | None:
+    """توقيع JAR بمفتاح الإصدار الثابت إن وجد؛ None عند غيابه.
+
+    كلمة المرور تقرأ من ملفها المنفصل وتمر لعمليتي keytool وjarsigner
+    عبر متغير بيئة فقط: لا تطبع ولا تدخل argv ولا أي ملف في الشجرة.
+    """
+    keystore = PRIVATE_SIGNING / "hamish-release.keystore"
+    password_file = PRIVATE_SIGNING / "key-password.txt"
+    if not (keystore.exists() and password_file.exists()):
+        return None
+    env = dict(os.environ)
+    env["HAMISH_KS_PASS"] = password_file.read_text(encoding="utf-8").strip()
+    keytool = shutil.which("keytool") or str(
+        Path.home() / "workspace/toolchains/jdk/bin/keytool"
+    )
+    listed = subprocess.run(
+        [keytool, "-list", "-keystore", str(keystore),
+         "-storepass:env", "HAMISH_KS_PASS"],
+        capture_output=True, text=True, env=env,
+    )
+    alias = None
+    for line in listed.stdout.splitlines():
+        if "PrivateKeyEntry" in line:
+            alias = line.split(",")[0].strip()
+            break
+    if listed.returncode != 0 or not alias:
+        raise SystemExit("تعذر اكتشاف اسم مفتاح الإصدار في المخزن الثابت")
+    jarsigner = shutil.which("jarsigner") or str(
+        Path.home() / "workspace/toolchains/jdk/bin/jarsigner"
+    )
+    print("+", jarsigner, "-keystore", keystore,
+          "-storepass:env HAMISH_KS_PASS -keypass:env HAMISH_KS_PASS",
+          aab, alias)
+    done = subprocess.run(
+        [jarsigner, "-keystore", str(keystore),
+         "-storepass:env", "HAMISH_KS_PASS",
+         "-keypass:env", "HAMISH_KS_PASS", str(aab), alias],
+        capture_output=True, text=True, env=env,
+    )
+    if done.returncode != 0:
+        print(done.stderr, end="", file=sys.stderr)
+        raise SystemExit(f"فشل توقيع AAB بمفتاح الإصدار ({done.returncode})")
+    return f"موقّع بمفتاح الإصدار الثابت (alias {alias})"
+
+
 def sign_debug(aab: Path) -> str:
     """توقيع JAR بمفتاح debug المحلي للقياس فقط؛ يعيد وصف التوقيع."""
     keystore = Path(
@@ -262,7 +315,14 @@ def build_manual_aab() -> Path:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     base_zip = OUT_DIR / "base.zip"
     config = OUT_DIR / "BundleConfig.json"
-    aab = OUT_DIR / "hamish-almushaf-0.1.0-debug-signed-measurement-only.aab"
+    release = (PRIVATE_SIGNING / "hamish-release.keystore").exists() and (
+        PRIVATE_SIGNING / "key-password.txt"
+    ).exists()
+    aab = OUT_DIR / (
+        "hamish-almushaf-0.1.1-release-signed.aab"
+        if release
+        else "hamish-almushaf-0.1.1-debug-signed-measurement-only.aab"
+    )
     build_base_module(base_zip)
     config.write_text(json.dumps(BUNDLE_CONFIG, indent=2), encoding="utf-8")
     if aab.exists():
@@ -276,7 +336,7 @@ def build_manual_aab() -> Path:
             f"--config={config}",
         ]
     )
-    print("التوقيع:", sign_debug(aab))
+    print("التوقيع:", sign_release(aab) or sign_debug(aab))
     return aab
 
 

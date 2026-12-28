@@ -8,6 +8,17 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase Cloud Messaging بقرار حازم: إضافة google-services
+// وتبعية firebase-messaging (أسفل) وخدمة الدفع الممتدة من
+// FirebaseMessagingService تدخل فقط عند وجود google-services.json
+// محلياً خارج Git (مستثنى في .gitignore). بدونه يدخل بديل
+// src/noFirebase فلا تنكسر الترجمة ويبقى التطبيق كاملاً
+// بالإشعارات المحلية، وبلا أي مفتاح في المستودع العام أبداً.
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // توقيع الإصدار (مفتاح الرفع Upload Key) — لا مفتاح ولا كلمة مرور في
 // المستودع العام أبداً. يقرأ الإعداد من ملف key.properties خارج Git:
 // إما المسار في متغير البيئة HAMISH_KEY_PROPERTIES (الأفضل: ملف خارج
@@ -58,6 +69,17 @@ android {
     namespace = "app.hamishalmushaf.quran"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
+
+    if (!hasGoogleServices) {
+        sourceSets {
+            getByName("main") {
+                kotlin.exclude(
+                    "app/hamishalmushaf/quran/push/HamishPushService.kt"
+                )
+                kotlin.srcDir("src/noFirebase/kotlin")
+            }
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -117,6 +139,13 @@ android {
     }
 }
 
+// ملحق google-services يطبق فقط عند وجود الملف محلياً خارج
+// Git، فيولد موارد Firebase للبناء؛ بدونه يبقى التطبيق كاملاً
+// بالإشعارات المحلية ولا مفتاح في المستودع العام.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
@@ -135,7 +164,7 @@ dependencies {
     // Firebase Cloud Messaging بقرار حازم: تدخل التبعية فقط عند
     // وجود google-services.json محلياً خارج Git، وبدونه يبقى
     // التطبيق كاملاً بالإشعارات المحلية وبلا أي مفتاح في المستودع.
-    if (file("google-services.json").exists()) {
+    if (hasGoogleServices) {
         implementation("com.google.firebase:firebase-messaging:24.1.0")
     }
 }
