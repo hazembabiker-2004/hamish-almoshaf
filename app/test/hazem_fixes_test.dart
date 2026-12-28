@@ -1204,7 +1204,7 @@ void main() {
     testWidgets('ضغط بطاقة ذكر يفتح لوحاً من الأسفل بذكره كبيراً',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      final Finder dhikrText = find.textContaining('ذكر أذكار');
+      final Finder dhikrText = find.bySemanticsLabel(RegExp('افتح الذكر كبيراً'));
       expect(dhikrText, findsWidgets);
       await tester.ensureVisible(dhikrText.last);
       await tester.pump(const Duration(milliseconds: 350));
