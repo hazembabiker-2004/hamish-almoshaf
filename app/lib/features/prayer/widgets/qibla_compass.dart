@@ -15,8 +15,8 @@ class QiblaCompass extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: 'بوصلة قبلة نموذج، اتجاه القبلة ${degrees.round()} درجة '
-          'من الشمال نحو الشمال الشرقي',
+      label: 'بوصلة القبلة، اتجاه القبلة ${degrees.round()} درجة '
+          'من الشمال',
       child: SizedBox(
         width: size,
         height: size,
