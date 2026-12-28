@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import app.hamishalmushaf.quran.MainActivity
 import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.notifications.NotificationChannels
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -24,6 +25,17 @@ import com.google.firebase.messaging.RemoteMessage
  * الخدمة تعالج ما يصل التطبيق في المقدمة ورسائل البيانات.
  */
 class HamishPushService : FirebaseMessagingService() {
+    override fun onCreate() {
+        super.onCreate()
+        // مزوّد التهيئة التلقائية معطّل حتى لا يمس إقلاع
+        // التطبيق؛ تهيئة يدوية آمنة هنا عند وصول دفع فقط.
+        runCatching {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+        }
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         val title = message.notification?.title ?: message.data["title"]
         val body = message.notification?.body ?: message.data["body"]

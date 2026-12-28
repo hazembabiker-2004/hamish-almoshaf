@@ -19,7 +19,9 @@ object PushChannelHandler {
                 "state" -> result.success(if (configured(context)) "ready" else "notConfigured")
                 "subscribe", "unsubscribe" -> {
                     val topics = call.argument<List<String>>("topics") ?: emptyList()
-                    result.success(topics.all { topic(it, call.method == "subscribe") })
+                    result.success(
+                        topics.all { topic(context, it, call.method == "subscribe") },
+                    )
                 }
                 else -> result.notImplemented()
             }
@@ -35,7 +37,27 @@ object PushChannelHandler {
         }.isSuccess
     }
 
-    private fun topic(name: String, subscribe: Boolean): Boolean = runCatching {
+    /**
+     * تهيئة Firebase يدوياً هنا فقط: مزوّد التهيئة التلقائية
+     * معطّل في المانيفست فلا يمس إقلاع التطبيق أبداً، وأول
+     * اشتراك يهيئه من موارد google-services المدمجة.
+     */
+    private fun ensureInitialized(context: Context) {
+        val appClass = Class.forName("com.google.firebase.FirebaseApp")
+        val apps = appClass.getMethod("getApps", Context::class.java)
+            .invoke(null, context) as List<*>
+        if (apps.isEmpty()) {
+            appClass.getMethod("initializeApp", Context::class.java)
+                .invoke(null, context)
+        }
+    }
+
+    private fun topic(
+        context: Context,
+        name: String,
+        subscribe: Boolean,
+    ): Boolean = runCatching {
+        ensureInitialized(context)
         val messagingClass =
             Class.forName("com.google.firebase.messaging.FirebaseMessaging")
         val instance = messagingClass.getMethod("getInstance").invoke(null)
