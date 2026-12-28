@@ -7,8 +7,9 @@ import 'package:hamish_almushaf/features/home/today_data.dart';
 /// بطاقات صفحة «اليوم» بهيكل النموذج المعتمد: آية اليوم في هامش مذهب،
 /// والصلاة القادمة، وورد اليوم مع شبكة الحضور، وآخر موضع.
 ///
-/// البيانات كلها نموذج موسوم في أعلى الصفحة. لا أزرار ميتة هنا؛ التنقل
-/// من الأبواب السفلية حتى تصل عقود تنقل أوسع في شرائح لاحقة.
+/// البيانات كلها نموذج موسوم في أعلى الصفحة. لا أزرار ميتة هنا؛
+/// بطاقة الورد وحدها تفتح شاشة الورد والختمة والحفظ عند تمرير
+/// معالجها من الهيكل، وبقية التنقل من الأبواب السفلية.
 
 const String _plex = 'IBMPlexSansArabic';
 const String _amiri = 'Amiri';
@@ -215,12 +216,16 @@ class NextPrayerCard extends StatelessWidget {
 }
 
 /// ورد اليوم وتقدمه وشبكة حضور ٢٨ يوماً لا تصفّر بفوات يوم.
+/// النقر يفتح شاشة الورد والختمة والحفظ عند تمرير [onTap] من
+/// الهيكل؛ بلا تمرير تبقى البطاقة عرضاً فقط بلا زر ميت.
 class WirdCard extends StatelessWidget {
-  const WirdCard({super.key});
+  const WirdCard({super.key, this.onTap});
+
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return _MarginCard(
+    final Widget card = _MarginCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -271,7 +276,45 @@ class WirdCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const _PresenceGrid(),
+          if (onTap != null) ...<Widget>[
+            const SizedBox(height: 12),
+            const Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'افتح الورد والختمة والحفظ',
+                    style: TextStyle(
+                      fontFamily: _plex,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
+                ),
+                HamishIconView(
+                  icon: HamishIcon.chevron,
+                  size: 20,
+                  color: AppColors.goldDark,
+                ),
+              ],
+            ),
+          ],
         ],
+      ),
+    );
+    if (onTap == null) {
+      return card;
+    }
+    return Semantics(
+      button: true,
+      label: 'ورد اليوم، اضغط لفتح الورد والختمة والحفظ',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: card,
+        ),
       ),
     );
   }

@@ -1,0 +1,378 @@
+/// كاتب بيانات ودجتات الشاشة الرئيسية الستة: يجمع عند فتح
+/// التطبيق مواقيت اليوم من الحاسبة والمدينة المحفوظة، والورد
+/// والحضور، وآخر موضع، وذكر الفترة، وآية اليوم، والقبلة،
+/// ويكتبها عبر القناة الأصلية في SharedPreferences باسم
+/// hamish_widgets بالمفاتيح نفسها في HamishWidgetData.kt،
+/// فيبث الأصلي APPWIDGET_UPDATE للودجتات الموجودة.
+///
+/// صدق البيانات: ما لا مصدر حقيقياً له لا يكتب أصلاً فيحذف
+/// مفتاحه ويعرض الودجت دعوته الصادقة لفتح التطبيق، لا بيانات
+/// نموذجية. لذلك لا تاريخ هجري هنا (لا حاسبة هجرية في التطبيق
+/// بعد) ولا شرح آية ولا مفضلة قراء ولا عدّاد سبحة محفوظ؛
+/// عدّاد الذكر يبدأ من صفر بهدف تكراره الحقيقي من حصن المسلم.
+/// المتبقي على الصلاة نص لحظة الكتابة، لا عدّ ثوانٍ حيّ.
+library;
+
+import 'package:flutter/services.dart';
+import 'package:hamish_almushaf/core/data/adhkar/adhkar.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
+import 'package:hamish_almushaf/core/data/prayer/prayer.dart';
+import 'package:hamish_almushaf/core/data/quran_repository.dart';
+import 'package:hamish_almushaf/core/data/user_repository.dart';
+import 'package:hamish_almushaf/core/data/wird_models.dart';
+import 'package:hamish_almushaf/core/data/wird_repository.dart';
+import 'package:hamish_almushaf/core/home_widgets/app_section.dart';
+
+/// كاتب الخريطة إلى الأصلي؛ يعيد عدد الودجتات التي حدّثت فعلاً.
+typedef HomeWidgetDataWriter = Future<int> Function(
+  Map<String, Object?> values,
+);
+
+/// آيات يوم قصيرة كاملة تدور بالأيام، بمرجعها سورة:آية؛ نصها
+/// يقرأ من مستودع المصحف حرفياً لا يكتب هنا.
+const List<(int, int)> ayahOfDayRefs = <(int, int)>[
+  (13, 28),
+  (94, 6),
+  (94, 5),
+  (55, 13),
+  (112, 1),
+  (108, 1),
+  (103, 1),
+  (1, 6),
+  (2, 152),
+  (40, 60),
+  (3, 139),
+  (9, 51),
+];
+
+/// مرجع آية اليوم لتاريخ ما، ثابت طوال اليوم ويدور بالأيام.
+(int, int) ayahOfDayRef(DateTime day) {
+  final int days = DateTime.utc(day.year, day.month, day.day)
+      .difference(DateTime.utc(2026, 1, 1))
+      .inDays;
+  final int index = days % ayahOfDayRefs.length;
+  return ayahOfDayRefs[index < 0 ? index + ayahOfDayRefs.length : index];
+}
+
+/// أرقام عربية مشرقية كما في بقية التطبيق.
+String arabicDigits(Object value) {
+  const List<String> digits = <String>[
+    '٠',
+    '١',
+    '٢',
+    '٣',
+    '٤',
+    '٥',
+    '٦',
+    '٧',
+    '٨',
+    '٩',
+  ];
+  return value.toString().split('').map((String ch) {
+    final int? digit = int.tryParse(ch);
+    return digit == null ? ch : digits[digit];
+  }).join();
+}
+
+final class HomeWidgetDataService {
+  HomeWidgetDataService({
+    required CitiesRepository citiesRepository,
+    required QuranRepository quranRepository,
+    required UserRepository userRepository,
+    required AdhkarRepository adhkarRepository,
+    WirdRepository? wirdRepository,
+    DateTime Function()? clock,
+    HomeWidgetDataWriter? writer,
+    MethodChannel? channel,
+  })  : _citiesRepository = citiesRepository,
+        _quranRepository = quranRepository,
+        _userRepository = userRepository,
+        _adhkarRepository = adhkarRepository,
+        _wirdRepository =
+            wirdRepository ?? const SharedPreferencesWirdRepository(),
+        _clock = clock ?? DateTime.now,
+        _writer = writer,
+        _channel = channel ?? const MethodChannel(HomeWidgetsChannel.name);
+
+  final CitiesRepository _citiesRepository;
+  final QuranRepository _quranRepository;
+  final UserRepository _userRepository;
+  final AdhkarRepository _adhkarRepository;
+  final WirdRepository _wirdRepository;
+  final DateTime Function() _clock;
+  final HomeWidgetDataWriter? _writer;
+  final MethodChannel _channel;
+
+  /// يجمع البيانات ويكتبها ويبث تحديث الودجتات؛ ينادى عند فتح
+  /// التطبيق. يعيد عدد الودجتات المحدثة، وصفراً بصدق إن غابت
+  /// القناة الأصلية في هذا البناء. لا يطلب إذناً أبداً.
+  Future<int> refresh() async {
+    final Map<String, Object?> values = await collect();
+    final HomeWidgetDataWriter? writer = _writer;
+    if (writer != null) {
+      return writer(values);
+    }
+    try {
+      return await _channel.invokeMethod<int>(
+            'writeWidgetData',
+            <String, Object?>{'values': values},
+          ) ??
+          0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
+  /// خريطة المفاتيح كما في عقد HamishWidgetData حرفياً؛ كل مصدر
+  /// يجمع وحده فتعذر مصدر لا يفرغ بقية الودجتات.
+  Future<Map<String, Object?>> collect() async {
+    final DateTime now = _clock();
+    final Map<String, Object?> values = <String, Object?>{};
+    SavedPrayerChoice? choice;
+    try {
+      choice = await loadSavedPrayerChoice(_citiesRepository);
+    } on Object {
+      choice = null;
+    }
+    if (choice != null) {
+      _collectPrayerAndQibla(values, choice, now);
+    }
+    await _collectWirdAndLastPosition(values, now);
+    await _collectDhikr(values, now);
+    await _collectAyahOfDay(values, now);
+    return values;
+  }
+
+  void _collectPrayerAndQibla(
+    Map<String, Object?> values,
+    SavedPrayerChoice choice,
+    DateTime now,
+  ) {
+    final City city = choice.city;
+    PrayerTimes timesFor(DateTime date) => PrayerCalculator.compute(
+          date: date,
+          latitude: city.latitude,
+          longitude: city.longitude,
+          utcOffsetHours: city.utcOffsetHours,
+          method: choice.method,
+          asrFactor: choice.asrFactor,
+        );
+    final PrayerTimes today = timesFor(now);
+    final List<(String, DateTime)> prayers = <(String, DateTime)>[
+      ('الفجر', today.fajr),
+      ('الظهر', today.dhuhr),
+      ('العصر', today.asr),
+      ('المغرب', today.maghrib),
+      ('العشاء', today.isha),
+    ];
+    // لحظة الإطلاق الحقيقية: ساعة المدينة ناقص فارقها عن UTC،
+    // كما في خدمة الإشعارات، فيصح المتبقي ولو اختلفت ساعة الجهاز.
+    DateTime instant(DateTime cityClock) => DateTime.utc(
+          cityClock.year,
+          cityClock.month,
+          cityClock.day,
+          cityClock.hour,
+          cityClock.minute,
+          cityClock.second,
+        ).subtract(Duration(minutes: (city.utcOffsetHours * 60).round()));
+    final DateTime nowUtc = now.toUtc();
+    (String, DateTime)? next;
+    (String, DateTime)? after;
+    for (int i = 0; i < prayers.length; i++) {
+      if (instant(prayers[i].$2).isAfter(nowUtc)) {
+        next = prayers[i];
+        after = i + 1 < prayers.length ? prayers[i + 1] : null;
+        break;
+      }
+    }
+    if (next == null) {
+      final PrayerTimes tomorrow = timesFor(now.add(const Duration(days: 1)));
+      next = ('الفجر', tomorrow.fajr);
+      after = ('الظهر', tomorrow.dhuhr);
+    }
+    values['prayer_city'] = city.nameAr;
+    values['prayer_date_label'] = _gregorianLabel(now);
+    values['prayer_next_name'] = next.$1;
+    values['prayer_next_time'] = _clockLabel(next.$2);
+    values['prayer_next_remaining_label'] =
+        _remainingLabel(instant(next.$2).difference(nowUtc));
+    if (after != null) {
+      values['prayer_after_name'] = after.$1;
+      values['prayer_after_time'] = _clockLabel(after.$2);
+    }
+    values['prayer_fajr'] = _clockLabel(today.fajr);
+    values['prayer_sunrise'] = _clockLabel(today.sunrise);
+    values['prayer_dhuhr'] = _clockLabel(today.dhuhr);
+    values['prayer_asr'] = _clockLabel(today.asr);
+    values['prayer_maghrib'] = _clockLabel(today.maghrib);
+    values['prayer_isha'] = _clockLabel(today.isha);
+
+    final double degrees =
+        PrayerCalculator.qiblaBearing(city.latitude, city.longitude);
+    values['qibla_degrees_label'] =
+        'القبلة ${arabicDigits(degrees.round())}° من الشمال';
+    values['qibla_city'] = city.nameAr;
+    values['qibla_distance_label'] =
+        'إلى الكعبة ${arabicDigits(PrayerCalculator.qiblaDistanceKm(city.latitude, city.longitude).round())} كم';
+    values['qibla_friday_label'] = _fridayLabel(now);
+    values['qibla_gregorian_label'] = _gregorianLabel(now);
+  }
+
+  Future<void> _collectWirdAndLastPosition(
+    Map<String, Object?> values,
+    DateTime now,
+  ) async {
+    LastPosition? last;
+    try {
+      last = await _userRepository.lastPosition();
+    } on Object {
+      last = null;
+    }
+    String? lastLabel;
+    if (last != null) {
+      lastLabel = await _positionLabel(last.ayahId, page: last.page);
+    }
+    try {
+      final WirdState state = await _wirdRepository.load();
+      final int done = state.wirdDoneToday(now);
+      final int goal = state.daily.goal;
+      final String unit = state.daily.unit == WirdUnit.ayahs ? 'آية' : 'صفحة';
+      values['wird_presence_label'] =
+          'حضرت ${arabicDigits(state.presenceCount(now))} من ٢٨ يوماً';
+      values['wird_today_label'] =
+          'ورد اليوم: ${arabicDigits(done)} من ${arabicDigits(goal)} $unit';
+      values['wird_done_today'] = done >= goal;
+      values['wird_done_label'] = done >= goal
+          ? 'أتممت ورد اليوم، تقبل الله'
+          : 'بقي ${arabicDigits(goal - done)} $unit على ورد اليوم';
+      lastLabel ??= await _positionLabel(state.daily.positionAyahId);
+    } on Object {
+      // تعذر قراءة الورد لا يمنع آخر موضع ولا بقية الودجتات.
+    }
+    if (lastLabel != null) {
+      values['wird_last_position_label'] = 'آخر موضع: $lastLabel';
+      // تلاوة سريعة: سورة آخر موضع حقيقية، ولا قارئ ولا مفضلة
+      // محفوظة في التطبيق بعد فلا تكتب.
+      values['recitation_surah_label'] = lastLabel;
+      values['recitation_status_label'] = 'افتح القراء للاستماع';
+      values['recitation_last_label'] = 'آخر موضع: $lastLabel';
+    }
+  }
+
+  Future<String?> _positionLabel(int ayahId, {int? page}) async {
+    try {
+      final Ayah ayah = await _quranRepository.ayahById(ayahId);
+      final Surah surah = await _quranRepository.surah(ayah.surahId);
+      final int shownPage = page ?? ayah.page;
+      return 'سورة ${surah.nameAr}، الآية ${arabicDigits(ayah.ayahNo)}، '
+          'صفحة ${arabicDigits(shownPage)}';
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _collectDhikr(
+    Map<String, Object?> values,
+    DateTime now,
+  ) async {
+    final bool morning = now.hour < 12;
+    try {
+      final List<Dhikr> list = await _adhkarRepository.byCategory(
+        morning ? AdhkarCategory.morning : AdhkarCategory.evening,
+      );
+      if (list.isEmpty) {
+        return;
+      }
+      final int days = DateTime.utc(now.year, now.month, now.day)
+          .difference(DateTime.utc(2026, 1, 1))
+          .inDays;
+      final Dhikr dhikr = list[days.abs() % list.length];
+      values['dhikr_text'] = dhikr.text;
+      values['dhikr_count'] = 0;
+      values['dhikr_goal'] = dhikr.repeat;
+      values['dhikr_count_label'] = '٠';
+      values['dhikr_goal_label'] = 'من ${arabicDigits(dhikr.repeat)}';
+      values['dhikr_period_label'] = morning ? 'صباحاً' : 'مساءً';
+      values['dhikr_period_text'] =
+          morning ? 'من أذكار الصباح' : 'من أذكار المساء';
+    } on Object {
+      // بلا أذكار مقروءة يبقى الودجت على دعوته الصادقة.
+    }
+  }
+
+  Future<void> _collectAyahOfDay(
+    Map<String, Object?> values,
+    DateTime now,
+  ) async {
+    try {
+      final (int surahId, int ayahNo) = ayahOfDayRef(now);
+      final Ayah ayah = await _quranRepository.ayahByRef(surahId, ayahNo);
+      final Surah surah = await _quranRepository.surah(surahId);
+      values['ayah_text'] = ayah.textUthmani;
+      values['ayah_ref_label'] =
+          'سورة ${surah.nameAr} · الآية ${arabicDigits(ayahNo)}';
+    } on Object {
+      // بلا آية مقروءة يبقى الودجت على دعوته الصادقة.
+    }
+  }
+
+  String _clockLabel(DateTime at) {
+    final String hour = at.hour.toString().padLeft(2, '0');
+    final String minute = at.minute.toString().padLeft(2, '0');
+    return arabicDigits('$hour:$minute');
+  }
+
+  String _remainingLabel(Duration remaining) {
+    if (remaining.inMinutes < 1) {
+      return 'متبقٍّ أقل من دقيقة';
+    }
+    final int hours = remaining.inHours;
+    final int minutes = remaining.inMinutes % 60;
+    if (hours == 0) {
+      return 'متبقٍّ ${arabicDigits(minutes)} دقيقة';
+    }
+    if (minutes == 0) {
+      return 'متبقٍّ ${arabicDigits(hours)} ساعة';
+    }
+    return 'متبقٍّ ${arabicDigits(hours)} ساعة و${arabicDigits(minutes)} دقيقة';
+  }
+
+  String _gregorianLabel(DateTime day) {
+    const List<String> weekdays = <String>[
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    const List<String> months = <String>[
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    return '${weekdays[day.weekday - 1]} ${arabicDigits(day.day)} '
+        '${months[day.month - 1]} ${arabicDigits(day.year)}';
+  }
+
+  String _fridayLabel(DateTime now) {
+    if (now.weekday == DateTime.friday) {
+      return 'اليوم الجمعة';
+    }
+    final int untilFriday = (DateTime.friday - now.weekday) % 7;
+    final DateTime friday = now.add(Duration(days: untilFriday));
+    return 'الجمعة ${arabicDigits(friday.day)}/${arabicDigits(friday.month)}';
+  }
+}

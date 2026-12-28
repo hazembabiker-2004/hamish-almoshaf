@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- محرك الصوت والتنزيل (lib/core/audio): جلب التلاوات من
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
@@ -16,6 +17,43 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <!-- الإشعارات المحلية والتركيز الصارم (مقتطفاهما مدمجان هنا
+         بلا تكرار): لا إذن من هذه يطلب عند فتح التطبيق؛ إذن
+         الإشعارات عند تفعيل المستخدم لها فقط، وأذونات التركيز
+         عند أول ضغط على بدئه فقط، واحداً واحداً بشرح. -->
+    <!-- إشعارات المواقيت والأذكار والورد وإشعار التركيز وانتهائه
+         (Android 13+)؛ يطلب عند التفعيل أو أول بدء تركيز فقط. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- منبه دقيق لتنبيهات المواقيت ورفع حظر التركيز في وقته
+         (Android 12+)؛ يمنحه المستخدم من الإعدادات، وبدونه
+         منبهات غير دقيقة قد تتأخر ويقول التطبيق ذلك بصدق.
+         لا نستعمل USE_EXACT_ALARM المقيد في سياسة Play. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- إعادة جدولة الإشعارات واستئناف جلسة تركيز سارية بعد
+         الإقلاع؛ إذن عادي يمنح بالتثبيت بلا حوار. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- التركيز الصارم: معرفة التطبيق الأمامي من أحداث الاستعمال؛
+         يمنح من صفحة «الوصول إلى الاستعمال» لا بنافذة نظامية. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions"/>
+    <!-- التركيز الصارم: إظهار شاشة التركيز الكاملة فوق التطبيق
+         المحظور؛ يمنح من الإعدادات. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- التركيز الصارم: ضبط عدم الإزعاج أثناء الجلسة بسياسة تسمح
+         بالمكالمات والمنبهات والتذكيرات؛ اختياري ويجوز تخطيه. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <!-- خدمة التركيز الأمامية التي تراقب التطبيق الأمامي أثناء
+         الجلسة، ونوعها الخاص specialUse. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <!-- اختياري: إشعار ملء الشاشة بديلاً إن سحب إذن الظهور أثناء
+         جلسة التركيز. Android 14+ يقصره على الاتصال والمنبه،
+         والكود يتحقق بـcanUseFullScreenIntent ويسقط إلى إشعار
+         عالٍ بدونه، فحذفه عند مراجعة المتجر لا يكسر شيئاً. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <application
         android:label="هامش المصحف"
         android:name="${applicationName}"
@@ -30,7 +68,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- Specifies an Android theme to apply to this Activity as soon as
+            <!-- Specifies an Android theme to apply to this Activity as soon
                  the Android process has started. This theme is visible to the user
                  while the Flutter UI initializes. After that, this theme continues
                  to determine the Window background behind the Flutter UI. -->
@@ -43,6 +81,131 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- ودجتات الشاشة الرئيسية الستة: exported=true لأن مشغّل
+             الشاشة الرئيسية يرسل إليها، وlabel عربي في منتقي
+             الودجتات، وتحديث دوري ٣٠ دقيقة من ملفات xml بلا عدّ
+             ثوانٍ حيّ ولا شاشة قفل. النقر يفتح MainActivity مع
+             extra باسم hamish_section (prayer/mushaf/adhkar/
+             reciters/ayah/qibla) فيوجهه الهيكل إلى بابه. -->
+        <receiver
+            android:name=".widgets.PrayerWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_prayer_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_prayer_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.WirdWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_wird_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wird_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.DhikrWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_dhikr_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dhikr_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.RecitationWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_recitation_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recitation_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.AyahWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ayah_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ayah_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.QiblaWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_qibla_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_qibla_info"/>
+        </receiver>
+        <!-- الإشعارات المحلية: مستقبل منبهاتنا الداخلية فقط،
+             ومستقبل إقلاع النظام وتحديث التطبيق وتغيير الساعة
+             (بثوث محمية لا ترسلها التطبيقات الأخرى). -->
+        <receiver
+            android:name=".notifications.NotificationReceiver"
+            android:exported="false"/>
+        <receiver
+            android:name=".notifications.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <!-- التركيز الصارم: خدمة مراقبة التطبيق الأمامي؛ نوعها
+             specialUse لأن لا نوع قياسياً لحظر التطبيقات، وخاصيتها
+             تشرح الغرض للمتجر. -->
+        <service
+            android:name=".focus.FocusService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Strict focus mode: watches the foreground app during a user-started timed session and shows a full-screen focus shield over user-selected distracting apps; calls, emergency, alarms and prayer times are never blocked."/>
+        </service>
+        <!-- شاشة التركيز الكاملة فوق التطبيق المحظور. -->
+        <activity
+            android:name=".focus.FocusShieldActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="app.hamishalmushaf.quran.focus"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <!-- منبه انتهاء وقت التركيز يرفع الحظر وينبه ولو أغلق التطبيق. -->
+        <receiver
+            android:name=".focus.FocusEndReceiver"
+            android:exported="false"/>
+        <!-- استئناف جلسة تركيز سارية بعد الإقلاع أو تحديث التطبيق
+             أو تغيير الساعة، ورفع حظر المنتهية أثناء الإطفاء. -->
+        <receiver
+            android:name=".focus.FocusBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -53,11 +216,32 @@
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
 
-         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin.
+
+         مدمج هنا أيضاً استعلام التركيز: رؤية التطبيقات القابلة
+         للفتح ليختار منها المستخدم، بلا QUERY_ALL_PACKAGES
+         المقيد، ومعالجات الاتصال والمنبه لاستثنائها من الحظر
+         دائماً. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER"/>
         </intent>
     </queries>
 </manifest>

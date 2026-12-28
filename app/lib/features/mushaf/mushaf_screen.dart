@@ -23,10 +23,25 @@ import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 /// المستودعين الحقيقيين؛ بلا تمرير تظهر حالة تجهيز صادقة
 /// ولا تعرض بيانات نموذج على أنها المصحف.
 class MushafScreen extends StatefulWidget {
-  const MushafScreen({super.key, this.repository, this.userRepository});
+  const MushafScreen({
+    super.key,
+    this.repository,
+    this.userRepository,
+    this.initialAyahId,
+    this.initialAyahToken = 0,
+  });
 
   final QuranRepository? repository;
   final UserRepository? userRepository;
+
+  /// آية يفتح عندها المصحف بطلب صريح من الهيكل: موضع الورد أو
+  /// الختمة من شاشة الورد، أو آية اليوم من ودجتها. بلا تمرير
+  /// يفتح آخر موضع كما كان.
+  final int? initialAyahId;
+
+  /// عدّاد طلب الفتح؛ تغيّره وحده يعيد الفتح عند [initialAyahId]
+  /// ولو كانت الآية نفسها، لأن الصفحة حية في ذاكرة الهيكل.
+  final int initialAyahToken;
 
   @override
   State<MushafScreen> createState() => _MushafScreenState();
@@ -65,6 +80,34 @@ class _MushafScreenState extends State<MushafScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(MushafScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final int? ayahId = widget.initialAyahId;
+    if (ayahId != null &&
+        widget.initialAyahToken != oldWidget.initialAyahToken &&
+        !_loading) {
+      unawaited(_openAyahById(ayahId));
+    }
+  }
+
+  /// فتح المصحف عند آية بمعرفها الشامل بطلب من الهيكل.
+  Future<void> _openAyahById(int ayahId) async {
+    final repository = _repository;
+    if (repository == null) return;
+    try {
+      final ayah = await repository.ayahById(ayahId);
+      final surah = _surahs.firstWhere(
+        (item) => item.id == ayah.surahId,
+        orElse: () => _surahs.first,
+      );
+      await _openSurah(surah, ayahId: ayah.id);
+    } on Object {
+      if (!mounted) return;
+      _showMessage('تعذر فتح الآية المطلوبة، حاول مرة أخرى.');
+    }
   }
 
   @override
@@ -110,7 +153,16 @@ class _MushafScreenState extends State<MushafScreen>
       var surah = surahs.first;
       var selectedAyahId = surah.startAyahId;
       String? restoredNote;
-      if (last != null) {
+      // طلب فتح صريح عند آية (ورد أو آية اليوم) يتقدم آخر موضع.
+      final int? requestedAyahId = widget.initialAyahId;
+      if (requestedAyahId != null) {
+        final ayah = await repository.ayahById(requestedAyahId);
+        surah = surahs.firstWhere(
+          (item) => item.id == ayah.surahId,
+          orElse: () => surahs.first,
+        );
+        selectedAyahId = ayah.id;
+      } else if (last != null) {
         final ayah = await repository.ayahById(last.ayahId);
         surah = surahs.firstWhere(
           (item) => item.id == ayah.surahId,

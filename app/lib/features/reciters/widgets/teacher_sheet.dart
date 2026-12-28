@@ -6,12 +6,15 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
 /// درس «تعلّم التلاوة» يفتح من الأسفل: آيات السورة كلها، آية كبيرة بهامش
-/// مذهب، تظليل كلمة كلمة مع تشغيل الآية عبر بوابة الصوت وحالة
-/// مشغلها الواحدة، تكرار وسرعة وإخفاء واكشف وإتقان.
+/// مذهب، تظليل كلمة كلمة مع بث ملف الآية المفردة من مرآة
+/// آية بآية العامة عبر بوابة الصوت وحالة مشغلها الواحدة،
+/// تكرار وسرعة وإخفاء واكشف وإتقان، وتنزيل اختياري للآية أو
+/// آيات السورة إلى ذاكرة الهاتف العامة، ونسبة المصدر وترخيصه.
 class TeacherSheet extends StatefulWidget {
   const TeacherSheet({
     super.key,
@@ -41,6 +44,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
   String _speed = 'متوسطة';
   bool _hidden = false;
   bool _playing = false;
+  bool _downloadingSurah = false;
   String? _gatewayMessage;
   int _wordIndex = -1;
   final Set<String> _mastered = <String>{};
@@ -51,20 +55,28 @@ class _TeacherSheetState extends State<TeacherSheet> {
   List<String> get _words => _ayahText.split(' ');
   String get _masteryKey => '$_surahNumber:${_ayahIndex + 1}';
 
-  AudioTrackRequest get _currentRequest => AudioTrackRequest(
-        reciterId: widget.teacher.id,
-        reciterName: widget.teacher.name,
-        surahNumber: _surahNumber,
-        surahName:
-            _surahChoices.firstWhere((choice) => choice.$1 == _surahNumber).$2,
-        ayahNumber: _ayahIndex + 1,
-        audioUrl: widget.teacher.surahAudioUrl(_surahNumber),
+  /// طلب الآية الحالية: ملفها المفرد من مرآة آية بآية وبديله،
+  /// لا رابط سورة كاملة ولا رابط فارغ.
+  AudioTrackRequest get _currentRequest => _requestFor(_ayahIndex + 1);
+
+  AudioTrackRequest _requestFor(int ayahNumber) =>
+      AudioTrackRequest.forTeacherAyah(
+        widget.teacher,
+        _surahNumber,
+        ayahNumber,
       );
 
   @override
   void initState() {
     super.initState();
     widget.audioGateway.playbackState.addListener(_onPlaybackChanged);
+    widget.audioGateway.downloadStates.addListener(_onDownloadsChanged);
+  }
+
+  void _onDownloadsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   /// التظليل كلمة كلمة يتبع حالة المشغل الواحدة، فلا يتحرك بلا صوت
@@ -104,6 +116,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
   @override
   void dispose() {
     widget.audioGateway.playbackState.removeListener(_onPlaybackChanged);
+    widget.audioGateway.downloadStates.removeListener(_onDownloadsChanged);
     _timer?.cancel();
     super.dispose();
   }
@@ -170,6 +183,78 @@ class _TeacherSheetState extends State<TeacherSheet> {
         }
       });
     });
+  }
+
+  /// تنزيل اختياري لملف الآية الحالية وحده إلى ذاكرة الهاتف
+  /// العامة عبر خدمة التنزيل الموجودة، بترخيص المصدر.
+  void _downloadCurrentAyah() {
+    unawaited(widget.audioGateway.download(_currentRequest));
+  }
+
+  /// تنزيل اختياري لآيات السورة الحالية آية آية (والبسملة حيث
+  /// توجد) إلى ذاكرة الهاتف العامة، بالتتابع عبر البوابة نفسها
+  /// فلا حزمة كبيرة ولا كسر لخدمة التنزيل.
+  Future<void> _downloadSurahAyahs() async {
+    if (_downloadingSurah) {
+      return;
+    }
+    setState(() => _downloadingSurah = true);
+    try {
+      final int count = kSurahAyahCounts[_surahNumber - 1];
+      if (AyahAudioMirror.hasBasmala(_surahNumber)) {
+        await widget.audioGateway.download(_requestFor(0));
+      }
+      for (int ayah = 1; ayah <= count; ayah++) {
+        await widget.audioGateway.download(_requestFor(ayah));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingSurah = false);
+      }
+    }
+  }
+
+  /// حالة تنزيل آيات السورة الحالية كما في بوابة الصوت.
+  String get _downloadStatus {
+    final Map<String, AudioDownloadState> states =
+        widget.audioGateway.downloadStates.value;
+    final int count = kSurahAyahCounts[_surahNumber - 1];
+    final int total =
+        count + (AyahAudioMirror.hasBasmala(_surahNumber) ? 1 : 0);
+    int downloaded = 0;
+    bool anyDownloading = _downloadingSurah;
+    bool anyError = false;
+    final List<int> ayahs = <int>[
+      if (AyahAudioMirror.hasBasmala(_surahNumber)) 0,
+      for (int ayah = 1; ayah <= count; ayah++) ayah,
+    ];
+    for (final int ayah in ayahs) {
+      final AudioDownloadState? state = states[_requestFor(ayah).key];
+      if (state?.status == AudioDownloadStatus.downloaded) {
+        downloaded++;
+      } else if (state?.status == AudioDownloadStatus.downloading) {
+        anyDownloading = true;
+      } else if (state?.status == AudioDownloadStatus.error ||
+          state?.status == AudioDownloadStatus.unavailable) {
+        anyError = true;
+      }
+    }
+    if (anyDownloading) {
+      return 'يُنزَّل إلى ذاكرة هاتفك العامة: $downloaded من $total ملفاً.';
+    }
+    if (downloaded == total) {
+      return 'آيات السورة كلها على هاتفك في Music/هامش المصحف '
+          '($downloaded من $total)، وتشغَّل منها بلا بث.';
+    }
+    if (anyError) {
+      return 'تعذر تنزيل بعض الملفات ($downloaded من $total على '
+          'هاتفك)؛ البث يعمل، وحاول التنزيل مرة أخرى.';
+    }
+    if (downloaded > 0) {
+      return 'على هاتفك $downloaded من $total ملفاً من هذه السورة.';
+    }
+    return 'التنزيل اختياري إلى Music/هامش المصحف في ذاكرة '
+        'هاتفك العامة، والبث يعمل بلا تنزيل.';
   }
 
   void _goToAyah(int index) {
@@ -415,6 +500,38 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _ActionButton(
+                    label: 'نزّل هذه الآية',
+                    icon: HamishIcon.download,
+                    active: false,
+                    onTap: _downloadingSurah ? null : _downloadCurrentAyah,
+                  ),
+                  _ActionButton(
+                    label: 'نزّل آيات السورة',
+                    icon: HamishIcon.download,
+                    active: _downloadingSurah,
+                    onTap: _downloadingSurah
+                        ? null
+                        : () => unawaited(_downloadSurahAyahs()),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _downloadStatus,
+                style: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  height: 1.6,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
+              ),
               const SectionTitle(title: 'عدد مرات التكرار'),
               Wrap(
                 spacing: 10,
@@ -486,6 +603,28 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     }),
                   ),
                 ],
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                AyahMirrorAttribution.notice,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 13,
+                  height: 1.7,
+                  color: AppColors.goldDark,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const SelectableText(
+                '${AyahMirrorAttribution.sourceUrl} · '
+                'الترخيص ${AyahMirrorAttribution.licenseName}: '
+                '${AyahMirrorAttribution.licenseUrl}',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 12,
+                  height: 1.6,
+                  color: AppColors.goldDark,
+                ),
               ),
               const SizedBox(height: 18),
               SizedBox(

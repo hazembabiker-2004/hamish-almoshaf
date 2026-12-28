@@ -19,10 +19,15 @@ class TodayScreen extends StatefulWidget {
     super.key,
     required this.onOpenReciters,
     required this.onOpenSettings,
+    this.onOpenWird,
   });
 
   final VoidCallback onOpenReciters;
   final VoidCallback onOpenSettings;
+
+  /// فتح شاشة الورد والختمة والحفظ من بطاقة ورد اليوم؛ يمرره
+  /// الهيكل، وبلا تمرير تبقى البطاقة عرضاً فقط.
+  final VoidCallback? onOpenWird;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -96,7 +101,7 @@ class _TodayScreenState extends State<TodayScreen> {
               const LastPositionCard(),
             ],
             const SizedBox(height: 14),
-            const WirdCard(),
+            WirdCard(onTap: widget.onOpenWird),
           ],
         );
       },

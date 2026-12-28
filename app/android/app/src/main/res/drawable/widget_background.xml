@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- قصاصة هامش: ورق عاجي وحدّ ذهبي وخط أخضر داخلي رفيع. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#FFFDF4" />
+            <stroke android:width="1.5dp" android:color="#B08A3C" />
+        </shape>
+    </item>
+    <item android:left="5dp" android:top="5dp" android:right="5dp" android:bottom="5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <solid android:color="#00000000" />
+            <stroke android:width="1dp" android:color="#F0DFAE" />
+        </shape>
+    </item>
+    <item android:left="0dp" android:top="0dp" android:right="0dp" android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#00000000" />
+            <stroke android:width="1dp" android:color="#17573A" />
+        </shape>
+    </item>
+</layer-list>

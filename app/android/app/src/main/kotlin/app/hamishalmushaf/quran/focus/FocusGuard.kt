@@ -1,0 +1,151 @@
+package app.hamishalmushaf.quran.focus
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Build
+import android.provider.AlarmClock
+import android.telecom.TelecomManager
+
+/**
+ * ما لا يحظر أبداً مهما اختاره المستخدم: المكالمات والطوارئ
+ * والمنبهات ومواقيت الصلاة، إضافة إلى ما لا يقوم الحظر بدونه
+ * (تطبيقنا نفسه، واجهة النظام، المشغّل، الإعدادات).
+ *
+ * هذا فحص أخير في الخدمة نفسها، لا في الواجهة فقط: حتى لو وصلت
+ * حزمة محظورة من قائمة قديمة، لا تظهر شاشة التركيز فوقها.
+ * لا وعد بقفل مطلق: يستطيع المستخدم دائماً إيقاف التطبيق قسراً
+ * أو إلغاء تثبيته أو سحب الأذونات من الإعدادات، وهذا مقصود.
+ */
+internal object FocusGuard {
+
+    /** أسباب عدم الحظر كما تعود إلى Dart في قائمة التطبيقات. */
+    const val REASON_OWN_APP = "ownApp"
+    const val REASON_CALLS = "calls"
+    const val REASON_EMERGENCY = "emergency"
+    const val REASON_ALARM = "alarm"
+    const val REASON_PRAYER = "prayerTimes"
+    const val REASON_SYSTEM = "system"
+
+    private val emergencyPackages = setOf(
+        "com.android.emergency",
+        "com.google.android.emergency",
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.incallui",
+        "com.google.android.incallui",
+    )
+
+    private val systemPackages = setOf(
+        "com.android.systemui",
+        "com.android.settings",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "android",
+    )
+
+    private val alarmPackages = setOf(
+        "com.android.deskclock",
+        "com.google.android.deskclock",
+        "com.sec.android.app.clockpackage",
+        "com.miui.clock",
+        "com.oneplus.deskclock",
+        "com.coloros.alarmclock",
+        "com.oppo.alarmclock",
+    )
+
+    /**
+     * تطبيقات مواقيت الصلاة لا تحمل علامة نظام موحدة، فتكشف
+     * بقرائن اسم الحزمة المعروفة. قرينة لا يقين: قد يفلت تطبيق
+     * مواقيت باسم غامض إن اختاره المستخدم بنفسه للحظر، ومواقيت
+     * تطبيقنا نفسه لا تحظر أبداً لأنه الحزمة المالكة.
+     */
+    private val prayerHints = listOf(
+        "prayer", "athan", "adhan", "azan", "salah", "salat",
+        "muslimpro", "muslim.pro", "quran", "islamic", "masjid",
+    )
+
+    /**
+     * سبب عدم حظر الحزمة أو null إن جاز حظرها. يحلّ أدوار النظام
+     * الحالية (الهاتف الافتراضي، معالجات المنبه والاتصال والطوارئ
+     * والمشغّل) وقت الفحص، فلا يعتمد على أسماء مصنّع واحد.
+     */
+    fun neverBlockReason(context: Context, packageName: String): String? {
+        if (packageName == context.packageName) return REASON_OWN_APP
+        if (packageName in emergencyPackages) return REASON_EMERGENCY
+        if (packageName in systemPackages) return REASON_SYSTEM
+        if (packageName in alarmPackages) return REASON_ALARM
+
+        val lower = packageName.lowercase()
+        if (prayerHints.any { lower.contains(it) }) return REASON_PRAYER
+
+        if (packageName == defaultDialerPackage(context)) return REASON_CALLS
+        if (packageName in resolvedPackages(context, Intent(Intent.ACTION_DIAL))) {
+            return REASON_CALLS
+        }
+        if (packageName in resolvedPackages(
+                context, Intent("android.intent.action.CALL_EMERGENCY"),
+            )
+        ) {
+            return REASON_EMERGENCY
+        }
+        if (packageName in resolvedPackages(
+                context, Intent(AlarmClock.ACTION_SHOW_ALARMS),
+            ) ||
+            packageName in resolvedPackages(
+                context, Intent(AlarmClock.ACTION_SET_ALARM),
+            ) ||
+            packageName in resolvedPackages(
+                context, Intent(AlarmClock.ACTION_SET_TIMER),
+            )
+        ) {
+            return REASON_ALARM
+        }
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        if (packageName in resolvedPackages(context, home)) return REASON_SYSTEM
+        return null
+    }
+
+    fun isNeverBlocked(context: Context, packageName: String): Boolean =
+        neverBlockReason(context, packageName) != null
+
+    /**
+     * مكالمة جارية أو واردة الآن؟ يفحص وضع الصوت بلا إذن هاتف:
+     * أثناء المكالمة لا تظهر شاشة التركيز، وإن كانت ظاهرة تنسحب.
+     */
+    fun isCallInProgress(context: Context): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        return audio.mode == AudioManager.MODE_IN_CALL ||
+            audio.mode == AudioManager.MODE_IN_COMMUNICATION ||
+            audio.mode == AudioManager.MODE_RINGTONE
+    }
+
+    private fun defaultDialerPackage(context: Context): String? {
+        val telecom = context.getSystemService(Context.TELECOM_SERVICE)
+            as? TelecomManager ?: return null
+        return try {
+            telecom.defaultDialerPackage
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    private fun resolvedPackages(context: Context, intent: Intent): Set<String> {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+        } else {
+            0
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(intent, flags)
+                .mapNotNull { it.activityInfo?.packageName }
+                .toSet()
+        } catch (_: RuntimeException) {
+            emptySet()
+        }
+    }
+}

@@ -1,97 +1,366 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/focus/focus.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// وضع التركيز الصارم بهيكل يعمل أساسياً: مدة مختارة، فئات تطبيقات
-/// مشتتة مختارة بعلامات مكتوبة، وبدء تجريبي بعدّ تنازلي وإنهاء آمن.
+/// وضع التركيز الصارم الحقيقي بالتصميم المعتمد: مدة مختارة،
+/// تطبيقات الجهاز الحقيقية تختار منها ما يحجب، وبدء عبر
+/// [FocusController] بأذونات واحداً واحداً عند أول ضغط على
+/// البدء فقط، لا عند فتح الإعدادات. المكالمات والطوارئ
+/// والمنبهات والمواقيت لا تحجب أبداً وتظهر معطلة بشرحها،
+/// ولا وعد بقفل مطلق: جهازك وإعداداته بيدك دائماً.
 class FocusSection extends StatefulWidget {
-  const FocusSection({super.key});
+  const FocusSection({super.key, this.controller});
+
+  /// متحكم التركيز؛ بلا تمرير ينشأ على القناة الأصلية،
+  /// ويحقن في الاختبارات بمنصة وهمية.
+  final FocusController? controller;
 
   @override
   State<FocusSection> createState() => _FocusSectionState();
 }
 
-class _FocusSectionState extends State<FocusSection> {
-  static const List<String> _distractionGroups = [
-    'تطبيقات التواصل',
-    'الألعاب',
-    'الفيديو والترفيه',
-    'الأخبار',
-    'التسوق',
-  ];
+class _FocusSectionState extends State<FocusSection>
+    with WidgetsBindingObserver {
+  late final FocusController _controller =
+      widget.controller ?? FocusController(MethodChannelFocusPlatform());
 
   int _minutes = 30;
-  final Set<String> _blocked = <String>{'تطبيقات التواصل', 'الألعاب'};
-  bool _running = false;
-  int _remainingSeconds = 0;
+  bool _doNotDisturb = true;
+  List<FocusAppInfo>? _apps;
+  final Set<String> _blocked = <String>{};
+  String _query = '';
+  FocusSessionStatus _session = FocusSessionStatus.inactive;
+  FocusPermissionStep? _step;
+  bool _flowActive = false;
+  bool _awaitingSettings = false;
+  bool _busy = false;
+  String? _note;
   Timer? _timer;
+
+  bool get _running => _session.active;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // قراءة قائمة التطبيقات وحالة جلسة قائمة فقط؛ لا إذن يطلب
+    // عند فتح الإعدادات، فالأذونات عند أول ضغط على البدء وحده.
+    unawaited(_load());
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
 
-  void _startTrial() {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      return;
+    }
+    if (_flowActive && _awaitingSettings) {
+      // عودة من صفحة إذن: الخطوة التالية واحداً واحداً، أو
+      // البدء إن اكتمل المطلوب.
+      _awaitingSettings = false;
+      unawaited(_advanceFlow());
+    } else if (_running) {
+      unawaited(_reloadSession());
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final List<FocusAppInfo> apps =
+          List<FocusAppInfo>.of(await _controller.launchableApps());
+      final FocusSessionStatus session = await _controller.status();
+      if (!mounted) {
+        return;
+      }
+      apps.sort((FocusAppInfo a, FocusAppInfo b) {
+        if (a.neverBlocked != b.neverBlocked) {
+          return a.neverBlocked ? 1 : -1;
+        }
+        return a.label.compareTo(b.label);
+      });
+      setState(() {
+        _apps = apps;
+        _session = session;
+        if (session.active) {
+          _blocked
+            ..clear()
+            ..addAll(session.blockedPackages);
+        }
+        _note = null;
+      });
+      _syncTimer();
+    } on FocusException catch (error) {
+      if (mounted) {
+        setState(() {
+          _apps = const <FocusAppInfo>[];
+          _note = error.messageAr;
+        });
+      }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _apps = const <FocusAppInfo>[];
+          _note = 'تعذر قراءة تطبيقات جهازك الآن، حاول مرة أخرى.';
+        });
+      }
+    }
+  }
+
+  Future<void> _reloadSession() async {
+    try {
+      final FocusSessionStatus session = await _controller.status();
+      if (mounted) {
+        setState(() => _session = session);
+        _syncTimer();
+      }
+    } on Object {
+      // تبقى الحالة المعروضة كما هي حتى قراءة ناجحة.
+    }
+  }
+
+  void _syncTimer() {
     _timer?.cancel();
-    setState(() {
-      _running = true;
-      _remainingSeconds = _minutes * 60;
-    });
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    if (!_running) {
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
+      final int remaining =
+          _session.endsAtMillis - DateTime.now().millisecondsSinceEpoch;
+      if (remaining <= 0) {
+        timer.cancel();
+        unawaited(_reloadSession());
+      } else {
+        setState(() {
+          _session = FocusSessionStatus(
+            active: true,
+            startedAtMillis: _session.startedAtMillis,
+            endsAtMillis: _session.endsAtMillis,
+            remainingMillis: remaining,
+            blockedPackages: _session.blockedPackages,
+            doNotDisturbApplied: _session.doNotDisturbApplied,
+          );
+        });
+      }
+    });
+  }
+
+  /// أول ضغط على البدء: هنا فقط يبدأ مسار الأذونات واحداً واحداً.
+  Future<void> _onStartPressed() async {
+    if (_blocked.isEmpty) {
       setState(() {
-        if (_remainingSeconds > 0) {
-          _remainingSeconds--;
-        } else {
-          timer.cancel();
-          _running = false;
-        }
+        _note = 'اختر تطبيقاً واحداً على الأقل يجوز حجبه قبل البدء.';
       });
-    });
+      return;
+    }
+    _controller.resetSkipped();
+    _flowActive = true;
+    await _advanceFlow();
   }
 
-  void _stopTrial() {
-    _timer?.cancel();
+  /// الخطوة التالية في مسار الأذونات، أو بدء الجلسة إن اكتمل.
+  Future<void> _advanceFlow() async {
     setState(() {
-      _running = false;
-      _remainingSeconds = 0;
+      _busy = true;
+      _note = null;
+    });
+    try {
+      final FocusPermissionStep? step = await _controller.prepareStart();
+      if (!mounted) {
+        return;
+      }
+      if (step != null) {
+        setState(() {
+          _step = step;
+          _busy = false;
+        });
+        return;
+      }
+      setState(() => _step = null);
+      await _startSession();
+    } on FocusException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _flowActive = false;
+        _step = null;
+        _note = error.messageAr;
+      });
+    }
+  }
+
+  Future<void> _startSession() async {
+    try {
+      final FocusSessionStatus session = await _controller.start(
+        FocusStartRequest(
+          minutes: _minutes,
+          blockedPackages: _blocked.toList(),
+          enableDoNotDisturb: _doNotDisturb,
+        ),
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _session = session;
+        _busy = false;
+        _flowActive = false;
+        _step = null;
+        _note = session.active
+            ? 'بدأ التركيز، وستظهر شاشة التركيز فوق التطبيقات المحجوبة.'
+            : null;
+      });
+      _syncTimer();
+    } on FocusException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _note = error.messageAr;
+      });
+      if (error.code == 'PERMISSION_MISSING') {
+        // إذن سحب بين التحقق والبدء: نعود لمساره واحداً واحداً.
+        _flowActive = true;
+        await _advanceFlow();
+      } else {
+        _flowActive = false;
+      }
+    }
+  }
+
+  Future<void> _openStepSettings() async {
+    final FocusPermissionStep? step = _step;
+    if (step == null) {
+      return;
+    }
+    _awaitingSettings = true;
+    bool opened = false;
+    try {
+      opened = await _controller.openStepSettings(step);
+    } on FocusException catch (error) {
+      if (mounted) {
+        setState(() => _note = error.messageAr);
+      }
+    }
+    if (!opened && mounted) {
+      _awaitingSettings = false;
+      setState(() {
+        _note = 'تعذر فتح صفحة الإذن مباشرة؛ افتحها من إعدادات '
+            'هاتفك ثم عد واضغط «أكملت، تحقق وابدأ».';
+      });
+    }
+  }
+
+  Future<void> _skipStep() async {
+    final FocusPermissionStep? step = _step;
+    if (step == null || !step.canSkip) {
+      return;
+    }
+    _controller.skipStep(step);
+    await _advanceFlow();
+  }
+
+  void _cancelFlow() {
+    setState(() {
+      _flowActive = false;
+      _awaitingSettings = false;
+      _step = null;
+      _busy = false;
+      _note = 'ألغيت بدء التركيز، ولم يحجب أي تطبيق.';
     });
   }
 
-  String get _remainingLabel {
-    final minutes = _remainingSeconds ~/ 60;
-    final seconds = _remainingSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:'
-        '${seconds.toString().padLeft(2, '0')}';
+  Future<void> _stopSession() async {
+    setState(() => _busy = true);
+    try {
+      final FocusSessionStatus session = await _controller.stop();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _session = session;
+        _busy = false;
+        _note = 'انتهى التركيز ورفع الحجب عن تطبيقاتك.';
+      });
+      _syncTimer();
+    } on FocusException catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _note = error.messageAr;
+        });
+      }
+    }
   }
+
+  String get _remainingLabel => FocusFlow.remainingLabel(
+        Duration(milliseconds: _session.remainingMillis),
+      );
+
+  List<FocusAppInfo> get _visibleApps {
+    final List<FocusAppInfo> apps = _apps ?? const <FocusAppInfo>[];
+    final String query = _query.trim();
+    if (query.isEmpty) {
+      return apps;
+    }
+    return apps
+        .where(
+          (FocusAppInfo app) =>
+              app.label.contains(query) || app.packageName.contains(query),
+        )
+        .toList();
+  }
+
+  String _categoryAr(String category) => switch (category) {
+        'social' => 'تواصل',
+        'game' => 'ألعاب',
+        'video' => 'فيديو وترفيه',
+        'audio' => 'صوتيات',
+        'image' => 'صور',
+        'news' => 'أخبار',
+        'maps' => 'خرائط',
+        'productivity' => 'إنتاجية',
+        _ => 'تطبيق',
+      };
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+      children: <Widget>[
         const SectionTitle(
           title: 'وضع التركيز الصارم',
-          subtitle:
-              'وقت محمي لوردك وحفظك، وهيكل نموذج لا يحجب تطبيقاً حقيقياً بعد.',
+          subtitle: 'وقت محمي لوردك وحفظك: تحجب التطبيقات التي '
+              'تختارها حتى ينتهي الوقت، والمكالمات والطوارئ '
+              'والمنبهات والمواقيت لا تحجب أبداً، ولا قفل مطلق '
+              'على جهازك فإعداداته بيدك دائماً.',
         ),
         MarginFrame(
           marginLabel: 'التركيز',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+            children: <Widget>[
               const Wrap(
                 spacing: 10,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+                children: <Widget>[
                   HamishIconView(
                     icon: HamishIcon.star,
                     size: 28,
@@ -106,19 +375,18 @@ class _FocusSectionState extends State<FocusSection> {
                       color: AppColors.ink,
                     ),
                   ),
-                  SampleTag(label: 'هيكل نموذج'),
                 ],
               ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
-                children: [
-                  for (final minutes in [15, 30, 45, 60])
+                children: <Widget>[
+                  for (final int minutes in <int>[15, 30, 45, 60])
                     _FocusChip(
                       label: '$minutes دقيقة',
                       selected: _minutes == minutes,
-                      onTap: _running
+                      onTap: _running || _busy
                           ? null
                           : () => setState(() => _minutes = minutes),
                     ),
@@ -135,25 +403,13 @@ class _FocusSectionState extends State<FocusSection> {
                 ),
               ),
               const SizedBox(height: 10),
-              for (final group in _distractionGroups)
-                _BlockedRow(
-                  label: group,
-                  blocked: _blocked.contains(group),
-                  onTap: _running
-                      ? null
-                      : () => setState(() {
-                            if (_blocked.contains(group)) {
-                              _blocked.remove(group);
-                            } else {
-                              _blocked.add(group);
-                            }
-                          }),
-                ),
+              ..._appsArea(),
               const SizedBox(height: 8),
               Text(
                 _blocked.isEmpty
-                    ? 'لم تختر فئة للحجب بعد، اختر فئة واحدة على الأقل قبل البدء.'
-                    : 'سيحجب أثناء التركيز: ${_blocked.join('، ')}.',
+                    ? 'لم تختر تطبيقاً للحجب بعد، اختر واحداً على الأقل قبل البدء.'
+                    : 'سيحجب أثناء التركيز ${_blocked.length} '
+                        '${_blocked.length == 1 ? 'تطبيق' : 'تطبيقات'} اخترتها.',
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -161,8 +417,55 @@ class _FocusSectionState extends State<FocusSection> {
                   color: AppColors.goldDark,
                 ),
               ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'عدم الإزعاج أثناء التركيز',
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'يهدئ الإشعارات المشتتة، ويسمح دائماً '
+                          'بالمكالمات والمنبهات والتذكيرات.',
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            height: 1.6,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Semantics(
+                    label: 'عدم الإزعاج أثناء التركيز، '
+                        '${_doNotDisturb ? 'مفعّل' : 'متوقف'}',
+                    child: Switch(
+                      value: _doNotDisturb,
+                      onChanged: _running || _busy
+                          ? null
+                          : (bool value) =>
+                              setState(() => _doNotDisturb = value),
+                      activeThumbColor: AppColors.paper,
+                      activeTrackColor: AppColors.mosque,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
-              if (_running) ...[
+              if (_step != null) ..._stepArea(_step!),
+              if (_running) ...<Widget>[
                 Center(
                   child: Semantics(
                     liveRegion: true,
@@ -180,8 +483,8 @@ class _FocusSectionState extends State<FocusSection> {
                 ),
                 const Center(
                   child: Text(
-                    'التركيز التجريبي يعمل الآن، بقي على انتهائه هذا الوقت. '
-                    'أنهِ التركيز أولاً إن أردت تغيير المدة أو الفئات.',
+                    'التركيز يعمل الآن، بقي على انتهائه هذا الوقت. '
+                    'أنهِ التركيز أولاً إن أردت تغيير المدة أو التطبيقات.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -195,7 +498,7 @@ class _FocusSectionState extends State<FocusSection> {
                 SizedBox(
                   height: 56,
                   child: OutlinedButton(
-                    onPressed: _stopTrial,
+                    onPressed: _busy ? null : () => unawaited(_stopSession()),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.clay,
                       side: const BorderSide(color: AppColors.clay, width: 1.4),
@@ -205,14 +508,16 @@ class _FocusSectionState extends State<FocusSection> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: const Text('إنهاء التركيز التجريبي'),
+                    child: const Text('إنهاء التركيز الآن'),
                   ),
                 ),
-              ] else
+              ] else if (_step == null)
                 SizedBox(
                   height: 56,
                   child: FilledButton(
-                    onPressed: _blocked.isEmpty ? null : _startTrial,
+                    onPressed: _busy || _blocked.isEmpty
+                        ? null
+                        : () => unawaited(_onStartPressed()),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.mosque,
                       foregroundColor: AppColors.paper,
@@ -222,14 +527,281 @@ class _FocusSectionState extends State<FocusSection> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: Text('ابدأ تركيزاً تجريبياً $_minutes دقيقة'),
+                    child: Text('ابدأ التركيز $_minutes دقيقة'),
                   ),
                 ),
+              if (_note != null) ...<Widget>[
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _note!,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      height: 1.7,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ],
     );
+  }
+
+  List<Widget> _appsArea() {
+    final List<FocusAppInfo>? apps = _apps;
+    if (apps == null) {
+      return const <Widget>[
+        Text(
+          'لحظة هادئة… جارٍ قراءة تطبيقات جهازك.',
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            height: 1.7,
+            color: AppColors.ink,
+          ),
+        ),
+      ];
+    }
+    if (apps.isEmpty) {
+      return <Widget>[
+        OutlinedButton(
+          onPressed: () => unawaited(_load()),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 52),
+            foregroundColor: AppColors.mosque,
+            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            textStyle: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: const Text('إعادة قراءة تطبيقات الجهاز'),
+        ),
+      ];
+    }
+    final List<FocusAppInfo> visible = _visibleApps;
+    return <Widget>[
+      TextField(
+        onChanged: (String value) => setState(() => _query = value),
+        textInputAction: TextInputAction.search,
+        style: const TextStyle(
+          fontFamily: 'IBMPlexSansArabic',
+          fontSize: 16,
+          color: AppColors.ink,
+        ),
+        decoration: InputDecoration(
+          hintText: 'ابحث عن تطبيق باسمه',
+          hintStyle: const TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 15,
+            color: AppColors.goldDark,
+          ),
+          prefixIcon: const HamishIconView(
+            icon: HamishIcon.search,
+            size: 24,
+            color: AppColors.mosque,
+          ),
+          filled: true,
+          fillColor: AppColors.paperWarm,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.gold),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.gold),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.mosque, width: 1.6),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      // عمود لا قائمة تمرير داخلية: إطار الهامش بارتفاع جوهري
+      // لا يحتمل viewport منكمشاً، وصفحة الإعدادات تمرر الكل.
+      // يعرض أول ثلاثين مطابقاً والبحث يضيّق بقية التطبيقات.
+      if (visible.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            'لا تطبيق يطابق بحثك.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+        )
+      else ...<Widget>[
+        for (final FocusAppInfo app in visible.take(30))
+          _BlockedRow(
+            label: app.label,
+            detail: app.neverBlocked
+                ? (app.neverBlockReasonAr ?? 'لا يحجب أبداً')
+                : _categoryAr(app.category),
+            blocked: _blocked.contains(app.packageName),
+            neverBlocked: app.neverBlocked,
+            onTap: _running || _busy || app.neverBlocked
+                ? null
+                : () => setState(() {
+                      if (_blocked.contains(app.packageName)) {
+                        _blocked.remove(app.packageName);
+                      } else {
+                        _blocked.add(app.packageName);
+                      }
+                    }),
+          ),
+        if (visible.length > 30)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'يعرض أول ٣٠ تطبيقاً من ${visible.length}؛ '
+              'ابحث باسم التطبيق لتضييق القائمة.',
+              style: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                height: 1.6,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  /// بطاقة خطوة إذن واحدة: شرحها قبل طلبها، وطريقها المباشر،
+  /// وتخطيها إن كانت اختيارية، وإلغاء المسار كله.
+  List<Widget> _stepArea(FocusPermissionStep step) {
+    final FocusPermission permission = step.permission;
+    return <Widget>[
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.paperWarm,
+          border: Border.all(color: AppColors.gold, width: 1.4),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'إذن ${permission.titleAr} — بقي ${step.totalMissing} '
+              '${step.totalMissing == 1 ? 'إذن' : 'أذونات'}، '
+              'واحداً واحداً',
+              style: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                height: 1.6,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              permission.explanationAr,
+              style: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 15,
+                height: 1.7,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              permission.isRequired
+                  ? 'هذا الإذن إلزامي للحجب، وبدونه لا يبدأ التركيز.'
+                  : 'هذا الإذن اختياري، ويعمل الحجب بدونه إن تخطيته.',
+              style: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                height: 1.6,
+                color: AppColors.goldDark,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 56,
+              child: FilledButton(
+                onPressed: _busy ? null : () => unawaited(_openStepSettings()),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.mosque,
+                  foregroundColor: AppColors.paper,
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: Text(permission.settingsButtonAr),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => unawaited(_advanceFlow()),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.mosque,
+                  side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('أكملت، تحقق وابدأ'),
+              ),
+            ),
+            if (step.canSkip) ...<Widget>[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 52,
+                child: TextButton(
+                  onPressed: _busy ? null : () => unawaited(_skipStep()),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.goldDark,
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('تخطَّ هذا الإذن وابدأ بدونه'),
+                ),
+              ),
+            ],
+            SizedBox(
+              height: 52,
+              child: TextButton(
+                onPressed: _busy ? null : _cancelFlow,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.clay,
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('إلغاء بدء التركيز'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+    ];
   }
 }
 
@@ -283,20 +855,28 @@ class _FocusChip extends StatelessWidget {
 class _BlockedRow extends StatelessWidget {
   const _BlockedRow({
     required this.label,
+    required this.detail,
     required this.blocked,
+    required this.neverBlocked,
     required this.onTap,
   });
 
   final String label;
+  final String detail;
   final bool blocked;
+  final bool neverBlocked;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      button: true,
+      button: !neverBlocked,
       selected: blocked,
-      label: blocked ? '$label، محجوبة أثناء التركيز' : '$label، غير محجوبة',
+      label: neverBlocked
+          ? '$label، $detail'
+          : blocked
+              ? '$label، محجوب أثناء التركيز'
+              : '$label، غير محجوب',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -313,7 +893,7 @@ class _BlockedRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
-            children: [
+            children: <Widget>[
               HamishIconView(
                 icon: blocked ? HamishIcon.check : HamishIcon.star,
                 size: 26,
@@ -321,19 +901,39 @@ class _BlockedRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: neverBlocked
+                            ? AppColors.ink.withValues(alpha: 0.55)
+                            : AppColors.ink,
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Flexible(
                 child: Text(
-                  blocked ? 'محجوبة' : 'غير محجوبة',
+                  neverBlocked
+                      ? 'لا يحجب أبداً'
+                      : blocked
+                          ? 'محجوب'
+                          : 'غير محجوب',
                   textAlign: TextAlign.end,
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',

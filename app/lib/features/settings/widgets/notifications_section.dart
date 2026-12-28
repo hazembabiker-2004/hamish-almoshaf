@@ -1,0 +1,626 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart'
+    show arabicDigits;
+import 'package:hamish_almushaf/core/notifications/notifications.dart';
+import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
+
+/// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وورد وأوقاتها
+/// ودقائق التذكير قبل الصلاة، تستعمل [NotificationsService]
+/// باختيار المواقيت المحفوظ نفسه. إذن الإشعارات يطلب عند تفعيل
+/// فئة فقط، لا عند فتح الإعدادات ولا عند تغيير وقت، وتحذيرا
+/// رفض الإذن والمنبهات غير الدقيقة يعرضان بصدق مع طريقهما
+/// المباشر إلى إعدادات النظام بضغط المستخدم وحده.
+class NotificationsSection extends StatefulWidget {
+  const NotificationsSection({
+    super.key,
+    this.service,
+    this.citiesRepository,
+  });
+
+  /// خدمة الإشعارات يمررها الهيكل؛ بلا تمرير تنشأ هنا.
+  final NotificationsService? service;
+
+  /// مستودع المدن لقراءة اختيار المواقيت المحفوظ؛ يمرره الهيكل.
+  final CitiesRepository? citiesRepository;
+
+  @override
+  State<NotificationsSection> createState() => _NotificationsSectionState();
+}
+
+class _NotificationsSectionState extends State<NotificationsSection>
+    with WidgetsBindingObserver {
+  late final NotificationsService _service =
+      widget.service ?? NotificationsService();
+  late final CitiesRepository _citiesRepository =
+      widget.citiesRepository ?? createCitiesRepository();
+
+  NotificationSettings? _settings;
+  NotificationPermissionStatus? _status;
+  ScheduleResult? _scheduleResult;
+  SavedPrayerChoice? _choice;
+  bool _busy = false;
+  String? _note;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // عودة من إعدادات النظام: تحديث حالة الإذنين فقط، بلا طلب.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_reloadStatus());
+    }
+  }
+
+  Future<void> _load() async {
+    NotificationSettings settings = const NotificationSettings();
+    SavedPrayerChoice? choice;
+    try {
+      settings = await _service.loadSettings();
+    } on Object {
+      // الافتراضي المغلق هو الصادق عند تعذر القراءة.
+    }
+    try {
+      choice = await loadSavedPrayerChoice(_citiesRepository);
+    } on Object {
+      choice = null;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _settings = settings;
+      _choice = choice;
+    });
+    await _reloadStatus();
+  }
+
+  Future<void> _reloadStatus() async {
+    try {
+      final NotificationPermissionStatus status =
+          await _service.permissionStatus();
+      if (mounted) {
+        setState(() => _status = status);
+      }
+    } on Object {
+      // غياب القناة في هذا البناء: لا ادعاء حالة إذن.
+      if (mounted) {
+        setState(() => _status = null);
+      }
+    }
+  }
+
+  /// تطبيق إعدادات جديدة؛ [enabling] وحده يجيز طلب الإذن.
+  Future<void> _apply(
+    NotificationSettings next, {
+    required bool enabling,
+  }) async {
+    final NotificationSettings? previous = _settings;
+    final SavedPrayerChoice? choice = _choice;
+    setState(() {
+      _settings = next;
+      _busy = true;
+      _note = null;
+    });
+    if (choice == null) {
+      setState(() {
+        _busy = false;
+        _note = 'تعذر قراءة مدينة المواقيت، افتح المواقيت مرة ثم عد هنا.';
+      });
+      return;
+    }
+    try {
+      final NotificationsApplyResult result = await _service.applySettings(
+        next,
+        city: choice.city,
+        method: choice.method,
+        asrFactor: choice.asrFactor,
+        requestPermissionIfNeeded: enabling,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _settings = result.settings;
+        _status = result.permissionStatus;
+        _scheduleResult = result.scheduleResult;
+        _busy = false;
+      });
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _settings = previous;
+        _busy = false;
+        _note = 'تعذر تطبيق الإشعارات على هذا الجهاز الآن، حاول مرة أخرى.';
+      });
+    }
+  }
+
+  Future<void> _pickTime(
+    DayTime current,
+    NotificationSettings Function(DayTime picked) update,
+  ) async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    await _apply(
+      update(DayTime(picked.hour, picked.minute)),
+      enabling: false,
+    );
+  }
+
+  Future<void> _showTest(NotificationCategory category) async {
+    bool shown = false;
+    try {
+      shown = await _service.showTest(category);
+    } on Object {
+      shown = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _note = shown
+          ? 'أرسلنا إشعار تجربة ${category.nameAr} الآن.'
+          : 'لم يعرض النظام إشعار التجربة؛ إذن الإشعارات غير ممنوح بعد.';
+    });
+    await _reloadStatus();
+  }
+
+  String _timeLabel(DayTime time) {
+    final String hour = time.hour.toString().padLeft(2, '0');
+    final String minute = time.minute.toString().padLeft(2, '0');
+    return arabicDigits('$hour:$minute');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final NotificationSettings? settings = _settings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const SectionTitle(
+          title: 'الإشعارات',
+          subtitle: 'تنبيهات محلية على هاتفك وحده لمواقيتك وأذكارك '
+              'ووردك، ولا يطلب إذنها إلا عند تفعيلك لها.',
+        ),
+        MarginFrame(
+          marginLabel: 'الإشعارات',
+          child: settings == null
+              ? const Text(
+                  'لحظة هادئة… جارٍ قراءة إعدادات إشعاراتك.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.7,
+                    color: AppColors.ink,
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (_choice != null)
+                      Text(
+                        'بمدينة ${_choice!.city.nameAr} وطريقة '
+                        '${_choice!.method.nameAr} كما اخترتهما في المواقيت.',
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          height: 1.7,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    _categoryRow(
+                      icon: HamishIcon.minaret,
+                      title: 'مواقيت الصلاة',
+                      explanation: 'تنبيه عند دخول وقت كل صلاة من '
+                          'الصلوات الخمس، أو قبلها بدقائق تختارها.',
+                      enabled: settings.prayerEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(prayerEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.prayerEnabled) ...<Widget>[
+                      const SizedBox(height: 8),
+                      const Text(
+                        'التذكير قبل الصلاة',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final int minutes in <int>[0, 5, 10, 15, 30])
+                            _choiceChip(
+                              label: minutes == 0
+                                  ? 'عند الوقت'
+                                  : 'قبل ${arabicDigits(minutes)} دقيقة',
+                              selected: settings.prayerReminderMinutesBefore ==
+                                  minutes,
+                              onTap: _busy
+                                  ? null
+                                  : () => unawaited(_apply(
+                                        settings.copyWith(
+                                          prayerReminderMinutesBefore: minutes,
+                                        ),
+                                        enabling: false,
+                                      )),
+                            ),
+                        ],
+                      ),
+                      _testButton(NotificationCategory.prayer),
+                    ],
+                    _categoryRow(
+                      icon: HamishIcon.tasbih,
+                      title: 'الأذكار',
+                      explanation: 'تنبيه أذكار الصباح وأذكار المساء '
+                          'في وقتين تختارهما على ساعة هاتفك.',
+                      enabled: settings.adhkarEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(adhkarEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.adhkarEnabled) ...<Widget>[
+                      _timeRow(
+                        label: 'أذكار الصباح',
+                        time: settings.morningAdhkarTime,
+                        onTap: _busy
+                            ? null
+                            : () => unawaited(_pickTime(
+                                  settings.morningAdhkarTime,
+                                  (DayTime picked) => settings.copyWith(
+                                    morningAdhkarTime: picked,
+                                  ),
+                                )),
+                      ),
+                      _timeRow(
+                        label: 'أذكار المساء',
+                        time: settings.eveningAdhkarTime,
+                        onTap: _busy
+                            ? null
+                            : () => unawaited(_pickTime(
+                                  settings.eveningAdhkarTime,
+                                  (DayTime picked) => settings.copyWith(
+                                    eveningAdhkarTime: picked,
+                                  ),
+                                )),
+                      ),
+                      _testButton(NotificationCategory.adhkar),
+                    ],
+                    _categoryRow(
+                      icon: HamishIcon.bookmark,
+                      title: 'الورد اليومي',
+                      explanation: 'تذكير لطيف بوردك اليومي في وقت '
+                          'تختاره، بلا عقاب على فوات يوم.',
+                      enabled: settings.wirdEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(wirdEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.wirdEnabled) ...<Widget>[
+                      _timeRow(
+                        label: 'وقت الورد',
+                        time: settings.wirdTime,
+                        onTap: _busy
+                            ? null
+                            : () => unawaited(_pickTime(
+                                  settings.wirdTime,
+                                  (DayTime picked) =>
+                                      settings.copyWith(wirdTime: picked),
+                                )),
+                      ),
+                      _testButton(NotificationCategory.wird),
+                    ],
+                    ..._warnings(settings),
+                    if (_note != null) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _note!,
+                          style: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            height: 1.7,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _warnings(NotificationSettings settings) {
+    final NotificationPermissionStatus? status = _status;
+    if (!settings.anyEnabled || status == null) {
+      return const <Widget>[];
+    }
+    final List<Widget> warnings = <Widget>[];
+    if (!status.notificationsGranted) {
+      warnings.addAll(<Widget>[
+        const SizedBox(height: 12),
+        const Text(
+          'إعداداتك محفوظة ومجدولة، لكن النظام لن يعرض الإشعارات '
+          'حتى تسمح بها لهامش المصحف.',
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            height: 1.7,
+            color: AppColors.clay,
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: () => unawaited(_service.openNotificationSettings()),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 52),
+            foregroundColor: AppColors.mosque,
+            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            textStyle: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: const Text('فتح إعدادات إشعارات التطبيق'),
+        ),
+      ]);
+    }
+    final int inexact = _scheduleResult?.inexact ?? 0;
+    if (!status.exactAlarmsAllowed || inexact > 0) {
+      warnings.addAll(<Widget>[
+        const SizedBox(height: 12),
+        Text(
+          inexact > 0
+              ? 'المنبهات الدقيقة غير ممنوحة، فجدولنا '
+                  '${arabicDigits(inexact)} تنبيهاً بمنبهات غير دقيقة '
+                  'قد يؤخرها النظام دقائق.'
+              : 'المنبهات الدقيقة غير ممنوحة، فقد يؤخر النظام '
+                  'التنبيهات دقائق عن وقتها.',
+          style: const TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            height: 1.7,
+            color: AppColors.clay,
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: () => unawaited(_service.openExactAlarmSettings()),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(48, 52),
+            foregroundColor: AppColors.mosque,
+            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            textStyle: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: const Text('فتح إعدادات المنبهات الدقيقة'),
+        ),
+      ]);
+    }
+    return warnings;
+  }
+
+  Widget _categoryRow({
+    required HamishIcon icon,
+    required String title,
+    required String explanation,
+    required bool enabled,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          HamishIconView(icon: icon, size: 30, color: AppColors.mosque),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  explanation,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  enabled ? 'الحالة: مفعّلة' : 'الحالة: متوقفة',
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Semantics(
+            label: '$title، ${enabled ? 'مفعّلة' : 'متوقفة'}',
+            child: Switch(
+              value: enabled,
+              onChanged: _busy ? null : onChanged,
+              activeThumbColor: AppColors.paper,
+              activeTrackColor: AppColors.mosque,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timeRow({
+    required String label,
+    required DayTime time,
+    required VoidCallback? onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Semantics(
+        button: true,
+        label: '$label، الوقت ${_timeLabel(time)}، اضغط لتغييره',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.paperWarm,
+              border: Border.all(color: AppColors.gold, width: 1.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  _timeLabel(time),
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosqueDark,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const HamishIconView(
+                  icon: HamishIcon.chevron,
+                  size: 20,
+                  color: AppColors.goldDark,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _choiceChip({
+    required String label,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 88),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.mosque : AppColors.paperWarm,
+            border: Border.all(
+              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+              width: 1.2,
+            ),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: selected ? AppColors.paper : AppColors.ink,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _testButton(NotificationCategory category) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: _busy ? null : () => unawaited(_showTest(category)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: AppColors.mosque,
+            textStyle: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: Text('تجربة تنبيه ${category.nameAr}'),
+        ),
+      ),
+    );
+  }
+}

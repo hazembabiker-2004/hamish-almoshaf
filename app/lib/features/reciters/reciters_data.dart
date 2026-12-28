@@ -12,7 +12,11 @@
 ///   العام، وزر التنزيل معطّل بسبب مكتوب.
 /// - من لا مصدر قابل للبرمجة وجد له يبقى بوسم «قيد الجمع» بلا
 ///   رابط وبلا أزرار تشغيل، ولا يُخترع له رابط أبداً.
+/// - مشايخ آية بآية يبثّون ملف الآية المفردة من مرآة عامة
+///   حرفية لحزم إصدار مشروعهم المرخص، عقدها في ayah_mirror.dart.
 library;
+
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 
 /// قسم القارئ في شاشة القراء.
 enum ReciterGroup { teacher, sudanese, general }
@@ -78,6 +82,7 @@ class Reciter {
     required this.rightsNote,
     this.availableSurahs,
     this.audioBaseUrl,
+    this.ayahTeacher,
     this.needsReferer = false,
     this.collecting = false,
     _UrlPattern pattern = _UrlPattern.none,
@@ -123,6 +128,10 @@ class Reciter {
   /// قاعدة رابط صوت السورة المتحقق منها، أو `null` بلا رابط.
   final String? audioBaseUrl;
 
+  /// شيخ آية بآية إن كان من الثلاثة، فتبثّ آياته مفردة من
+  /// المرآة العامة بدل رابط سورة، وإلا `null`.
+  final AyahTeacher? ayahTeacher;
+
   /// مصدره يحمي الربط الساخن: يجب إرسال ترويسة Referer من
   /// IslamWeb وإلا ردّ صفحة HTML لا صوتاً (فحص فعلي في الكتالوج).
   final bool needsReferer;
@@ -144,8 +153,12 @@ class Reciter {
 
   bool get hasPlayableAudio => playableSurahs.isNotEmpty;
 
+  /// له ملفات آية بآية في المرآة: 6,236 آية و112 بسملة.
+  bool get hasAyahAudio => ayahTeacher != null;
+
   bool get downloadAllowed =>
-      downloadRights == ReciterDownloadRights.allowed && hasPlayableAudio;
+      downloadRights == ReciterDownloadRights.allowed &&
+      (hasPlayableAudio || hasAyahAudio);
 
   /// رابط صوت سورة برقمها على نمط مصدره المتحقق، أو `null` إن
   /// لم تكن السورة متاحة عنده أو لم يثبت له رابط مباشر.
@@ -272,19 +285,22 @@ Reciter _collecting({
 }
 
 /// مشايخ «تعلّم التلاوة» الثلاثة فقط، من مشروع «تلاوات سودانية
-/// آية بآية» المرخص CC BY-NC-ND 4.0 وقفاً. ملفات الآية في حزم
-/// إصدار كبيرة (نحو 0.75–0.9GB للقارئ) بلا بث مفرد، فلا رابط
-/// آية مباشر هنا حتى يختار حازم طريقة الحزم أو المرآة؛ ومصاحفهم
+/// آية بآية» المرخص CC BY-NC-ND 4.0 وقفاً. قرار حازم: مرآة
+/// ملفات آية بآية للبث المفرد، لا حزمة تنزيل كبيرة؛ عقد
+/// الروابط والنسبة في ayah_mirror.dart، وتجهيز الشجرة ورفعها
+/// في tool/mirror_ayah_audio.py وdocs/AYAH_MIRROR.md. تنزيل
+/// آية أو آيات سورة اختيارياً إلى ذاكرة الهاتف العامة مسموح
+/// بالترخيص نفسه: مجاني غير تجاري، نسبة، بلا تعديل. ومصاحفهم
 /// سورة-سورة في قسم قراء السودان بأسمائهم نفسها.
 final List<Reciter> kTeachers = [
-  for (final (String id, String name, int seed) in const [
-    ('mohamed-othman-haj-ali', 'محمد عثمان حاج علي', 9),
-    ('ahmed-mohamed-taher', 'أحمد محمد طاهر', 5),
-    ('abdul-halim-hussein', 'عبد الحليم حسين', 12),
+  for (final (AyahTeacher teacher, int seed) in const [
+    (AyahTeacher.hajali, 9),
+    (AyahTeacher.taher, 5),
+    (AyahTeacher.halim, 12),
   ])
     Reciter(
-      id: 'teacher-$id',
-      name: name,
+      id: teacher.reciterId,
+      name: teacher.name,
       group: ReciterGroup.teacher,
       country: 'السودان',
       note: 'مصحف كامل 114 سورة · آية آية',
@@ -293,11 +309,14 @@ final List<Reciter> kTeachers = [
       photoAsset: null,
       source: ReciterAudioSource.ayahByAyahProject,
       completeMushaf: true,
-      downloadRights: ReciterDownloadRights.streamOnly,
-      rightsNote: 'مشروع آية بآية مرخص CC BY-NC-ND 4.0 وقفاً للتطبيقات '
-          'المجانية مع النسبة؛ ملفاته حزم كبيرة تنزّل باختيارك، '
-          'ولم تُفعّل بعد.',
+      downloadRights: ReciterDownloadRights.allowed,
+      rightsNote: 'تنزيل مسموح: مشروع آية بآية مرخص '
+          'CC BY-NC-ND 4.0 وقفاً للتطبيقات المجانية غير '
+          'التجارية مع ذكر القارئ والمصدر وبلا تعديل في '
+          'التلاوة؛ تبثّ الآية مفردة من المرآة العامة، '
+          'وتنزيلها أو آيات سورة اختياري إلى هاتفك.',
       availableSurahs: const <int>[],
+      ayahTeacher: teacher,
     ),
 ];
 

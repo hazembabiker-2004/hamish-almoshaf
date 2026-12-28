@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  مقتطف AndroidManifest للإشعارات المحلية في «هامش المصحف».
+  هذا الملف ليس manifest بذاته ولا يبنى؛ هو تعليمات دمج للقائد
+  التقني، لأن وكيل الإشعارات لا يعدل AndroidManifest.xml بنفسه.
+
+  الدمج خطوتان:
+  1) عناصر uses-permission الثلاثة أدناه تنسخ داخل عنصر
+     manifest في android/app/src/main/AndroidManifest.xml
+     بجانب الأذونات الموجودة.
+  2) عنصرا receiver أدناه ينسخان داخل عنصر application
+     بجانب activity.
+
+  العنصر الجذري manifest-snippet هنا للتحقق من سلامة XML فقط
+  ولا ينسخ.
+
+  ملاحظات صدق:
+  - POST_NOTIFICATIONS: من Android 13 لا إشعار بلا إذن يطلبه
+    التطبيق وقت تفعيل المستخدم للإشعارات فقط، لا عند الفتح.
+  - SCHEDULE_EXACT_ALARM: من Android 12 المنبه الدقيق بإذن
+    يمنحه المستخدم من إعدادات النظام؛ بلا منحه تعمل الإشعارات
+    بمنبهات غير دقيقة قد تتأخر، والتطبيق يقول ذلك للمستخدم.
+    لا نستعمل USE_EXACT_ALARM لأنه مقيد في سياسة Play بتطبيقات
+    المنبه والتقويم أساساً، وتطبيقنا ليس منبهاً.
+  - RECEIVE_BOOT_COMPLETED: لإعادة جدولة المنبهات بعد الإقلاع؛
+    بلا إذن خطير ولا حوار للمستخدم.
+-->
+<manifest-snippet xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 1) داخل manifest: الأذونات -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- 2) داخل application: المستقبلان -->
+    <!-- مستقبل منبهاتنا الداخلية فقط، لا يصله غير تطبيقنا. -->
+    <receiver
+        android:name=".notifications.NotificationReceiver"
+        android:exported="false" />
+
+    <!--
+      مستقبل إقلاع النظام وتحديث التطبيق وتغيير الساعة.
+      exported=true لازم لبث النظام، وهذه البثوث محمية لا
+      ترسلها التطبيقات الأخرى فلا خطر من فتحه لها.
+    -->
+    <receiver
+        android:name=".notifications.BootReceiver"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED" />
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            <action android:name="android.intent.action.TIME_SET" />
+            <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        </intent-filter>
+    </receiver>
+
+</manifest-snippet>

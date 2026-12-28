@@ -18,6 +18,7 @@ import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 
 export 'package:hamish_almushaf/core/data/prayer/prayer.dart'
     show CalculationMethod, CitiesRepository, City;
+export 'package:hamish_almushaf/core/data/prayer/prayer_choice.dart';
 
 /// إنشاء مستودع المدن الحقيقي مرة واحدة لعمر الهيكل.
 CitiesRepository createCitiesRepository() => CitiesRepository();
@@ -56,4 +57,9 @@ List<PrayerEntry> computePrayerDay({
 /// درجة اتجاه القبلة من الشمال لمدينة مختارة، بين 0 و360.
 double qiblaDegreesFor(City city) {
   return PrayerCalculator.qiblaBearing(city.latitude, city.longitude);
+}
+
+/// مسافة القبلة بالكيلومترات من مدينة مختارة إلى الكعبة.
+double qiblaDistanceKmFor(City city) {
+  return PrayerCalculator.qiblaDistanceKm(city.latitude, city.longitude);
 }

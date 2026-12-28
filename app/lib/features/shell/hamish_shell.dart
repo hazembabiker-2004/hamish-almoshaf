@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
+import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart';
+import 'package:hamish_almushaf/core/notifications/notifications.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
@@ -15,12 +17,16 @@ import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
+import 'package:hamish_almushaf/features/wird/wird_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// هيكل «هامش المصحف»: يبدأ بالإنترو، ثم خمسة أبواب سفلية ثابتة
 /// (اليوم، المصحف، القراء، الأذكار، المواقيت)، وLoading أساسي قصير
 /// هادئ عند فتح كل صفحة، ودخول متدرج سلس، وذاكرة تنقل تحفظ حالة كل
-/// صفحة وموضعها، والإعدادات صفحة فوق الأبواب بزر رجوع.
+/// صفحة وموضعها، والإعدادات والورد والختمة والحفظ صفحتان فوق
+/// الأبواب بزر رجوع. عند فتح التطبيق يجدد أفق الإشعارات المحلية
+/// وبيانات ودجتات الشاشة الرئيسية بلا طلب أي إذن، ويوجه قسم فتح
+/// الودجت (hamish_section) إلى بابه بعد الإنترو.
 ///
 /// الإنترو كامل أول مرة ومختصر بعدها، والحالة محفوظة دائماً عبر
 /// shared_preferences التي وفرها عماد البنية. إن تعذرت القراءة لأي سبب
@@ -51,6 +57,22 @@ class _HamishShellState extends State<HamishShell> {
   late final CoreReciterAudioGateway _reciterAudioGateway =
       CoreReciterAudioGateway();
 
+  /// خدمتا الدمج عند فتح التطبيق: تجديد أفق الإشعارات المحلية
+  /// وكتابة بيانات الودجتات الستة وبث تحديثها، بلا طلب إذن.
+  late final NotificationsService _notificationsService =
+      NotificationsService();
+  late final HomeWidgetDataService _homeWidgetDataService =
+      HomeWidgetDataService(
+    citiesRepository: _citiesRepository,
+    quranRepository: _quranRepository,
+    userRepository: _userRepository,
+    adhkarRepository: _adhkarRepository,
+  );
+  final AppSectionReceiver _sectionReceiver = AppSectionReceiver();
+
+  /// قسم فتح من ودجت وصل قبل انتهاء الإنترو، يطبق بعده فوراً.
+  AppSection? _pendingSection;
+
   /// null حتى تُقرأ حالة الإنترو المحفوظة؛ عندها يبدأ الإنترو فوراً.
   bool? _fullIntro;
 
@@ -58,6 +80,87 @@ class _HamishShellState extends State<HamishShell> {
   void initState() {
     super.initState();
     _resolveIntro();
+    _sectionReceiver.listen(_routeSection);
+    unawaited(_readInitialSection());
+    unawaited(_refreshOnOpen());
+  }
+
+  /// قسم الفتح الابتدائي من نقر ودجت والتطبيق مغلق.
+  Future<void> _readInitialSection() async {
+    final AppSection? section = await _sectionReceiver.initialSection();
+    if (section != null && mounted) {
+      _routeSection(section);
+    }
+  }
+
+  /// عند فتح التطبيق: تجديد أفق الإشعارات باختيار المواقيت
+  /// المحفوظ وكتابة بيانات الودجتات. لا طلب إذن هنا أبداً،
+  /// وتعذر أي منهما لا يعطل بدء التطبيق.
+  Future<void> _refreshOnOpen() async {
+    try {
+      final SavedPrayerChoice? choice =
+          await loadSavedPrayerChoice(_citiesRepository);
+      if (choice != null) {
+        await _notificationsService.refresh(
+          city: choice.city,
+          method: choice.method,
+          asrFactor: choice.asrFactor,
+        );
+      }
+    } on Object {
+      // تجديد الأفق ينتظر الفتح التالي؛ الإعدادات محفوظة.
+    }
+    try {
+      await _homeWidgetDataService.refresh();
+    } on Object {
+      // الودجتات تبقى على آخر بيانات كتبت أو دعوتها الصادقة.
+    }
+  }
+
+  /// توجيه قسم فتح ودجت إلى بابه؛ قبل انتهاء الإنترو يحفظ
+  /// ويطبق بعده. يعيد true عند استلامه فيمسحه الأصلي.
+  bool _routeSection(AppSection section) {
+    if (!_introDone) {
+      _pendingSection = section;
+      return true;
+    }
+    if (section == AppSection.ayah) {
+      unawaited(_openAyahOfDay());
+    } else {
+      _selectDoor(section.doorIndex);
+    }
+    return true;
+  }
+
+  /// آية اليوم من ودجتها: تفتح باب المصحف عند موضعها نفسه
+  /// الذي كتب في الودجت، بمرجع اليوم الثابت.
+  Future<void> _openAyahOfDay() async {
+    try {
+      final (int surahId, int ayahNo) = ayahOfDayRef(DateTime.now());
+      final Ayah ayah = await _quranRepository.ayahByRef(surahId, ayahNo);
+      if (mounted) {
+        _openMushafAtAyah(ayah.id);
+      }
+    } on Object {
+      if (mounted) {
+        _selectDoor(1);
+      }
+    }
+  }
+
+  /// فتح باب المصحف عند آية بطلب صريح: من الورد أو آية اليوم.
+  void _openMushafAtAyah(int ayahId) {
+    _mushafAyahId = ayahId;
+    _mushafAyahToken++;
+    if (_index != 1) {
+      _history.add(_index);
+    }
+    _openWithLoading(hamishDoors[1].loadingName, () {
+      _index = 1;
+      _settingsOpen = false;
+      _wirdOpen = false;
+      _entryTokens[1]++;
+    });
   }
 
   Future<void> _resolveIntro() async {
@@ -76,6 +179,11 @@ class _HamishShellState extends State<HamishShell> {
 
   int _index = 0;
   bool _settingsOpen = false;
+  bool _wirdOpen = false;
+
+  /// آية يفتح عندها المصحف بطلب صريح وعدّاد طلبها.
+  int? _mushafAyahId;
+  int _mushafAyahToken = 0;
 
   /// اسم الصفحة الجاري فتحها أثناء Loading، وnull عند غيابه.
   String? _loadingName;
@@ -86,6 +194,7 @@ class _HamishShellState extends State<HamishShell> {
   /// عدّاد دخول لكل باب ليعيد الدخول المتدرج دون فقد ذاكرة الصفحة.
   final List<int> _entryTokens = List<int>.filled(hamishDoors.length, 0);
   int _settingsEntryToken = 0;
+  int _wirdEntryToken = 0;
 
   final List<Timer> _timers = <Timer>[];
 
@@ -98,6 +207,7 @@ class _HamishShellState extends State<HamishShell> {
     for (final Timer timer in _timers) {
       timer.cancel();
     }
+    _sectionReceiver.stopListening();
     _reciterAudioGateway.dispose();
     super.dispose();
   }
@@ -115,6 +225,11 @@ class _HamishShellState extends State<HamishShell> {
     unawaited(_rememberIntroSeen());
     if (mounted) {
       setState(() => _introDone = true);
+      final AppSection? pending = _pendingSection;
+      _pendingSection = null;
+      if (pending != null) {
+        _routeSection(pending);
+      }
     }
   }
 
@@ -151,7 +266,7 @@ class _HamishShellState extends State<HamishShell> {
   }
 
   void _selectDoor(int index, {bool recordHistory = true}) {
-    if (index == _index && !_settingsOpen) {
+    if (index == _index && !_settingsOpen && !_wirdOpen) {
       return;
     }
     if (recordHistory && index != _index) {
@@ -160,6 +275,7 @@ class _HamishShellState extends State<HamishShell> {
     _openWithLoading(hamishDoors[index].loadingName, () {
       _index = index;
       _settingsOpen = false;
+      _wirdOpen = false;
       _entryTokens[index]++;
     });
   }
@@ -184,8 +300,31 @@ class _HamishShellState extends State<HamishShell> {
     });
   }
 
+  /// فتح الورد والختمة والحفظ من بطاقة ورد اليوم فوق الأبواب.
+  void _openWird() {
+    if (_wirdOpen) {
+      return;
+    }
+    _openWithLoading('الورد والختمة والحفظ', () {
+      _wirdOpen = true;
+      _wirdEntryToken++;
+    });
+  }
+
+  void _closeWird() {
+    if (!_wirdOpen) {
+      return;
+    }
+    _openWithLoading(hamishDoors[_index].loadingName, () {
+      _wirdOpen = false;
+      _entryTokens[_index]++;
+    });
+  }
+
   void _onSystemBack() {
-    if (_settingsOpen) {
+    if (_wirdOpen) {
+      _closeWird();
+    } else if (_settingsOpen) {
       _closeSettings();
     } else if (_history.isNotEmpty) {
       _selectDoor(_history.removeLast(), recordHistory: false);
@@ -203,7 +342,7 @@ class _HamishShellState extends State<HamishShell> {
             : IntroScreen(full: full, onFinished: _finishIntro),
       );
     }
-    final bool canPop = !_settingsOpen && _history.isEmpty;
+    final bool canPop = !_settingsOpen && !_wirdOpen && _history.isEmpty;
     return PopScope<void>(
       canPop: canPop,
       onPopInvokedWithResult: (bool didPop, void result) {
@@ -230,7 +369,7 @@ class _HamishShellState extends State<HamishShell> {
         ),
         bottomNavigationBar: BottomDoors(
           // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
-          selectedIndex: _settingsOpen ? -1 : _index,
+          selectedIndex: _settingsOpen || _wirdOpen ? -1 : _index,
           onSelect: _selectDoor,
         ),
       ),
@@ -244,10 +383,13 @@ class _HamishShellState extends State<HamishShell> {
       TodayScreen(
         onOpenReciters: () => _selectDoor(2),
         onOpenSettings: _openSettings,
+        onOpenWird: _openWird,
       ),
       MushafScreen(
         repository: _quranRepository,
         userRepository: _userRepository,
+        initialAyahId: _mushafAyahId,
+        initialAyahToken: _mushafAyahToken,
       ),
       RecitersScreen(audioGateway: _reciterAudioGateway),
       AdhkarScreen(repository: _adhkarRepository),
@@ -258,10 +400,24 @@ class _HamishShellState extends State<HamishShell> {
         for (int i = 0; i < pages.length; i++)
           Positioned.fill(
             child: Offstage(
-              offstage: _settingsOpen || i != _index,
+              offstage: _settingsOpen || _wirdOpen || i != _index,
               child: TickerMode(
-                enabled: !_settingsOpen && i == _index,
+                enabled: !_settingsOpen && !_wirdOpen && i == _index,
                 child: _entered(i, pages[i]),
+              ),
+            ),
+          ),
+        if (_wirdOpen)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.paper,
+              child: _PageEntry(
+                entryToken: _wirdEntryToken,
+                child: WirdScreen(
+                  quranRepository: _quranRepository,
+                  onBack: _closeWird,
+                  onOpenAyah: _openMushafAtAyah,
+                ),
               ),
             ),
           ),
@@ -274,6 +430,8 @@ class _HamishShellState extends State<HamishShell> {
                 child: SettingsScreen(
                   onBack: _closeSettings,
                   repository: _quranRepository,
+                  citiesRepository: _citiesRepository,
+                  notificationsService: _notificationsService,
                 ),
               ),
             ),

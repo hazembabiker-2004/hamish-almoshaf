@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/audio/audio.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 
 /// طلب تشغيل أو تنزيل واحد: سورة كاملة، أو آية واحدة في تعلّم التلاوة.
@@ -21,6 +22,7 @@ class AudioTrackRequest {
     required this.surahName,
     this.ayahNumber,
     this.audioUrl,
+    this.fallbackAudioUrl,
     this.downloadAllowed = false,
     this.downloadBlockReason,
     this.needsReferer = false,
@@ -40,6 +42,42 @@ class AudioTrackRequest {
     );
   }
 
+  /// طلب آية واحدة لشيخ آية بآية: رابط ملفها المفرد من المرآة
+  /// العامة وبديله الموثق، وحقوق تنزيلها بترخيص المصدر.
+  /// الآية 0 هي البسملة حيث توجد. يرمي [ArgumentError] إن لم
+  /// يكن القارئ من المشايخ الثلاثة أو الآية غير موجودة.
+  factory AudioTrackRequest.forTeacherAyah(
+    Reciter teacher,
+    int surahNumber,
+    int ayahNumber, {
+    AyahAudioMirror? mirror,
+  }) {
+    final AyahTeacher? ayahTeacher = teacher.ayahTeacher;
+    if (ayahTeacher == null) {
+      throw ArgumentError.value(
+        teacher.id,
+        'teacher',
+        'ليس من مشايخ آية بآية الثلاثة',
+      );
+    }
+    final AyahAudioMirror effectiveMirror = mirror ?? kAyahAudioMirror;
+    return AudioTrackRequest(
+      reciterId: teacher.id,
+      reciterName: teacher.name,
+      surahNumber: surahNumber,
+      surahName: kSurahNames[surahNumber - 1],
+      ayahNumber: ayahNumber,
+      audioUrl: effectiveMirror.ayahUrl(ayahTeacher, surahNumber, ayahNumber),
+      fallbackAudioUrl: effectiveMirror.fallbackAyahUrl(
+        ayahTeacher,
+        surahNumber,
+        ayahNumber,
+      ),
+      downloadAllowed: teacher.downloadAllowed,
+      downloadBlockReason: teacher.downloadAllowed ? null : teacher.rightsNote,
+    );
+  }
+
   final String reciterId;
   final String reciterName;
   final int surahNumber;
@@ -51,6 +89,10 @@ class AudioTrackRequest {
   /// رابط الملف المتحقق منه على نمط مصدر القارئ، أو `null` إن
   /// لم يثبت رابط مباشر فلا تشغيل ولا تنزيل ولا ادعاء.
   final String? audioUrl;
+
+  /// رابط بديل للملف نفسه (jsDelivr لمرآة آية بآية) يجرب إن
+  /// تعذر الأساسي، أو `null` بلا بديل.
+  final String? fallbackAudioUrl;
 
   /// هل يجوز تنزيل هذه التلاوة إلى تخزين الهاتف العام بحقوقها؟
   final bool downloadAllowed;
@@ -66,16 +108,36 @@ class AudioTrackRequest {
       ? '$reciterId:$surahNumber'
       : '$reciterId:$surahNumber:$ayahNumber';
 
+  /// هل هذا طلب بسملة مفردة (الآية 0)؟
+  bool get isBasmala => ayahNumber == 0;
+
   /// وصف عربي قصير لشريط المشغل.
   String get label => ayahNumber == null
       ? '$reciterName · سورة $surahName'
-      : '$reciterName · سورة $surahName · الآية $ayahNumber';
+      : isBasmala
+          ? '$reciterName · سورة $surahName · البسملة'
+          : '$reciterName · سورة $surahName · الآية $ayahNumber';
+
+  /// عنوان المقطع في المشغل وبيانات الملف المنزّل الوصفية.
+  String get trackTitle => ayahNumber == null
+      ? 'سورة $surahName'
+      : isBasmala
+          ? 'سورة $surahName · البسملة'
+          : 'سورة $surahName · الآية $ayahNumber';
 
   /// اسم الملف العربي في Music/هامش المصحف عند التنزيل، وبه
   /// يفحص وجود المنزّل قبل التشغيل فيُشغَّل من الهاتف نفسه.
-  String get downloadFileName =>
-      '$reciterName - ${surahNumber.toString().padLeft(3, '0')} '
-      '$surahName.mp3';
+  /// ملف الآية يحمل رقمها SSSAAA فلا يلتبس بملف السورة ولا
+  /// بآية أخرى من السورة نفسها.
+  String get downloadFileName {
+    final String surah = surahNumber.toString().padLeft(3, '0');
+    if (ayahNumber == null) {
+      return '$reciterName - $surah $surahName.mp3';
+    }
+    final String ayah = ayahNumber!.toString().padLeft(3, '0');
+    final String what = isBasmala ? 'البسملة' : 'الآية $ayahNumber';
+    return '$reciterName - $surah$ayah $surahName $what.mp3';
+  }
 }
 
 /// حالة المشغل الواحدة الظاهرة في الواجهة.
@@ -167,8 +229,10 @@ abstract interface class ReciterAudioGateway {
 ///   المختارات ولا يقف عند سورة لا ملف لها.
 /// - التنزيل باسم عربي إلى التخزين العام، ولا يبدأ أصلاً لمن
 ///   حقوقه بث فقط بانتظار إذن، مهما طلبته الواجهة.
-/// - طلب آية واحدة يعلن بصدق أن ملفات آية بآية حزم كبيرة لم
-///   تُفعّل بعد، ولا يشغّل سورة كاملة مدعياً أنها آية.
+/// - طلب آية واحدة يشغّل ملف الآية المفردة بثاً من مرآة
+///   آية بآية العامة، ويجرب بديل jsDelivr إن تعذر الأساسي،
+///   ولا يشغّل سورة كاملة مدعياً أنها آية. تنزيل الآية أو
+///   آيات سورة اختياري إلى التخزين العام بترخيص المصدر.
 class CoreReciterAudioGateway implements ReciterAudioGateway {
   CoreReciterAudioGateway({
     AudioPlayerService? player,
@@ -244,11 +308,11 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     };
   }
 
-  AudioTrack _remoteTrack(AudioTrackRequest request) {
+  AudioTrack _remoteTrack(AudioTrackRequest request, {String? url}) {
     return AudioTrack.remote(
       id: request.key,
-      title: 'سورة ${request.surahName}',
-      uri: request.audioUrl!,
+      title: request.trackTitle,
+      uri: url ?? request.audioUrl!,
       reciterName: request.reciterName,
       surahNumber: request.surahNumber,
       headers: request.needsReferer
@@ -275,7 +339,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
           );
           return saved.toTrack(
             id: request.key,
-            title: 'سورة ${request.surahName}',
+            title: request.trackTitle,
             reciterName: request.reciterName,
             surahNumber: request.surahNumber,
           );
@@ -303,21 +367,14 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   @override
   Future<void> play(AudioTrackRequest request) async {
-    if (request.ayahNumber != null) {
-      _playback.value = AudioPlaybackState(
-        status: AudioPlaybackStatus.unavailable,
-        request: request,
-        message: 'ملفات آية بآية في حزم المشروع الكبيرة '
-            '(نحو 0.75–0.9GB للشيخ) ولم تُفعّل بعد؛ '
-            'مصحفه سورة-سورة في قسم قراء السودان.',
-      );
-      return;
-    }
     if (request.audioUrl == null) {
       _playback.value = AudioPlaybackState(
         status: AudioPlaybackStatus.unavailable,
         request: request,
-        message: 'لا رابط تشغيل مثبت لهذه التلاوة بعد.',
+        message: request.ayahNumber == null
+            ? 'لا رابط تشغيل مثبت لهذه التلاوة بعد.'
+            : 'لا رابط لهذه الآية بعد؛ البث من مرآة آية بآية '
+                'المفردة لا من حزم كبيرة على هاتفك.',
       );
       return;
     }
@@ -329,7 +386,22 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     _listenToPlayer(_player);
     try {
       final AudioTrack track = await _trackFor(request);
-      await _player.playTrack(track, nextTrackProvider: _nextTrack);
+      try {
+        await _player.playTrack(track, nextTrackProvider: _nextTrack);
+      } on Object {
+        // تعذر الأساسي: يجرب بديل الملف نفسه مرة واحدة إن وجد
+        // وكان المشغّل من الرابط لا من ملف منزّل على الهاتف.
+        final String? fallback = request.fallbackAudioUrl;
+        if (fallback == null ||
+            fallback == request.audioUrl ||
+            track.uri != request.audioUrl) {
+          rethrow;
+        }
+        await _player.playTrack(
+          _remoteTrack(request, url: fallback),
+          nextTrackProvider: _nextTrack,
+        );
+      }
     } on Object catch (error) {
       _playback.value = AudioPlaybackState(
         status: AudioPlaybackStatus.error,
@@ -409,32 +481,57 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       request.key,
       const AudioDownloadState(status: AudioDownloadStatus.downloading),
     );
-    try {
-      await for (final DownloadProgress progress in _downloads.download(
-        url: Uri.parse(request.audioUrl!),
-        fileName: request.downloadFileName,
-        title: 'سورة ${request.surahName}',
-        artist: request.reciterName,
-      )) {
-        _setDownload(
-          request.key,
-          AudioDownloadState(
-            status: switch (progress.status) {
-              DownloadStatus.downloading => AudioDownloadStatus.downloading,
-              DownloadStatus.completed => AudioDownloadStatus.downloaded,
-              DownloadStatus.cancelled ||
-              DownloadStatus.error =>
-                AudioDownloadStatus.error,
-            },
-            progress: progress.fraction,
-          ),
-        );
+    // الأساسي أولاً ثم بديل الملف نفسه إن تعذر، وحالة الخطأ
+    // لا تعلن إلا بعد فشل المحاولتين.
+    final List<String> urls = <String>[
+      request.audioUrl!,
+      if (request.fallbackAudioUrl != null &&
+          request.fallbackAudioUrl != request.audioUrl)
+        request.fallbackAudioUrl!,
+    ];
+    for (int attempt = 0; attempt < urls.length; attempt++) {
+      final bool lastAttempt = attempt == urls.length - 1;
+      bool completed = false;
+      try {
+        await for (final DownloadProgress progress in _downloads.download(
+          url: Uri.parse(urls[attempt]),
+          fileName: request.downloadFileName,
+          title: request.trackTitle,
+          artist: request.reciterName,
+        )) {
+          if (progress.status == DownloadStatus.completed) {
+            completed = true;
+          }
+          if (!lastAttempt &&
+              (progress.status == DownloadStatus.error ||
+                  progress.status == DownloadStatus.cancelled)) {
+            continue;
+          }
+          _setDownload(
+            request.key,
+            AudioDownloadState(
+              status: switch (progress.status) {
+                DownloadStatus.downloading => AudioDownloadStatus.downloading,
+                DownloadStatus.completed => AudioDownloadStatus.downloaded,
+                DownloadStatus.cancelled ||
+                DownloadStatus.error =>
+                  AudioDownloadStatus.error,
+              },
+              progress: progress.fraction,
+            ),
+          );
+        }
+      } on Object {
+        if (lastAttempt) {
+          _setDownload(
+            request.key,
+            const AudioDownloadState(status: AudioDownloadStatus.error),
+          );
+        }
       }
-    } on Object {
-      _setDownload(
-        request.key,
-        const AudioDownloadState(status: AudioDownloadStatus.error),
-      );
+      if (completed) {
+        return;
+      }
     }
   }
 
