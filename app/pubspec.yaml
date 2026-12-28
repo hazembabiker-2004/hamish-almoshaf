@@ -44,6 +44,9 @@ flutter:
     - assets/quran_seed.db.gz
     # أذكار حصن المسلم والمدن: أصول JSON صغيرة محلية بلا إنترنت.
     - assets/data/
+    # صور القراء السبع المرخصة من Wikimedia Commons (WebP نحو
+    # 400px، مجموعها 105,562 بايت) وREADME نسبتها وتراخيصها.
+    - assets/reciters/
   fonts:
     - family: Amiri
       fonts:

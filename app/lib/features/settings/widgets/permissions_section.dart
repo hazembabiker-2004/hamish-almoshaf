@@ -58,70 +58,83 @@ class _PermissionsSectionState extends State<PermissionsSection> {
               'وكل إذن مشروح قبل أن يطلب منك.',
         ),
         for (final (key, icon, title, explanation) in _items)
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.paper,
-              border: Border.all(color: AppColors.gold),
+          Semantics(
+            button: true,
+            toggled: _values[key],
+            label: '$title، ${_values[key]! ? 'مفعّل' : 'متوقف'}، '
+                'اضغط الصف كله للتبديل',
+            child: InkWell(
+              onTap: () => setState(() => _values[key] = !_values[key]!),
               borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                HamishIconView(icon: icon, size: 30, color: AppColors.mosque),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        explanation,
-                        style: const TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          height: 1.6,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _values[key]!
-                            ? 'الحالة: مفعّل في هذا الهيكل'
-                            : 'الحالة: متوقف في هذا الهيكل',
-                        style: const TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.goldDark,
-                        ),
-                      ),
-                    ],
-                  ),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.paper,
+                  border: Border.all(color: AppColors.gold),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const SizedBox(width: 8),
-                Semantics(
-                  label: '$title، ${_values[key]! ? 'مفعّل' : 'متوقف'}',
-                  child: Switch(
-                    value: _values[key]!,
-                    activeThumbColor: AppColors.paper,
-                    activeTrackColor: AppColors.mosque,
-                    inactiveThumbColor: AppColors.paper,
-                    inactiveTrackColor: AppColors.gold,
-                    onChanged: (value) => setState(() => _values[key] = value),
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    HamishIconView(
+                        icon: icon, size: 30, color: AppColors.mosque),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            explanation,
+                            style: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 14,
+                              height: 1.6,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _values[key]!
+                                ? 'الحالة: مفعّل في هذا الهيكل'
+                                : 'الحالة: متوقف في هذا الهيكل',
+                            style: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.goldDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 64,
+                      height: 56,
+                      child: Switch(
+                        value: _values[key]!,
+                        activeThumbColor: AppColors.paper,
+                        activeTrackColor: AppColors.mosque,
+                        inactiveThumbColor: AppColors.paper,
+                        inactiveTrackColor: AppColors.gold,
+                        onChanged: (value) =>
+                            setState(() => _values[key] = value),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
       ],

@@ -5,11 +5,14 @@ import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 
 /// صفحة المصادر: نسبة نص المصحف وبيانات بنيته إلى مشروع Tanzil
-/// وإشعارا حقوقه كاملين، كما يشترط ترخيصه (TANZIL_SLICE.md §2).
-/// النصوص تأتي من meta داخل قاعدة المصحف نفسها؛ وإن لم تمرر
-/// المستودع بعد تعرض النسبة الجاهزة الموثقة في §2 حرفياً.
+/// وإشعارا حقوقه كاملين، كما يشترط ترخيصه (TANZIL_SLICE.md §2)،
+/// ثم مصادر تلاوات القراء وحقوق تنزيلها ونسبة صورهم المرخصة
+/// السبع كما وثّقت في RECITERS_CATALOG.md. نصوص Tanzil تأتي من
+/// meta داخل قاعدة المصحف نفسها؛ وإن لم تمرر المستودع بعد تعرض
+/// النسبة الجاهزة الموثقة في §2 حرفياً.
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, required this.onBack, this.repository});
 
@@ -79,7 +82,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         constraints: const BoxConstraints(
-                          minHeight: 52,
+                          minHeight: 56,
                           minWidth: 116,
                         ),
                         padding: const EdgeInsets.symmetric(
@@ -182,6 +185,59 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   ],
                 ),
               ),
+              const SectionTitle(title: 'تلاوات القراء وحقوقها'),
+              const _SourceRow(
+                label: 'mp3quran',
+                value: 'مصدر مصاحف نورين والزين والفاتح ومحمد عبد '
+                    'الكريم والأساسيين الثمانية. سياسته المنشورة: '
+                    '«جميع الحقوق متاحة للجميع ويحق لأي زائر أو '
+                    'مطور استخدام أي مادة أو رابط من الموقع»، '
+                    'فالتنزيل مسموح مع نسبة التلاوة لقارئها.',
+              ),
+              const _SourceRow(
+                label: 'Islamic Network',
+                value: 'تلاواته مرخصة له من القراء أو ورثتهم '
+                    'لإعادة التوزيع المجاني غير التجاري، والحق '
+                    'يبقى للقارئ ويحذف التسجيل عند طلبه. هذا '
+                    'التطبيق مجاني بالكامل فيدخل في الشرط.',
+              ),
+              const _SourceRow(
+                label: 'archive.org وAssabile وIslamWeb',
+                value: 'مصدر مصاحف صالح وطاهر وحاج علي وعبد '
+                    'الحليم ومختارات همام وعفيف ووضاح وكامل '
+                    'البيلي. عناصرها بلا ترخيص منشور، فهي بث فقط '
+                    'الآن وزر تنزيلها معطّل حتى إذن القارئ أو '
+                    'ورثته أو الجهة المنتجة.',
+              ),
+              const _SourceRow(
+                label: 'مشروع تلاوات سودانية آية بآية',
+                value: 'مصدر مشايخ تعلّم التلاوة الثلاثة، مرخص '
+                    'CC BY-NC-ND 4.0 وقفاً: نشر واستعمال في أي '
+                    'تطبيق مجاني مع ذكر القارئ والمصدر، بلا بيع '
+                    'وبلا تغيير في التلاوة.',
+              ),
+              const SectionTitle(title: 'صور القراء المرخصة'),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'سبع صور حقيقية فقط من Wikimedia Commons، '
+                  'قصّت وصغّرت للبطاقات. من عداهم بورتريه مرسوم '
+                  'حتى إذن مكتوب، ولا صورة مولدة تقدم كحقيقية.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    height: 1.7,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+              for (final credit in kReciterPhotoCredits)
+                _SourceRow(
+                  label: credit.reciterName,
+                  value: '${credit.commonsFile} · '
+                      'الترخيص: ${credit.license} · '
+                      'المصور: ${credit.photographer}',
+                ),
               const SectionTitle(title: 'بيانات المصدر'),
               _SourceRow(
                 label: 'المصدر',
@@ -234,7 +290,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 ),
               const SizedBox(height: 22),
               SizedBox(
-                height: 54,
+                height: 56,
                 child: FilledButton(
                   onPressed: widget.onBack,
                   style: FilledButton.styleFrom(

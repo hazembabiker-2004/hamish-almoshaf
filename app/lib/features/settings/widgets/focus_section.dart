@@ -164,19 +164,24 @@ class _FocusSectionState extends State<FocusSection> {
               const SizedBox(height: 16),
               if (_running) ...[
                 Center(
-                  child: Text(
-                    _remainingLabel,
-                    style: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 46,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.mosqueDark,
+                  child: Semantics(
+                    liveRegion: true,
+                    label: 'المتبقي على انتهاء التركيز $_remainingLabel',
+                    child: Text(
+                      _remainingLabel,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 46,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.mosqueDark,
+                      ),
                     ),
                   ),
                 ),
                 const Center(
                   child: Text(
-                    'التركيز التجريبي يعمل الآن، بقي على انتهائه هذا الوقت',
+                    'التركيز التجريبي يعمل الآن، بقي على انتهائه هذا الوقت. '
+                    'أنهِ التركيز أولاً إن أردت تغيير المدة أو الفئات.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -188,7 +193,7 @@ class _FocusSectionState extends State<FocusSection> {
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 54,
+                  height: 56,
                   child: OutlinedButton(
                     onPressed: _stopTrial,
                     style: OutlinedButton.styleFrom(
@@ -249,7 +254,7 @@ class _FocusChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 52, minWidth: 104),
+          constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: selected ? AppColors.mosque : AppColors.paperWarm,

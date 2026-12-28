@@ -60,7 +60,7 @@ class SettingsScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         constraints: const BoxConstraints(
-                          minHeight: 52,
+                          minHeight: 56,
                           minWidth: 116,
                         ),
                         padding: const EdgeInsets.symmetric(
@@ -109,6 +109,18 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: عن التطبيق، '
+                'والمصادر، والأذونات المشروحة، وودجتات شاشتك، والتركيز.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  height: 1.6,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
               ),
               const SizedBox(height: 18),
               const AboutCard(),
@@ -177,7 +189,7 @@ class SettingsScreen extends StatelessWidget {
               const FocusSection(),
               const SizedBox(height: 22),
               SizedBox(
-                height: 54,
+                height: 56,
                 child: FilledButton(
                   onPressed: onBack,
                   style: FilledButton.styleFrom(

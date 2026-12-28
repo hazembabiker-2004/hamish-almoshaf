@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/data/user_repository.dart';
@@ -294,9 +295,35 @@ class _MushafScreenState extends State<MushafScreen>
           ),
           actions: [
             TextButton(
+              onPressed: () async {
+                await Clipboard.setData(
+                  ClipboardData(
+                    text: '${selected.textUthmani}\n'
+                        'سورة ${surah.nameAr}، الآية ${selected.ayahNo}. '
+                        'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
+                  ),
+                );
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+                _showMessage('نسخت الآية وموضعها، الصقها حيث تشاء.');
+              },
+              style: TextButton.styleFrom(
+                minimumSize: const Size(120, 56),
+                foregroundColor: AppColors.paper,
+                backgroundColor: AppColors.mosque,
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('انسخ الآية'),
+            ),
+            TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               style: TextButton.styleFrom(
-                minimumSize: const Size(88, 52),
+                minimumSize: const Size(88, 56),
                 foregroundColor: AppColors.mosque,
                 textStyle: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -335,20 +362,42 @@ class _MushafScreenState extends State<MushafScreen>
       children: [
         if (_restoredNote != null) ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
               color: AppColors.mist,
               border: Border.all(color: AppColors.gold),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              _restoredNote!,
-              style: const TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.mosqueDark,
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _restoredNote!,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _restoredNote = null),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(72, 56),
+                    foregroundColor: AppColors.mosqueDark,
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('حسناً'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -426,7 +475,7 @@ class _MushafScreenState extends State<MushafScreen>
           if (_failed) ...[
             const SizedBox(height: 16),
             SizedBox(
-              height: 52,
+              height: 56,
               child: FilledButton(
                 onPressed: () => unawaited(_load()),
                 style: FilledButton.styleFrom(
@@ -452,19 +501,21 @@ class _MushafScreenState extends State<MushafScreen>
     final Widget content;
     if (_loading) {
       content = _stateCard(
-        title: 'المصحف',
-        body: 'لحظة هادئة… جارٍ تجهيز المصحف على هاتفك.',
+        title: 'جارٍ تجهيز المصحف',
+        body: 'لحظة هادئة… نفتح لك صفحته وفهرس سوره وبحث آياته '
+            'من بيانات محفوظة على هاتفك.',
       );
     } else if (_failed) {
       content = _stateCard(
-        title: 'المصحف',
-        body: 'تعذر تجهيز المصحف على هاتفك، حاول مرة أخرى.',
+        title: 'تعذر فتح المصحف',
+        body: 'لم نستطع تجهيز المصحف على هاتفك هذه المرة، '
+            'ولم يضع موضعك المحفوظ. حاول مرة أخرى.',
       );
     } else if (_repository == null || _surah == null) {
       content = _stateCard(
-        title: 'المصحف',
+        title: 'المصحف يجهز على هاتفك',
         body: 'جارٍ تجهيز المصحف على هاتفك، وستفتح صفحته هنا '
-            'بفهرس السور والبحث والعلامات.',
+            'بفهرس السور والبحث والعلامات وآخر موضع وقفت عنده.',
       );
     } else {
       content = LayoutBuilder(
@@ -500,7 +551,36 @@ class _MushafScreenState extends State<MushafScreen>
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1180),
-          child: content,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'المصحف',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _surah == null
+                    ? 'صفحتك وفهرس السور وبحث الآيات في مكان واحد هادئ.'
+                    : 'سورة ${_surah!.nameAr} مفتوحة، وآخر موضع محفوظ '
+                        'على هاتفك.',
+                style: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  height: 1.6,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
+              ),
+              const SizedBox(height: 16),
+              content,
+            ],
+          ),
         ),
       ),
     );
@@ -595,7 +675,7 @@ class _SwitchHalf extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(11),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 56),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? AppColors.mosque : Colors.transparent,

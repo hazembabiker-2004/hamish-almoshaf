@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 import 'package:hamish_almushaf/features/home/hero_slide.dart';
@@ -126,16 +127,23 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'هامش المصحف',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'ArefRuqaa',
-                  fontSize: narrow ? 34 : 42,
-                  height: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.mosqueDark,
+              // FittedBox يصغّر الاسم كاملاً عند الضيق أو خط نظام
+              // مكبّر، بدل حذفه بنقاط كما كان يحدث عند 280 و200%.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: AppFonts.ruqaaNamePadding(narrow ? 34 : 42),
+                  child: Text(
+                    'هامش المصحف',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: AppFonts.ruqaaNameStyle(
+                      fontSize: narrow ? 34 : 42,
+                    ),
+                    strutStyle: AppFonts.ruqaaNameStrut(narrow ? 34 : 42),
+                  ),
                 ),
               ),
               Text(

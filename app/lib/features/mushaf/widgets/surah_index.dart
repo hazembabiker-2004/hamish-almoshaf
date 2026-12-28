@@ -25,6 +25,18 @@ class SurahIndex extends StatefulWidget {
 
 class _SurahIndexState extends State<SurahIndex> {
   String _query = '';
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _controller.clear();
+    setState(() => _query = '');
+  }
 
   List<Surah> get _results {
     final query = normalizeArabic(_query);
@@ -42,6 +54,7 @@ class _SurahIndexState extends State<SurahIndex> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextField(
+          controller: _controller,
           onChanged: (value) => setState(() => _query = value),
           style: const TextStyle(
             fontFamily: 'IBMPlexSansArabic',
@@ -50,6 +63,8 @@ class _SurahIndexState extends State<SurahIndex> {
           ),
           decoration: InputDecoration(
             hintText: 'ابحث باسم السورة أو رقمها',
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
             hintStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               color: AppColors.goldDark,
@@ -78,20 +93,56 @@ class _SurahIndexState extends State<SurahIndex> {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _query.trim().isEmpty
+                ? 'كل سور المصحف: ${results.length} '
+                    '${results.length == 2 ? 'سورتان' : 'سورة'}، '
+                    'اضغط السورة لفتح صفحتها.'
+                : 'وجدنا ${results.length} '
+                    '${results.length == 1 ? 'سورة' : 'سور'} بهذا البحث.',
+            style: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+        ),
         const SizedBox(height: 8),
-        if (results.isEmpty)
+        if (results.isEmpty) ...[
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
+            padding: EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              'لا سورة بهذا الاسم، جرّب كلمة أقصر.',
+              'لا سورة بهذا الاسم، جرّب كلمة أقصر أو رقم السورة.',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
+                fontWeight: FontWeight.w700,
                 color: AppColors.goldDark,
               ),
             ),
-          )
-        else
+          ),
+          SizedBox(
+            height: 56,
+            child: FilledButton(
+              onPressed: _clear,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.mosque,
+                foregroundColor: AppColors.paper,
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('امسح البحث وأظهر كل السور'),
+            ),
+          ),
+        ] else
           for (final surah in results)
             _SurahRow(
               surah: surah,

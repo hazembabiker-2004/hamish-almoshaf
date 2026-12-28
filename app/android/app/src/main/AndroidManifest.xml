@@ -1,4 +1,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- محرك الصوت والتنزيل (lib/core/audio): جلب التلاوات من
+         روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
+         الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- استمرار صوت التلاوة والشاشة مطفأة ما دام التطبيق حياً. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Android 8 و9 فقط: كتابة المجلد العام Music/هامش المصحف؛
+         من Android 10 يكفي MediaStore بلا إذن كتابة. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28"/>
+    <!-- رؤية الملفات المنزلة من تثبيت سابق وحذفها؛ يطلب وقت
+         الحاجة فقط لا عند فتح التطبيق. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <application
         android:label="هامش المصحف"
         android:name="${applicationName}"

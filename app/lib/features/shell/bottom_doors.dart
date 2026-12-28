@@ -27,7 +27,9 @@ const List<HamishDoor> hamishDoors = <HamishDoor>[
 /// الأبواب السفلية الخمسة الثابتة بأيقونات إسلامية رسمية.
 ///
 /// أيقونة الباب المفتوح تكبر 1.35 مرة بهالة ذهبية، وحركة التكبير سلسة
-/// وتقف مع تقليل الحركة. هدف لمس كل باب لا يقل عن 56.
+/// وتقف مع تقليل الحركة. هدف لمس كل باب لا يقل عن 56، وحالة تركيز
+/// واضحة بحلقة مسجدية للتنقل بلوحة المفاتيح كما تبرز حالات التركيز
+/// في مرجع أنصت، واسم كل باب مكتوب دائماً لا لون وحده.
 class BottomDoors extends StatelessWidget {
   const BottomDoors({
     super.key,
@@ -68,7 +70,12 @@ class BottomDoors extends StatelessWidget {
               children: <Widget>[
                 for (int i = 0; i < hamishDoors.length; i++)
                   Expanded(
-                    child: _doorButton(context, i, reduceMotion),
+                    child: _DoorButton(
+                      door: hamishDoors[i],
+                      selected: i == selectedIndex,
+                      reduceMotion: reduceMotion,
+                      onTap: () => onSelect(i),
+                    ),
                   ),
               ],
             ),
@@ -77,19 +84,53 @@ class BottomDoors extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _doorButton(BuildContext context, int index, bool reduceMotion) {
-    final HamishDoor door = hamishDoors[index];
-    final bool selected = index == selectedIndex;
+class _DoorButton extends StatefulWidget {
+  const _DoorButton({
+    required this.door,
+    required this.selected,
+    required this.reduceMotion,
+    required this.onTap,
+  });
+
+  final HamishDoor door;
+  final bool selected;
+  final bool reduceMotion;
+  final VoidCallback onTap;
+
+  @override
+  State<_DoorButton> createState() => _DoorButtonState();
+}
+
+class _DoorButtonState extends State<_DoorButton> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final HamishDoor door = widget.door;
+    final bool selected = widget.selected;
+    final bool reduceMotion = widget.reduceMotion;
     return Semantics(
       button: true,
       selected: selected,
       label: door.label,
+      hint: selected ? 'الباب المفتوح الآن' : 'يفتح صفحة ${door.loadingName}',
       child: InkWell(
-        onTap: () => onSelect(index),
+        onTap: widget.onTap,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        focusColor: AppColors.mist.withValues(alpha: 0.65),
         child: Container(
           constraints: const BoxConstraints(minHeight: 68),
-          padding: const EdgeInsets.only(top: 6, bottom: 8),
+          margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+          padding: const EdgeInsets.only(top: 3, bottom: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _focused ? AppColors.mosque : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -157,18 +198,20 @@ class BottomDoors extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                door.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 13.5,
-                  height: 1.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected
-                      ? AppColors.mosqueDark
-                      : AppColors.ink.withValues(alpha: 0.78),
+              // الاسم كامل دائماً: يتدرج قليلاً على أضيق شاشة
+              // بدل أن يقص بنقاط.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  door.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 13.5,
+                    height: 1.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? AppColors.mosqueDark : AppColors.ink,
+                  ),
                 ),
               ),
             ],

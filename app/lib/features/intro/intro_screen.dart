@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 
 /// إنترو «هامش المصحف»: نقطة نور تبني نجمة الهامش الثمانية، ثم تتتابع
@@ -255,16 +256,17 @@ class _IntroScreenState extends State<IntroScreen>
           widthFactor: math.max(reveal, 0.001),
           child: Opacity(
             opacity: reveal <= 0 ? 0 : 1,
-            child: Text(
-              'هامش المصحف',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontFamily: 'ArefRuqaa',
-                fontSize: fontSize,
-                height: 1.55,
-                fontWeight: FontWeight.w700,
-                color: AppColors.mosqueDark,
+            // الحشوة داخل ClipRect حتى يبقى الاسم كاملاً بحوافه
+            // ونقاطه وذيوله بعد اكتمال الانكشاف، لا ملاصقاً للقصّ.
+            child: Padding(
+              padding: AppFonts.ruqaaNamePadding(fontSize),
+              child: Text(
+                'هامش المصحف',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: AppFonts.ruqaaNameStyle(fontSize: fontSize),
+                strutStyle: AppFonts.ruqaaNameStrut(fontSize),
               ),
             ),
           ),

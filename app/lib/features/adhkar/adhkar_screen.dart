@@ -34,6 +34,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   Dhikr? _tasbihDhikr;
   final Map<Object, int> _cardCounts = <Object, int>{};
 
+  /// ذكر أتمّته السبحة للتو: تصفيرها التلقائي بعد الانتقال لا
+  /// يمحو عدد بطاقته المكتمل.
+  Object? _tasbihJustCompletedId;
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +91,50 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       }
     }
     return null;
+  }
+
+  /// الذكر التالي لذكر السبحة في فئته نفسها، ويلف إلى أولها
+  /// بعد آخرها فلا تقف السبحة عند نهاية الفئة.
+  Dhikr? _nextDhikr(Dhikr current) {
+    final items = _byCategory[current.category] ?? const <Dhikr>[];
+    if (items.isEmpty) {
+      return null;
+    }
+    final index = items.indexWhere((item) => item.id == current.id);
+    if (index < 0) {
+      return items.first;
+    }
+    return items[(index + 1) % items.length];
+  }
+
+  /// إتمام السبحة ينقلها إلى الذكر التالي في فئته ويجعل فئته
+  /// هي المعروضة، فيرى المستخدم بطاقته وعدّها.
+  void _onTasbihCompleted(Dhikr current) {
+    final next = _nextDhikr(current);
+    if (next == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _tasbihJustCompletedId = current.id;
+      _tasbihDhikr = next;
+      _category = next.category;
+    });
+  }
+
+  /// كل عدّة في السبحة تحدّث عدّاد بطاقة ذكرها نفسه، فلا
+  /// يتناقض عدد السبحة وعدد البطاقة أبداً.
+  void _onTasbihCountChanged(Dhikr current, int count) {
+    if (!mounted) {
+      return;
+    }
+    if (count == 0 && _tasbihJustCompletedId == current.id) {
+      _tasbihJustCompletedId = null;
+      return;
+    }
+    if ((_cardCounts[current.id] ?? 0) == count) {
+      return;
+    }
+    setState(() => _cardCounts[current.id] = count);
   }
 
   @override
@@ -194,8 +242,15 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     final tasbih = tasbihDhikr == null
         ? const SizedBox.shrink()
         : TasbihCounter(
+            // مفتاح بالذكر: انتقال السبحة لذكر جديد يبدأ عدّه
+            // من عدد بطاقته المحفوظ لا من صفر دائماً.
+            key: ValueKey<Object>(tasbihDhikr.id),
             dhikrText: tasbihDhikr.text,
             initialTarget: tasbihDhikr.repeat < 1 ? 1 : tasbihDhikr.repeat,
+            initialCount: _cardCounts[tasbihDhikr.id] ?? 0,
+            onCompleted: () => _onTasbihCompleted(tasbihDhikr),
+            onCountChanged: (count) =>
+                _onTasbihCountChanged(tasbihDhikr, count),
           );
 
     return SingleChildScrollView(

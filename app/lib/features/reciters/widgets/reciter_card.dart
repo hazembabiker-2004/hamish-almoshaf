@@ -4,7 +4,7 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
-/// بطاقة قارئ: الصورة المرسومة هي العنصر الأبرز، ثم الاسم مكتوباً كبيراً،
+/// بطاقة قارئ: صورة القارئ هي العنصر الأبرز، ثم الاسم مكتوباً كبيراً،
 /// وزر مكتوب واضح، ونجمة مفضل باسمها المكتوب.
 class ReciterCard extends StatelessWidget {
   const ReciterCard({
@@ -16,7 +16,7 @@ class ReciterCard extends StatelessWidget {
     required this.onToggleFavorite,
   });
 
-  final ReciterSample reciter;
+  final Reciter reciter;
   final bool favorite;
   final String actionLabel;
   final VoidCallback onOpen;
@@ -36,7 +36,11 @@ class ReciterCard extends StatelessWidget {
         children: [
           InkWell(
             onTap: onOpen,
-            child: DrawnPortrait(seed: reciter.portraitSeed, height: 158),
+            child: DrawnPortrait(
+              seed: reciter.portraitSeed,
+              photoAsset: reciter.photoAsset,
+              height: 158,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
