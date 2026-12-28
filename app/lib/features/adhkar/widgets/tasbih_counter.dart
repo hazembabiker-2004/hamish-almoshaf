@@ -188,7 +188,7 @@ class _TasbihCounterState extends State<TasbihCounter>
         context: context,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: AppColors.paper,
-          title: const Text(
+          title: Text(
             'تغيير هدف العدّ؟',
             style: TextStyle(
               fontFamily: _font,
@@ -199,7 +199,7 @@ class _TasbihCounterState extends State<TasbihCounter>
           content: Text(
             'عددك الآن ${_ar(_count)}، وتغيير الهدف يبدأ العدّ '
             'من صفر. هل أنت متأكد؟',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: _font,
               fontSize: 16,
               height: 1.6,
@@ -289,7 +289,7 @@ class _TasbihCounterState extends State<TasbihCounter>
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.paper,
-        title: const Text(
+        title: Text(
           'تصفير العدّاد؟',
           style: TextStyle(
             fontFamily: _font,
@@ -299,7 +299,7 @@ class _TasbihCounterState extends State<TasbihCounter>
         ),
         content: Text(
           'عددك الآن ${_ar(_count)}، وسيعود إلى صفر. هل أنت متأكد؟',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: _font,
             fontSize: 16,
             height: 1.6,
@@ -389,7 +389,7 @@ class _TasbihCounterState extends State<TasbihCounter>
         children: [
           Semantics(
             header: true,
-            child: const Text(
+            child: Text(
               'السبحة',
               style: TextStyle(
                 fontFamily: _font,
@@ -403,7 +403,7 @@ class _TasbihCounterState extends State<TasbihCounter>
           Text(
             widget.dhikrText,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Amiri',
               fontSize: 25,
               height: 1.8,
@@ -443,7 +443,7 @@ class _TasbihCounterState extends State<TasbihCounter>
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(120, 56),
                   foregroundColor: AppColors.mosqueDark,
-                  side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                  side: BorderSide(color: AppColors.mosque, width: 1.4),
                   textStyle: const TextStyle(
                     fontFamily: _font,
                     fontSize: 16,
@@ -461,7 +461,7 @@ class _TasbihCounterState extends State<TasbihCounter>
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(120, 56),
                   foregroundColor: AppColors.clay,
-                  side: const BorderSide(color: AppColors.clay, width: 1.4),
+                  side: BorderSide(color: AppColors.clay, width: 1.4),
                   textStyle: const TextStyle(
                     fontFamily: _font,
                     fontSize: 16,
@@ -520,16 +520,16 @@ class _TasbihCounterState extends State<TasbihCounter>
                         children: [
                           Text(
                             _ar(_count),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: _font,
                               fontSize: 64,
                               fontWeight: FontWeight.w800,
                               height: 1,
                               color: AppColors.mosqueDark,
-                              shadows: [
+                              shadows: const [
                                 Shadow(
-                                  offset: Offset(0, 2),
-                                  color: Color(0xE6FFFDF4),
+                                  offset: const Offset(0, 2),
+                                  color: const Color(0xE6FFFDF4),
                                 ),
                               ],
                             ),
@@ -541,7 +541,7 @@ class _TasbihCounterState extends State<TasbihCounter>
                                 : target == null
                                     ? 'سبحة حرة — بلا حد'
                                     : 'من ${_ar(target)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: _font,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -587,7 +587,7 @@ class _TasbihCounterState extends State<TasbihCounter>
 
   Widget _buildProgress(int? target) {
     if (target == null) {
-      return const Text(
+      return Text(
         'سبحة حرة — عدّ كما تشاء، بلا حد ولا قفل',
         textAlign: TextAlign.center,
         style: TextStyle(
@@ -621,7 +621,7 @@ class _TasbihCounterState extends State<TasbihCounter>
                 : 'أنجزت ${_ar(_count)} من ${_ar(target)} '
                     '(${_ar(percent)}٪)',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: _font,
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -640,7 +640,7 @@ class _TasbihCounterState extends State<TasbihCounter>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'هدف العدّ',
           style: TextStyle(
             fontFamily: _font,
@@ -687,7 +687,7 @@ class _TasbihCounterState extends State<TasbihCounter>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'مظهر السبحة ولون خرزها',
           style: TextStyle(
             fontFamily: _font,
@@ -792,7 +792,7 @@ class _GoalChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (selected) ...[
-                  const Text(
+                  Text(
                     '✓',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',

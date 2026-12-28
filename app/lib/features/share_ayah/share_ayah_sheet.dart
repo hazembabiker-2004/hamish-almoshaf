@@ -230,7 +230,7 @@ class _ShareAyahSheetState extends State<ShareAyahSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'مشاركة الآية صورة',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -247,7 +247,7 @@ class _ShareAyahSheetState extends State<ShareAyahSheet> {
                     '${widget.surah.nameAr}، اختر المقاس والخلفية '
                     'ثم احفظ الصورة أو شاركها.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppFonts.plexArabic,
                       fontSize: 15,
                       height: 1.6,
@@ -426,7 +426,7 @@ class _ShareAyahSheetState extends State<ShareAyahSheet> {
         child: Text(
           text,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppFonts.plexArabic,
             fontSize: 15,
             height: 1.6,
@@ -449,7 +449,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontFamily: AppFonts.plexArabic,
         fontSize: 16,
         height: 1.5,
@@ -528,7 +528,7 @@ class _ChoiceButton extends StatelessWidget {
                         children: <Widget>[
                           Text(
                             label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.plexArabic,
                               fontSize: 15.5,
                               height: 1.4,
@@ -538,7 +538,7 @@ class _ChoiceButton extends StatelessWidget {
                           ),
                           Text(
                             subLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppFonts.plexArabic,
                               fontSize: 13,
                               height: 1.4,
@@ -551,7 +551,7 @@ class _ChoiceButton extends StatelessWidget {
                     ),
                     if (selected) ...<Widget>[
                       const SizedBox(width: 8),
-                      const HamishIconView(
+                      HamishIconView(
                         icon: HamishIcon.check,
                         size: 20,
                         color: AppColors.mosque,
@@ -599,7 +599,7 @@ class _ActionButton extends StatelessWidget {
             foregroundColor: foreground,
             minimumSize: const Size(0, 56),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            side: BorderSide(color: AppColors.mosque, width: 1.4),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),

@@ -384,7 +384,7 @@ class _PageLoadingState extends State<PageLoading>
               Text(
                 widget.pageName,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -460,10 +460,10 @@ class _PageLoadingState extends State<PageLoading>
           child: FractionallySizedBox(
             widthFactor: 0.04 + 0.96 * t,
             heightFactor: 1,
-            child: const DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: const <Color>[AppColors.mosque, AppColors.gold],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: <Color>[AppColors.mosque, AppColors.gold],
                 ),
               ),
             ),

@@ -67,7 +67,7 @@ class ReciterCard extends StatelessWidget {
                     textAlign: constraints.maxWidth < 230
                         ? TextAlign.center
                         : TextAlign.start,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 19,
                       height: 1.4,
@@ -81,7 +81,7 @@ class ReciterCard extends StatelessWidget {
                     textAlign: constraints.maxWidth < 230
                         ? TextAlign.center
                         : TextAlign.start,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 14,
                       height: 1.5,
@@ -133,7 +133,7 @@ class ReciterCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const HamishIconView(
+                      HamishIconView(
                         icon: HamishIcon.play,
                         size: 28,
                         color: AppColors.paper,
@@ -184,7 +184,7 @@ class ReciterCard extends StatelessWidget {
                           ),
                           Text(
                             favorite ? 'مفضل' : 'فضّله',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 14,
                               fontWeight: FontWeight.w800,

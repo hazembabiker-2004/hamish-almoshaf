@@ -244,7 +244,7 @@ class _BackupScreenState extends State<BackupScreen> {
             children: [
               _header(),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'نسختك ملف واحد في ذاكرة هاتفك العامة، فيه علاماتك '
                 'وآخر موضعك ووردك وختمتك وحفظك وإعداداتك، بلا حساب '
                 'وبلا خادم. يبقى الملف بعد حذف التطبيق، وانقله إلى '
@@ -265,7 +265,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'تحفظ النسخة في مجلد «هامش المصحف» داخل '
                       'التنزيلات، ببصمة سلامة تكشف أي تلف أو عبث '
                       'بالملف قبل استيراده.',
@@ -282,7 +282,7 @@ class _BackupScreenState extends State<BackupScreen> {
                       child: FilledButton.icon(
                         onPressed: _busy ? null : _export,
                         style: _filledStyle(),
-                        icon: const HamishIconView(
+                        icon: HamishIconView(
                           icon: HamishIcon.download,
                           size: 24,
                           color: AppColors.paper,
@@ -291,7 +291,7 @@ class _BackupScreenState extends State<BackupScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       'تقدم القراءة اليومي لا تشمله النسخة بعد، '
                       'وكل ما عداه مما ذكر أعلاه مشمول.',
                       style: TextStyle(
@@ -309,7 +309,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'اختر نسخة محفوظة أو ملفاً من مكان آخر، وسترى '
                       'ملخصها أولاً وتؤكد بنفسك قبل أن يستبدل شيء.',
                       style: TextStyle(
@@ -326,14 +326,14 @@ class _BackupScreenState extends State<BackupScreen> {
                         onPressed: _busy ? null : _pickAndPreview,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.mosque,
-                          side: const BorderSide(color: AppColors.mosque),
+                          side: BorderSide(color: AppColors.mosque),
                           textStyle: const TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        icon: const HamishIconView(
+                        icon: HamishIconView(
                           icon: HamishIcon.search,
                           size: 24,
                           color: AppColors.mosque,
@@ -343,7 +343,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     ),
                     const SizedBox(height: 16),
                     if (_loadingList)
-                      const Text(
+                      Text(
                         'جارٍ النظر في النسخ المحفوظة…',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -352,7 +352,7 @@ class _BackupScreenState extends State<BackupScreen> {
                         ),
                       )
                     else if (_files.isEmpty)
-                      const Text(
+                      Text(
                         'لا نسخ محفوظة في ذاكرة الهاتف العامة بعد.',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -405,7 +405,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 border: Border.all(color: AppColors.goldDark),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   HamishIconView(
@@ -414,7 +414,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     size: 24,
                     color: AppColors.mosque,
                   ),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   Text(
                     'رجوع',
                     style: TextStyle(
@@ -430,7 +430,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
         ),
         const SizedBox(width: 14),
-        const Expanded(
+        Expanded(
           child: Text(
             'النسخ الاحتياطي',
             style: TextStyle(
@@ -493,7 +493,7 @@ class _BackupScreenState extends State<BackupScreen> {
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
                   height: 1.7,
@@ -532,7 +532,7 @@ class _BackupScreenState extends State<BackupScreen> {
             ),
             child: Row(
               children: [
-                const HamishIconView(
+                HamishIconView(
                   icon: HamishIcon.bookmark,
                   size: 28,
                   color: AppColors.mosque,
@@ -544,7 +544,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     children: [
                       Text(
                         file.displayName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
@@ -556,7 +556,7 @@ class _BackupScreenState extends State<BackupScreen> {
                         modified == null
                             ? _sizeText(file.sizeBytes)
                             : '$modified · ${_sizeText(file.sizeBytes)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           color: AppColors.goldDark,
@@ -565,7 +565,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     ],
                   ),
                 ),
-                const HamishIconView(
+                HamishIconView(
                   icon: HamishIcon.chevron,
                   size: 24,
                   color: AppColors.goldDark,
@@ -630,7 +630,7 @@ class _BackupScreenState extends State<BackupScreen> {
           children: [
             Text(
               'معاينة النسخة${_previewSourceName == null ? '' : ': $_previewSourceName'}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -638,7 +638,7 @@ class _BackupScreenState extends State<BackupScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'تحققنا من بصمة الملف ومحتواه كاملاً، ولم يكتب شيء بعد.',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
@@ -658,7 +658,7 @@ class _BackupScreenState extends State<BackupScreen> {
                       width: 150,
                       child: Text(
                         label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
@@ -669,7 +669,7 @@ class _BackupScreenState extends State<BackupScreen> {
                     Expanded(
                       child: Text(
                         value,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 15,
                           height: 1.6,
@@ -681,7 +681,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'الاستيراد يستبدل علاماتك ووردك وختمتك وحفظك الحالية '
               'بما في هذه النسخة. إن أردت الاحتفاظ بما على الهاتف، '
               'احفظ نسخة منه أولاً.',
@@ -703,7 +703,7 @@ class _BackupScreenState extends State<BackupScreen> {
                   child: FilledButton.icon(
                     onPressed: _busy ? null : _confirmImport,
                     style: _filledStyle(),
-                    icon: const HamishIconView(
+                    icon: HamishIconView(
                       icon: HamishIcon.check,
                       size: 24,
                       color: AppColors.paper,
@@ -722,7 +722,7 @@ class _BackupScreenState extends State<BackupScreen> {
                             }),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.ink,
-                      side: const BorderSide(color: AppColors.goldDark),
+                      side: BorderSide(color: AppColors.goldDark),
                       textStyle: const TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 17,

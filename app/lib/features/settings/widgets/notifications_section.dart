@@ -208,7 +208,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
         MarginFrame(
           marginLabel: 'الإشعارات',
           child: settings == null
-              ? const Text(
+              ? Text(
                   'لحظة هادئة… جارٍ قراءة إعدادات إشعاراتك.',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -225,7 +225,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       Text(
                         'بمدينة ${_choice!.city.nameAr} وطريقة '
                         '${_choice!.method.nameAr} كما اخترتهما في المواقيت.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -246,7 +246,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     ),
                     if (settings.prayerEnabled) ...<Widget>[
                       const SizedBox(height: 8),
-                      const Text(
+                      Text(
                         'التذكير قبل الصلاة',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -350,7 +350,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                         liveRegion: true,
                         child: Text(
                           _note!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -376,7 +376,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
     if (!status.notificationsGranted) {
       warnings.addAll(<Widget>[
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'إعداداتك محفوظة ومجدولة، لكن النظام لن يعرض الإشعارات '
           'حتى تسمح بها لهامش المصحف.',
           style: TextStyle(
@@ -393,7 +393,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
-            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            side: BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
@@ -415,7 +415,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                   'قد يؤخرها النظام دقائق.'
               : 'المنبهات الدقيقة غير ممنوحة، فقد يؤخر النظام '
                   'التنبيهات دقائق عن وقتها.',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 14,
             fontWeight: FontWeight.w700,
@@ -429,7 +429,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
-            side: const BorderSide(color: AppColors.mosque, width: 1.4),
+            side: BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
@@ -463,7 +463,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
               children: <Widget>[
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -473,7 +473,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                 const SizedBox(height: 4),
                 Text(
                   explanation,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     height: 1.6,
@@ -483,7 +483,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                 const SizedBox(height: 4),
                 Text(
                   enabled ? 'الحالة: مفعّلة' : 'الحالة: متوقفة',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -543,7 +543,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                   Expanded(
                     child: Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -553,7 +553,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                   ),
                   Text(
                     _timeLabel(time),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -561,7 +561,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.chevron,
                     size: 20,
                     color: AppColors.goldDark,
@@ -606,7 +606,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (selected) ...<Widget>[
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 20,
                     color: AppColors.paper,

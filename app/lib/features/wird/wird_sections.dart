@@ -152,7 +152,7 @@ class DailyWirdSection extends StatelessWidget {
                     : 'أنجزت اليوم '
                         '${byAyahs ? wirdAyahPhrase(done) : wirdPagePhrase(done)} '
                         'من ${byAyahs ? wirdAyahPhrase(goal) : wirdPagePhrase(goal)}.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppFonts.plexArabic,
                   fontSize: 17,
                   height: 1.75,
@@ -370,7 +370,7 @@ class KhatmaSection extends StatelessWidget {
                   'قطعت ${wirdArabicNumber(percent)}٪ من المصحف، '
                   'وبقيت ${wirdAyahPhrase(plan.remainingAyahs)} '
                   'في ${wirdDayPhrase(plan.daysLeft(today))}.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.plexArabic,
                     fontSize: 17,
                     height: 1.75,
@@ -637,7 +637,7 @@ class _HifzItemCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const HamishIconView(
+              HamishIconView(
                 icon: HamishIcon.star,
                 size: 22,
                 color: AppColors.goldDark,
@@ -647,7 +647,7 @@ class _HifzItemCard extends StatelessWidget {
                 child: Text(
                   '$surahName — الآيات ${wirdArabicNumber(item.fromAyah)} '
                   'إلى ${wirdArabicNumber(item.toAyah)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.amiri,
                     fontSize: 21,
                     height: 1.55,
@@ -808,7 +808,7 @@ class _SurahPickerSheetState extends State<_SurahPickerSheet> {
             children: <Widget>[
               Semantics(
                 header: true,
-                child: const Text(
+                child: Text(
                   'اختر سورة الحفظ',
                   style: TextStyle(
                     fontFamily: AppFonts.amiri,
@@ -846,7 +846,7 @@ class _SurahPickerSheetState extends State<_SurahPickerSheet> {
                 liveRegion: true,
                 child: Text(
                   'السور المعروضة الآن ${wirdArabicNumber(visible.length)} سورة.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppFonts.plexArabic,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -888,7 +888,7 @@ class _SurahPickerSheetState extends State<_SurahPickerSheet> {
                                     color: selected
                                         ? AppColors.paperWarm
                                         : AppColors.paper,
-                                    border: const Border(
+                                    border: Border(
                                       bottom: BorderSide(
                                         color: AppColors.gold,
                                       ),
@@ -911,7 +911,7 @@ class _SurahPickerSheetState extends State<_SurahPickerSheet> {
                                         ),
                                       ),
                                       if (selected)
-                                        const HamishIconView(
+                                        HamishIconView(
                                           icon: HamishIcon.check,
                                           size: 24,
                                           color: AppColors.mosque,

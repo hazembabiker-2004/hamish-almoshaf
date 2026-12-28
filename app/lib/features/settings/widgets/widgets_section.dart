@@ -274,7 +274,7 @@ class _WidgetCardState extends State<_WidgetCard> {
               ),
               Text(
                 w.name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -287,7 +287,7 @@ class _WidgetCardState extends State<_WidgetCard> {
           const SizedBox(height: 6),
           Text(
             w.door,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -315,7 +315,7 @@ class _WidgetCardState extends State<_WidgetCard> {
           const SizedBox(height: 10),
           Text(
             'في هذا المقاس: ${w.contentFor(_sizeIndex)}.',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
               height: 1.6,
@@ -398,7 +398,7 @@ class _WidgetPreview extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   widget.name,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'IBMPlexSansArabic',
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
@@ -493,7 +493,7 @@ class _SizeChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (selected) ...<Widget>[
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 20,
                     color: AppColors.paper,
@@ -560,7 +560,7 @@ class _AddStepsSheet extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 'إضافة ودجت «${widget.name}» إلى شاشتك',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -568,7 +568,7 @@ class _AddStepsSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'هاتفك لم يقبل الإضافة المباشرة، فأضفه بنفسك '
                 'بهذه الخطوات البسيطة:',
                 style: TextStyle(
@@ -597,7 +597,7 @@ class _AddStepsSheet extends StatelessWidget {
                         ),
                         child: Text(
                           '${i + 1}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -611,7 +611,7 @@ class _AddStepsSheet extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             steps[i],
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 16,
                               height: 1.6,
@@ -662,7 +662,7 @@ class _AndroidHonestyNote extends StatelessWidget {
         border: Border.all(color: AppColors.gold),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Text(
+      child: Text(
         'تتحدث الودجتات عند فتح التطبيق ومواعيد الصلاة. '
         'كبّر أي ودجت أو صغّره من حوافه بعد إضافته.',
         style: TextStyle(

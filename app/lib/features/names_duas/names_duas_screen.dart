@@ -102,7 +102,7 @@ class _NamesDuasScreenState extends State<NamesDuasScreen> {
                 ? 'تعذر تجهيز الأسماء والأدعية على هاتفك، حاول مرة أخرى.'
                 : 'لحظة هادئة… جارٍ تجهيز الأسماء والأدعية على هاتفك.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 17,
               fontWeight: FontWeight.w700,
@@ -188,7 +188,7 @@ class _NamesDuasScreenState extends State<NamesDuasScreen> {
             _query.trim().isEmpty
                 ? 'المعروض الآن: ${_category.nameAr}، $resultCount نصاً'
                 : 'نتائج البحث في ${_category.nameAr}: $resultCount نصاً',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -249,7 +249,7 @@ class _Hero extends StatelessWidget {
                 border: Border.all(color: AppColors.gold, width: 1.4),
                 color: AppColors.mosque,
               ),
-              child: const Center(
+              child: Center(
                 child: HamishIconView(
                   icon: HamishIcon.star,
                   size: 38,
@@ -258,7 +258,7 @@ class _Hero extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'أسماء الله الحسنى والأدعية والرقية',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -273,7 +273,7 @@ class _Hero extends StatelessWidget {
             Text(
               countsLine,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -305,7 +305,7 @@ class _SearchField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'ابحث بالاسم أو المعنى أو كلمة من الدعاء',
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
@@ -326,7 +326,7 @@ class _SearchField extends StatelessWidget {
                   controller: controller,
                   onChanged: onChanged,
                   textInputAction: TextInputAction.search,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 17,
                     height: 1.6,
@@ -334,13 +334,14 @@ class _SearchField extends StatelessWidget {
                   ),
                   decoration: InputDecoration(
                     hintText: 'مثال: الرحمن، أو الشفاء، أو البقرة',
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,
                       color: AppColors.goldDark,
                     ),
-                    prefixIcon: const Padding(
-                      padding: EdgeInsetsDirectional.only(start: 12, end: 4),
+                    prefixIcon: Padding(
+                      padding:
+                          const EdgeInsetsDirectional.only(start: 12, end: 4),
                       child: HamishIconView(
                         icon: HamishIcon.search,
                         size: 24,
@@ -359,21 +360,21 @@ class _SearchField extends StatelessWidget {
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AppColors.goldDark,
                         width: 1.2,
                       ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AppColors.goldDark,
                         width: 1.2,
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
+                      borderSide: BorderSide(
                         color: AppColors.mosque,
                         width: 2,
                       ),
@@ -390,7 +391,7 @@ class _SearchField extends StatelessWidget {
                   onPressed: onClear,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosqueDark,
-                    side: const BorderSide(
+                    side: BorderSide(
                       color: AppColors.goldDark,
                       width: 1.2,
                     ),
@@ -529,7 +530,7 @@ class _NameCard extends StatelessWidget {
                 Text(
                   '${name.id} من 99',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -541,7 +542,7 @@ class _NameCard extends StatelessWidget {
                 Text(
                   name.name,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 32,
                     fontWeight: FontWeight.w700,
@@ -553,7 +554,7 @@ class _NameCard extends StatelessWidget {
                 Text(
                   name.meaning,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 15,
                     height: 1.75,
@@ -561,7 +562,7 @@ class _NameCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Divider(color: AppColors.mist, height: 1),
+                Divider(color: AppColors.mist, height: 1),
                 const SizedBox(height: 8),
                 _SourceGradeLine(source: name.source, grade: name.grade),
               ],
@@ -600,7 +601,7 @@ class _DuaCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const HamishIconView(
+                    HamishIconView(
                       icon: HamishIcon.lantern,
                       size: 22,
                       color: AppColors.goldDark,
@@ -609,7 +610,7 @@ class _DuaCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         dua.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -634,7 +635,7 @@ class _DuaCard extends StatelessWidget {
                         ),
                         child: Text(
                           'يكرر ${dua.repeat} مرات',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
@@ -648,7 +649,7 @@ class _DuaCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   dua.text,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 23,
                     height: 1.95,
@@ -656,7 +657,7 @@ class _DuaCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Divider(color: AppColors.mist, height: 1),
+                Divider(color: AppColors.mist, height: 1),
                 const SizedBox(height: 8),
                 _SourceGradeLine(source: dua.source, grade: dua.grade),
               ],
@@ -704,7 +705,7 @@ class _MetaTag extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
           fontSize: 13,
           fontWeight: FontWeight.w700,
@@ -735,7 +736,7 @@ class _EmptyResults extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'لا نتائج لهذا البحث في هذه الفئة. '
               'جرّب كلمة أقصر، أو امسح البحث لعرض الفئة كاملة.',
               textAlign: TextAlign.center,
@@ -793,7 +794,7 @@ class _AttributionCard extends StatelessWidget {
           children: [
             Text(
               content.note,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -805,7 +806,7 @@ class _AttributionCard extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 note.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
@@ -816,7 +817,7 @@ class _AttributionCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 note.text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
                   height: 1.8,

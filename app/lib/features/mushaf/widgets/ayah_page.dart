@@ -60,7 +60,7 @@ class AyahPage extends StatelessWidget {
     if (ayahs.isEmpty || selected == null) {
       return MarginFrame(
         marginLabel: 'سورة ${surah.nameAr}',
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
@@ -73,7 +73,7 @@ class AyahPage extends StatelessWidget {
                 color: AppColors.mosqueDark,
               ),
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Text(
               'اختر سورة من الفهرس، أو ابحث عن عبارة في الآيات، '
               'فتفتح صفحتها هنا بآياتها كاملة.',
@@ -120,7 +120,7 @@ class AyahPage extends StatelessWidget {
               Center(
                 child: Text(
                   'سورة ${surah.nameAr}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
@@ -133,7 +133,7 @@ class AyahPage extends StatelessWidget {
                   '${surah.ayahCount} آية · '
                   '${revelationLabel(surah.revelationType)}'
                   ' · صفحة ${selected.page} · الجزء ${selected.juz}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -146,7 +146,7 @@ class AyahPage extends StatelessWidget {
               const SizedBox(height: 14),
               for (final ayah in ayahs) _ayahLine(ayah),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'اضغط أي آية لاختيارها، فتتحرك أدواتها معك في الشريط أعلاه.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -180,7 +180,7 @@ class AyahPage extends StatelessWidget {
             child: Text(
               split.heading!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Amiri',
                 fontSize: 28,
                 height: 1.9,
@@ -245,7 +245,7 @@ class _AyahLine extends StatelessWidget {
           child: RichText(
             textDirection: TextDirection.rtl,
             text: TextSpan(
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Amiri',
                 fontSize: 27,
                 height: 1.9,
@@ -255,7 +255,7 @@ class _AyahLine extends StatelessWidget {
                 TextSpan(text: text),
                 TextSpan(
                   text: '  ﴿$number﴾',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 20,
                     color: AppColors.goldDark,
@@ -263,7 +263,7 @@ class _AyahLine extends StatelessWidget {
                   ),
                 ),
                 if (isSajdah)
-                  const TextSpan(
+                  TextSpan(
                     text: '  موضع سجدة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -273,7 +273,7 @@ class _AyahLine extends StatelessWidget {
                     ),
                   ),
                 if (bookmarked)
-                  const TextSpan(
+                  TextSpan(
                     text: '  عليها علامة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -283,7 +283,7 @@ class _AyahLine extends StatelessWidget {
                     ),
                   ),
                 if (selected)
-                  const TextSpan(
+                  TextSpan(
                     text: '  مختارة',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -414,7 +414,7 @@ class _WordByWordPanel extends StatelessWidget {
                 child: Text(
                   'كلمة كلمة — الآية ${selected.ayahNo} '
                   'من سورة ${surah.nameAr}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -426,7 +426,7 @@ class _WordByWordPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'المعاني المعروضة نموذج لآية البسملة حتى تدخل بيانات '
             'كلمة كلمة لكل آية، فلا تنسب لآيتك المختارة بعد.',
             style: TextStyle(
@@ -455,7 +455,7 @@ class _WordByWordPanel extends StatelessWidget {
                     children: [
                       Text(
                         word,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: 22,
                           color: AppColors.ink,
@@ -463,7 +463,7 @@ class _WordByWordPanel extends StatelessWidget {
                       ),
                       Text(
                         meaning,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -533,7 +533,7 @@ class _SelectedAyahBar extends StatelessWidget {
             child: Text(
               'الآية المختارة: ${selected.ayahNo} من ${surah.nameAr}'
               ' · صفحة ${selected.page} · الجزء ${selected.juz}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
@@ -608,7 +608,7 @@ class _SelectedAyahBar extends StatelessWidget {
               !hasPrevious
                   ? 'أنت عند أول آية في السورة.'
                   : 'أنت عند آخر آية في السورة.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

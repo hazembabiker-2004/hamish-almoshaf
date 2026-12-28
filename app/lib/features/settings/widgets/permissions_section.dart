@@ -138,8 +138,8 @@ class _PermissionsSectionState extends State<PermissionsSection>
           subtitle: 'اضغط الزر لتقرر بنفسك في إعدادات هاتفك.',
         ),
         if (loading)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               'جارٍ قراءة حالة الأذونات من هاتفك، لحظة هادئة…',
               style: TextStyle(
@@ -172,7 +172,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               _note!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
                 height: 1.6,
@@ -187,7 +187,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
             onPressed: () => unawaited(_reload()),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.mosque,
-              side: const BorderSide(color: AppColors.mosque, width: 1.4),
+              side: BorderSide(color: AppColors.mosque, width: 1.4),
               textStyle: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,
@@ -248,7 +248,7 @@ class _PermissionCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -258,7 +258,7 @@ class _PermissionCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       explanation,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14,
                         height: 1.6,
@@ -279,7 +279,7 @@ class _PermissionCard extends StatelessWidget {
               onPressed: opening ? null : onOpen,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.mosque,
-                side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                side: BorderSide(color: AppColors.mosque, width: 1.4),
                 textStyle: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 16,
@@ -356,7 +356,7 @@ class _FocusPermissionsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               HamishIconView(
@@ -364,7 +364,7 @@ class _FocusPermissionsCard extends StatelessWidget {
                 size: 30,
                 color: AppColors.mosque,
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,7 +378,7 @@ class _FocusPermissionsCard extends StatelessWidget {
                         color: AppColors.ink,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'يحجب التطبيقات المشتتة وقت جلستك. '
                       'المكالمات والطوارئ تصلك دائماً.',
@@ -396,7 +396,7 @@ class _FocusPermissionsCard extends StatelessWidget {
           ),
           for (final AppPermission permission in _focusPermissions) ...[
             const SizedBox(height: 14),
-            const Divider(color: AppColors.gold, height: 1),
+            Divider(color: AppColors.gold, height: 1),
             const SizedBox(height: 12),
             _FocusPermissionRow(
               permission: permission,
@@ -434,7 +434,7 @@ class _FocusPermissionRow extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 16,
             fontWeight: FontWeight.w800,
@@ -444,7 +444,7 @@ class _FocusPermissionRow extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           _focusExplanation(focus),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 14,
             height: 1.6,
@@ -460,7 +460,7 @@ class _FocusPermissionRow extends StatelessWidget {
             onPressed: opening ? null : () => onOpen(permission, focus.titleAr),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.mosque,
-              side: const BorderSide(color: AppColors.mosque, width: 1.4),
+              side: BorderSide(color: AppColors.mosque, width: 1.4),
               textStyle: const TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 16,

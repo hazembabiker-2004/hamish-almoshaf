@@ -204,7 +204,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         ? 'تعذر تجهيز الأذكار على هاتفك، حاول مرة أخرى.'
                         : 'لحظة هادئة… جارٍ تجهيز الأذكار على هاتفك.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -262,8 +262,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         ),
         const SizedBox(height: 16),
         if (items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
               'لا أذكار في هذه الفئة بعد.',
               textAlign: TextAlign.center,
@@ -339,7 +339,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.mosqueDark,
                           backgroundColor: AppColors.paperWarm,
-                          side: const BorderSide(
+                          side: BorderSide(
                             color: AppColors.gold,
                             width: 1.5,
                           ),
@@ -349,7 +349,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        icon: const HamishIconView(
+                        icon: HamishIconView(
                           icon: HamishIcon.lantern,
                           size: 26,
                           color: AppColors.mosque,
@@ -418,7 +418,7 @@ class _HeroDhikr extends StatelessWidget {
                   header: true,
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -433,7 +433,7 @@ class _HeroDhikr extends StatelessWidget {
           Text(
             dhikr.text,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Amiri',
               fontSize: 25,
               height: 1.8,
@@ -447,7 +447,7 @@ class _HeroDhikr extends StatelessWidget {
                   ? repeatLabel(dhikr.repeat)
                   : '${repeatLabel(dhikr.repeat)} · $sourceLine',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -469,7 +469,7 @@ class _HeroDhikr extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              icon: const HamishIconView(
+              icon: HamishIconView(
                 icon: HamishIcon.tasbih,
                 size: 24,
                 color: AppColors.paper,
@@ -521,7 +521,7 @@ class _CategoryChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (selected) ...[
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 20,
                     color: AppColors.paper,
@@ -611,7 +611,7 @@ class _DhikrCard extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.paper,
-        title: const Text(
+        title: Text(
           'تصفير عدّ هذا الذكر؟',
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
@@ -621,7 +621,7 @@ class _DhikrCard extends StatelessWidget {
         ),
         content: Text(
           'عددك الآن $count، وسيعود إلى صفر. هل أنت متأكد؟',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 16,
             height: 1.6,
@@ -693,7 +693,7 @@ class _DhikrCard extends StatelessWidget {
                   Text(
                     item.text,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Amiri',
                       fontSize: 30,
                       height: 1.9,
@@ -706,7 +706,7 @@ class _DhikrCard extends StatelessWidget {
                     'يكرر ${repeatLabel(item.repeat)}'
                     '${dhikrSourceLine(item).isEmpty ? '' : ' · ${dhikrSourceLine(item)}'}',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -743,7 +743,7 @@ class _DhikrCard extends StatelessWidget {
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.mosque,
-                        side: const BorderSide(
+                        side: BorderSide(
                           color: AppColors.mosque,
                           width: 1.4,
                         ),
@@ -819,7 +819,7 @@ class _DhikrCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         item.text,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Amiri',
                           fontSize: 21,
                           height: 1.8,
@@ -839,7 +839,7 @@ class _DhikrCard extends StatelessWidget {
                     '${sourceLine.isEmpty ? '' : ' · $sourceLine'}'
                 : 'عددك $count من $target · يكرر ${repeatLabel(item.repeat)}'
                     '${sourceLine.isEmpty ? '' : ' · $sourceLine'}',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -891,7 +891,7 @@ class _DhikrCard extends StatelessWidget {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.mosque,
                         backgroundColor: inTasbih ? AppColors.mist : null,
-                        side: const BorderSide(
+                        side: BorderSide(
                           color: AppColors.mosque,
                           width: 1.4,
                         ),
@@ -914,7 +914,7 @@ class _DhikrCard extends StatelessWidget {
                   onPressed: count == 0 ? null : onUndo,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosqueDark,
-                    side: const BorderSide(color: AppColors.goldDark),
+                    side: BorderSide(color: AppColors.goldDark),
                     textStyle: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,
@@ -932,7 +932,7 @@ class _DhikrCard extends StatelessWidget {
                       : () => unawaited(_confirmReset(context)),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.clay,
-                    side: const BorderSide(color: AppColors.clay),
+                    side: BorderSide(color: AppColors.clay),
                     textStyle: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 15,

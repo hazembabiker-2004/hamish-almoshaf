@@ -446,7 +446,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                           header: true,
                           child: Text(
                             widget.teacher.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
@@ -454,7 +454,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                             ),
                           ),
                         ),
-                        const Text(
+                        Text(
                           'تعلّم التلاوة · مصحف كامل 114 سورة · آية آية',
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
@@ -472,7 +472,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
               MarginFrame(
                 marginLabel: 'الآية ${_ayahIndex + 1}',
                 child: !_hasAyah
-                    ? const Text(
+                    ? Text(
                         'جارٍ تحميل الآية من بذرة Tanzil، لحظة هادئة…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -485,7 +485,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     : _hidden
                         ? Column(
                             children: [
-                              const Text(
+                              Text(
                                 'الآية مخفية لتسمع وتردد من حفظك.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
@@ -519,7 +519,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                             textAlign: TextAlign.center,
                             textDirection: TextDirection.rtl,
                             text: TextSpan(
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'Amiri',
                                 fontSize: 32,
                                 height: 2,
@@ -545,7 +545,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                                   ),
                                 TextSpan(
                                   text: '  ﴿${_ayahIndex + 1}﴾',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: 'Amiri',
                                     fontSize: 22,
                                     color: AppColors.goldDark,
@@ -562,7 +562,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 'الآية ${_ayahIndex + 1} من $_ayahCount، '
                 'التكرار $_repeatDone من $_repeatTarget، '
                 'أتقنت ${_mastered.length} آية في هذا الدرس.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -603,7 +603,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 const SizedBox(height: 10),
                 Text(
                   _gatewayMessage!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -634,9 +634,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 AyahMirrorAttribution.ayahDownloadBlockReason,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
                   height: 1.6,
@@ -734,7 +734,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 initiallyExpanded: true,
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 8),
-                title: const Text(
+                title: Text(
                   'اختر السورة وآية البداية',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -743,7 +743,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     color: AppColors.mosqueDark,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'ابحث باسم سورة أو برقمها أو بكلمات من آية، '
                   'ثم اختر آية للبدء منها.',
                   style: TextStyle(
@@ -760,7 +760,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       child: PageLoading(pageName: 'تعلّم التلاوة'),
                     )
                   else if (_loadFailed && _surahs.isEmpty) ...[
-                    const Text(
+                    Text(
                       'تعذر تحميل نص المصحف من بذرة Tanzil الآن؛ '
                       'النص على هاتفك، حاول مرة أخرى.',
                       style: TextStyle(
@@ -794,7 +794,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       'و$_totalAyahs آية، وآيات سورة '
                       '${_surah?.nameAr ?? _surahNumber} كلها '
                       '($_ayahCount آية) للدرس.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14,
                         height: 1.6,
@@ -807,7 +807,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       controller: _searchController,
                       onChanged: _onSearchChanged,
                       textInputAction: TextInputAction.search,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
                         color: AppColors.ink,
@@ -820,12 +820,12 @@ class _TeacherSheetState extends State<TeacherSheet> {
                           horizontal: 16,
                           vertical: 18,
                         ),
-                        hintStyle: const TextStyle(
+                        hintStyle: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           color: AppColors.goldDark,
                         ),
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.all(12),
+                        prefixIcon: Padding(
+                          padding: const EdgeInsets.all(12),
                           child: HamishIconView(
                             icon: HamishIcon.search,
                             size: 24,
@@ -836,17 +836,15 @@ class _TeacherSheetState extends State<TeacherSheet> {
                         fillColor: AppColors.paperWarm,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              const BorderSide(color: AppColors.goldDark),
+                          borderSide: BorderSide(color: AppColors.goldDark),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              const BorderSide(color: AppColors.goldDark),
+                          borderSide: BorderSide(color: AppColors.goldDark),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
+                          borderSide: BorderSide(
                             color: AppColors.mosque,
                             width: 1.6,
                           ),
@@ -865,7 +863,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                               },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.mosqueDark,
-                          side: const BorderSide(
+                          side: BorderSide(
                             color: AppColors.goldDark,
                             width: 1.4,
                           ),
@@ -880,7 +878,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     ),
                     if (_searching) ...[
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'جارٍ البحث في آيات المصحف كلها…',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -892,7 +890,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     ],
                     if (_searchFailed) ...[
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'تعذر بحث الآيات الآن؛ اختيار السورة وآية '
                         'البداية يعمل، وحاول البحث مرة أخرى.',
                         style: TextStyle(
@@ -914,7 +912,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                                   'كلمات أقصر بلا تشكيل.'
                               : 'آيات وجدت (${_searchHits.length})، '
                                   'اضغط آية لتبدأ الدرس منها:',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
@@ -952,7 +950,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                                     Text(
                                       'سورة ${_surahName(hit.ayah.surahId)} '
                                       '· آية ${hit.ayah.ayahNo}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'IBMPlexSansArabic',
                                         fontSize: 14,
                                         fontWeight: FontWeight.w800,
@@ -964,7 +962,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                                       hit.ayah.textUthmani,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Amiri',
                                         fontSize: 19,
                                         height: 1.8,
@@ -980,7 +978,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     ],
                     const SizedBox(height: 14),
                     if (_filteredSurahs.isEmpty)
-                      const Text(
+                      Text(
                         'لا سورة بهذا الاسم أو الرقم، جرّب اسماً أقصر.',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -1005,7 +1003,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     const SizedBox(height: 12),
                     Text(
                       'آية البداية من سورة ${_surah?.nameAr ?? ''}:',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -1014,7 +1012,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     ),
                     const SizedBox(height: 8),
                     if (_loadingAyahs)
-                      const Text(
+                      Text(
                         'جارٍ تحميل آيات السورة من بذرة Tanzil، '
                         'لحظة هادئة…',
                         style: TextStyle(
@@ -1041,7 +1039,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 ],
               ),
               const SizedBox(height: 18),
-              const Text(
+              Text(
                 AyahMirrorAttribution.notice,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -1051,7 +1049,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 ),
               ),
               const SizedBox(height: 6),
-              const SelectableText(
+              SelectableText(
                 '${AyahMirrorAttribution.sourceUrl} · '
                 'الترخيص ${AyahMirrorAttribution.licenseName}: '
                 '${AyahMirrorAttribution.licenseUrl}',
@@ -1069,7 +1067,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosque,
-                    side: const BorderSide(color: AppColors.mosque, width: 1.4),
+                    side: BorderSide(color: AppColors.mosque, width: 1.4),
                     textStyle: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 17,
@@ -1125,7 +1123,7 @@ class _ChoiceChip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (selected) ...[
-                  const HamishIconView(
+                  HamishIconView(
                     icon: HamishIcon.check,
                     size: 20,
                     color: AppColors.paper,

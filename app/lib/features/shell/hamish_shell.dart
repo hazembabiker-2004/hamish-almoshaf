@@ -672,7 +672,7 @@ class _OverlayBackBar extends StatelessWidget {
                   border: Border.all(color: AppColors.goldDark),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     HamishIconView(
@@ -681,7 +681,7 @@ class _OverlayBackBar extends StatelessWidget {
                       size: 24,
                       color: AppColors.mosque,
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         'رجوع',

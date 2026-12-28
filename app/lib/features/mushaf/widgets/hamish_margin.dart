@@ -20,7 +20,7 @@ class SampleTag extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
           fontSize: 14,
           fontWeight: FontWeight.w700,
@@ -62,7 +62,7 @@ class SectionTitle extends StatelessWidget {
                   header: true,
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -73,7 +73,7 @@ class SectionTitle extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 14,
                       height: 1.5,
@@ -128,9 +128,9 @@ class MarginFrame extends StatelessWidget {
                 width: narrow ? 26 : 36,
                 child: Stack(
                   children: [
-                    const Positioned.fill(
-                      child: const CustomPaint(
-                        painter: const _MarginStarsPainter(
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _MarginStarsPainter(
                           color: AppColors.goldDark,
                         ),
                       ),
@@ -150,7 +150,7 @@ class MarginFrame extends StatelessWidget {
                                 marginLabel!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'IBMPlexSansArabic',
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,

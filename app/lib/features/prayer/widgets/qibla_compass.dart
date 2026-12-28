@@ -143,7 +143,7 @@ class _CompassPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',
           fontSize: 14,
           fontWeight: FontWeight.w800,

@@ -202,13 +202,13 @@ class _HeroSlideState extends State<HeroSlide> {
           child: Text(
             reciter.name,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Amiri',
               fontSize: 37,
               height: 1.35,
               fontWeight: FontWeight.w700,
               color: AppColors.mosqueDark,
-              shadows: <Shadow>[
+              shadows: const <Shadow>[
                 Shadow(color: Colors.white, blurRadius: 18),
                 Shadow(color: Colors.white, blurRadius: 34),
               ],

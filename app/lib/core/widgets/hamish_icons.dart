@@ -37,13 +37,13 @@ class HamishIconView extends StatelessWidget {
     required this.icon,
     super.key,
     this.size = 24,
-    this.color = AppColors.mosqueDark,
+    this.color,
     this.flipHorizontal = false,
   });
 
   final HamishIcon icon;
   final double size;
-  final Color color;
+  final Color? color;
   final bool flipHorizontal;
 
   @override
@@ -53,7 +53,8 @@ class HamishIconView extends StatelessWidget {
     final double effective = size * 1.25 < 26 ? 26 : size * 1.25;
     final Widget iconPaint = CustomPaint(
       size: Size.square(effective),
-      painter: _HamishIconPainter(icon: icon, color: color),
+      painter:
+          _HamishIconPainter(icon: icon, color: color ?? AppColors.mosqueDark),
     );
     return ExcludeSemantics(
       child: flipHorizontal
