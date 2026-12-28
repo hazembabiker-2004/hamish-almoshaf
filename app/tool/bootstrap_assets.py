@@ -93,7 +93,7 @@ def fetch_fonts() -> None:
             drop_tables=["DSIG"],
         )
         subsetter = subset.Subsetter(options=options)
-        subsetter.populate(unicodes=unicodes)
+        subsetter.populate(unicodes=subset.parse_unicodes(unicodes))
         subsetter.subset(font)
         out = FONTS_DIR / local_name
         font.save(out)
