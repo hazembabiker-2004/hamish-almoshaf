@@ -5,25 +5,31 @@ workflow في `.github/workflows/build-apk.yml` يبني APK وAAB موقعين
 في GitHub Release دائم عند وسم `v*` أو تشغيل يدوي بوسم. لا سر ولا
 مفتاح ولا ملف Firebase في المستودع العام أبداً.
 
-## خطوات حازم وحده من واجهة GitHub
+## الحالة المتحققة 2026-12-29
 
-1. منح صلاحية workflows: افتح المستودع ثم Settings ثم Actions ثم
-   General واختر Read and write permissions واحفظ. وإن منع دفع ملف
-   workflow من Muse لصلاحية تطبيق GitHub، أنشئ الملف بنفسك من
-   واجهة GitHub: Add file ثم Create new file واكتب المسار
-   `.github/workflows/build-apk.yml` والصق محتوى الملف المحلي نفسه.
-2. إضافة الأسرار: Settings ثم Secrets and variables ثم Actions ثم
-   New repository secret، وأضف:
-   - `RELEASE_KEYSTORE_BASE64`: ملف مفتاح الإصدار مشفراً base64.
-   - `RELEASE_STORE_PASSWORD`: كلمة سر المخزن.
-   - `RELEASE_KEY_ALIAS`: اسم المفتاح.
-   - `RELEASE_KEY_PASSWORD`: كلمة سر المفتاح.
-   - `GOOGLE_SERVICES_JSON_BASE64`: ملف google-services.json مشفراً
-     base64 لتفعيل Firebase في بناء Actions.
-   لا ترسل أياً منها في المحادثة ولا تضعها في ملف بالمستودع.
-3. التشغيل: تبويب Actions ثم workflow البناء ثم Run workflow،
-   واكتب وسم إصدار مثل `v0.1.0` إن أردت Release دائماً.
-4. التنزيل: من صفحة التشغيل قسم Artifacts، أو من Releases عند
-   نشر وسم، وطابق حجم APK وبصمته في ملخص التشغيل.
-
-لا يعد CI عاملاً قبل أول تشغيل أخضر فعلي وتنزيل متحقق منه.
+- صلاحيات حازم وصلت Secure Vault كموصل `custom.hamish-github-actions`
+  واستعملت بلا كشف أي سر؛ الأسرار الخمسة (`RELEASE_KEYSTORE_BASE64`
+  و`RELEASE_STORE_PASSWORD` و`RELEASE_KEY_ALIAS` و`RELEASE_KEY_PASSWORD`
+  و`GOOGLE_SERVICES_JSON_BASE64`) وضعت مشفرة في GitHub Secrets من
+  الملفات الخاصة محلياً بلا طباعة قيم.
+- أول تشغيل أخضر كامل: 52398366773
+  https://github.com/hazembabiker-2004/hamish-almoshaf/actions/runs/52398366773
+  تحليل صفر واختبارات (عدا اللقطات الذهبية المحلية) وبناء APK/AAB
+  وقياس حجم وartifact وRelease.
+- Release دائم v0.1.2:
+  https://github.com/hazembabiker-2004/hamish-almoshaf/releases/tag/v0.1.2
+  APK arm64 ‏23,074,192 بايت SHA-256
+  `8e02daef4e2fe45f72b8ca52e1d0c9f0e990f966300fcd68781970b9784a3531`
+  موقع بشهادة CN=Hamish Al-Mushaf ومتحقق بعد التنزيل، وAAB
+  ‏60,091,964 بايت.
+- Release دائم v0.1.3 تشخيصي آمن بعد انهيار إقلاع 0.1.2 على
+  جهاز حازم: https://github.com/hazembabiker-2004/hamish-almoshaf/releases/tag/v0.1.3
+  بلا R8 وبلا Firebase ومكتبات أصلية مضغوطة تستخرج عند
+  التثبيت، APK arm64 ‏14,748,604 بايت SHA-256
+  `de6fd528e1c7c0dc444b826f58e36b5a0c77a19702dc7babfadd03fce4e9946b`
+  موقع بمفتاح الإصدار نفسه ومتحقق بعد التنزيل، وتشغيل أخضر
+  52404131681. يثبت فوق 0.1.2 مباشرة بلا حذف. يعاد R8 وحده
+  ثم Firebase وحده بعد ثبوت الفتح على الجهاز.
+- التنزيل الدائم من Releases؛ artifact كل تشغيل من صفحة التشغيل.
+  تشغيل يدوي جديد: Actions ثم workflow ثم Run workflow ووسم إصدار
+  إن أريد Release.
