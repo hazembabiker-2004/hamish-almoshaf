@@ -39,6 +39,7 @@ void main() {
     test('تخطي الاختياري يقدم الخطوة، والإلزامي الناقص يمنع البدء', () {
       final status = statusOf(<FocusPermission>{
         FocusPermission.usageAccess,
+        FocusPermission.windowGuard,
         FocusPermission.doNotDisturb,
         FocusPermission.notifications,
         FocusPermission.exactAlarms,
@@ -56,6 +57,7 @@ void main() {
         FocusPermission.overlay,
       });
       const skipped = <FocusPermission>{
+        FocusPermission.windowGuard,
         FocusPermission.doNotDisturb,
         FocusPermission.notifications,
         FocusPermission.exactAlarms,
@@ -181,6 +183,7 @@ void main() {
           'getPermissionStatus' => <String, bool>{
               'usageAccess': true,
               'overlay': true,
+              'windowGuard': true,
               'doNotDisturb': false,
               'notifications': true,
               'exactAlarms': false,

@@ -61,7 +61,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.text('فهرس السور').first);
+      await tester.tap(find.textContaining('فهرس السور').first);
       await tester.pump();
       expect(find.text('البقرة'), findsOneWidget);
       expect(find.textContaining('286 آية · مدنية'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.text('فهرس السور').first);
+      await tester.tap(find.textContaining('فهرس السور').first);
       await tester.pump();
       await tester.tap(find.text('بحث في الآيات'));
       await tester.pump();
@@ -164,11 +164,15 @@ void main() {
       await pumpScreen(
         tester,
         MushafScreen(
-          repository: FakeQuranRepository(failSurahsTimes: 1),
+          // ثلاث هفوات تستنفد التعافي التلقائي، ثم تظهر
+          // إعادة المحاولة اليدوية وتنجح.
+          repository: FakeQuranRepository(failSurahsTimes: 3),
           userRepository: FakeUserRepository(),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('إعادة المحاولة'), findsOneWidget);
       await tester.tap(find.text('إعادة المحاولة'));
       await tester.pump();

@@ -236,7 +236,11 @@ class FakeUserRepository implements UserRepository {
   Future<LastPosition?> lastPosition() async => _lastPosition;
 
   @override
-  Future<void> saveLastPosition({required int ayahId, int? page}) async {
+  Future<void> saveLastPosition({
+    required int ayahId,
+    int? page,
+    DateTime? updatedAt,
+  }) async {
     savedAyahId = ayahId;
     savedPage = page;
     _lastPosition = LastPosition(
@@ -255,6 +259,25 @@ class FakeUserRepository implements UserRepository {
 
   @override
   Future<ReadingProgress?> readingProgressFor(String day) async => null;
+
+  @override
+  Future<List<ReadingProgress>> allReadingProgress() async =>
+      const <ReadingProgress>[];
+
+  @override
+  Future<void> setReadingProgress(ReadingProgress progress) async {}
+
+  @override
+  Future<void> replaceBookmarks(List<Bookmark> bookmarks) async {
+    bookmarkedIds
+      ..clear()
+      ..addAll(bookmarks.map((Bookmark b) => b.ayahId));
+  }
+
+  @override
+  Future<void> clearLastPosition() async {
+    _lastPosition = null;
+  }
 
   @override
   Future<void> close() async {}

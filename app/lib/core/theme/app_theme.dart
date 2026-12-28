@@ -21,7 +21,7 @@ abstract final class AppFonts {
   /// (1.4–1.55 سابقاً) تضغط صندوق السطر وتعرّض الذيول للقصّ عند
   /// أي Clip أو تداخل مع السطر التالي، لذا 1.75 مع توزيع قيادة
   /// متساوٍ يعطي فوق الحبر وتحته هامشاً مريحاً دون فراغ مفرط.
-  static const double ruqaaNameLineHeight = 1.75;
+  static const double ruqaaNameLineHeight = 1.95;
 
   /// أسلوب اسم التطبيق بالرقعة في مواضعه كلها (إنترو، هيدر اليوم،
   /// عن التطبيق، Loading) حتى لا يختلف موضع عن آخر.
@@ -57,14 +57,14 @@ abstract final class AppFonts {
   /// الإنترو أو حدود البطاقات.
   static EdgeInsets ruqaaNamePadding(double fontSize) {
     return EdgeInsets.symmetric(
-      horizontal: fontSize * 0.08,
-      vertical: fontSize * 0.05,
+      horizontal: fontSize * 0.14,
+      vertical: fontSize * 0.22,
     );
   }
 }
 
 /// ثيم «الهامش الحيّ»: Material عربي RTL على ورق عاجي، خط كبير
-/// مريح وأهداف لمس لا تقل عن 48، بلا تدرجات ولا ظلال مبالغ فيها.
+/// مريح وأهداف لمس لا تقل عن 56 لكل الأعمار، بلا تدرجات ولا ظلال مبالغ فيها.
 abstract final class AppTheme {
   static ThemeData get light {
     const ColorScheme scheme = ColorScheme.light(
@@ -86,7 +86,7 @@ abstract final class AppTheme {
       surfaceContainerHigh: AppColors.mist,
       surfaceContainerHighest: AppColors.mist,
       outline: AppColors.gold,
-      outlineVariant: AppColors.mist,
+      outlineVariant: AppColors.gold,
       error: AppColors.clay,
       onError: AppColors.paper,
     );
@@ -182,7 +182,7 @@ abstract final class AppTheme {
       ),
       labelSmall: TextStyle(
         fontFamily: AppFonts.plexArabic,
-        fontSize: 12.5,
+        fontSize: 14,
         height: 1.5,
         fontWeight: FontWeight.w500,
         color: AppColors.ink,
@@ -219,7 +219,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.mist),
+          side: const BorderSide(color: AppColors.gold),
         ),
       ),
       dividerTheme: const DividerThemeData(
@@ -231,7 +231,7 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.mosque,
           foregroundColor: AppColors.paper,
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(56, 56),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           textStyle: const TextStyle(
             fontFamily: AppFonts.plexArabic,
@@ -246,7 +246,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.mosque,
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(56, 56),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           side: const BorderSide(color: AppColors.gold),
           textStyle: const TextStyle(
@@ -262,7 +262,7 @@ abstract final class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.mosque,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(56, 56),
           textStyle: const TextStyle(
             fontFamily: AppFonts.plexArabic,
             fontSize: 16,
@@ -273,7 +273,7 @@ abstract final class AppTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: AppColors.mosque,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(56, 56),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -292,7 +292,7 @@ abstract final class AppTheme {
           fontWeight: FontWeight.w600,
           color: AppColors.paper,
         ),
-        side: const BorderSide(color: AppColors.mist),
+        side: const BorderSide(color: AppColors.gold),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(999),
         ),
@@ -362,11 +362,11 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.mist),
+          borderSide: const BorderSide(color: AppColors.gold),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.mist),
+          borderSide: const BorderSide(color: AppColors.gold),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

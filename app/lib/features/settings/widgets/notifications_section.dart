@@ -391,7 +391,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
         OutlinedButton(
           onPressed: () => unawaited(_service.openNotificationSettings()),
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 52),
+            minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
             side: const BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
@@ -427,7 +427,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
         OutlinedButton(
           onPressed: () => unawaited(_service.openExactAlarmSettings()),
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 52),
+            minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
             side: const BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
@@ -485,7 +485,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                   enabled ? 'الحالة: مفعّلة' : 'الحالة: متوقفة',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.goldDark,
                   ),
@@ -495,11 +495,17 @@ class _NotificationsSectionState extends State<NotificationsSection>
           ),
           Semantics(
             label: '$title، ${enabled ? 'مفعّلة' : 'متوقفة'}',
-            child: Switch(
-              value: enabled,
-              onChanged: _busy ? null : onChanged,
-              activeThumbColor: AppColors.paper,
-              activeTrackColor: AppColors.mosque,
+            child: SizedBox(
+              width: 64,
+              height: 56,
+              child: Center(
+                child: Switch(
+                  value: enabled,
+                  onChanged: _busy ? null : onChanged,
+                  activeThumbColor: AppColors.paper,
+                  activeTrackColor: AppColors.mosque,
+                ),
+              ),
             ),
           ),
         ],
@@ -516,47 +522,52 @@ class _NotificationsSectionState extends State<NotificationsSection>
       padding: const EdgeInsets.only(top: 10),
       child: Semantics(
         button: true,
-        label: '$label، الوقت ${_timeLabel(time)}، اضغط لتغييره',
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.paperWarm,
-              border: Border.all(color: AppColors.gold, width: 1.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    label,
+        enabled: onTap != null,
+        label: '$label، الوقت ${_timeLabel(time)}'
+            '${onTap == null ? '، غير متاح الآن' : '، اضغط لتغييره'}',
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.paperWarm,
+                border: Border.all(color: AppColors.gold, width: 1.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _timeLabel(time),
                     style: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
+                      color: AppColors.mosqueDark,
                     ),
                   ),
-                ),
-                Text(
-                  _timeLabel(time),
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.mosqueDark,
+                  const SizedBox(width: 8),
+                  const HamishIconView(
+                    icon: HamishIcon.chevron,
+                    size: 20,
+                    color: AppColors.goldDark,
                   ),
-                ),
-                const SizedBox(width: 8),
-                const HamishIconView(
-                  icon: HamishIcon.chevron,
-                  size: 20,
-                  color: AppColors.goldDark,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -572,29 +583,49 @@ class _NotificationsSectionState extends State<NotificationsSection>
     return Semantics(
       button: true,
       selected: selected,
+      enabled: onTap != null,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 88),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 88),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paper : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (selected) ...<Widget>[
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -610,7 +641,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
         child: TextButton(
           onPressed: _busy ? null : () => unawaited(_showTest(category)),
           style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
+            minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
             textStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',

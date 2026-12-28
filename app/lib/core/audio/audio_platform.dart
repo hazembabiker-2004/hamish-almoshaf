@@ -3,7 +3,9 @@
 /// الخدمات تعتمد على هذه الواجهات فقط، فيمكن اختبار منطق الحالة
 /// والانتقال التلقائي والتنزيل بمحاكاة كاملة دون جهاز. التنفيذ
 /// الحقيقي في `method_channel_audio_platform.dart` ويقابله كود
-/// Kotlin أصلي بلا أي تبعية خارجية.
+/// Kotlin أصلي بلا أي تبعية خارجية: خدمة أمامية واحدة بمشغل
+/// واحد وإشعار تحكم، تعمل داخل التطبيق وفي الخلفية وبعد
+/// الخروج منه، وحالتها هي حالة الشاشات نفسها.
 library;
 
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
@@ -14,11 +16,18 @@ sealed class EngineEvent {
 }
 
 /// تغيّرت حالة المشغل الأصلي أو موضعه أو مدته.
+///
+/// يحمل [track] المقطع الحالي كما يعرفه الأصلي، فإذا انتقل
+/// الأصلي وحده إلى التالي أو السابق من إشعار التحكم أو سماعة
+/// الرأس تبنّت الخدمة المقطع الجديد فلا تنفصل حالة الشاشات عن
+/// حالة الخلفية أبداً.
 final class EngineStateEvent extends EngineEvent {
   const EngineStateEvent({
     required this.status,
     required this.position,
     required this.duration,
+    this.trackId,
+    this.track,
   });
 
   /// الحالة الجديدة كما يراها المشغل الأصلي.
@@ -29,13 +38,22 @@ final class EngineStateEvent extends EngineEvent {
 
   /// مدة المقطع الكلية، وصفر إن لم تعرف بعد.
   final Duration duration;
+
+  /// معرّف المقطع الحالي عند الأصلي إن أرسله.
+  final String? trackId;
+
+  /// المقطع الحالي كاملاً عند الأصلي إن أرسله، لتبنّي انتقال
+  /// الخلفية (التالي/السابق من الإشعار) في حالة واحدة.
+  final AudioTrack? track;
 }
 
-/// انتهى المقطع الحالي طبيعياً حتى آخره.
+/// انتهى المقطع الحالي طبيعياً حتى آخره، ولم ينتقل الأصلي
+/// وحده إلى مقطع تالٍ في قائمته.
 final class EngineCompletedEvent extends EngineEvent {
   const EngineCompletedEvent({
     required this.position,
     required this.duration,
+    this.trackId,
   });
 
   /// الموضع النهائي، وهو المدة عادة.
@@ -43,6 +61,9 @@ final class EngineCompletedEvent extends EngineEvent {
 
   /// مدة المقطع الكلية.
   final Duration duration;
+
+  /// معرّف المقطع المنتهي إن أرسله الأصلي.
+  final String? trackId;
 }
 
 /// تعذّر على المشغل الأصلي متابعة المقطع الحالي.
@@ -54,6 +75,16 @@ final class EngineErrorEvent extends EngineEvent {
 
   /// رمز تقني ثابت للتشخيص.
   final String? code;
+}
+
+/// طلب تحكم من خارج التطبيق (إشعار أو سماعة) لا يملك الأصلي
+/// مقطعاً له في قائمته، فتقرره الخدمة بردّ نداء التالي أو
+/// السابق أو سجل ما شغّل. [command] إما `next` أو `previous`.
+final class EngineCommandEvent extends EngineEvent {
+  const EngineCommandEvent(this.command);
+
+  /// `next` أو `previous`.
+  final String command;
 }
 
 /// عقد المشغل الأصلي: مقطع واحد في كل مرة، وأوامر مباشرة،
@@ -83,6 +114,40 @@ abstract interface class AudioEnginePlatform {
 
   /// يحرر المشغل الأصلي وموارده.
   Future<void> dispose();
+}
+
+/// عقد قائمة التشغيل عند الأصلي، فوق عقد المشغل الأساسي.
+///
+/// به يعرف الأصلي التالي والسابق فينتقل إليهما من إشعار
+/// التحكم وسماعة الرأس وعند انتهاء المقطع ولو أغلق التطبيق
+/// وخرج المستخدم منه، ثم يخبر الخدمة بالمقطع الجديد في حدث
+/// الحالة فتبقى حالة واحدة. منصة بلا هذا العقد (محاكاة
+/// الاختبارات) تعمل بالعقد الأساسي وانتقال الخدمة وحده.
+abstract interface class QueueAudioEnginePlatform extends AudioEnginePlatform {
+  /// يضبط قائمة التشغيل كاملة ويحمّل مقطع [index] منها،
+  /// ويبدأ صوته إن كان [autoplay].
+  Future<void> setQueue(
+    List<AudioTrack> tracks,
+    int index, {
+    bool autoplay = true,
+  });
+
+  /// يضبط جاري المقطع الحالي وحدهما: السابق والتالي حول
+  /// [currentId]، بلا مقاطعة ما يعمل الآن. به تسبق الخدمة
+  /// حلّ التالي والسابق وترسلهما للأصلي قبل الحاجة إليهما.
+  Future<void> setQueueContext({
+    required String currentId,
+    AudioTrack? previous,
+    AudioTrack? next,
+  });
+
+  /// المقطع التالي في قائمة الأصلي، أو طلب تحكم للخدمة إن
+  /// لم يوجد تالٍ معروف عنده.
+  Future<void> next();
+
+  /// المقطع السابق في قائمة الأصلي، أو إعادة أول الحالي إن
+  /// تجاوز موضعه ثواني، أو طلب تحكم للخدمة إن لم يوجد سابق.
+  Future<void> previous();
 }
 
 /// عقد التنزيل إلى ذاكرة الهاتف العامة الظاهرة في

@@ -11,10 +11,17 @@
          ولا يطلب عند فتح التطبيق. -->
     <uses-permission
         android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- استمرار صوت التلاوة والشاشة مطفأة ما دام التطبيق حياً. -->
+    <!-- استمرار صوت التلاوة والشاشة مطفأة وفي الخلفية. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <!-- Android 8 و9 فقط: كتابة المجلد العام Music/هامش المصحف؛
-         من Android 10 يكفي MediaStore بلا إذن كتابة. -->
+    <!-- خدمة تشغيل التلاوة الأمامية بإشعار تحكمها (تشغيل
+         وإيقاف والتالي والسابق): تعمل داخل التطبيق وبعد
+         الخروج منه، ولا تبدأ إلا بتشغيل المستخدم قارئاً. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- Android 8 و9 فقط: كتابة المجلدات العامة Music وDownload
+         وPictures تحت «هامش المصحف» (تلاوات ونسخ احتياطي وصور
+         آيات)؛ من Android 10 يكفي MediaStore بلا إذن كتابة،
+         ويطلب عند أول كتابة أو حفظ فقط لا عند فتح التطبيق. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28"/>
@@ -187,15 +194,34 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Strict focus mode: watches the foreground app during a user-started timed session and shows a full-screen focus shield over user-selected distracting apps; calls, emergency, alarms and prayer times are never blocked."/>
         </service>
-        <!-- شاشة التركيز الكاملة فوق التطبيق المحظور. -->
+        <!-- صفحة الحجب الكاملة فوق المحظور بأي طريق فتح؛
+             لا تقسم ولا تصغر فتغطي الشاشة كلها دائماً. -->
         <activity
             android:name=".focus.FocusShieldActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleInstance"
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
             android:taskAffinity="app.hamishalmushaf.quran.focus"
             android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <!-- حارس نوافذ التركيز الاختياري: يرى المحظور في
+             نصف الشاشة أو نافذة صغيرة أو من إشعار أو رابط
+             لحظة ظهوره فيغلقه بصفحة الحجب، بلا قراءة محتوى
+             أي تطبيق. يفعله المستخدم بنفسه من الإعدادات. -->
+        <service
+            android:name=".focus.FocusAccessibilityService"
+            android:exported="true"
+            android:label="@string/focus_window_guard_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/focus_accessibility_service"/>
+        </service>
         <!-- منبه انتهاء وقت التركيز يرفع الحظر وينبه ولو أغلق التطبيق. -->
         <receiver
             android:name=".focus.FocusEndReceiver"
@@ -213,6 +239,25 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <!-- تشغيل التلاوة في الخلفية: خدمة أمامية بمشغل واحد
+             وإشعار تحكم وجلسة وسائط، تبقى بعد الخروج من
+             التطبيق حتى يغلقها المستخدم من الإشعار. -->
+        <service
+            android:name=".audio.AudioPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
+        <!-- مشاركة صورة الآية: FileProvider لملف مؤقت واحد في
+             cacheDir/share_ayah فقط (res/xml/file_paths.xml)،
+             غير مصدّر ومنح القراءة مؤقت لمعرف الصورة وحده. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -33,6 +33,7 @@ class _FocusSectionState extends State<FocusSection>
   List<FocusAppInfo>? _apps;
   final Set<String> _blocked = <String>{};
   String _query = '';
+  final TextEditingController _searchController = TextEditingController();
   FocusSessionStatus _session = FocusSessionStatus.inactive;
   FocusPermissionStep? _step;
   bool _flowActive = false;
@@ -54,6 +55,7 @@ class _FocusSectionState extends State<FocusSection>
 
   @override
   void dispose() {
+    _searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
@@ -451,14 +453,20 @@ class _FocusSectionState extends State<FocusSection>
                   Semantics(
                     label: 'عدم الإزعاج أثناء التركيز، '
                         '${_doNotDisturb ? 'مفعّل' : 'متوقف'}',
-                    child: Switch(
-                      value: _doNotDisturb,
-                      onChanged: _running || _busy
-                          ? null
-                          : (bool value) =>
-                              setState(() => _doNotDisturb = value),
-                      activeThumbColor: AppColors.paper,
-                      activeTrackColor: AppColors.mosque,
+                    child: SizedBox(
+                      width: 64,
+                      height: 56,
+                      child: Center(
+                        child: Switch(
+                          value: _doNotDisturb,
+                          onChanged: _running || _busy
+                              ? null
+                              : (bool value) =>
+                                  setState(() => _doNotDisturb = value),
+                          activeThumbColor: AppColors.paper,
+                          activeTrackColor: AppColors.mosque,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -468,15 +476,17 @@ class _FocusSectionState extends State<FocusSection>
               if (_running) ...<Widget>[
                 Center(
                   child: Semantics(
-                    liveRegion: true,
-                    label: 'المتبقي على انتهاء التركيز $_remainingLabel',
-                    child: Text(
-                      _remainingLabel,
-                      style: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 46,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.mosqueDark,
+                    label: 'المتبقي على انتهاء التركيز نحو '
+                        '${(_session.remainingMillis / 60000).ceil()} دقيقة',
+                    child: ExcludeSemantics(
+                      child: Text(
+                        _remainingLabel,
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 46,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosqueDark,
+                        ),
                       ),
                     ),
                   ),
@@ -495,8 +505,8 @@ class _FocusSectionState extends State<FocusSection>
                   ),
                 ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  height: 56,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
                   child: OutlinedButton(
                     onPressed: _busy ? null : () => unawaited(_stopSession()),
                     style: OutlinedButton.styleFrom(
@@ -512,8 +522,8 @@ class _FocusSectionState extends State<FocusSection>
                   ),
                 ),
               ] else if (_step == null)
-                SizedBox(
-                  height: 56,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
                   child: FilledButton(
                     onPressed: _busy || _blocked.isEmpty
                         ? null
@@ -574,7 +584,7 @@ class _FocusSectionState extends State<FocusSection>
         OutlinedButton(
           onPressed: () => unawaited(_load()),
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 52),
+            minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
             side: const BorderSide(color: AppColors.mosque, width: 1.4),
             textStyle: const TextStyle(
@@ -590,6 +600,7 @@ class _FocusSectionState extends State<FocusSection>
     final List<FocusAppInfo> visible = _visibleApps;
     return <Widget>[
       TextField(
+        controller: _searchController,
         onChanged: (String value) => setState(() => _query = value),
         textInputAction: TextInputAction.search,
         style: const TextStyle(
@@ -598,6 +609,7 @@ class _FocusSectionState extends State<FocusSection>
           color: AppColors.ink,
         ),
         decoration: InputDecoration(
+          labelText: 'بحث في التطبيقات',
           hintText: 'ابحث عن تطبيق باسمه',
           hintStyle: const TextStyle(
             fontFamily: 'IBMPlexSansArabic',
@@ -622,6 +634,32 @@ class _FocusSectionState extends State<FocusSection>
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: AppColors.mosque, width: 1.6),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: OutlinedButton(
+          onPressed: _query.trim().isEmpty
+              ? null
+              : () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
+          child: const Text('امسح بحث التطبيقات'),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          'التطبيقات المطابقة الآن ${visible.length} تطبيقاً.',
+          style: const TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppColors.goldDark,
           ),
         ),
       ),
@@ -731,8 +769,8 @@ class _FocusSectionState extends State<FocusSection>
               ),
             ),
             const SizedBox(height: 14),
-            SizedBox(
-              height: 56,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: FilledButton(
                 onPressed: _busy ? null : () => unawaited(_openStepSettings()),
                 style: FilledButton.styleFrom(
@@ -748,8 +786,8 @@ class _FocusSectionState extends State<FocusSection>
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              height: 52,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: OutlinedButton(
                 onPressed: _busy ? null : () => unawaited(_advanceFlow()),
                 style: OutlinedButton.styleFrom(
@@ -766,8 +804,8 @@ class _FocusSectionState extends State<FocusSection>
             ),
             if (step.canSkip) ...<Widget>[
               const SizedBox(height: 10),
-              SizedBox(
-                height: 52,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
                 child: TextButton(
                   onPressed: _busy ? null : () => unawaited(_skipStep()),
                   style: TextButton.styleFrom(
@@ -782,8 +820,8 @@ class _FocusSectionState extends State<FocusSection>
                 ),
               ),
             ],
-            SizedBox(
-              height: 52,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: TextButton(
                 onPressed: _busy ? null : _cancelFlow,
                 style: TextButton.styleFrom(
@@ -821,29 +859,49 @@ class _FocusChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      enabled: onTap != null,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paper : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (selected) ...<Widget>[
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -870,80 +928,87 @@ class _BlockedRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      button: !neverBlocked,
+      button: true,
       selected: blocked,
+      enabled: onTap != null,
       label: neverBlocked
-          ? '$label، $detail'
-          : blocked
-              ? '$label، محجوب أثناء التركيز'
-              : '$label، غير محجوب',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: blocked ? AppColors.mist : AppColors.paperWarm,
-            border: Border.all(
-              color: blocked ? AppColors.mosque : AppColors.gold,
-              width: blocked ? 1.6 : 1.2,
+          ? '$label، $detail، لا يحجب أبداً'
+          : onTap == null
+              ? '$label، ${blocked ? 'محجوب' : 'غير محجوب'}، '
+                  'لا يغيّر أثناء التركيز'
+              : blocked
+                  ? '$label، محجوب أثناء التركيز'
+                  : '$label، غير محجوب',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: blocked ? AppColors.mist : AppColors.paperWarm,
+              border: Border.all(
+                color: blocked ? AppColors.mosque : AppColors.gold,
+                width: blocked ? 1.6 : 1.2,
+              ),
+              borderRadius: BorderRadius.circular(12),
             ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: <Widget>[
-              HamishIconView(
-                icon: blocked ? HamishIcon.check : HamishIcon.star,
-                size: 26,
-                color: blocked ? AppColors.mosque : AppColors.goldDark,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: neverBlocked
-                            ? AppColors.ink.withValues(alpha: 0.55)
-                            : AppColors.ink,
-                      ),
-                    ),
-                    Text(
-                      detail,
-                      style: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.goldDark,
-                      ),
-                    ),
-                  ],
+            child: Row(
+              children: <Widget>[
+                HamishIconView(
+                  icon: blocked ? HamishIcon.check : HamishIcon.star,
+                  size: 26,
+                  color: blocked ? AppColors.mosque : AppColors.goldDark,
                 ),
-              ),
-              Flexible(
-                child: Text(
-                  neverBlocked
-                      ? 'لا يحجب أبداً'
-                      : blocked
-                          ? 'محجوب'
-                          : 'غير محجوب',
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.goldDark,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: neverBlocked
+                              ? AppColors.ink.withValues(alpha: 0.72)
+                              : AppColors.ink,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                Flexible(
+                  child: Text(
+                    neverBlocked
+                        ? 'لا يحجب أبداً'
+                        : blocked
+                            ? 'محجوب'
+                            : 'غير محجوب',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

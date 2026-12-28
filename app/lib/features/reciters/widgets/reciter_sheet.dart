@@ -63,17 +63,20 @@ class ReciterSheet extends StatelessWidget {
                 child: DrawnPortrait(
                   seed: reciter.portraitSeed,
                   photoAsset: reciter.photoAsset,
-                  height: 210,
+                  height: 248,
                 ),
               ),
               const SizedBox(height: 14),
-              Text(
-                reciter.name,
-                style: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
+              Semantics(
+                header: true,
+                child: Text(
+                  reciter.name,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
               Text(
@@ -191,8 +194,8 @@ class ReciterSheet extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                height: 52,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
@@ -292,16 +295,40 @@ class _SurahPlayRow extends StatelessWidget {
                 : _paused
                     ? 'استئناف سورة $name'
                     : 'تشغيل سورة $name',
-            child: InkWell(
-              onTap: onTogglePlay,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-                alignment: Alignment.center,
-                child: HamishIconView(
-                  icon: _playing ? HamishIcon.pause : HamishIcon.play,
-                  size: 28,
-                  color: AppColors.mosque,
+            onTap: onTogglePlay,
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: onTogglePlay,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 76, minHeight: 56),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      HamishIconView(
+                        icon: _playing ? HamishIcon.pause : HamishIcon.play,
+                        size: 26,
+                        color: AppColors.mosque,
+                      ),
+                      Text(
+                        _playing
+                            ? 'أوقف'
+                            : _paused
+                                ? 'استأنف'
+                                : 'شغّل',
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosqueDark,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -324,7 +351,7 @@ class _SurahPlayRow extends StatelessWidget {
                   _playStatus,
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.goldDark,
                   ),
@@ -334,45 +361,51 @@ class _SurahPlayRow extends StatelessWidget {
           ),
           Semantics(
             button: true,
+            enabled: downloadAllowed &&
+                download.status != AudioDownloadStatus.downloading &&
+                download.status != AudioDownloadStatus.downloaded,
             selected: download.status == AudioDownloadStatus.downloaded,
             label: downloadAllowed
                 ? 'تنزيل سورة $name إلى تخزين الهاتف العام'
-                : 'تنزيل سورة $name معطّل: بث فقط بانتظار إذن '
-                    'صاحب الحق',
-            child: InkWell(
-              onTap: !downloadAllowed ||
-                      download.status == AudioDownloadStatus.downloading ||
-                      download.status == AudioDownloadStatus.downloaded
-                  ? null
-                  : onDownload,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 64, minHeight: 52),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    HamishIconView(
-                      icon: download.status == AudioDownloadStatus.downloaded
-                          ? HamishIcon.check
-                          : HamishIcon.download,
-                      size: 24,
-                      color: downloadAllowed
-                          ? AppColors.mosque
-                          : AppColors.goldDark,
-                    ),
-                    Text(
-                      _downloadLabel,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.goldDark,
+                : 'تنزيل سورة $name معطّل: بث فقط، لا تنزيل '
+                    'بانتظار إذن صاحب الحق',
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: !downloadAllowed ||
+                        download.status == AudioDownloadStatus.downloading ||
+                        download.status == AudioDownloadStatus.downloaded
+                    ? null
+                    : onDownload,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints:
+                      const BoxConstraints(minWidth: 76, minHeight: 56),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      HamishIconView(
+                        icon: download.status == AudioDownloadStatus.downloaded
+                            ? HamishIcon.check
+                            : HamishIcon.download,
+                        size: 24,
+                        color: downloadAllowed
+                            ? AppColors.mosque
+                            : AppColors.goldDark,
                       ),
-                    ),
-                  ],
+                      Text(
+                        _downloadLabel,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

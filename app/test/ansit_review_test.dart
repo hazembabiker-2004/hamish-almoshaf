@@ -68,6 +68,14 @@ void main() {
       SettingsScreen(onBack: () {}),
       disableAnimations: true,
     );
+    // قسم الودجتات مطوي لتفتح الإعدادات أسرع؛ يفتح أولاً.
+    await tester.scrollUntilVisible(
+      find.text('الودجتات على شاشتك'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('الودجتات على شاشتك'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.scrollUntilVisible(
       find.text('الـWidgets على شاشتك الرئيسية'),
       300,
@@ -113,7 +121,12 @@ void main() {
   testWidgets('أهداف لمس أدوات المصحف لا تقل عن 56', (tester) async {
     await pumpScreen(tester, _mushaf(), disableAnimations: true);
     await tester.pump(const Duration(milliseconds: 300));
-    for (final label in ['تفسير', 'الآية التالية', 'الصفحة', 'فهرس السور']) {
+    for (final label in [
+      'تفسير',
+      'الآية التالية',
+      'الصفحة',
+      'فهرس السور والبحث'
+    ]) {
       final size = tester.getSize(
         find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
       );
@@ -197,12 +210,22 @@ void main() {
     await tester.tap(find.text('٤×٤').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.textContaining('الصلوات الخمس'), findsWidgets);
-    // خطوة الإضافة صادقة بحدود أندرويد، بلا وعد كاذب.
-    await tester.tap(find.text('كيف أضيفه إلى شاشتي؟').first);
-    await tester.pump(const Duration(milliseconds: 400));
+    // زر إضافة مباشر، وبلا قناة هاتف في الاختبار تظهر
+    // خطوات الإضافة اليدوية البسيطة احتياطاً.
+    await tester.ensureVisible(find.text('أضف إلى شاشتي').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.text('أضف إلى شاشتي').first,
+            matching: find.byType(FilledButton),
+          )
+          .first,
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     expect(find.textContaining('اضغط مطولاً'), findsOneWidget);
-    expect(find.textContaining('لا عدّ ثوانٍ حيّاً'), findsWidgets);
-    expect(find.textContaining('شاشة القفل'), findsWidgets);
+    expect(find.textContaining('تتحدث الودجتات'), findsWidgets);
   });
 
   testWidgets('لا كلمات محظورة في حدود المراجعة', (tester) async {

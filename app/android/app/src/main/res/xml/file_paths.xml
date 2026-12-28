@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- مسارات FileProvider لمشاركة صورة الآية وحدها: مجلد مؤقت
+     خاص بالتطبيق داخل cacheDir، لا ذاكرة عامة ولا ملفات أخرى
+     تصل إليها أي مشاركة (lib/features/share_ayah/CONTRACT.md). -->
+<paths>
+    <cache-path name="share_ayah" path="share_ayah/"/>
+</paths>

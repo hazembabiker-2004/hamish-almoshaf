@@ -1,8 +1,11 @@
 /// تنفيذ عقود المنصة عبر قنوات Flutter الأصلية.
 ///
-/// يقابل هذا الملف كود Kotlin في MainActivity.kt: مشغل MediaPlayer
-/// أصلي وتنزيل إلى MediaStore أو المجلد العام على الأقدم. بلا أي
-/// حزمة خارجية، حماية لسقف حجم التطبيق وبناء APK اليدوي.
+/// يقابل هذا الملف كود Kotlin في حزمة audio: خدمة أمامية
+/// واحدة بمشغل MediaPlayer واحد وإشعار تحكم (تشغيل وإيقاف
+/// والتالي والسابق) يعمل داخل التطبيق وفي الخلفية وبعد الخروج
+/// منه، وتنزيل إلى MediaStore أو المجلد العام على الأقدم.
+/// بلا أي حزمة خارجية، حماية لسقف حجم التطبيق وبناء APK
+/// اليدوي.
 library;
 
 import 'package:flutter/services.dart';
@@ -76,6 +79,62 @@ DownloadedAudioFile _fileFromMap(Map<String, Object?> map) {
   );
 }
 
+/// مقطع كما يعبر القناة إلى الأصلي وكما يعود منه في أحداث
+/// الحالة، بكل ما يحتاجه إشعار التحكم وقائمة الخلفية: العنوان
+/// والقارئ والسورة والآية وقص الآية الحية وترويسات المصدر.
+Map<String, Object?> _trackToMap(AudioTrack track) {
+  return <String, Object?>{
+    'id': track.id,
+    'kind': track.kind.name,
+    'uri': track.uri,
+    'title': track.title,
+    'reciterName': track.reciterName,
+    'surahNumber': track.surahNumber,
+    'ayahNumber': track.ayahNumber,
+    'headers': track.headers,
+    'clipStartMs': track.clipStart?.inMilliseconds,
+    'clipEndMs': track.clipEnd?.inMilliseconds,
+  };
+}
+
+AudioTrack? _trackFromMap(Object? raw) {
+  if (raw == null) {
+    return null;
+  }
+  final Map<String, Object?> map = _asMap(raw);
+  final String id = _asString(map['id']);
+  final String uri = _asString(map['uri']);
+  if (id.isEmpty || uri.isEmpty) {
+    return null;
+  }
+  final Object? clipStartRaw = map['clipStartMs'];
+  final Object? clipEndRaw = map['clipEndMs'];
+  final Object? headersRaw = map['headers'];
+  return AudioTrack(
+    id: id,
+    title: _asString(map['title']),
+    uri: uri,
+    kind: _kindFromName(_asString(map['kind'])),
+    reciterName:
+        map['reciterName'] is String ? map['reciterName']! as String : null,
+    surahNumber:
+        map['surahNumber'] is num ? (map['surahNumber']! as num).toInt() : null,
+    ayahNumber:
+        map['ayahNumber'] is num ? (map['ayahNumber']! as num).toInt() : null,
+    headers: headersRaw is Map<Object?, Object?>
+        ? headersRaw.map(
+            (Object? key, Object? value) =>
+                MapEntry<String, String>(key.toString(), value.toString()),
+          )
+        : const <String, String>{},
+    clipStart: clipStartRaw is num
+        ? Duration(milliseconds: clipStartRaw.toInt())
+        : null,
+    clipEnd:
+        clipEndRaw is num ? Duration(milliseconds: clipEndRaw.toInt()) : null,
+  );
+}
+
 AudioException _exceptionFromPlatform(PlatformException error) {
   final String message = switch (error.code) {
     'cancelled' => 'ألغي التنزيل.',
@@ -101,8 +160,10 @@ Future<T> _guard<T>(Future<T> Function() action) async {
   }
 }
 
-/// مشغل MediaPlayer الأصلي عبر قناتي أوامر وأحداث.
-final class MethodChannelAudioEnginePlatform implements AudioEnginePlatform {
+/// مشغل الخدمة الأمامية الأصلي عبر قناتي أوامر وأحداث،
+/// بقائمته التي يعرف بها التالي والسابق في الخلفية.
+final class MethodChannelAudioEnginePlatform
+    implements QueueAudioEnginePlatform {
   /// ينشئ التنفيذ بقنواته الافتراضية، أو بقنوات محقونة للاختبار.
   MethodChannelAudioEnginePlatform({
     MethodChannel? methodChannel,
@@ -127,7 +188,11 @@ final class MethodChannelAudioEnginePlatform implements AudioEnginePlatform {
       'completed' => EngineCompletedEvent(
           position: position,
           duration: duration,
+          trackId: _asString(map['trackId']).isEmpty
+              ? null
+              : _asString(map['trackId']),
         ),
+      'command' => EngineCommandEvent(_asString(map['command'])),
       'error' => EngineErrorEvent(
           message: 'تعذّر تشغيل التلاوة، حاول مرة أخرى.',
           code: _asString(map['code']).isEmpty
@@ -138,6 +203,10 @@ final class MethodChannelAudioEnginePlatform implements AudioEnginePlatform {
           status: _statusFromName(_asString(map['status'])),
           position: position,
           duration: duration,
+          trackId: _asString(map['trackId']).isEmpty
+              ? null
+              : _asString(map['trackId']),
+          track: _trackFromMap(map['track']),
         ),
     };
   }
@@ -145,17 +214,53 @@ final class MethodChannelAudioEnginePlatform implements AudioEnginePlatform {
   @override
   Future<void> load(AudioTrack track) {
     return _guard<void>(() async {
-      await _methods.invokeMethod<void>('load', <String, Object?>{
-        'kind': track.kind.name,
-        'uri': track.uri,
-        'title': track.title,
-        'headers': track.headers,
-        // قص الآية الحية بمواضع مطلقة داخل ملف السورة، أو
-        // غائبان لتشغيل الملف كله؛ يقفز الأصلي للبداية ويقف
-        // عند النهاية ويرسل انتهاء المقطع.
-        'clipStartMs': track.clipStart?.inMilliseconds,
-        'clipEndMs': track.clipEnd?.inMilliseconds,
+      await _methods.invokeMethod<void>('load', _trackToMap(track));
+    });
+  }
+
+  @override
+  Future<void> setQueue(
+    List<AudioTrack> tracks,
+    int index, {
+    bool autoplay = true,
+  }) {
+    return _guard<void>(() async {
+      await _methods.invokeMethod<void>('setQueue', <String, Object?>{
+        'tracks': <Map<String, Object?>>[
+          for (final AudioTrack track in tracks) _trackToMap(track),
+        ],
+        'index': index,
+        'autoplay': autoplay,
       });
+    });
+  }
+
+  @override
+  Future<void> setQueueContext({
+    required String currentId,
+    AudioTrack? previous,
+    AudioTrack? next,
+  }) {
+    return _guard<void>(() async {
+      await _methods.invokeMethod<void>('setQueueContext', <String, Object?>{
+        'currentId': currentId,
+        'previous': previous == null ? null : _trackToMap(previous),
+        'next': next == null ? null : _trackToMap(next),
+      });
+    });
+  }
+
+  @override
+  Future<void> next() {
+    return _guard<void>(() async {
+      await _methods.invokeMethod<void>('next');
+    });
+  }
+
+  @override
+  Future<void> previous() {
+    return _guard<void>(() async {
+      await _methods.invokeMethod<void>('previous');
     });
   }
 

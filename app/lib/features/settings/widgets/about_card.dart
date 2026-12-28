@@ -24,18 +24,14 @@ class AboutCard extends StatelessWidget {
                 color: AppColors.mosque,
               ),
               const SizedBox(height: 8),
-              // FittedBox يبقي الاسم سطراً واحداً كاملاً داخل الإطار
-              // عند 280 وخط نظام 200%، بدل التفافه سطرين.
-              FittedBox(
-                fit: BoxFit.scaleDown,
+              // الاسم يلتف عند خط النظام المكبر ولا يصغّر قسراً.
+              Semantics(
+                header: true,
                 child: Padding(
                   padding: AppFonts.ruqaaNamePadding(44),
                   child: Text(
                     'هامش المصحف',
                     textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
                     style: AppFonts.ruqaaNameStyle(fontSize: 44),
                     strutStyle: AppFonts.ruqaaNameStrut(44),
                   ),

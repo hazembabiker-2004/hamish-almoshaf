@@ -70,6 +70,9 @@ enum AppPermission {
   /// تركيز صارم: الظهور فوق التطبيقات.
   focusOverlay,
 
+  /// تركيز صارم: مراقبة فتح التطبيقات المحجوبة.
+  focusWindowGuard,
+
   /// تركيز صارم: عدم الإزعاج.
   focusDoNotDisturb,
 
@@ -93,6 +96,7 @@ extension AppPermissionId on AppPermission {
         AppPermission.orientationSensor => 'orientationSensor',
         AppPermission.focusUsageAccess => FocusPermission.usageAccess.id,
         AppPermission.focusOverlay => FocusPermission.overlay.id,
+        AppPermission.focusWindowGuard => FocusPermission.windowGuard.id,
         AppPermission.focusDoNotDisturb => FocusPermission.doNotDisturb.id,
         AppPermission.focusNotifications => FocusPermission.notifications.id,
         AppPermission.focusExactAlarms => FocusPermission.exactAlarms.id,
@@ -103,6 +107,7 @@ extension AppPermissionId on AppPermission {
   FocusPermission? get focusPermission => switch (this) {
         AppPermission.focusUsageAccess => FocusPermission.usageAccess,
         AppPermission.focusOverlay => FocusPermission.overlay,
+        AppPermission.focusWindowGuard => FocusPermission.windowGuard,
         AppPermission.focusDoNotDisturb => FocusPermission.doNotDisturb,
         AppPermission.focusNotifications => FocusPermission.notifications,
         AppPermission.focusExactAlarms => FocusPermission.exactAlarms,
@@ -153,7 +158,7 @@ final class PermissionStatus {
         PermissionState.denied => 'الحالة: غير ممنوح الآن',
         PermissionState.notRequired => 'الحالة: لا يحتاج إذناً على هاتفك',
         PermissionState.unavailable => 'الحالة: غير متاح على هذا الهاتف',
-        PermissionState.unknown => 'الحالة: تعذر قراءتها من هذا البناء',
+        PermissionState.unknown => 'الحالة: تعذر قراءتها الآن',
       };
 }
 

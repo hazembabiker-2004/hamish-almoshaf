@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
@@ -30,15 +29,23 @@ class _HeroSlideState extends State<HeroSlide> {
   int _index = 0;
   Timer? _timer;
   bool _reduceMotion = false;
+  bool _accessibleNavigation = false;
+
+  /// التبديل التلقائي يعمل دائماً بالتلاشي المعتمد، ويقف فقط
+  /// مع تقليل الحركة أو التنقل الميسّر في النظام، فلا يتبدل
+  /// الاسم وحده تحت تركيز قارئ شاشة فعلي (ع-8). مجرد تفعيل
+  /// الدلالات في الجهاز لا يوقفه، فقد كان يجمّد السلايد عند
+  /// كثير من المستخدمين بلا قارئ شاشة.
+  bool get _autoAdvancePaused => _reduceMotion || _accessibleNavigation;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce != _reduceMotion) {
-      _reduceMotion = reduce;
-      _restartTimer();
-    }
+    // يبدأ المؤقت من أول مرة، ويعاد ضبطه عند تغير تقليل
+    // الحركة أو التنقل الميسّر.
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
+    _restartTimer();
   }
 
   @override
@@ -49,7 +56,7 @@ class _HeroSlideState extends State<HeroSlide> {
 
   void _restartTimer() {
     _timer?.cancel();
-    if (_reduceMotion || widget.reciters.length < 2) {
+    if (_autoAdvancePaused || widget.reciters.length < 2) {
       return;
     }
     _timer = Timer.periodic(const Duration(seconds: 4), (Timer timer) {
@@ -85,80 +92,83 @@ class _HeroSlideState extends State<HeroSlide> {
     return Semantics(
       button: true,
       label: 'الشيخ ${current.name}، اضغط لفتح القراء',
-      child: GestureDetector(
-        onTap: widget.onOpenReciters,
-        onHorizontalDragEnd: _onDragEnd,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double height = (constraints.maxWidth * 0.92).clamp(
-              300.0,
-              460.0,
-            );
-            return Container(
-              height: height,
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.gold, width: 2),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(190),
-                  bottom: Radius.circular(28),
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.mosqueDark.withValues(alpha: 0.28),
-                    blurRadius: 36,
-                    offset: const Offset(0, 18),
+      onTap: widget.onOpenReciters,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: widget.onOpenReciters,
+          onHorizontalDragEnd: _onDragEnd,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double height = (constraints.maxWidth * 0.92).clamp(
+                300.0,
+                460.0,
+              );
+              return Container(
+                height: height,
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.gold, width: 2),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(190),
+                    bottom: Radius.circular(28),
                   ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(188),
-                  bottom: Radius.circular(26),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    AnimatedSwitcher(
-                      duration: _reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 900),
-                      switchInCurve: Curves.easeInOut,
-                      switchOutCurve: Curves.easeInOut,
-                      layoutBuilder:
-                          (Widget? currentChild, List<Widget> previous) {
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: <Widget>[
-                            ...previous,
-                            if (currentChild != null) currentChild,
-                          ],
-                        );
-                      },
-                      child: _layer(current),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: AppColors.mosqueDark.withValues(alpha: 0.28),
+                      blurRadius: 36,
+                      offset: const Offset(0, 18),
                     ),
-                    // إطار داخلي رقيق كالنموذج المعتمد.
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Container(
-                          margin: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.55),
-                              width: 1.5,
-                            ),
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(180),
-                              bottom: Radius.circular(20),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(188),
+                    bottom: Radius.circular(26),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      AnimatedSwitcher(
+                        duration: _reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 900),
+                        switchInCurve: Curves.easeInOut,
+                        switchOutCurve: Curves.easeInOut,
+                        layoutBuilder:
+                            (Widget? currentChild, List<Widget> previous) {
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              ...previous,
+                              if (currentChild != null) currentChild,
+                            ],
+                          );
+                        },
+                        child: _layer(current),
+                      ),
+                      // إطار داخلي رقيق كالنموذج المعتمد.
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Container(
+                            margin: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                width: 1.5,
+                              ),
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(180),
+                                bottom: Radius.circular(20),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

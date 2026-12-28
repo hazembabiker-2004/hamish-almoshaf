@@ -1,26 +1,76 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
-import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
-import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/mushaf/tafsir_service.dart';
+import 'package:hamish_almushaf/features/reciters/qurancom_data.dart';
 
-/// لوح تفسير سفلي ينزلق من الأسفل فوق الصفحة.
-/// الآية المعروضة بنصها العثماني الحرفي من بيانات المصحف،
-/// والشرح ما زال نموذجاً موسوماً حتى يدخل التفسير المراجع المعتمد.
-class TafsirSheet extends StatelessWidget {
+/// لوح تفسير سفلي: تفسير الآية آية آية من Quran.com عند
+/// فتحه بطلب المستخدم، باختيار من التفاسير العربية السبعة،
+/// ونسبة المصدر مكتوبة. بلا إنترنت رسالة بسيطة وزر إعادة،
+/// والمصحف نفسه يعمل كاملاً دون هذا اللوح.
+class TafsirSheet extends StatefulWidget {
   const TafsirSheet({
     super.key,
     required this.surah,
     required this.ayah,
+    this.service,
   });
 
   final Surah surah;
   final Ayah ayah;
 
+  /// خدمة التفسير؛ تمرر وهمية في الاختبارات.
+  final TafsirService? service;
+
+  @override
+  State<TafsirSheet> createState() => _TafsirSheetState();
+}
+
+class _TafsirSheetState extends State<TafsirSheet> {
+  late final TafsirService _service = widget.service ?? TafsirService();
+  TafsirChoice _choice = kArabicTafsirs.first;
+  String? _text;
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final String text = await _service.ayahTafsir(
+        _choice.id,
+        widget.surah.id,
+        widget.ayah.ayahNo,
+      );
+      if (mounted) {
+        setState(() {
+          _text = text;
+          _loading = false;
+        });
+      }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tafsir =
-        kTafsirSample['${surah.id}:${ayah.ayahNo}'] ?? kTafsirSampleFallback;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -43,21 +93,17 @@ class TafsirSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'تفسير الآية ${ayah.ayahNo} من سورة ${surah.nameAr}',
-                      style: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                      ),
-                    ),
+              Semantics(
+                header: true,
+                child: Text(
+                  'تفسير الآية ${widget.ayah.ayahNo} من سورة ${widget.surah.nameAr}',
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
                   ),
-                  const SampleTag(),
-                ],
+                ),
               ),
               const SizedBox(height: 12),
               Container(
@@ -68,7 +114,7 @@ class TafsirSheet extends StatelessWidget {
                   border: Border.all(color: AppColors.gold),
                 ),
                 child: Text(
-                  ayah.textUthmani,
+                  widget.ayah.textUthmani,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Amiri',
@@ -79,28 +125,149 @@ class TafsirSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final TafsirChoice choice in kArabicTafsirs)
+                    Semantics(
+                      button: true,
+                      selected: _choice.id == choice.id,
+                      label: '${choice.nameAr}، ${choice.authorAr}'
+                          '${_choice.id == choice.id ? '، مختار' : ''}',
+                      onTap: () {
+                        setState(() => _choice = choice);
+                        unawaited(_load());
+                      },
+                      child: ExcludeSemantics(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() => _choice = choice);
+                            unawaited(_load());
+                          },
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _choice.id == choice.id
+                                  ? AppColors.mosque
+                                  : AppColors.paperWarm,
+                              border: Border.all(
+                                color: _choice.id == choice.id
+                                    ? AppColors.mosqueDark
+                                    : AppColors.goldDark,
+                                width: 1.2,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_choice.id == choice.id) ...[
+                                  const HamishIconView(
+                                    icon: HamishIcon.check,
+                                    size: 20,
+                                    color: AppColors.paper,
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    choice.nameAr,
+                                    style: TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 15,
+                                      fontWeight: _choice.id == choice.id
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: _choice.id == choice.id
+                                          ? AppColors.paper
+                                          : AppColors.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (_loading)
+                const Text(
+                  'جارٍ جلب التفسير، لحظة هادئة…',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                )
+              else if (_failed) ...[
+                const Text(
+                  'تعذر جلب التفسير الآن. '
+                  'تحقق من اتصالك وحاول مرة أخرى.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    height: 1.7,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton(
+                    onPressed: () => unawaited(_load()),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.mosque,
+                      side: const BorderSide(
+                        color: AppColors.mosque,
+                        width: 1.4,
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('حاول جلب التفسير مرة أخرى'),
+                  ),
+                ),
+              ] else
+                Text(
+                  _text ?? '',
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 17,
+                    height: 1.8,
+                    color: AppColors.ink,
+                  ),
+                ),
+              const SizedBox(height: 14),
               Text(
-                tafsir,
+                '${_choice.nameAr} · ${_choice.authorAr} · من Quran.com\n'
+                '$kQuranComAttribution',
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 17,
-                  height: 1.8,
-                  color: AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'شرح نموذج للهيكل، ويستبدل بالتفسير المراجع المعتمد في موجة المحتوى.',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 13,
+                  fontSize: 14,
+                  height: 1.6,
                   fontWeight: FontWeight.w600,
                   color: AppColors.goldDark,
                 ),
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                height: 56,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
                 child: FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
                   style: FilledButton.styleFrom(

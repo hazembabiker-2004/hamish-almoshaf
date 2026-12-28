@@ -6,11 +6,13 @@ import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/data/user_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_page.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_search.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/surah_index.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
+import 'package:hamish_almushaf/features/share_ayah/share_ayah.dart';
 
 /// شاشة المصحف مربوطة ببيانات Tanzil الحقيقية عبر عقد
 /// TANZIL_SLICE.md §9: فهرس السور كاملاً، آيات السورة بالنص العثماني
@@ -127,7 +129,10 @@ class _MushafScreenState extends State<MushafScreen>
     }
   }
 
-  Future<void> _load() async {
+  /// تحميل المصحف يتعافى وحده من تعثر عابر: ثلاث محاولات
+  /// متباعدة قليلاً قبل إظهار زر إعادة المحاولة، فلا يقف
+  /// المصحف مغلقاً عند أول هفوة تجهيز على الجهاز.
+  Future<void> _load({int attempt = 0}) async {
     final repository = _repository;
     if (repository == null) {
       setState(() {
@@ -141,36 +146,58 @@ class _MushafScreenState extends State<MushafScreen>
       _failed = false;
     });
     try {
-      final surahs = await repository.surahs();
-      final basmala = await repository.ayahByRef(1, 1);
-      final bookmarks = _userRepository == null
-          ? const <Bookmark>[]
-          : await _userRepository!.bookmarks();
-      final last = _userRepository == null
-          ? null
-          : await _userRepository!.lastPosition();
+      // الأساسي أولاً ومتوازياً: السور والبسملة. علامات المستخدم
+      // وآخر موضعه تحسين لا شرط؛ تعذرهما لا يمنع فتح المصحف.
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        repository.surahs(),
+        repository.ayahByRef(1, 1),
+      ]);
+      final surahs = results[0]! as List<Surah>;
+      final basmala = results[1]! as Ayah;
+      List<Bookmark> bookmarks = const <Bookmark>[];
+      LastPosition? last;
+      try {
+        if (_userRepository != null) {
+          bookmarks = await _userRepository!
+              .bookmarks()
+              .timeout(const Duration(seconds: 5));
+          last = await _userRepository!
+              .lastPosition()
+              .timeout(const Duration(seconds: 5));
+        }
+      } on Object {
+        bookmarks = const <Bookmark>[];
+        last = null;
+      }
 
       var surah = surahs.first;
       var selectedAyahId = surah.startAyahId;
       String? restoredNote;
       // طلب فتح صريح عند آية (ورد أو آية اليوم) يتقدم آخر موضع.
       final int? requestedAyahId = widget.initialAyahId;
-      if (requestedAyahId != null) {
-        final ayah = await repository.ayahById(requestedAyahId);
-        surah = surahs.firstWhere(
-          (item) => item.id == ayah.surahId,
-          orElse: () => surahs.first,
-        );
-        selectedAyahId = ayah.id;
-      } else if (last != null) {
-        final ayah = await repository.ayahById(last.ayahId);
-        surah = surahs.firstWhere(
-          (item) => item.id == ayah.surahId,
-          orElse: () => surahs.first,
-        );
-        selectedAyahId = ayah.id;
-        restoredNote = 'فتحنا لك آخر موضع: سورة ${surah.nameAr}، '
-            'الآية ${ayah.ayahNo}.';
+      try {
+        if (requestedAyahId != null) {
+          final ayah = await repository.ayahById(requestedAyahId);
+          surah = surahs.firstWhere(
+            (item) => item.id == ayah.surahId,
+            orElse: () => surahs.first,
+          );
+          selectedAyahId = ayah.id;
+        } else if (last != null) {
+          final ayah = await repository.ayahById(last.ayahId);
+          surah = surahs.firstWhere(
+            (item) => item.id == ayah.surahId,
+            orElse: () => surahs.first,
+          );
+          selectedAyahId = ayah.id;
+          restoredNote = 'فتحنا لك آخر موضع: سورة ${surah.nameAr}، '
+              'الآية ${ayah.ayahNo}.';
+        }
+      } on Object {
+        // موضع محفوظ تعذر فتحه: نفتح الفاتحة ولا نغلق المصحف.
+        surah = surahs.first;
+        selectedAyahId = surah.startAyahId;
+        restoredNote = null;
       }
       final ayahs = await repository.ayahsInSurah(surah.id);
       if (!mounted) return;
@@ -186,6 +213,13 @@ class _MushafScreenState extends State<MushafScreen>
       });
     } on Object {
       if (!mounted) return;
+      if (attempt < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (mounted) {
+          await _load(attempt: attempt + 1);
+        }
+        return;
+      }
       setState(() {
         _loading = false;
         _failed = true;
@@ -300,6 +334,8 @@ class _MushafScreenState extends State<MushafScreen>
     );
   }
 
+  /// مشاركة الآية: صورة بهوية الهامش من لوح المشاركة، أو نسخ
+  /// نصي يبقى خياراً ثانياً كما هو.
   void _share() {
     final surah = _surah;
     final selected = _selectedAyah;
@@ -309,83 +345,123 @@ class _MushafScreenState extends State<MushafScreen>
         context: context,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: AppColors.paper,
-          title: const Text(
-            'مشاركة الآية',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+          title: Semantics(
+            header: true,
+            child: const Text(
+              'مشاركة الآية',
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontWeight: FontWeight.w800,
+                color: AppColors.ink,
+              ),
             ),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                selected.textUthmani,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 24,
-                  height: 1.9,
-                  color: AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
-                'صفحة ${selected.page}. '
-                'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
-                style: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  height: 1.6,
-                  color: AppColors.goldDark,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await Clipboard.setData(
-                  ClipboardData(
-                    text: '${selected.textUthmani}\n'
-                        'سورة ${surah.nameAr}، الآية ${selected.ayahNo}. '
-                        'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  selected.textUthmani,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 24,
+                    height: 1.9,
+                    color: AppColors.ink,
                   ),
-                );
-                if (dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-                _showMessage('نسخت الآية وموضعها، الصقها حيث تشاء.');
-              },
-              style: TextButton.styleFrom(
-                minimumSize: const Size(120, 56),
-                foregroundColor: AppColors.paper,
-                backgroundColor: AppColors.mosque,
-                textStyle: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
                 ),
-              ),
-              child: const Text('انسخ الآية'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(88, 56),
-                foregroundColor: AppColors.mosque,
-                textStyle: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+                const SizedBox(height: 10),
+                Text(
+                  'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
+                  'صفحة ${selected.page}. '
+                  'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    color: AppColors.goldDark,
+                  ),
                 ),
-              ),
-              child: const Text('إغلاق'),
+                const SizedBox(height: 16),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: FilledButton(
+                    onPressed: () {
+                      Navigator.of(dialogContext).pop();
+                      unawaited(
+                        showShareAyahSheet(
+                          context,
+                          surah: surah,
+                          ayah: selected,
+                        ),
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.mosque,
+                      foregroundColor: AppColors.paper,
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('مشاركة الآية صورة'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text: '${selected.textUthmani}\n'
+                              'سورة ${surah.nameAr}، الآية '
+                              '${selected.ayahNo}. '
+                              'نص القرآن الكريم: مشروع Tanzil، '
+                              'https://tanzil.net',
+                        ),
+                      );
+                      if (dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop();
+                      }
+                      _showMessage('نسخت الآية وموضعها، الصقها حيث تشاء.');
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.mosque,
+                      side: const BorderSide(
+                        color: AppColors.mosque,
+                        width: 1.4,
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('انسخ الآية نصاً'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.mosque,
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('إغلاق'),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -526,8 +602,8 @@ class _MushafScreenState extends State<MushafScreen>
           ),
           if (_failed) ...[
             const SizedBox(height: 16),
-            SizedBox(
-              height: 56,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: FilledButton(
                 onPressed: () => unawaited(_load()),
                 style: FilledButton.styleFrom(
@@ -606,13 +682,16 @@ class _MushafScreenState extends State<MushafScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'المصحف',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
+              Semantics(
+                header: true,
+                child: const Text(
+                  'المصحف',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -695,7 +774,7 @@ class _NarrowSwitch extends StatelessWidget {
             onTap: () => onChanged(true),
           ),
           _SwitchHalf(
-            label: 'فهرس السور',
+            label: 'فهرس السور والبحث',
             selected: !showPage,
             onTap: () => onChanged(false),
           ),
@@ -723,23 +802,44 @@ class _SwitchHalf extends StatelessWidget {
         button: true,
         selected: selected,
         label: label,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? AppColors.mosque : Colors.transparent,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: selected ? AppColors.paper : AppColors.ink,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(11),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.mosque : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (selected) ...[
+                    const HamishIconView(
+                      icon: HamishIcon.check,
+                      size: 20,
+                      color: AppColors.paper,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected ? AppColors.paper : AppColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

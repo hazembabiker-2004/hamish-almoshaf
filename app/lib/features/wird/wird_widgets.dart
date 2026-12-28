@@ -1,6 +1,6 @@
 /// عناصر واجهة الورد والختمة والحفظ بأسلوب «الهامش الحيّ» المعتمد:
 /// بطاقة بهامش ذهبي في جهة البداية، شرائح أنصت، خطوط المشروع،
-/// أهداف لمس لا تقل عن 48، وتجاوب من 280 إلى الشاشات الواسعة.
+/// أهداف لمس لا تقل عن 56، وتجاوب من 280 إلى الشاشات الواسعة.
 library;
 
 import 'package:flutter/material.dart';
@@ -53,14 +53,17 @@ class WirdSectionTitle extends StatelessWidget {
         HamishIconView(icon: icon, size: 26, color: AppColors.mosque),
         const SizedBox(width: 9),
         Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontFamily: AppFonts.amiri,
-              fontSize: 25,
-              height: 1.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.mosqueDark,
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontFamily: AppFonts.amiri,
+                fontSize: 25,
+                height: 1.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.mosqueDark,
+              ),
             ),
           ),
         ),
@@ -193,28 +196,49 @@ class WirdChoiceChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: Material(
-        color: selected ? AppColors.mosque : AppColors.paperWarm,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-          side: const BorderSide(color: AppColors.gold, width: 1.5),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AppFonts.plexArabic,
-                fontSize: 15.5,
-                height: 1.5,
-                fontWeight: FontWeight.w700,
-                color: selected ? AppColors.paperWarm : AppColors.mosqueDark,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: selected ? AppColors.mosque : AppColors.paperWarm,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+            side: const BorderSide(color: AppColors.gold, width: 1.5),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (selected) ...<Widget>[
+                    const HamishIconView(
+                      icon: HamishIcon.check,
+                      size: 20,
+                      color: AppColors.paperWarm,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppFonts.plexArabic,
+                        fontSize: 15.5,
+                        height: 1.5,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected
+                            ? AppColors.paperWarm
+                            : AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -247,60 +271,61 @@ class WirdStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: '$label ${wirdArabicNumber(value)}$suffix',
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 10,
-        runSpacing: 8,
-        children: <Widget>[
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: AppFonts.plexArabic,
-              fontSize: 16,
-              height: 1.6,
-              fontWeight: FontWeight.w700,
-              color: AppColors.mosqueDark,
-            ),
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 8,
+      children: <Widget>[
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: AppFonts.plexArabic,
+            fontSize: 16,
+            height: 1.6,
+            fontWeight: FontWeight.w700,
+            color: AppColors.mosqueDark,
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _StepButton(
-                semanticLabel: 'إنقاص $label',
-                glyph: '−',
-                onTap: value > min
-                    ? () => onChanged((value - step).clamp(min, max))
-                    : null,
-              ),
-              Container(
-                constraints: const BoxConstraints(minWidth: 72),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                child: Text(
-                  '${wirdArabicNumber(value)}$suffix',
-                  style: const TextStyle(
-                    fontFamily: AppFonts.plexArabic,
-                    fontSize: 18,
-                    height: 1.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            _StepButton(
+              semanticLabel: 'إنقاص $label',
+              glyph: '−',
+              word: 'إنقاص',
+              onTap: value > min
+                  ? () => onChanged((value - step).clamp(min, max))
+                  : null,
+            ),
+            Container(
+              constraints: const BoxConstraints(minWidth: 72),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              alignment: Alignment.center,
+              child: Text(
+                '${wirdArabicNumber(value)}$suffix',
+                style: const TextStyle(
+                  fontFamily: AppFonts.plexArabic,
+                  fontSize: 18,
+                  height: 1.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
                 ),
               ),
-              _StepButton(
-                semanticLabel: 'زيادة $label',
-                glyph: '+',
-                onTap: value < max
-                    ? () => onChanged((value + step).clamp(min, max))
-                    : null,
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+            _StepButton(
+              semanticLabel: 'زيادة $label',
+              glyph: '+',
+              word: 'زيادة',
+              onTap: value < max
+                  ? () => onChanged((value + step).clamp(min, max))
+                  : null,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -309,11 +334,15 @@ class _StepButton extends StatelessWidget {
   const _StepButton({
     required this.semanticLabel,
     required this.glyph,
+    required this.word,
     required this.onTap,
   });
 
   final String semanticLabel;
   final String glyph;
+
+  /// الاسم المكتوب بجانب الرمز، فلا رمز وحده بصرياً (ع-4).
+  final String word;
   final VoidCallback? onTap;
 
   @override
@@ -323,31 +352,51 @@ class _StepButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: semanticLabel,
-      child: Material(
-        color: enabled ? AppColors.paper : AppColors.mist,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: AppColors.gold.withValues(alpha: enabled ? 0.8 : 0.4),
-            width: 1.5,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: enabled ? AppColors.paper : AppColors.mist,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: AppColors.gold.withValues(alpha: enabled ? 0.8 : 0.4),
+              width: 1.5,
+            ),
           ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            alignment: Alignment.center,
-            child: Text(
-              glyph,
-              style: TextStyle(
-                fontFamily: AppFonts.plexArabic,
-                fontSize: 22,
-                height: 1.2,
-                fontWeight: FontWeight.w800,
-                color: enabled
-                    ? AppColors.mosqueDark
-                    : AppColors.ink.withValues(alpha: 0.4),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 76, minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    glyph,
+                    style: TextStyle(
+                      fontFamily: AppFonts.plexArabic,
+                      fontSize: 22,
+                      height: 1.2,
+                      fontWeight: FontWeight.w800,
+                      color: enabled
+                          ? AppColors.mosqueDark
+                          : AppColors.ink.withValues(alpha: 0.72),
+                    ),
+                  ),
+                  Text(
+                    word,
+                    style: TextStyle(
+                      fontFamily: AppFonts.plexArabic,
+                      fontSize: 14,
+                      height: 1.3,
+                      fontWeight: FontWeight.w800,
+                      color: enabled
+                          ? AppColors.mosqueDark
+                          : AppColors.ink.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -380,43 +429,45 @@ class WirdActionButton extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: label,
-      child: Material(
-        color: primary ? AppColors.mosque : AppColors.paper,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: primary ? AppColors.mosque : AppColors.gold,
-            width: 1.5,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: primary ? AppColors.mosque : AppColors.paper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: primary ? AppColors.mosque : AppColors.gold,
+              width: 1.5,
+            ),
           ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (icon != null) ...<Widget>[
-                  HamishIconView(icon: icon!, size: 20, color: foreground),
-                  const SizedBox(width: 7),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AppFonts.plexArabic,
-                      fontSize: 16,
-                      height: 1.55,
-                      fontWeight: FontWeight.w700,
-                      color: foreground,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (icon != null) ...<Widget>[
+                    HamishIconView(icon: icon!, size: 20, color: foreground),
+                    const SizedBox(width: 7),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppFonts.plexArabic,
+                        fontSize: 16,
+                        height: 1.55,
+                        fontWeight: FontWeight.w700,
+                        color: foreground,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -436,55 +487,56 @@ class WirdPresenceGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final int count = presence.where((bool present) => present).length;
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return Semantics(
       label: 'شبكة حضور ${wirdArabicNumber(presence.length)} يوماً، '
           'حضرت ${wirdArabicNumber(count)} منها',
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: presence.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7,
-          mainAxisSpacing: 7,
-          crossAxisSpacing: 7,
-        ),
-        itemBuilder: (BuildContext context, int index) {
-          final bool present = presence[index];
-          final bool isToday = index == presence.length - 1;
-          return Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: present ? AppColors.mosque : AppColors.mist,
-              border: Border.all(
-                color: isToday ? AppColors.goldDark : AppColors.gold,
-                width: isToday ? 3 : 2,
+      child: ExcludeSemantics(
+        child: GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: presence.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: textScale > 1.4 ? 4 : 7,
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+          ),
+          itemBuilder: (BuildContext context, int index) {
+            final bool present = presence[index];
+            final bool isToday = index == presence.length - 1;
+            return Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: present ? AppColors.mosque : AppColors.mist,
+                border: Border.all(
+                  color: isToday ? AppColors.goldDark : AppColors.gold,
+                  width: isToday ? 3 : 2,
+                ),
               ),
-            ),
-            alignment: Alignment.center,
-            child: present
-                ? const HamishIconView(
-                    icon: HamishIcon.check,
-                    size: 16,
-                    color: AppColors.paperWarm,
-                  )
-                : FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Padding(
+              alignment: Alignment.center,
+              child: present
+                  ? const HamishIconView(
+                      icon: HamishIcon.check,
+                      size: 16,
+                      color: AppColors.paperWarm,
+                    )
+                  : Padding(
                       padding: const EdgeInsets.all(2),
                       child: Text(
                         wirdArabicNumber(index + 1),
+                        softWrap: false,
                         style: TextStyle(
                           fontFamily: AppFonts.plexArabic,
-                          fontSize: 12,
+                          fontSize: 14,
                           height: 1.4,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink.withValues(alpha: 0.62),
+                          color: AppColors.ink.withValues(alpha: 0.72),
                         ),
                       ),
                     ),
-                  ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

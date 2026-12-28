@@ -111,6 +111,12 @@ internal object FocusGuard {
     fun isNeverBlocked(context: Context, packageName: String): Boolean =
         neverBlockReason(context, packageName) != null
 
+    /** مشغّل الشاشة الرئيسية الحالي؟ فوقه قد تطفو نافذة محظورة. */
+    fun isHomePackage(context: Context, packageName: String): Boolean {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return packageName in resolvedPackages(context, home)
+    }
+
     /**
      * مكالمة جارية أو واردة الآن؟ يفحص وضع الصوت بلا إذن هاتف:
      * أثناء المكالمة لا تظهر شاشة التركيز، وإن كانت ظاهرة تنسحب.

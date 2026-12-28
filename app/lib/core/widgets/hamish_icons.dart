@@ -48,8 +48,11 @@ class HamishIconView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // الأيقونات أكبر بالحجم المريح لكل الأعمار: الحجم المطلوب
+    // يكبر ربعاً وبحد أدنى 26، فلا أيقونة صغيرة في أي موضع.
+    final double effective = size * 1.25 < 26 ? 26 : size * 1.25;
     final Widget iconPaint = CustomPaint(
-      size: Size.square(size),
+      size: Size.square(effective),
       painter: _HamishIconPainter(icon: icon, color: color),
     );
     return ExcludeSemantics(

@@ -64,6 +64,13 @@ final class _FakeAudioGateway implements ReciterAudioGateway {
   @override
   Future<void> stop() async {}
 
+  final List<double> speeds = <double>[];
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    speeds.add(speed);
+  }
+
   @override
   Future<void> download(AudioTrackRequest request) async {}
 }
@@ -106,10 +113,10 @@ void main() {
         'الإشعارات',
         'المنبهات الدقيقة',
         'التخزين العام',
-        'حساس الاتجاه',
+        'اتجاه القبلة',
         'التركيز الصارم',
-        'الوصول إلى الاستعمال (إلزامي للحظر)',
-        'الظهور فوق التطبيقات (إلزامي للحظر)',
+        'معرفة التطبيق المفتوح · لازم',
+        'الظهور فوق التطبيقات · لازم',
         'عدم الإزعاج',
         'الاستئناف بعد إعادة التشغيل',
       ]) {
@@ -121,9 +128,10 @@ void main() {
       await tester.ensureVisible(
         find.textContaining('لا يحتاج إذناً على هاتفك').first,
       );
+      // تفاصيل المنصة التقنية لا تصل إلى عين المستخدم.
       expect(
         find.textContaining('الكتابة عبر مكتبة الوسائط'),
-        findsOneWidget,
+        findsNothing,
       );
 
       // زر كل إذن يفتح صفحته هو، لا غيره.

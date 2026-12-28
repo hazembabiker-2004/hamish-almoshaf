@@ -1,16 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/backup/backup.dart' show BackupService;
 import 'package:hamish_almushaf/core/data/data.dart';
+import 'package:hamish_almushaf/core/data/wird_repository.dart'
+    show SharedPreferencesWirdRepository;
 import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart';
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
+import 'package:hamish_almushaf/features/backup/backup_screen.dart';
+import 'package:hamish_almushaf/features/calendar/calendar_screen.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
+import 'package:hamish_almushaf/features/names_duas/names_duas_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_screen.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
@@ -23,8 +30,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// هيكل «هامش المصحف»: يبدأ بالإنترو، ثم خمسة أبواب سفلية ثابتة
 /// (اليوم، المصحف، القراء، الأذكار، المواقيت)، وLoading أساسي قصير
 /// هادئ عند فتح كل صفحة، ودخول متدرج سلس، وذاكرة تنقل تحفظ حالة كل
-/// صفحة وموضعها، والإعدادات والورد والختمة والحفظ صفحتان فوق
-/// الأبواب بزر رجوع. عند فتح التطبيق يجدد أفق الإشعارات المحلية
+/// صفحة وموضعها، والإعدادات والورد والختمة والحفظ والأسماء
+/// والأدعية والتقويم والنسخ الاحتياطي صفحات فوق الأبواب بزر
+/// رجوع مكتوب، بلا كسر الأبواب الخمسة. عند فتح التطبيق يجدد أفق الإشعارات المحلية
 /// وبيانات ودجتات الشاشة الرئيسية بلا طلب أي إذن، ويوجه قسم فتح
 /// الودجت (hamish_section) إلى بابه بعد الإنترو.
 ///
@@ -157,8 +165,7 @@ class _HamishShellState extends State<HamishShell> {
     }
     _openWithLoading(hamishDoors[1].loadingName, () {
       _index = 1;
-      _settingsOpen = false;
-      _wirdOpen = false;
+      _closeAllOverlays();
       _entryTokens[1]++;
     });
   }
@@ -180,6 +187,24 @@ class _HamishShellState extends State<HamishShell> {
   int _index = 0;
   bool _settingsOpen = false;
   bool _wirdOpen = false;
+  bool _namesOpen = false;
+  bool _calendarOpen = false;
+  bool _backupOpen = false;
+
+  /// الشاشة فوق الأبواب فتحت من الإعدادات، فرجوعها إليها.
+  bool _returnToSettings = false;
+
+  bool get _anyOverlay =>
+      _settingsOpen || _wirdOpen || _namesOpen || _calendarOpen || _backupOpen;
+
+  void _closeAllOverlays() {
+    _settingsOpen = false;
+    _wirdOpen = false;
+    _namesOpen = false;
+    _calendarOpen = false;
+    _backupOpen = false;
+    _returnToSettings = false;
+  }
 
   /// آية يفتح عندها المصحف بطلب صريح وعدّاد طلبها.
   int? _mushafAyahId;
@@ -195,6 +220,9 @@ class _HamishShellState extends State<HamishShell> {
   final List<int> _entryTokens = List<int>.filled(hamishDoors.length, 0);
   int _settingsEntryToken = 0;
   int _wirdEntryToken = 0;
+  int _namesEntryToken = 0;
+  int _calendarEntryToken = 0;
+  int _backupEntryToken = 0;
 
   final List<Timer> _timers = <Timer>[];
 
@@ -266,7 +294,7 @@ class _HamishShellState extends State<HamishShell> {
   }
 
   void _selectDoor(int index, {bool recordHistory = true}) {
-    if (index == _index && !_settingsOpen && !_wirdOpen) {
+    if (index == _index && !_anyOverlay) {
       return;
     }
     if (recordHistory && index != _index) {
@@ -274,8 +302,7 @@ class _HamishShellState extends State<HamishShell> {
     }
     _openWithLoading(hamishDoors[index].loadingName, () {
       _index = index;
-      _settingsOpen = false;
-      _wirdOpen = false;
+      _closeAllOverlays();
       _entryTokens[index]++;
     });
   }
@@ -321,8 +348,68 @@ class _HamishShellState extends State<HamishShell> {
     });
   }
 
+  /// فتح الأسماء والأدعية والرقية فوق الأبواب؛ من الإعدادات
+  /// يعود رجوعها إلى الإعدادات، ومن الأبواب يعود إلى بابها.
+  void _openNames({bool fromSettings = false}) {
+    if (_namesOpen) {
+      return;
+    }
+    _openWithLoading('الأسماء الحسنى والأدعية والرقية', () {
+      _closeAllOverlays();
+      _namesOpen = true;
+      _returnToSettings = fromSettings;
+      _namesEntryToken++;
+    });
+  }
+
+  /// فتح التقويم الهجري والمناسبات فوق الأبواب.
+  void _openCalendar({bool fromSettings = false}) {
+    if (_calendarOpen) {
+      return;
+    }
+    _openWithLoading('التقويم الهجري والمناسبات', () {
+      _closeAllOverlays();
+      _calendarOpen = true;
+      _returnToSettings = fromSettings;
+      _calendarEntryToken++;
+    });
+  }
+
+  /// فتح النسخ الاحتياطي فوق الأبواب، من الإعدادات غالباً.
+  void _openBackup({bool fromSettings = false}) {
+    if (_backupOpen) {
+      return;
+    }
+    _openWithLoading('النسخ الاحتياطي', () {
+      _closeAllOverlays();
+      _backupOpen = true;
+      _returnToSettings = fromSettings;
+      _backupEntryToken++;
+    });
+  }
+
+  /// إغلاق شاشة فوق الأبواب والعودة لمن فتحها: الإعدادات إن
+  /// فتحت منها، وإلا الباب الحالي تحتها.
+  void _closeOverlay() {
+    final bool toSettings = _returnToSettings;
+    _openWithLoading(
+      toSettings ? 'الإعدادات' : hamishDoors[_index].loadingName,
+      () {
+        _closeAllOverlays();
+        if (toSettings) {
+          _settingsOpen = true;
+          _settingsEntryToken++;
+        } else {
+          _entryTokens[_index]++;
+        }
+      },
+    );
+  }
+
   void _onSystemBack() {
-    if (_wirdOpen) {
+    if (_namesOpen || _calendarOpen || _backupOpen) {
+      _closeOverlay();
+    } else if (_wirdOpen) {
       _closeWird();
     } else if (_settingsOpen) {
       _closeSettings();
@@ -342,7 +429,7 @@ class _HamishShellState extends State<HamishShell> {
             : IntroScreen(full: full, onFinished: _finishIntro),
       );
     }
-    final bool canPop = !_settingsOpen && !_wirdOpen && _history.isEmpty;
+    final bool canPop = !_anyOverlay && _history.isEmpty;
     return PopScope<void>(
       canPop: canPop,
       onPopInvokedWithResult: (bool didPop, void result) {
@@ -369,7 +456,7 @@ class _HamishShellState extends State<HamishShell> {
         ),
         bottomNavigationBar: BottomDoors(
           // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
-          selectedIndex: _settingsOpen || _wirdOpen ? -1 : _index,
+          selectedIndex: _anyOverlay ? -1 : _index,
           onSelect: _selectDoor,
         ),
       ),
@@ -384,6 +471,8 @@ class _HamishShellState extends State<HamishShell> {
         onOpenReciters: () => _selectDoor(2),
         onOpenSettings: _openSettings,
         onOpenWird: _openWird,
+        onOpenNamesDuas: _openNames,
+        onOpenCalendar: _openCalendar,
       ),
       MushafScreen(
         repository: _quranRepository,
@@ -395,17 +484,23 @@ class _HamishShellState extends State<HamishShell> {
         audioGateway: _reciterAudioGateway,
         repository: _quranRepository,
       ),
-      AdhkarScreen(repository: _adhkarRepository),
-      PrayerScreen(citiesRepository: _citiesRepository),
+      AdhkarScreen(
+        repository: _adhkarRepository,
+        onOpenNamesDuas: _openNames,
+      ),
+      PrayerScreen(
+        citiesRepository: _citiesRepository,
+        onOpenCalendar: _openCalendar,
+      ),
     ];
     return Stack(
       children: <Widget>[
         for (int i = 0; i < pages.length; i++)
           Positioned.fill(
             child: Offstage(
-              offstage: _settingsOpen || _wirdOpen || i != _index,
+              offstage: _anyOverlay || i != _index,
               child: TickerMode(
-                enabled: !_settingsOpen && !_wirdOpen && i == _index,
+                enabled: !_anyOverlay && i == _index,
                 child: _entered(i, pages[i]),
               ),
             ),
@@ -424,6 +519,48 @@ class _HamishShellState extends State<HamishShell> {
               ),
             ),
           ),
+        if (_namesOpen)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.paper,
+              child: _PageEntry(
+                entryToken: _namesEntryToken,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _OverlayBackBar(onBack: _closeOverlay),
+                    const Expanded(child: NamesDuasScreen()),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (_calendarOpen)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.paper,
+              child: _PageEntry(
+                entryToken: _calendarEntryToken,
+                child: CalendarScreen(onBack: _closeOverlay),
+              ),
+            ),
+          ),
+        if (_backupOpen)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.paper,
+              child: _PageEntry(
+                entryToken: _backupEntryToken,
+                child: BackupScreen(
+                  onBack: _closeOverlay,
+                  service: BackupService(
+                    userRepository: _userRepository,
+                    wirdRepository: const SharedPreferencesWirdRepository(),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_settingsOpen)
           Positioned.fill(
             child: ColoredBox(
@@ -435,6 +572,9 @@ class _HamishShellState extends State<HamishShell> {
                   repository: _quranRepository,
                   citiesRepository: _citiesRepository,
                   notificationsService: _notificationsService,
+                  onOpenBackup: () => _openBackup(fromSettings: true),
+                  onOpenNamesDuas: () => _openNames(fromSettings: true),
+                  onOpenCalendar: () => _openCalendar(fromSettings: true),
                 ),
               ),
             ),
@@ -499,6 +639,67 @@ class _PageEntryState extends State<_PageEntry>
         );
       },
       child: widget.child,
+    );
+  }
+}
+
+/// شريط رجوع مكتوب فوق شاشة لا زر رجوع في عقدها، هدفه ٥٦ فأكثر.
+class _OverlayBackBar extends StatelessWidget {
+  const _OverlayBackBar({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          button: true,
+          label: 'رجوع',
+          onTap: onBack,
+          child: ExcludeSemantics(
+            child: InkWell(
+              onTap: onBack,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 56, minWidth: 116),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.paperWarm,
+                  border: Border.all(color: AppColors.goldDark),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    HamishIconView(
+                      icon: HamishIcon.chevron,
+                      flipHorizontal: true,
+                      size: 24,
+                      color: AppColors.mosque,
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'رجوع',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

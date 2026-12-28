@@ -13,13 +13,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// بعدّ تنازلي حيّ من ساعة الجهاز، مواقيت اليوم لمدينة مختارة
 /// (الخرطوم افتراضياً) بطريقة حساب وعامل عصر يختارهما المستخدم
 /// ويحفظان على هاتفه، بطاقات الصلوات والشروق بأجراس تنبيه تعمل،
-/// وقبلة ببوصلة مرسومة ودرجة محسوبة من المدينة المختارة وإرشاد
-/// مكتوب. التصميم المعتمد كما هو، وكل الحساب على الهاتف.
+/// وقبلة ببوصلة مرسومة ثابتة الشمال ودرجة محسوبة من المدينة
+/// المختارة وإرشاد مكتوب صادق بأنها لا تدور مع الهاتف بعد. التصميم المعتمد كما هو، وكل الحساب على الهاتف.
 class PrayerScreen extends StatefulWidget {
-  const PrayerScreen({super.key, this.citiesRepository});
+  const PrayerScreen({super.key, this.citiesRepository, this.onOpenCalendar});
 
   /// مستودع المدن الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
   final CitiesRepository? citiesRepository;
+
+  /// فتح التقويم الهجري والمناسبات، يمرره الهيكل.
+  final VoidCallback? onOpenCalendar;
 
   @override
   State<PrayerScreen> createState() => _PrayerScreenState();
@@ -29,6 +32,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
   static const String _cityKey = 'hamish_prayer_city';
   static const String _methodKey = 'hamish_prayer_method';
   static const String _asrKey = 'hamish_prayer_asr_factor';
+  static const String _alertsKey = 'hamish_prayer_alerts';
 
   late final CitiesRepository _citiesRepository =
       widget.citiesRepository ?? createCitiesRepository();
@@ -53,7 +57,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
+      // الصفحة المخفية خلف باب آخر لا تحدّث عدّادها (ع-7).
+      if (mounted && TickerMode.of(context)) {
         setState(() => _now = DateTime.now());
       }
     });
@@ -82,6 +87,12 @@ class _PrayerScreenState extends State<PrayerScreen> {
         savedCity = prefs.getString(_cityKey);
         savedMethod = prefs.getString(_methodKey);
         savedAsr = prefs.getInt(_asrKey);
+        final List<String>? savedAlerts = prefs.getStringList(_alertsKey);
+        if (savedAlerts != null) {
+          _alertsOn
+            ..clear()
+            ..addAll(savedAlerts);
+        }
       } on Object {
         // بلا تفضيلات محفوظة نبدأ بالخرطوم والطريقة المصرية.
       }
@@ -137,6 +148,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       }
       await prefs.setString(_methodKey, _method.name);
       await prefs.setInt(_asrKey, _asrFactor);
+      await prefs.setStringList(_alertsKey, _alertsOn.toList());
     } on Object {
       // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
     }
@@ -196,7 +208,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   if (_failed) ...[
                     const SizedBox(height: 16),
                     SizedBox(
-                      height: 52,
+                      height: 56,
                       child: FilledButton(
                         onPressed: () => unawaited(_load()),
                         style: FilledButton.styleFrom(
@@ -251,8 +263,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 56,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
             child: OutlinedButton(
               onPressed: () => unawaited(_chooseCity()),
               style: OutlinedButton.styleFrom(
@@ -341,19 +353,38 @@ class _PrayerScreenState extends State<PrayerScreen> {
           subtitle: 'مواقيت ${city.nameAr} اليوم بطريقة '
               '${_method.nameAr}، محسوبة على هاتفك.',
         ),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: Text(
+            'أجراس التنبيه اختيارك المحفوظ على هاتفك لكل صلاة. '
+            'تشغيل إشعارات المواقيت نفسها من الإعدادات ثم '
+            'الإشعارات، وإن أغلقت إشعارات النظام لهامش المصحف '
+            'فلن يصلك تنبيه ولو كان الجرس مختاراً هنا.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              height: 1.7,
+              fontWeight: FontWeight.w600,
+              color: AppColors.goldDark,
+            ),
+          ),
+        ),
         for (final entry in today)
           _PrayerRow(
             entry: entry,
             isNext: entry.name == next.name && entry.at.day == _now.day,
             alertOn: _alertsOn.contains(entry.name),
             onToggleAlert: entry.isPrayer
-                ? () => setState(() {
+                ? () {
+                    setState(() {
                       if (_alertsOn.contains(entry.name)) {
                         _alertsOn.remove(entry.name);
                       } else {
                         _alertsOn.add(entry.name);
                       }
-                    })
+                    });
+                    unawaited(_remember());
+                  }
                 : null,
           ),
       ],
@@ -370,7 +401,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
           marginLabel: 'القبلة',
           child: Column(
             children: [
-              QiblaCompass(degrees: qiblaDegrees),
+              QiblaCompass(
+                degrees: qiblaDegrees,
+                directionName: qiblaDirectionName(qiblaDegrees),
+              ),
               const SizedBox(height: 14),
               Text(
                 'اتجاه القبلة ${qiblaDegrees.round()} درجة من الشمال '
@@ -385,12 +419,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'قف ووجه الهاتف أمامك، ثم در ببطء حتى يستقر سهم الكعبة '
-                'في الأعلى، فذلك وجهك إلى القبلة بإذن الله. '
-                'أبعد الهاتف عن الحديد والمغناطيس حتى لا تختل البوصلة.',
+              Text(
+                'هذه البوصلة مرسومة ثابتة: الشمال في أعلاها دائماً، '
+                'وسهم الكعبة عند ${qiblaDegrees.round()} درجة منه، '
+                'وهي لا تتحرك مع دوران هاتفك بعد. لتستقبل القبلة: '
+                'حدّد الشمال ببوصلة أو بموضع الشمس، ثم در '
+                '${qiblaDegrees.round()} درجة باتجاه عقارب الساعة '
+                'من الشمال نحو ${qiblaDirectionName(qiblaDegrees)}، '
+                'فذلك وجهك إلى القبلة بإذن الله.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
                   height: 1.7,
@@ -460,15 +498,20 @@ class _PrayerScreenState extends State<PrayerScreen> {
                         ),
                         const SizedBox(height: 12),
                         Semantics(
-                          label:
-                              'المتبقي على ${next.name} ${_countdownLabel(remaining)}',
-                          child: Text(
-                            _countdownLabel(remaining),
-                            style: const TextStyle(
-                              fontFamily: 'IBMPlexSansArabic',
-                              fontSize: 44,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                          // الاسم الدلالي بالدقائق فلا يتغير كل ثانية
+                          // تحت قارئ الشاشة، والثواني مرئية فقط.
+                          label: 'المتبقي على ${next.name} نحو '
+                              '${remaining.inHours} ساعة و'
+                              '${remaining.inMinutes % 60} دقيقة',
+                          child: ExcludeSemantics(
+                            child: Text(
+                              _countdownLabel(remaining),
+                              style: const TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 44,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
                             ),
                           ),
                         ),
@@ -484,6 +527,34 @@ class _PrayerScreenState extends State<PrayerScreen> {
                       ],
                     ),
                   ),
+                  if (widget.onOpenCalendar != null) ...[
+                    const SizedBox(height: 14),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 64),
+                      child: OutlinedButton.icon(
+                        onPressed: widget.onOpenCalendar,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.mosqueDark,
+                          backgroundColor: AppColors.paperWarm,
+                          side: const BorderSide(
+                            color: AppColors.gold,
+                            width: 1.5,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        icon: const HamishIconView(
+                          icon: HamishIcon.star,
+                          size: 26,
+                          color: AppColors.mosque,
+                        ),
+                        label: const Text('التقويم الهجري والمناسبات'),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   settingsCard,
                   if (wide)
@@ -527,28 +598,47 @@ class _ChoiceChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52, minWidth: 112),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 112),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paper : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -570,6 +660,13 @@ class _CityPicker extends StatefulWidget {
 
 class _CityPickerState extends State<_CityPicker> {
   String _query = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -592,17 +689,21 @@ class _CityPickerState extends State<_CityPicker> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'اختر مدينتك',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
+              Semantics(
+                header: true,
+                child: const Text(
+                  'اختر مدينتك',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
+                controller: _searchController,
                 onChanged: (value) => setState(() => _query = value),
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -610,6 +711,7 @@ class _CityPickerState extends State<_CityPicker> {
                   color: AppColors.ink,
                 ),
                 decoration: const InputDecoration(
+                  labelText: 'بحث في المدن',
                   hintText: 'ابحث باسم المدينة أو البلد',
                   hintStyle: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -619,6 +721,44 @@ class _CityPickerState extends State<_CityPicker> {
                   border: OutlineInputBorder(),
                   focusedBorder: OutlineInputBorder(
                     borderSide: BorderSide(color: AppColors.mosque, width: 1.6),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton(
+                  onPressed: _query.trim().isEmpty
+                      ? null
+                      : () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.mosqueDark,
+                    side: const BorderSide(
+                      color: AppColors.goldDark,
+                      width: 1.4,
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('امسح بحث المدن'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'المدن المعروضة الآن ${visible.length} مدينة.',
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
                   ),
                 ),
               ),
@@ -650,44 +790,49 @@ class _CityPickerState extends State<_CityPicker> {
                           return Semantics(
                             button: true,
                             selected: selected,
-                            label: '${city.nameAr}، ${city.countryAr}',
-                            child: InkWell(
-                              onTap: () => Navigator.of(context).pop(city),
-                              child: Container(
-                                constraints:
-                                    const BoxConstraints(minHeight: 60),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? AppColors.mist
-                                      : AppColors.paper,
-                                  border: const Border(
-                                    bottom: BorderSide(color: AppColors.gold),
+                            label: '${city.nameAr}، ${city.countryAr}'
+                                '${selected ? ", مختارة الآن" : ""}',
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                onTap: () => Navigator.of(context).pop(city),
+                                child: Container(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 60),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
                                   ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${city.nameAr}، ${city.countryAr}',
-                                        style: const TextStyle(
-                                          fontFamily: 'IBMPlexSansArabic',
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.ink,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? AppColors.mist
+                                        : AppColors.paper,
+                                    border: const Border(
+                                      bottom: BorderSide(color: AppColors.gold),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${city.nameAr}، ${city.countryAr}',
+                                          style: TextStyle(
+                                            fontFamily: 'IBMPlexSansArabic',
+                                            fontSize: 17,
+                                            fontWeight: selected
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: AppColors.ink,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    if (selected)
-                                      const HamishIconView(
-                                        icon: HamishIcon.check,
-                                        size: 24,
-                                        color: AppColors.mosque,
-                                      ),
-                                  ],
+                                      if (selected)
+                                        const HamishIconView(
+                                          icon: HamishIcon.check,
+                                          size: 24,
+                                          color: AppColors.mosque,
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -753,7 +898,7 @@ class _PrayerRow extends StatelessWidget {
                           : 'علامة وقت الشروق',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: AppColors.goldDark,
                   ),
@@ -776,35 +921,38 @@ class _PrayerRow extends StatelessWidget {
               button: true,
               selected: alertOn,
               label: alertOn
-                  ? 'تنبيه ${entry.name} يعمل، اضغط لإسكاته'
-                  : 'تنبيه ${entry.name} صامت، اضغط لتشغيله',
-              child: InkWell(
-                onTap: onToggleAlert,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  constraints:
-                      const BoxConstraints(minWidth: 76, minHeight: 56),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: alertOn ? AppColors.paperWarm : AppColors.paper,
-                    border: Border.all(color: AppColors.goldDark),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      DrawnBell(active: alertOn),
-                      Text(
-                        alertOn ? 'التنبيه يعمل' : 'التنبيه صامت',
-                        style: const TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.goldDark,
+                  ? 'تنبيه ${entry.name} مختار ومحفوظ، اضغط لإلغاء اختياره'
+                  : 'تنبيه ${entry.name} غير مختار، اضغط لاختياره وحفظه',
+              onTap: onToggleAlert,
+              child: ExcludeSemantics(
+                child: InkWell(
+                  onTap: onToggleAlert,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    constraints:
+                        const BoxConstraints(minWidth: 76, minHeight: 56),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: alertOn ? AppColors.paperWarm : AppColors.paper,
+                      border: Border.all(color: AppColors.goldDark),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        DrawnBell(active: alertOn),
+                        Text(
+                          alertOn ? 'التنبيه مختار' : 'التنبيه غير مختار',
+                          style: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.goldDark,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -817,7 +965,7 @@ class _PrayerRow extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: AppColors.goldDark,
                 ),

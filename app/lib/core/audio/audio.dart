@@ -2,7 +2,13 @@
 ///
 /// استعمال الشاشات:
 /// - التشغيل: `AudioPlayerService.instance.playTrack(track,
-///   nextTrackProvider: ...)` ومراقبة `stateStream` و`positionStream`.
+///   nextTrackProvider: ..., previousTrackProvider: ...)` أو
+///   بقائمة كاملة `queue: [...]`، ومراقبة `stateStream`
+///   و`positionStream`. المشغل واحد في خدمة أمامية بإشعار
+///   تحكم: يعمل داخل التطبيق وفي الخلفية وبعد الخروج منه،
+///   والتالي والسابق من الإشعار يتبنيان في الحالة نفسها،
+///   و`next()` و`previous()` و`hasNext` و`hasPrevious` في
+///   اللقطة لأزرار الواجهة.
 /// - التنزيل: `DownloadService.instance.download(url: ..., fileName:
 ///   ...)` ومراقبة بث التقدم، و`findDownloaded` و`deleteDownloaded`
 ///   لملفات Music/هامش المصحف الباقية بعد حذف التطبيق.

@@ -22,7 +22,7 @@ class SampleTag extends StatelessWidget {
         label,
         style: const TextStyle(
           fontFamily: 'IBMPlexSansArabic',
-          fontSize: 13,
+          fontSize: 14,
           fontWeight: FontWeight.w700,
           color: AppColors.goldDark,
         ),
@@ -58,13 +58,16 @@ class SectionTitle extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
                   ),
                 ),
                 if (subtitle != null)
@@ -134,23 +137,25 @@ class MarginFrame extends StatelessWidget {
                     ),
                     if (marginLabel != null)
                       Center(
-                        child: RotatedBox(
-                          quarterTurns: 3,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            color: AppColors.paper,
-                            child: Text(
-                              marginLabel!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'IBMPlexSansArabic',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.goldDark,
+                        child: ExcludeSemantics(
+                          child: RotatedBox(
+                            quarterTurns: 3,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              color: AppColors.paper,
+                              child: Text(
+                                marginLabel!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.goldDark,
+                                ),
                               ),
                             ),
                           ),

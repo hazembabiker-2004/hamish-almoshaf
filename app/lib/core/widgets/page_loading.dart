@@ -280,25 +280,47 @@ class _PageLoadingState extends State<PageLoading>
   @override
   Widget build(BuildContext context) {
     final double width = MediaQuery.sizeOf(context).width;
-    return Semantics(
-      liveRegion: true,
-      label: 'جارٍ فتح ${widget.pageName}، لحظة هادئة',
-      child: ColoredBox(
-        color: AppColors.paper.withValues(alpha: 0.78),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (BuildContext context, Widget? child) {
-                final double t = Curves.easeOutCubic.transform(
-                  _controller.value,
-                );
-                return Transform.translate(
-                  offset: Offset(0, 12 * (1 - t)),
-                  child: Transform.scale(
-                    scale: 0.98 + 0.02 * t,
-                    child: _archCard(context, width, t),
+    // الغطاء يحجب اللمس عما تحته، ودلالاته الداخلية مدمجة في
+    // إعلان واحد باسم الصفحة فلا يصل قارئ الشاشة لصفحة لم تكتمل.
+    return AbsorbPointer(
+      child: Semantics(
+        liveRegion: true,
+        label: 'جارٍ فتح ${widget.pageName}، لحظة هادئة',
+        child: ExcludeSemantics(
+          child: ColoredBox(
+            color: AppColors.paper.withValues(alpha: 0.78),
+            // بطاقة القوس تتمدد مع خط النظام المكبر ولا تفيض أبداً:
+            // عند ضيق الارتفاع (280 وخط 200% أو لوح سفلي قصير)
+            // تتمرر البطاقة كاملة بدل قصّ الاسم أو فيض التخطيط.
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight.isFinite
+                          ? constraints.maxHeight
+                          : 0,
+                    ),
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(22),
+                        child: AnimatedBuilder(
+                          animation: _controller,
+                          builder: (BuildContext context, Widget? child) {
+                            final double t = Curves.easeOutCubic.transform(
+                              _controller.value,
+                            );
+                            return Transform.translate(
+                              offset: Offset(0, 12 * (1 - t)),
+                              child: Transform.scale(
+                                scale: 0.98 + 0.02 * t,
+                                child: _archCard(context, width, t),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 );
               },
@@ -348,21 +370,15 @@ class _PageLoadingState extends State<PageLoading>
                 ),
               ),
               const SizedBox(height: 2),
-              // FittedBox يبقي الاسم كاملاً سطراً واحداً داخل قوس
-              // البطاقة عند 280 وخط نظام 200%، بدل التفافه سطرين.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Padding(
-                  padding: AppFonts.ruqaaNamePadding(34),
-                  child: Text(
-                    'هامش المصحف',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: AppFonts.ruqaaNameStyle(fontSize: 34),
-                    strutStyle: AppFonts.ruqaaNameStrut(34),
-                  ),
+              // الاسم يلتف سطرين عند خط نظام مكبّر بدل تصغيره
+              // قسراً، فيبقى كاملاً ومقروءاً بحجمه الحقيقي.
+              Padding(
+                padding: AppFonts.ruqaaNamePadding(34),
+                child: Text(
+                  'هامش المصحف',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.ruqaaNameStyle(fontSize: 34),
+                  strutStyle: AppFonts.ruqaaNameStrut(34),
                 ),
               ),
               Text(

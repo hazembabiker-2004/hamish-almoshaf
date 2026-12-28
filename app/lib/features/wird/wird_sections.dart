@@ -86,11 +86,10 @@ class DailyWirdSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         const WirdBodyText(
-          'مقدار ثابت كل يوم يمشي بك في المصحف بهدوء، '
-          'وفوات يوم لا يصفّر شيئاً ولا ينقص حضورك الماضي.',
+          'مقدار ثابت كل يوم، وفوات يوم لا يصفّر شيئاً.',
           muted: true,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         WirdMarginCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,7 +110,7 @@ class DailyWirdSection extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -126,7 +125,7 @@ class DailyWirdSection extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               WirdStepper(
                 label: byAyahs ? 'هدف الآيات اليومي' : 'هدف الصفحات اليومي',
                 value: goal,
@@ -304,7 +303,7 @@ class KhatmaSection extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               WirdStepper(
                 label: 'أيام الختمة',
                 value: plan.totalDays,
@@ -328,7 +327,22 @@ class KhatmaSection extends StatelessWidget {
                         : 'ابدأ الختمة اليوم',
                     primary: !plan.started,
                     icon: HamishIcon.star,
-                    onTap: onStart,
+                    onTap: plan.started
+                        ? () async {
+                            final bool confirmed = await _confirmWirdAction(
+                              context,
+                              title: 'ختمة جديدة من الأول؟',
+                              body: 'ختمتك الجارية قطعت '
+                                  '${wirdArabicNumber(percent)}٪ من المصحف. '
+                                  'بدء ختمة جديدة يعيد الموضع إلى الأول، '
+                                  'وختماتك التامة المحفوظة تبقى كما هي.',
+                              confirmLabel: 'ابدأ من الأول',
+                            );
+                            if (confirmed) {
+                              onStart();
+                            }
+                          }
+                        : onStart,
                   ),
                 ],
               ),
@@ -491,6 +505,27 @@ class _HifzSectionState extends State<HifzSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               WirdBodyText('مقطع جديد: ${widget.surahNameOf(_surahId)}'),
+              const SizedBox(height: 10),
+              WirdActionButton(
+                label: 'اختر السورة بالاسم أو الرقم',
+                icon: HamishIcon.search,
+                onTap: () async {
+                  final int? picked = await showModalBottomSheet<int>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (BuildContext sheetContext) => _SurahPickerSheet(
+                      selectedId: _surahId,
+                      surahNameOf: widget.surahNameOf,
+                    ),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() {
+                      _surahId = picked;
+                      _fromAyah = 1;
+                    });
+                  }
+                },
+              ),
               const SizedBox(height: 10),
               WirdStepper(
                 label: 'رقم السورة',
@@ -667,11 +702,240 @@ class _HifzItemCard extends StatelessWidget {
               ),
               WirdActionButton(
                 label: 'احذف المقطع',
-                onTap: onDelete,
+                onTap: () async {
+                  final bool confirmed = await _confirmWirdAction(
+                    context,
+                    title: 'حذف هذا المقطع؟',
+                    body: 'سيحذف مقطع $surahName من الحفظ مع تكراره '
+                        'ومراجعاته، ولا يرجع بعد الحذف.',
+                    confirmLabel: 'احذف المقطع',
+                  );
+                  if (confirmed) {
+                    onDelete();
+                  }
+                },
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// تأكيد مكتوب قبل فعل لا تراجع سهلاً عنه، وأزراره ٥٦ فأكثر.
+Future<bool> _confirmWirdAction(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirmLabel,
+}) async {
+  final bool? confirmed = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) {
+      return AlertDialog(
+        title: Semantics(header: true, child: Text(title)),
+        content: Text(body),
+        actions: <Widget>[
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(confirmLabel),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+  return confirmed ?? false;
+}
+
+/// منتقي سورة الحفظ بالبحث بالاسم أو الرقم، فلا عدّاد واحداً واحداً
+/// حتى ١١٤ وحده (ع-4). الأسماء من [surahNameOf] كما يعرفها الورد.
+class _SurahPickerSheet extends StatefulWidget {
+  const _SurahPickerSheet({
+    required this.selectedId,
+    required this.surahNameOf,
+  });
+
+  final int selectedId;
+  final String Function(int surahId) surahNameOf;
+
+  @override
+  State<_SurahPickerSheet> createState() => _SurahPickerSheetState();
+}
+
+class _SurahPickerSheetState extends State<_SurahPickerSheet> {
+  final TextEditingController _controller = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  List<int> get _visible {
+    final String query = _query.trim();
+    if (query.isEmpty) {
+      return List<int>.generate(114, (int index) => index + 1);
+    }
+    final int? number = int.tryParse(query);
+    return <int>[
+      for (int id = 1; id <= 114; id++)
+        if (widget.surahNameOf(id).contains(query) || id == number) id,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<int> visible = _visible;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: const Text(
+                  'اختر سورة الحفظ',
+                  style: TextStyle(
+                    fontFamily: AppFonts.amiri,
+                    fontSize: 26,
+                    height: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosqueDark,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _controller,
+                onChanged: (String value) => setState(() => _query = value),
+                decoration: const InputDecoration(
+                  labelText: 'بحث في السور بالاسم أو الرقم',
+                  hintText: 'مثال: الإخلاص أو 112',
+                ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton(
+                  onPressed: _query.trim().isEmpty
+                      ? null
+                      : () {
+                          _controller.clear();
+                          setState(() => _query = '');
+                        },
+                  child: const Text('امسح بحث السور'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'السور المعروضة الآن ${wirdArabicNumber(visible.length)} سورة.',
+                  style: const TextStyle(
+                    fontFamily: AppFonts.plexArabic,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: visible.isEmpty
+                    ? const WirdBodyText(
+                        'لا سورة بهذا الاسم أو الرقم، جرّب كلمة أخرى.',
+                        muted: true,
+                      )
+                    : ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          final int id = visible[index];
+                          final bool selected = id == widget.selectedId;
+                          final String name = widget.surahNameOf(id);
+                          return Semantics(
+                            button: true,
+                            selected: selected,
+                            label: '$name، رقمها ${wirdArabicNumber(id)}'
+                                '${selected ? '، مختارة الآن' : ''}',
+                            onTap: () => Navigator.of(context).pop(id),
+                            child: ExcludeSemantics(
+                              child: InkWell(
+                                onTap: () => Navigator.of(context).pop(id),
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 56,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? AppColors.paperWarm
+                                        : AppColors.paper,
+                                    border: const Border(
+                                      bottom: BorderSide(
+                                        color: AppColors.gold,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: Text(
+                                          '$name — ${wirdArabicNumber(id)}',
+                                          style: TextStyle(
+                                            fontFamily: AppFonts.plexArabic,
+                                            fontSize: 17,
+                                            height: 1.6,
+                                            fontWeight: selected
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: AppColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      if (selected)
+                                        const HamishIconView(
+                                          icon: HamishIcon.check,
+                                          size: 24,
+                                          color: AppColors.mosque,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('إغلاق دون اختيار'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

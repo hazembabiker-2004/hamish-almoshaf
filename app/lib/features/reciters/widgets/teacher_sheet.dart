@@ -130,7 +130,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
   }
 
   /// تحميل السور الـ114 وآيات سورة البداية من بذرة Tanzil.
-  Future<void> _load() async {
+  /// يتعافى وحده من تعثر عابر بثلاث محاولات قبل إظهار
+  /// زر إعادة المحاولة، فلا تقف الآيات غائبة عند أول هفوة.
+  Future<void> _load({int attempt = 0}) async {
     final int generation = ++_loadGeneration;
     setState(() {
       _loading = true;
@@ -148,12 +150,20 @@ class _TeacherSheetState extends State<TeacherSheet> {
         _loading = false;
       });
     } on Object {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _loading = false;
-          _loadFailed = true;
-        });
+      if (!mounted || generation != _loadGeneration) {
+        return;
       }
+      if (attempt < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (mounted && generation == _loadGeneration) {
+          await _load(attempt: attempt + 1);
+        }
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
     }
   }
 
@@ -248,6 +258,27 @@ class _TeacherSheetState extends State<TeacherSheet> {
     }
     final state = widget.audioGateway.playbackState.value;
     final mine = state.isCurrent(_currentRequest);
+    if (mine && state.completed && _playing) {
+      // انتهاء الصوت الفعلي يقود التكرار، لا مؤقت الكلمات:
+      // يعيد الآية حتى يكتمل هدف الترديد ثم يقف عند نهايتها.
+      _timer?.cancel();
+      _timer = null;
+      if (_repeatDone + 1 < _repeatTarget) {
+        setState(() {
+          _repeatDone++;
+          _playing = false;
+          _wordIndex = -1;
+        });
+        unawaited(widget.audioGateway.play(_currentRequest));
+      } else {
+        setState(() {
+          _repeatDone = _repeatTarget;
+          _playing = false;
+          _wordIndex = -1;
+        });
+      }
+      return;
+    }
     if (mine && state.isPlaying && !_playing) {
       _startHighlight();
     } else if ((!mine || !state.isPlaying) && _playing) {
@@ -267,6 +298,14 @@ class _TeacherSheetState extends State<TeacherSheet> {
       setState(() => _gatewayMessage = message);
     }
   }
+
+  /// سرعة المشغل الفعلية لكل زر سرعة، وتظليل الكلمات يتبعها
+  /// بنسبة عكسية فلا يسبق الصوت ولا يتأخر عنه كثيراً.
+  double get _speedValue => switch (_speed) {
+        'بطيئة' => 0.7,
+        'عادية' => 1.7,
+        _ => 1,
+      };
 
   Duration get _wordStep => switch (_speed) {
         'بطيئة' => const Duration(milliseconds: 1100),
@@ -308,7 +347,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
       unawaited(widget.audioGateway.pause());
       return;
     }
-    if (state.isCurrent(_currentRequest) && state.isPaused) {
+    if (state.isCurrent(_currentRequest) &&
+        state.isPaused &&
+        !state.completed) {
       unawaited(widget.audioGateway.resume());
       return;
     }
@@ -316,13 +357,18 @@ class _TeacherSheetState extends State<TeacherSheet> {
       _repeatDone = 0;
       _gatewayMessage = null;
     });
-    unawaited(widget.audioGateway.play(_currentRequest));
+    unawaited(() async {
+      await widget.audioGateway.setSpeed(_speedValue);
+      await widget.audioGateway.play(_currentRequest);
+    }());
   }
 
-  void _startHighlight() {
+  void _startHighlight({bool restartWord = true}) {
     setState(() {
       _playing = true;
-      _wordIndex = 0;
+      if (restartWord) {
+        _wordIndex = 0;
+      }
       _gatewayMessage = null;
     });
     _timer?.cancel();
@@ -331,22 +377,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
         timer.cancel();
         return;
       }
-      setState(() {
-        if (_wordIndex < _words.length - 1) {
-          _wordIndex++;
-        } else if (_repeatDone + 1 < _repeatTarget) {
-          _repeatDone++;
-          _wordIndex = 0;
-          unawaited(widget.audioGateway.play(_currentRequest));
-        } else {
-          _repeatDone = _repeatTarget;
-          timer.cancel();
-          _timer = null;
-          _playing = false;
-          _wordIndex = -1;
-          unawaited(widget.audioGateway.stop());
-        }
-      });
+      // التظليل يقف عند آخر كلمة منتظراً انتهاء الصوت
+      // الفعلي؛ التكرار والوقوف من حالة المشغل وحدها.
+      if (_wordIndex < _words.length - 1) {
+        setState(() => _wordIndex++);
+      }
     });
   }
 
@@ -388,15 +423,18 @@ class _TeacherSheetState extends State<TeacherSheet> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox(
-                      width: 92,
-                      child: DrawnPortrait(
-                        seed: widget.teacher.portraitSeed,
-                        photoAsset: widget.teacher.photoAsset,
-                        height: 92,
-                      ),
+                  Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.gold, width: 2.5),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: DrawnPortrait(
+                      seed: widget.teacher.portraitSeed,
+                      photoAsset: widget.teacher.photoAsset,
+                      height: 96,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -404,20 +442,23 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.teacher.name,
-                          style: const TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.ink,
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            widget.teacher.name,
+                            style: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
                           ),
                         ),
                         const Text(
                           'تعلّم التلاوة · مصحف كامل 114 سورة · آية آية',
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 13,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: AppColors.goldDark,
                           ),
@@ -427,271 +468,6 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   ),
                 ],
               ),
-              const SectionTitle(
-                title: 'اختر السورة وآية البداية',
-                subtitle: 'المصحف كاملاً أمامك من بذرة Tanzil: '
-                    'ابحث باسم سورة أو برقمها أو بكلمات من آية، '
-                    'ثم اختر آية للبدء منها.',
-              ),
-              if (_loading)
-                const SizedBox(
-                  height: 420,
-                  child: PageLoading(pageName: 'تعلّم التلاوة'),
-                )
-              else if (_loadFailed && _surahs.isEmpty) ...[
-                const Text(
-                  'تعذر تحميل نص المصحف من بذرة Tanzil الآن؛ '
-                  'النص على هاتفك، حاول مرة أخرى.',
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 16,
-                    height: 1.7,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.mosque,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton(
-                    onPressed: () => unawaited(_load()),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.mosque,
-                      foregroundColor: AppColors.paper,
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('حاول تحميل المصحف مرة أخرى'),
-                  ),
-                ),
-              ] else ...[
-                Text(
-                  'في المصحف هنا ${_surahs.length} سورة '
-                  'و$_totalAyahs آية، وآيات سورة '
-                  '${_surah?.nameAr ?? _surahNumber} كلها '
-                  '($_ayahCount آية) للدرس.',
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 14,
-                    height: 1.6,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.goldDark,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  textInputAction: TextInputAction.search,
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 16,
-                    color: AppColors.ink,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'ابحث عن سورة أو آية، مثل: الكهف '
-                        'أو اياك نعبد',
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 18,
-                    ),
-                    hintStyle: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      color: AppColors.goldDark,
-                    ),
-                    prefixIcon: const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: HamishIconView(
-                        icon: HamishIcon.search,
-                        size: 24,
-                        color: AppColors.mosque,
-                      ),
-                    ),
-                    filled: true,
-                    fillColor: AppColors.paperWarm,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppColors.goldDark),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppColors.goldDark),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
-                        color: AppColors.mosque,
-                        width: 1.6,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_searching) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'جارٍ البحث في آيات المصحف كلها…',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.goldDark,
-                    ),
-                  ),
-                ],
-                if (_searchFailed) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'تعذر بحث الآيات الآن؛ اختيار السورة وآية '
-                    'البداية يعمل، وحاول البحث مرة أخرى.',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      height: 1.6,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.mosque,
-                    ),
-                  ),
-                ],
-                if (_searched && !_searching) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _searchHits.isEmpty
-                        ? 'لا آية بهذه الكلمات في المصحف، جرّب '
-                            'كلمات أقصر بلا تشكيل.'
-                        : 'آيات وجدت (${_searchHits.length})، '
-                            'اضغط آية لتبدأ الدرس منها:',
-                    style: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.goldDark,
-                    ),
-                  ),
-                  for (final SearchHit hit in _searchHits)
-                    Semantics(
-                      button: true,
-                      label: 'ابدأ من سورة ${_surahName(hit.ayah.surahId)} '
-                          'آية ${hit.ayah.ayahNo}',
-                      child: InkWell(
-                        onTap: () => unawaited(
-                          _selectSurah(
-                            hit.ayah.surahId,
-                            ayahNo: hit.ayah.ayahNo,
-                          ),
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          margin: const EdgeInsets.only(top: 8),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.paperWarm,
-                            border: Border.all(color: AppColors.gold),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'سورة ${_surahName(hit.ayah.surahId)} '
-                                '· آية ${hit.ayah.ayahNo}',
-                                style: const TextStyle(
-                                  fontFamily: 'IBMPlexSansArabic',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.mosque,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                hit.ayah.textUthmani,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Amiri',
-                                  fontSize: 19,
-                                  height: 1.8,
-                                  color: AppColors.ink,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-                const SizedBox(height: 14),
-                if (_filteredSurahs.isEmpty)
-                  const Text(
-                    'لا سورة بهذا الاسم أو الرقم، جرّب اسماً أقصر.',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.goldDark,
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 176),
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          for (final Surah surah in _filteredSurahs)
-                            _ChoiceChip(
-                              label: '${surah.id} ${surah.nameAr}',
-                              selected: _surahNumber == surah.id,
-                              onTap: () => unawaited(_selectSurah(surah.id)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Text(
-                  'آية البداية من سورة ${_surah?.nameAr ?? ''}:',
-                  style: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (_loadingAyahs)
-                  const Text(
-                    'جارٍ تحميل آيات السورة من بذرة Tanzil، '
-                    'لحظة هادئة…',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.goldDark,
-                    ),
-                  )
-                else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 132),
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (var i = 0; i < _ayahs.length; i++)
-                            _ChoiceChip(
-                              label: 'آية ${i + 1}',
-                              selected: _ayahIndex == i,
-                              onTap: () => _goToAyah(i),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
               const SizedBox(height: 16),
               MarginFrame(
                 marginLabel: 'الآية ${_ayahIndex + 1}',
@@ -721,7 +497,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                               ),
                               const SizedBox(height: 12),
                               SizedBox(
-                                height: 52,
+                                height: 56,
                                 child: FilledButton(
                                   onPressed: () =>
                                       setState(() => _hidden = false),
@@ -891,9 +667,21 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 children: [
                   for (final speed in ['بطيئة', 'متوسطة', 'عادية'])
                     _ChoiceChip(
-                      label: speed,
+                      label: switch (speed) {
+                        'بطيئة' => 'بطيئة نحو ٠٫٧×',
+                        'متوسطة' => 'متوسطة ١×',
+                        _ => 'سريعة نحو ١٫٧×',
+                      },
                       selected: _speed == speed,
-                      onTap: () => setState(() => _speed = speed),
+                      onTap: () {
+                        setState(() => _speed = speed);
+                        unawaited(
+                          widget.audioGateway.setSpeed(_speedValue),
+                        );
+                        if (_playing) {
+                          _startHighlight(restartWord: false);
+                        }
+                      },
                     ),
                 ],
               ),
@@ -940,12 +728,324 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              ExpansionTile(
+                key: const ValueKey<String>('teacher-picker'),
+                initiallyExpanded: true,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                title: const Text(
+                  'اختر السورة وآية البداية',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosqueDark,
+                  ),
+                ),
+                subtitle: const Text(
+                  'ابحث باسم سورة أو برقمها أو بكلمات من آية، '
+                  'ثم اختر آية للبدء منها.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+                children: [
+                  if (_loading)
+                    const SizedBox(
+                      height: 420,
+                      child: PageLoading(pageName: 'تعلّم التلاوة'),
+                    )
+                  else if (_loadFailed && _surahs.isEmpty) ...[
+                    const Text(
+                      'تعذر تحميل نص المصحف من بذرة Tanzil الآن؛ '
+                      'النص على هاتفك، حاول مرة أخرى.',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        height: 1.7,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.mosque,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        onPressed: () => unawaited(_load()),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mosque,
+                          foregroundColor: AppColors.paper,
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: const Text('حاول تحميل المصحف مرة أخرى'),
+                      ),
+                    ),
+                  ] else ...[
+                    Text(
+                      'في المصحف هنا ${_surahs.length} سورة '
+                      'و$_totalAyahs آية، وآيات سورة '
+                      '${_surah?.nameAr ?? _surahNumber} كلها '
+                      '($_ayahCount آية) للدرس.',
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14,
+                        height: 1.6,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      textInputAction: TextInputAction.search,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        color: AppColors.ink,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'بحث في المصحف',
+                        hintText: 'ابحث عن سورة أو آية، مثل: الكهف '
+                            'أو اياك نعبد',
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 18,
+                        ),
+                        hintStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          color: AppColors.goldDark,
+                        ),
+                        prefixIcon: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: HamishIconView(
+                            icon: HamishIcon.search,
+                            size: 24,
+                            color: AppColors.mosque,
+                          ),
+                        ),
+                        filled: true,
+                        fillColor: AppColors.paperWarm,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: AppColors.goldDark),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: AppColors.goldDark),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppColors.mosque,
+                            width: 1.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: OutlinedButton(
+                        onPressed: _searchController.text.trim().isEmpty
+                            ? null
+                            : () {
+                                _searchController.clear();
+                                _onSearchChanged('');
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.mosqueDark,
+                          side: const BorderSide(
+                            color: AppColors.goldDark,
+                            width: 1.4,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: const Text('امسح بحث المصحف'),
+                      ),
+                    ),
+                    if (_searching) ...[
+                      const SizedBox(height: 10),
+                      const Text(
+                        'جارٍ البحث في آيات المصحف كلها…',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
+                    if (_searchFailed) ...[
+                      const SizedBox(height: 10),
+                      const Text(
+                        'تعذر بحث الآيات الآن؛ اختيار السورة وآية '
+                        'البداية يعمل، وحاول البحث مرة أخرى.',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          height: 1.6,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    ],
+                    if (_searched && !_searching) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _searchHits.isEmpty
+                              ? 'لا آية بهذه الكلمات في المصحف، جرّب '
+                                  'كلمات أقصر بلا تشكيل.'
+                              : 'آيات وجدت (${_searchHits.length})، '
+                                  'اضغط آية لتبدأ الدرس منها:',
+                          style: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                      ),
+                      for (final SearchHit hit in _searchHits)
+                        Semantics(
+                          button: true,
+                          label: 'ابدأ من سورة ${_surahName(hit.ayah.surahId)} '
+                              'آية ${hit.ayah.ayahNo}: '
+                              '${hit.ayah.textUthmani}',
+                          child: ExcludeSemantics(
+                            child: InkWell(
+                              onTap: () => unawaited(
+                                _selectSurah(
+                                  hit.ayah.surahId,
+                                  ayahNo: hit.ayah.ayahNo,
+                                ),
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                margin: const EdgeInsets.only(top: 8),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.paperWarm,
+                                  border: Border.all(color: AppColors.gold),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'سورة ${_surahName(hit.ayah.surahId)} '
+                                      '· آية ${hit.ayah.ayahNo}',
+                                      style: const TextStyle(
+                                        fontFamily: 'IBMPlexSansArabic',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.mosque,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      hit.ayah.textUthmani,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Amiri',
+                                        fontSize: 19,
+                                        height: 1.8,
+                                        color: AppColors.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 14),
+                    if (_filteredSurahs.isEmpty)
+                      const Text(
+                        'لا سورة بهذا الاسم أو الرقم، جرّب اسماً أقصر.',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.goldDark,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final Surah surah in _filteredSurahs)
+                            _ChoiceChip(
+                              label: '${surah.id} ${surah.nameAr}',
+                              selected: _surahNumber == surah.id,
+                              onTap: () => unawaited(_selectSurah(surah.id)),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'آية البداية من سورة ${_surah?.nameAr ?? ''}:',
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_loadingAyahs)
+                      const Text(
+                        'جارٍ تحميل آيات السورة من بذرة Tanzil، '
+                        'لحظة هادئة…',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.goldDark,
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (var i = 0; i < _ayahs.length; i++)
+                            _ChoiceChip(
+                              label: 'آية ${i + 1}',
+                              selected: _ayahIndex == i,
+                              onTap: () => _goToAyah(i),
+                            ),
+                        ],
+                      ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 18),
               const Text(
                 AyahMirrorAttribution.notice,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 13,
+                  fontSize: 14,
                   height: 1.7,
                   color: AppColors.goldDark,
                 ),
@@ -957,14 +1057,14 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 '${AyahMirrorAttribution.licenseUrl}',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 12,
+                  fontSize: 14,
                   height: 1.6,
                   color: AppColors.goldDark,
                 ),
               ),
               const SizedBox(height: 18),
               SizedBox(
-                height: 52,
+                height: 56,
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
@@ -1004,28 +1104,47 @@ class _ChoiceChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52, minWidth: 76),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.mosque : AppColors.paperWarm,
-            border: Border.all(
-              color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-              width: 1.2,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 76),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: selected ? AppColors.paper : AppColors.ink,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  const HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 16,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1054,46 +1173,49 @@ class _ActionButton extends StatelessWidget {
     final enabled = onTap != null;
     return Semantics(
       button: true,
+      enabled: enabled,
       selected: active,
       label: enabled || label.contains('غير متاح الآن')
           ? label
           : '$label، غير متاح الآن',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52, minWidth: 118),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: active ? AppColors.mist : AppColors.paperWarm,
-            border: Border.all(
-              color: enabled ? AppColors.goldDark : AppColors.gold,
-              width: 1.2,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HamishIconView(
-                icon: icon,
-                flipHorizontal: flipIcon,
-                size: 24,
-                color: enabled ? AppColors.mosque : AppColors.goldDark,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 118),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: active ? AppColors.mist : AppColors.paperWarm,
+              border: Border.all(
+                color: enabled ? AppColors.goldDark : AppColors.gold,
+                width: 1.2,
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: enabled ? AppColors.ink : AppColors.goldDark,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HamishIconView(
+                  icon: icon,
+                  flipHorizontal: flipIcon,
+                  size: 24,
+                  color: enabled ? AppColors.mosque : AppColors.goldDark,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: enabled ? AppColors.ink : AppColors.goldDark,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
