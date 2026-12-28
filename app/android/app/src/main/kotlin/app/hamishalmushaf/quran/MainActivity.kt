@@ -13,6 +13,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -21,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
+import android.provider.Settings
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
 import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
@@ -60,7 +63,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * العقود مع Dart: قناتا أوامر وأحداث للمشغل وقناتا أوامر وأحداث
  * للتنزيل (lib/core/audio)، وقناة التركيز (lib/core/focus)،
- * وقناة الإشعارات (lib/core/notifications)، وقناة الودجتات
+ * وقناة الإشعارات (lib/core/notifications)، وقناة الأذونات
+ * [PERMISSIONS_CHANNEL] (lib/features/settings/
+ * permissions_platform.dart): فحص حالة الموقع التقريبي وحده
+ * والتخزين العام وحساس الاتجاه فقط، وفتح صفحة التطبيق في
+ * إعدادات النظام بضغط المستخدم؛ لا طلب إذن من هذه القناة
+ * أبداً، وقناة الودجتات
  * [WIDGETS_CHANNEL] (lib/core/home_widgets): كتابة بيانات
  * الودجتات في SharedPreferences باسم hamish_widgets وبث تحديثها،
  * وقراءة قسم الفتح hamish_section من نقر ودجت وتمريره للهيكل.
@@ -87,6 +95,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, FocusChannelHandler.CHANNEL)
             .setMethodCallHandler(FocusChannelHandler(this))
         notificationsPlugin = NotificationsPlugin.register(messenger, this)
+        MethodChannel(messenger, PERMISSIONS_CHANNEL)
+            .setMethodCallHandler(PermissionsChannelHandler(this))
         pendingSection = intent?.getStringExtra(HamishWidgetData.EXTRA_SECTION)
         widgetsChannel = MethodChannel(messenger, WIDGETS_CHANNEL).also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -230,6 +240,8 @@ class MainActivity : FlutterActivity() {
         const val DOWNLOAD_EVENTS_CHANNEL =
             "app.hamishalmushaf.quran/download_events"
         const val WIDGETS_CHANNEL = "app.hamishalmushaf.quran/widgets"
+        const val PERMISSIONS_CHANNEL =
+            "app.hamishalmushaf.quran/permissions"
 
         /** مقدمو الودجتات الستة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
@@ -248,6 +260,12 @@ class MainActivity : FlutterActivity() {
  * وسائط، مع موضع ومدة دوريين وسرعة وتركيز صوتي وقفل يقظة حتى
  * يستمر الصوت والشاشة مطفأة ما دام التطبيق حياً.
  *
+ * مقطع الآية الحي (clipStartMs/clipEndMs في load) يقفز لبداية
+ * الآية داخل ملف السورة الكامل عند الجاهزية قبل أي صوت، ويقف
+ * عند نهايتها مرسلاً انتهاء المقطع ومهيئاً موضعه عند البداية
+ * للتكرار، فلا يتسرب الصوت للآية التالية. archive.org يخدم
+ * القفز بطلبات Range فيبث المقطع بلا تنزيل السورة.
+ *
  * لا خدمة مقدمة ولا إشعار وسائط في هذه الشريحة؛ إن قتل النظام
  * العملية في الخلفية توقف الصوت، وإضافة خدمة الوسائط خطوة لاحقة
  * موثقة لا تغيّر عقد Dart.
@@ -265,6 +283,12 @@ private class AudioPlayerHandler(
     private var speed = 1f
     private var resumeOnFocusGain = false
     private var tickerRunning = false
+
+    // قص الآية الحية بمواضع مطلقة داخل ملف السورة، أو null
+    // لتشغيل الملف كله. يضبطان معاً في load ويمسحان معه.
+    private var clipStartMs: Int? = null
+    private var clipEndMs: Int? = null
+    private var seekingToClipStart = false
 
     private val audioManager: AudioManager
         get() = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -304,9 +328,54 @@ private class AudioPlayerHandler(
                 tickerRunning = false
                 return
             }
+            // نهاية القص تفرض هنا قبل إرسال الحالة: يوقف الصوت
+            // عند آخر الآية ويرجع موضعه لبدايتها جاهزاً للتكرار،
+            // ويرسل انتهاء المقطع كما ينتهي ملف كامل.
+            val endMs = clipEndMs
+            if (endMs != null && currentPositionMs() >= endMs) {
+                completeClip()
+                return
+            }
             sendState(STATUS_PLAYING)
-            mainHandler.postDelayed(this, TICK_MS)
+            mainHandler.postDelayed(this, nextTickMs())
         }
+    }
+
+    // نبضة أقرب كلما اقتربت نهاية القص، مقسومة على السرعة،
+    // فلا يتجاوز الصوت نهاية الآية إلا بعشرات الميلي ثانية.
+    private fun nextTickMs(): Long {
+        val endMs = clipEndMs ?: return TICK_MS
+        val remainingMs = endMs - currentPositionMs()
+        if (remainingMs <= 0) return MIN_TICK_MS
+        return (remainingMs / speed).toLong().coerceIn(MIN_TICK_MS, TICK_MS)
+    }
+
+    private fun completeClip() {
+        val endMs = clipEndMs ?: return
+        stopTicker()
+        pendingPlay = false
+        val mediaPlayer = player
+        if (mediaPlayer != null && prepared) {
+            try {
+                if (mediaPlayer.isPlaying) {
+                    mediaPlayer.pause()
+                }
+                // الرجوع لبداية الآية وهي متوقفة: الاستئناف أو
+                // التكرار يبدأ منها فوراً بلا قفز ظاهر.
+                mediaPlayer.seekTo(clipStartMs ?: 0)
+            } catch (ignored: IllegalStateException) {
+                // حالة انتقالية؛ خدمة Dart تقفز للبداية عند
+                // الاستئناف على أي حال.
+            }
+        }
+        status = STATUS_COMPLETED
+        eventSink?.success(
+            mapOf(
+                "type" to "completed",
+                "positionMs" to endMs,
+                "durationMs" to durationMs,
+            ),
+        )
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -360,6 +429,20 @@ private class AudioPlayerHandler(
         prepared = false
         pendingPlay = false
         durationMs = 0
+        // قص غير صالح (نصف قص أو نهاية قبل بداية) يعامل كلا قص
+        // هنا، وخدمة Dart ترفضه أصلاً قبل التحميل.
+        val requestedStart = call.argument<Number>("clipStartMs")?.toInt()
+        val requestedEnd = call.argument<Number>("clipEndMs")?.toInt()
+        if (requestedStart != null && requestedEnd != null &&
+            requestedStart >= 0 && requestedEnd > requestedStart
+        ) {
+            clipStartMs = requestedStart
+            clipEndMs = requestedEnd
+        } else {
+            clipStartMs = null
+            clipEndMs = null
+        }
+        seekingToClipStart = false
         status = STATUS_LOADING
         val mediaPlayer = MediaPlayer()
         player = mediaPlayer
@@ -381,12 +464,42 @@ private class AudioPlayerHandler(
                     }
                 }
             }
+            mediaPlayer.setOnSeekCompleteListener { seeked ->
+                if (player !== seeked || !seekingToClipStart) {
+                    return@setOnSeekCompleteListener
+                }
+                seekingToClipStart = false
+                if (pendingPlay) {
+                    pendingPlay = false
+                    startInternal()
+                } else if (status != STATUS_PLAYING) {
+                    status = STATUS_PAUSED
+                    sendState(STATUS_PAUSED)
+                }
+            }
             mediaPlayer.setOnPreparedListener { ready ->
                 if (player !== ready) return@setOnPreparedListener
                 prepared = true
                 durationMs = ready.duration.coerceAtLeast(0)
                 applySpeed(ready)
-                if (pendingPlay) {
+                val startMs = clipStartMs
+                if (startMs != null && startMs > 0) {
+                    // القفز لبداية الآية قبل أي صوت، والبدء ينتظر
+                    // اكتمال القفز فلا يسمع أول السورة لحظة.
+                    seekingToClipStart = true
+                    try {
+                        ready.seekTo(startMs)
+                    } catch (ignored: IllegalStateException) {
+                        seekingToClipStart = false
+                        if (pendingPlay) {
+                            pendingPlay = false
+                            startInternal()
+                        } else {
+                            status = STATUS_PAUSED
+                            sendState(STATUS_PAUSED)
+                        }
+                    }
+                } else if (pendingPlay) {
                     pendingPlay = false
                     startInternal()
                 } else {
@@ -401,7 +514,7 @@ private class AudioPlayerHandler(
                 eventSink?.success(
                     mapOf(
                         "type" to "completed",
-                        "positionMs" to durationMs,
+                        "positionMs" to (clipEndMs ?: durationMs),
                         "durationMs" to durationMs,
                     ),
                 )
@@ -449,9 +562,11 @@ private class AudioPlayerHandler(
             result.error("no_track", null, null)
             return
         }
-        if (prepared) {
+        if (prepared && !seekingToClipStart) {
             startInternal()
         } else {
+            // التحميل جارٍ أو القفز لبداية الآية لم يكتمل: يبدأ
+            // الصوت فور الجاهزية من بداية المقطع لا قبلها.
             pendingPlay = true
             status = STATUS_LOADING
             sendState(STATUS_LOADING)
@@ -507,7 +622,7 @@ private class AudioPlayerHandler(
                 if (mediaPlayer.isPlaying) {
                     mediaPlayer.pause()
                 }
-                mediaPlayer.seekTo(0)
+                mediaPlayer.seekTo(clipStartMs ?: 0)
             } catch (ignored: IllegalStateException) {
                 // يبقى المقطع محمّلاً ويعاد تحميله عند التشغيل التالي.
             }
@@ -517,15 +632,21 @@ private class AudioPlayerHandler(
             mapOf(
                 "type" to "state",
                 "status" to STATUS_IDLE,
-                "positionMs" to 0,
+                "positionMs" to (clipStartMs ?: 0),
                 "durationMs" to durationMs,
             ),
         )
     }
 
     private fun seek(call: MethodCall, result: MethodChannel.Result) {
-        val targetMs = (call.argument<Number>("positionMs")?.toInt() ?: 0)
+        // النقل داخل حدود القص إن وجد، فلا يقفز خارج الآية.
+        var targetMs = (call.argument<Number>("positionMs")?.toInt() ?: 0)
             .coerceAtLeast(0)
+        val startMs = clipStartMs
+        val endMs = clipEndMs
+        if (startMs != null && endMs != null) {
+            targetMs = targetMs.coerceIn(startMs, endMs)
+        }
         val mediaPlayer = player
         if (mediaPlayer != null && prepared) {
             try {
@@ -599,6 +720,7 @@ private class AudioPlayerHandler(
         stopTicker()
         pendingPlay = false
         prepared = false
+        seekingToClipStart = false
         val mediaPlayer = player
         player = null
         if (mediaPlayer != null) {
@@ -625,6 +747,7 @@ private class AudioPlayerHandler(
         private const val STATUS_COMPLETED = "completed"
         private const val STATUS_ERROR = "error"
         private const val TICK_MS = 250L
+        private const val MIN_TICK_MS = 20L
         private const val MIN_SPEED = 0.5f
         private const val MAX_SPEED = 2f
     }
@@ -1221,5 +1344,183 @@ private class DownloadHandler(
         private const val PROGRESS_INTERVAL_MS = 200L
         private const val PERMISSION_CODE_BASE = 7300
         private const val DELETE_CONSENT_CODE = 7310
+    }
+}
+
+/**
+ * قناة أذونات الإعدادات بعقد permissions_platform.dart كاملاً:
+ * فحص حالة فقط، ولا طلب إذن منها أبداً ولا عند فتح التطبيق أو
+ * الإعدادات؛ الزر في الواجهة يفتح صفحة التطبيق في إعدادات
+ * النظام ليقرر المستخدم هناك وحده.
+ *
+ * - الموقع التقريبي الاختياري: ACCESS_COARSE_LOCATION وحده
+ *   المعلن في المانيفست، ولا موقع دقيق في التطبيق أبداً.
+ * - التخزين العام: من Android 10 كتابة Music/هامش المصحف عبر
+ *   MediaStore بلا إذن كتابة فالحالة notRequired للكتابة، مع
+ *   شرح حالة قراءة ملفات تثبيت سابق في detail (READ_MEDIA_AUDIO
+ *   من Android 13، وREAD_EXTERNAL_STORAGE حتى Android 12).
+ *   قبل Android 10 الكتابة والقراءة بإذني التخزين المعلنين
+ *   بسقف SDK في المانيفست، فالحالة granted بهما معاً وdenied
+ *   بغير ذلك.
+ * - حساس الاتجاه: لا إذن تشغيل له في أندرويد؛ granted إن وجد
+ *   TYPE_ROTATION_VECTOR أو حساس مغناطيسي مع تسارع، وunavailable
+ *   إن غاب الحساس من الجهاز.
+ * لا كاميرا ولا ميكروفون ولا جهات اتصال ولا موقع دقيق في
+ * المانيفست، وهذه القناة لا تعرفها ولا تطلبها.
+ */
+private class PermissionsChannelHandler(
+    private val activity: Activity,
+) : MethodChannel.MethodCallHandler {
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "getPermissionStatus" -> result.success(permissionStatuses())
+            "openPermissionSettings" -> {
+                val permission = call.argument<String>("permission")
+                if (permission in KNOWN_PERMISSIONS) {
+                    result.success(openAppSettings())
+                } else {
+                    result.error(
+                        "bad_args",
+                        "openPermissionSettings يحتاج permission معروفاً",
+                        null,
+                    )
+                }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun permissionStatuses(): Map<String, Any> {
+        return mapOf(
+            "coarseLocation" to coarseLocationStatus(),
+            "publicStorage" to publicStorageStatus(),
+            "orientationSensor" to orientationSensorStatus(),
+            "sdkInt" to Build.VERSION.SDK_INT,
+        )
+    }
+
+    private fun status(state: String, detail: String): Map<String, String> {
+        return mapOf("state" to state, "detail" to detail)
+    }
+
+    private fun hasPermission(permission: String): Boolean {
+        return activity.checkSelfPermission(permission) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun coarseLocationStatus(): Map<String, String> {
+        val granted = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        return if (granted) {
+            status(
+                "granted",
+                "الموقع التقريبي وحده ممنوح الآن لمدينة المواقيت " +
+                    "والقبلة على هاتفك، ولا موقع دقيق في التطبيق أبداً.",
+            )
+        } else {
+            status(
+                "denied",
+                "الموقع التقريبي الاختياري وحده غير ممنوح الآن، " +
+                    "ولا موقع دقيق في التطبيق أبداً؛ اختر مدينتك " +
+                    "بنفسك ويعمل كل شيء.",
+            )
+        }
+    }
+
+    private fun publicStorageStatus(): Map<String, String> {
+        val sdk = Build.VERSION.SDK_INT
+        return when {
+            sdk >= 33 -> {
+                val readGranted =
+                    hasPermission(Manifest.permission.READ_MEDIA_AUDIO)
+                status(
+                    "notRequired",
+                    "الكتابة إلى Music/هامش المصحف عبر MediaStore " +
+                        "بلا إذن كتابة على هاتفك؛ قراءة ما نُزّل من " +
+                        "تثبيت سابق تحتاج إذن قراءة الصوتيات وهو " +
+                        (if (readGranted) "ممنوح الآن." else
+                            "غير ممنوح الآن، ويُطلب عند الحاجة فقط."),
+                )
+            }
+            sdk >= 29 -> {
+                val readGranted =
+                    hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                status(
+                    "notRequired",
+                    "الكتابة إلى Music/هامش المصحف عبر MediaStore " +
+                        "بلا إذن كتابة على هاتفك؛ قراءة ما نُزّل من " +
+                        "تثبيت سابق تحتاج إذن قراءة التخزين وهو " +
+                        (if (readGranted) "ممنوح الآن." else
+                            "غير ممنوح الآن، ويُطلب عند الحاجة فقط."),
+                )
+            }
+            else -> {
+                val writeGranted =
+                    hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                val readGranted =
+                    hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                if (writeGranted && readGranted) {
+                    status(
+                        "granted",
+                        "إذنا كتابة التخزين العام وقراءته ممنوحان " +
+                            "الآن لتنزيلات Music/هامش المصحف على " +
+                            "نسخة هاتفك.",
+                    )
+                } else {
+                    status(
+                        "denied",
+                        "على نسخة هاتفك تحتاج الكتابة إلى " +
+                            "Music/هامش المصحف إذن كتابة التخزين " +
+                            "العام وقراءته، وهو غير مكتمل الآن؛ " +
+                            "يُطلب عند التنزيل فقط.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun orientationSensorStatus(): Map<String, String> {
+        val sensors = activity.getSystemService(Context.SENSOR_SERVICE)
+            as? SensorManager
+        val hasRotationVector =
+            sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
+        val hasMagneticAndAccelerometer =
+            sensors?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null &&
+                sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+        return if (hasRotationVector || hasMagneticAndAccelerometer) {
+            status(
+                "granted",
+                "حساس الاتجاه موجود على هاتفك لبوصلة القبلة، " +
+                    "ولا إذن تشغيل له في النظام.",
+            )
+        } else {
+            status(
+                "unavailable",
+                "لا حساس اتجاه على هذا الهاتف؛ يبقى اتجاه القبلة " +
+                    "مكتوباً بالدرجات من مدينتك.",
+            )
+        }
+    }
+
+    /** صفحة التطبيق في إعدادات النظام، حيث تدار أذوناته. */
+    private fun openAppSettings(): Boolean {
+        return try {
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", activity.packageName, null),
+                ),
+            )
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private companion object {
+        val KNOWN_PERMISSIONS = setOf(
+            "coarseLocation",
+            "publicStorage",
+            "orientationSensor",
+        )
     }
 }

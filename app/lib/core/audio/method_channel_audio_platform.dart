@@ -150,6 +150,11 @@ final class MethodChannelAudioEnginePlatform implements AudioEnginePlatform {
         'uri': track.uri,
         'title': track.title,
         'headers': track.headers,
+        // قص الآية الحية بمواضع مطلقة داخل ملف السورة، أو
+        // غائبان لتشغيل الملف كله؛ يقفز الأصلي للبداية ويقف
+        // عند النهاية ويرسل انتهاء المقطع.
+        'clipStartMs': track.clipStart?.inMilliseconds,
+        'clipEndMs': track.clipEnd?.inMilliseconds,
       });
     });
   }

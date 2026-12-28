@@ -24,6 +24,10 @@ RES_DIR = ROOT / "android" / "app" / "src" / "main" / "res"
 
 BASE = "https://raw.githubusercontent.com/google/fonts/main/ofl"
 # (اسم الملف المحلي، المسار في مستودع google/fonts، نطاقات القص)
+# ملاحظة حجم 2026-12-28: جُرّب قصّ أضيق (0600-06FF فقط) فوفّر نحو
+# 61.5KB مضغوطاً، لكنه غيّر تشكيل بعض النصوص ففشلت 7 لقطات ذهبية
+# بفروق 0.02-0.8%، فأُبقي القصّ الأصلي كما هو؛ هدف 24.0MB تحقق
+# بتقليص R8 وأيقونة WebP دون مساس بالخطوط المعتمدة بصرياً.
 ARABIC = "U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF"
 DIGITS = "U+0030-0039,U+0660-0669,U+06F0-06F9"
 PUNCT = "U+0020-002F,U+003A-0040,U+00AB,U+00BB,U+060C,U+061B,U+061F,U+0640"
@@ -126,8 +130,14 @@ def make_icons() -> None:
         image = image.resize((size, size), Image.LANCZOS)
         out_dir = RES_DIR / folder
         out_dir.mkdir(parents=True, exist_ok=True)
-        out = out_dir / "ic_launcher.png"
-        image.save(out)
+        # WebP كما في tool/build_icon.py (الأيقونة المعتمدة) حتى لا
+        # يتكرر مورد ic_launcher بصيغتين؛ build_icon.py هو مولّد
+        # الأيقونة الرسمي وهذه أيقونة احتياطية عند غيابه فقط.
+        out = out_dir / "ic_launcher.webp"
+        image.save(out, "WEBP", quality=95, method=6)
+        stale_png = out_dir / "ic_launcher.png"
+        if stale_png.exists():
+            stale_png.unlink()
         print(f"أيقونة {out.relative_to(ROOT)} ({size}x{size})")
 
 

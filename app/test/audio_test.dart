@@ -14,6 +14,19 @@ const AudioTrack _trackA = AudioTrack.remote(
   surahNumber: 112,
 );
 
+/// مقطع آية حية داخل ملف سورة: 7.74–13.00 ثانية كما توقيت
+/// حاج علي للفاتحة 1:1 في MIRROR_UPLOAD.md.
+const AudioTrack _clipTrack = AudioTrack.remote(
+  id: 'teacher-hajali-1-1',
+  title: 'سورة الفاتحة · الآية 1',
+  uri: 'https://archive.org/download/z250926_1526xxxs/001.mp3',
+  reciterName: 'محمد عثمان حاج علي',
+  surahNumber: 1,
+  ayahNumber: 1,
+  clipStart: Duration(milliseconds: 7740),
+  clipEnd: Duration(milliseconds: 13000),
+);
+
 const AudioTrack _trackB = AudioTrack.remote(
   id: 'alafasy-113',
   title: 'سورة الفلق',
@@ -408,6 +421,105 @@ void main() {
       );
       expect(durations, contains(const Duration(minutes: 2)));
     });
+
+    test('مقطع مقصوص: موضع ومدة داخل الآية وحدها', () async {
+      await player.playTrack(_clipTrack);
+      expect(player.snapshot.duration, const Duration(milliseconds: 5260));
+      expect(player.snapshot.position, Duration.zero);
+      engine.emitState(
+        PlaybackStatus.playing,
+        position: const Duration(seconds: 10),
+        duration: const Duration(seconds: 60),
+      );
+      await _tick();
+      expect(player.snapshot.status, PlaybackStatus.playing);
+      expect(player.snapshot.position, const Duration(milliseconds: 2260));
+      expect(player.snapshot.duration, const Duration(milliseconds: 5260));
+      expect(player.snapshot.progress, closeTo(2260 / 5260, 0.001));
+    });
+
+    test('بلوغ نهاية القص يوقف ويكمل مرة واحدة بلا تسرب', () async {
+      int nextCalls = 0;
+      await player.playTrack(
+        _clipTrack,
+        nextTrackProvider: (AudioTrack finished) {
+          nextCalls++;
+          return null;
+        },
+      );
+      engine.emitState(
+        PlaybackStatus.playing,
+        position: const Duration(milliseconds: 13000),
+        duration: const Duration(seconds: 60),
+      );
+      await _tick();
+      await _tick();
+      expect(engine.calls, contains('pause'));
+      expect(player.snapshot.status, PlaybackStatus.completed);
+      expect(player.snapshot.position, const Duration(milliseconds: 5260));
+      expect(nextCalls, 1);
+      // حدث انتهاء متأخر من المنصة لا يعيد المعالجة.
+      engine.controller.add(
+        const EngineCompletedEvent(
+          position: Duration(milliseconds: 13000),
+          duration: Duration(seconds: 60),
+        ),
+      );
+      await _tick();
+      expect(nextCalls, 1);
+    });
+
+    test('نقل المقطع المقصوص يترجم لموضع مطلق داخل السورة', () async {
+      await player.playTrack(_clipTrack);
+      engine.emitState(
+        PlaybackStatus.playing,
+        position: const Duration(seconds: 10),
+        duration: const Duration(seconds: 60),
+      );
+      await _tick();
+      await player.seek(const Duration(seconds: 2));
+      expect(engine.seeks.last, const Duration(milliseconds: 9740));
+      expect(player.snapshot.position, const Duration(seconds: 2));
+      await player.seek(const Duration(minutes: 5));
+      expect(engine.seeks.last, const Duration(milliseconds: 13000));
+      await player.seek(Duration.zero);
+      expect(engine.seeks.last, const Duration(milliseconds: 7740));
+    });
+
+    test('استئناف بعد انتهاء القص يعيد من بداية الآية', () async {
+      await player.playTrack(_clipTrack);
+      engine.controller.add(
+        const EngineCompletedEvent(
+          position: Duration(milliseconds: 13000),
+          duration: Duration(seconds: 60),
+        ),
+      );
+      await _tick();
+      expect(player.snapshot.status, PlaybackStatus.completed);
+      await player.resume();
+      expect(engine.seeks.last, const Duration(milliseconds: 7740));
+      expect(engine.calls.last, 'play');
+      expect(player.snapshot.position, Duration.zero);
+    });
+
+    test('قص ناقص أو معكوس يرفض قبل أي تحميل', () async {
+      const AudioTrack halfClip = AudioTrack.remote(
+        id: 'half',
+        title: 'نصف قص',
+        uri: 'https://example.test/001.mp3',
+        clipStart: Duration(seconds: 5),
+      );
+      const AudioTrack reversedClip = AudioTrack.remote(
+        id: 'reversed',
+        title: 'قص معكوس',
+        uri: 'https://example.test/001.mp3',
+        clipStart: Duration(seconds: 13),
+        clipEnd: Duration(seconds: 7),
+      );
+      await expectLater(player.playTrack(halfClip), throwsArgumentError);
+      await expectLater(player.playTrack(reversedClip), throwsArgumentError);
+      expect(engine.loadedTracks, isEmpty);
+    });
   });
 
   group('خدمة التنزيل', () {
@@ -690,6 +802,14 @@ void main() {
           calls.first.arguments as Map<Object?, Object?>;
       expect(loadArgs['kind'], 'remote');
       expect(loadArgs['uri'], _trackA.uri);
+      expect(loadArgs['clipStartMs'], isNull);
+      expect(loadArgs['clipEndMs'], isNull);
+
+      await platform.load(_clipTrack);
+      final Map<Object?, Object?> clipArgs =
+          calls.last.arguments as Map<Object?, Object?>;
+      expect(clipArgs['clipStartMs'], 7740);
+      expect(clipArgs['clipEndMs'], 13000);
 
       sink.success(<String, Object?>{
         'type': 'state',

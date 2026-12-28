@@ -168,6 +168,20 @@ def save(img, path):
     print(f"{os.path.getsize(path):>8}  {path}")
 
 
+def save_webp(img, path):
+    """أيقونة المشغّل داخل APK بصيغة WebP جودة 95 (قياس 2026-12-28:
+    241,600 بايت PNG لكل الكثافات -> 65,518 WebP، PSNR مركّب 38.2dB
+    عند xxxhdpi، والتصميم والمقاسات ومنطقة الأمان كما هي). PNG الأصول
+    الكبيرة للمتجر تبقى في assets/icon. يحذف PNG قديماً بنفس الاسم حتى
+    لا يتكرر المورد في aapt2."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path, "WEBP", quality=95, method=6)
+    stale_png = path[: -len(".webp")] + ".png"
+    if os.path.exists(stale_png):
+        os.remove(stale_png)
+    print(f"{os.path.getsize(path):>8}  {path}")
+
+
 def feature_graphic():
     w, h = 1024, 500
     bg = background(1024).crop((0, 262, 1024, 762)).resize((w, h), Image.LANCZOS)
@@ -309,12 +323,14 @@ def main():
     save(feature_graphic(), os.path.join(ASSETS, "play_feature_graphic_1024x500.png"))
     # Android: mipmap تقليدية + طبقات تكيفية + إشعارات
     for name, scale in DENSITIES.items():
-        save(composite(round(48 * scale)),
-             os.path.join(RES, f"mipmap-{name}", "ic_launcher.png"))
-        save(foreground(round(108 * scale)),
-             os.path.join(RES, f"drawable-{name}", "ic_launcher_foreground.png"))
-        save(background(round(108 * scale)),
-             os.path.join(RES, f"drawable-{name}", "ic_launcher_background.png"))
+        save_webp(composite(round(48 * scale)),
+                  os.path.join(RES, f"mipmap-{name}", "ic_launcher.webp"))
+        save_webp(foreground(round(108 * scale)),
+                  os.path.join(RES, f"drawable-{name}",
+                               "ic_launcher_foreground.webp"))
+        save_webp(background(round(108 * scale)),
+                  os.path.join(RES, f"drawable-{name}",
+                               "ic_launcher_background.webp"))
         save(notification_icon(round(24 * scale)),
              os.path.join(RES, f"drawable-{name}", "ic_stat_hamish.png"))
     anydpi = os.path.join(RES, "mipmap-anydpi-v26")
