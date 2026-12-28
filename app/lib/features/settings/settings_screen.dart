@@ -1,26 +1,42 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/prayer/prayer.dart'
+    show CitiesRepository;
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
+import 'package:hamish_almushaf/core/notifications/notifications.dart'
+    show NotificationsService;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/sources_screen.dart';
 import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
 import 'package:hamish_almushaf/features/settings/widgets/focus_section.dart';
+import 'package:hamish_almushaf/features/settings/widgets/notifications_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/permissions_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/widgets_section.dart';
 
 /// شاشة الإعدادات: عن التطبيق والمطور، المصادر بنسبة Tanzil
-/// وإشعارها، الأذونات المشروحة، الـWidgets، وضع التركيز الصارم،
-/// وزر رجوع مكتوب، ولا شيء غير ذلك.
+/// وإشعارها، الأذونات المشروحة، الإشعارات المحلية، الـWidgets،
+/// وضع التركيز الصارم، وزر رجوع مكتوب، ولا شيء غير ذلك.
 /// المستودع يمرر من الهيكل لقراءة meta المصادر؛ بلا تمرير تعرض
 /// صفحة المصادر النسبة الموثقة في TANZIL_SLICE.md §2.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.onBack, this.repository});
+  const SettingsScreen({
+    super.key,
+    required this.onBack,
+    this.repository,
+    this.citiesRepository,
+    this.notificationsService,
+  });
 
   final VoidCallback onBack;
   final QuranRepository? repository;
+
+  /// مستودع المدن وخدمة الإشعارات يمررهما الهيكل لقسم الإشعارات؛
+  /// بلا تمرير ينشآن في القسم نفسه.
+  final CitiesRepository? citiesRepository;
+  final NotificationsService? notificationsService;
 
   void _openSources(BuildContext context) {
     unawaited(
@@ -113,7 +129,8 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 6),
               const Text(
                 'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: عن التطبيق، '
-                'والمصادر، والأذونات المشروحة، وودجتات شاشتك، والتركيز.',
+                'والمصادر، والأذونات المشروحة، والإشعارات، وودجتات '
+                'شاشتك، والتركيز.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
@@ -185,6 +202,10 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const PermissionsSection(),
+              NotificationsSection(
+                service: notificationsService,
+                citiesRepository: citiesRepository,
+              ),
               const WidgetsSection(),
               const FocusSection(),
               const SizedBox(height: 22),

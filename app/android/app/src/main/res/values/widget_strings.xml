@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- أسماء الودجتات الستة المعتمدة (داوم للمقاسات، هوية الهامش الحي). -->
+    <string name="widget_app_name">هامش المصحف</string>
+    <string name="widget_prayer_name">مواقيت الصلاة</string>
+    <string name="widget_prayer_description">الصلاة القادمة ومواقيت اليوم من هامش المصحف</string>
+    <string name="widget_wird_name">ورد وحضور</string>
+    <string name="widget_wird_description">حضورك وورد اليوم وآخر موضع من هامش المصحف</string>
+    <string name="widget_dhikr_name">ذكر اليوم</string>
+    <string name="widget_dhikr_description">ذكر اليوم وعدّك وهدفك من هامش المصحف</string>
+    <string name="widget_recitation_name">تلاوة سريعة</string>
+    <string name="widget_recitation_description">سورة وقارئك وآخر تلاوة من هامش المصحف</string>
+    <string name="widget_ayah_name">آية اليوم</string>
+    <string name="widget_ayah_description">آية اليوم وموضعها وشرحها المختصر من هامش المصحف</string>
+    <string name="widget_qibla_name">قبلة وموعد</string>
+    <string name="widget_qibla_description">درجة القبلة والجمعة والتاريخ الهجري من هامش المصحف</string>
+    <string name="widget_open_app">افتح هامش المصحف لتحديث هذه القصاصة</string>
+    <string name="widget_play_in_app">التشغيل في التطبيق</string>
+    <string name="widget_done_in_app">إتمام الورد في التطبيق</string>
+</resources>

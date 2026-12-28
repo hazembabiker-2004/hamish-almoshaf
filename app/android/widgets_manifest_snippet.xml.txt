@@ -1,0 +1,81 @@
+<!--
+  مقتطف AndroidManifest الجاهز لودجتات «هامش المصحف» الستة.
+  يُلصق داخل <application> في
+  android/app/src/main/AndroidManifest.xml
+  (لم يُعدَّل الـManifest نفسه في هذه الشريحة).
+
+  كل مستقبِل: exported=true لأن مشغّل الشاشة الرئيسية يرسل إليه،
+  وlabel عربي يظهر في منتقي الودجتات، وmeta-data تشير إلى ملف
+  المقاسات والتحديث الدوري (٣٠ دقيقة، بلا عدّ ثوانٍ حيّ ولا
+  شاشة قفل: widgetCategory=home_screen فقط).
+
+  النقر يفتح MainActivity مع extra باسم hamish_section وقيم:
+  prayer / mushaf / adhkar / reciters / ayah / qibla
+  ويحتاج Dart/MainActivity لقراءته وتوجيه التنقل (خطوة دمج لاحقة).
+-->
+<receiver
+    android:name=".widgets.PrayerWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_prayer_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_prayer_info" />
+</receiver>
+<receiver
+    android:name=".widgets.WirdWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_wird_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_wird_info" />
+</receiver>
+<receiver
+    android:name=".widgets.DhikrWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_dhikr_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_dhikr_info" />
+</receiver>
+<receiver
+    android:name=".widgets.RecitationWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_recitation_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_recitation_info" />
+</receiver>
+<receiver
+    android:name=".widgets.AyahWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_ayah_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_ayah_info" />
+</receiver>
+<receiver
+    android:name=".widgets.QiblaWidgetProvider"
+    android:exported="true"
+    android:label="@string/widget_qibla_name">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+    </intent-filter>
+    <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/widget_qibla_info" />
+</receiver>

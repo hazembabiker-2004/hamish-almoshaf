@@ -1,0 +1,118 @@
+<!--
+  مقتطف مانيفست وضع التركيز الصارم — يدمجه القائد التقني في
+  android/app/src/main/AndroidManifest.xml (لا يعدله وكيل التركيز).
+
+  طريقة الدمج:
+  1) أذونات uses-permission أدناه توضع أبناء مباشرين لـ<manifest>
+     قبل <application>. إذن PACKAGE_USAGE_STATS محمي فيحتاج
+     tools:ignore، فيضاف xmlns:tools="http://schemas.android.com/tools"
+     إلى وسم <manifest> إن لم يكن موجوداً.
+  2) عناصر service وactivity وreceiver توضع داخل <application>.
+  3) عنصر queries يدمج مع <queries> الموجود أصلاً (لا يكرر الوسم).
+  4) يسجل المعالج في MainActivity.configureFlutterEngine بسطرين:
+       MethodChannel(messenger, FocusChannelHandler.CHANNEL)
+           .setMethodCallHandler(FocusChannelHandler(this))
+     مع استيراد app.hamishalmushaf.quran.focus.FocusChannelHandler.
+     تنبيه بناء APK اليدوي الحالي بلا Gradle: يجمّع MainActivity.kt
+     وحده من مصادر التطبيق، فيجب أن يضيف سكربت البناء ملفات
+     kotlin/app/hamishalmushaf/quran/focus/*.kt إلى التجميع، وإلا
+     فشل الربط أو غاب الحظر. بناء Gradle يجمعها تلقائياً.
+
+  لا إذن من هذه يطلب عند فتح التطبيق: كلها عند أول ضغط على بدء
+  التركيز فقط، واحداً واحداً بشرح وطريق مباشر للإعدادات.
+  الإلزامي للحظر: PACKAGE_USAGE_STATS وSYSTEM_ALERT_WINDOW.
+  الباقي يقوّي البقاء والتنبيه ويجوز للمستخدم تخطيه.
+-->
+
+<!-- معرفة التطبيق الأمامي من أحداث الاستعمال؛ يمنح من صفحة
+     «الوصول إلى الاستعمال» في الإعدادات لا بنافذة نظامية. -->
+<uses-permission
+    android:name="android.permission.PACKAGE_USAGE_STATS"
+    tools:ignore="ProtectedPermissions" />
+<!-- إظهار شاشة التركيز الكاملة فوق التطبيق المحظور، ويعفي من
+     قيود إطلاق النشاط من الخلفية. يمنح من الإعدادات. -->
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+<!-- ضبط عدم الإزعاج أثناء الجلسة بسياسة تسمح بالمكالمات
+     والمنبهات والتذكيرات؛ يمنح من الإعدادات، ويجوز تخطيه. -->
+<uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+<!-- إشعار الخدمة الدائم وإشعار انتهاء الوقت (أندرويد 13+). -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<!-- منبه دقيق لرفع الحظر فور انتهاء الوقت؛ يمنح من الإعدادات
+     (أندرويد 12+)، وبدونه منبه تقريبي قد يتأخر في السكون. -->
+<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+<!-- استئناف جلسة سارية بعد إعادة تشغيل الجهاز. إذن عادي يمنح
+     بالتثبيت؛ «البدء التلقائي» عند بعض المصنّعين بيد المستخدم. -->
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<!-- الخدمة الأمامية التي تراقب التطبيق الأمامي أثناء الجلسة. -->
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission
+    android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+<!-- اختياري: إشعار ملء الشاشة بديلاً إن سحب إذن الظهور أثناء
+     الجلسة. أندرويد 14+ يقصره تلقائياً على تطبيقات الاتصال
+     والمنبه، وقد يراجعه المتجر؛ احذفه إن رفض، فالكود يتحقق
+     بـcanUseFullScreenIntent ويسقط إلى إشعار عالٍ بدونه. -->
+<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+<!-- داخل <application>: -->
+
+<!-- خدمة مراقبة التطبيق الأمامي؛ نوعها specialUse لأن لا نوع
+     قياسياً لحظر التطبيقات، وخاصيتها تشرح الغرض للمتجر. -->
+<service
+    android:name=".focus.FocusService"
+    android:exported="false"
+    android:foregroundServiceType="specialUse">
+    <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Strict focus mode: watches the foreground app during a user-started timed session and shows a full-screen focus shield over user-selected distracting apps; calls, emergency, alarms and prayer times are never blocked." />
+</service>
+
+<!-- شاشة التركيز الكاملة فوق التطبيق المحظور. -->
+<activity
+    android:name=".focus.FocusShieldActivity"
+    android:exported="false"
+    android:excludeFromRecents="true"
+    android:launchMode="singleTop"
+    android:taskAffinity="app.hamishalmushaf.quran.focus"
+    android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"
+    android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode" />
+
+<!-- منبه انتهاء الوقت يرفع الحظر وينبه ولو أغلق التطبيق. -->
+<receiver
+    android:name=".focus.FocusEndReceiver"
+    android:exported="false" />
+
+<!-- استئناف الجلسة السارية بعد الإقلاع أو تحديث التطبيق أو
+     تغيير الساعة، ورفع حظر المنتهية أثناء الإطفاء مع تنبيه. -->
+<receiver
+    android:name=".focus.FocusBootReceiver"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+    </intent-filter>
+</receiver>
+
+<!-- يدمج داخل <queries> الموجود: رؤية التطبيقات القابلة للفتح
+     ليختار منها المستخدم، بلا QUERY_ALL_PACKAGES المقيد،
+     ومعالجات الاتصال والمنبه لاستثنائها من الحظر دائماً. -->
+<queries>
+    <intent>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.DIAL" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.SHOW_ALARMS" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.SET_ALARM" />
+    </intent>
+    <intent>
+        <action android:name="android.intent.action.SET_TIMER" />
+    </intent>
+</queries>

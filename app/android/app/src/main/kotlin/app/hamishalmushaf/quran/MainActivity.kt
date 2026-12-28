@@ -2,6 +2,8 @@ package app.hamishalmushaf.quran
 
 import android.Manifest
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -19,6 +21,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
+import app.hamishalmushaf.quran.focus.FocusChannelHandler
+import app.hamishalmushaf.quran.notifications.NotificationsPlugin
+import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
+import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
+import app.hamishalmushaf.quran.widgets.HamishWidgetData
+import app.hamishalmushaf.quran.widgets.PrayerWidgetProvider
+import app.hamishalmushaf.quran.widgets.QiblaWidgetProvider
+import app.hamishalmushaf.quran.widgets.RecitationWidgetProvider
+import app.hamishalmushaf.quran.widgets.WirdWidgetProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -37,19 +48,31 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * نشاط «هامش المصحف» الوحيد، وفيه محرك الصوت والتنزيل الأصلي.
+ * نشاط «هامش المصحف» الوحيد، وفيه محرك الصوت والتنزيل الأصلي،
+ * وتسجيل معالجات الشرائح المدمجة: التركيز الصارم، والإشعارات
+ * المحلية، وكاتب بيانات ودجتات الشاشة الرئيسية وقسم فتحها.
  *
- * كل كود Kotlin في هذا الملف الواحد عمداً: بناء APK اليدوي الحالي
- * بلا Gradle يجمّع MainActivity.kt وحده من مصادر التطبيق، فبقاء
- * القنوات هنا يبقي ذلك البناء صحيحاً دون تعديل سكربته. عند عودة
- * بناء Gradle يمكن فصل الملفات دون تغيير العقود.
+ * محركا الصوت والتنزيل في هذا الملف وحده كما كانا؛ والشرائح
+ * الأخرى في حزمها (focus وnotifications وwidgets) يجمعها بناء
+ * Gradle تلقائياً. تنبيه: أي بناء يدوي بلا Gradle يجمّع
+ * MainActivity.kt وحده يجب أن يضم ملفات تلك الحزم الثلاث إلى
+ * التجميع، وإلا فشل الربط.
  *
- * العقود مع Dart في lib/core/audio: قناتا أوامر وأحداث للمشغل،
- * وقناتا أوامر وأحداث للتنزيل، بأسماء ثابتة في AudioChannels.
+ * العقود مع Dart: قناتا أوامر وأحداث للمشغل وقناتا أوامر وأحداث
+ * للتنزيل (lib/core/audio)، وقناة التركيز (lib/core/focus)،
+ * وقناة الإشعارات (lib/core/notifications)، وقناة الودجتات
+ * [WIDGETS_CHANNEL] (lib/core/home_widgets): كتابة بيانات
+ * الودجتات في SharedPreferences باسم hamish_widgets وبث تحديثها،
+ * وقراءة قسم الفتح hamish_section من نقر ودجت وتمريره للهيكل.
  */
 class MainActivity : FlutterActivity() {
     private val playerHandler = AudioPlayerHandler(this)
     private val downloadHandler = DownloadHandler(this)
+    private var notificationsPlugin: NotificationsPlugin? = null
+    private var widgetsChannel: MethodChannel? = null
+
+    /** قسم فتح التطبيق من نقر ودجت، يستهلكه Dart مرة واحدة. */
+    private var pendingSection: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -61,6 +84,113 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(downloadHandler)
         EventChannel(messenger, DOWNLOAD_EVENTS_CHANNEL)
             .setStreamHandler(downloadHandler)
+        MethodChannel(messenger, FocusChannelHandler.CHANNEL)
+            .setMethodCallHandler(FocusChannelHandler(this))
+        notificationsPlugin = NotificationsPlugin.register(messenger, this)
+        pendingSection = intent?.getStringExtra(HamishWidgetData.EXTRA_SECTION)
+        widgetsChannel = MethodChannel(messenger, WIDGETS_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "writeWidgetData" -> writeWidgetData(call, result)
+                    "getInitialSection" -> {
+                        val section = pendingSection
+                        pendingSection = null
+                        result.success(section)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    /**
+     * نقر ودجت والتطبيق حي: يمرر القسم فوراً إلى Dart ليوجهه
+     * الهيكل إلى بابه، ويحفظه احتياطاً إن لم يكن المحرك جاهزاً.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val section = intent.getStringExtra(HamishWidgetData.EXTRA_SECTION)
+            ?: return
+        pendingSection = section
+        widgetsChannel?.invokeMethod(
+            "onSection",
+            section,
+            object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    if (result == true) {
+                        pendingSection = null
+                    }
+                }
+
+                override fun error(
+                    errorCode: String,
+                    errorMessage: String?,
+                    errorDetails: Any?,
+                ) {
+                    // يبقى القسم محفوظاً ليقرأه الهيكل عند جاهزيته.
+                }
+
+                override fun notImplemented() {
+                    // يبقى القسم محفوظاً ليقرأه الهيكل عند جاهزيته.
+                }
+            },
+        )
+    }
+
+    /**
+     * يكتب بيانات الودجتات التي جمعها Dart في SharedPreferences
+     * باسم hamish_widgets بالمفاتيح نفسها في HamishWidgetData،
+     * ثم يبث APPWIDGET_UPDATE لمعرفات الودجتات الستة الموجودة
+     * فعلاً على الشاشة. القيمة الفارغة تحذف مفتاحها فلا تعرض
+     * بيانات قديمة أو نموذجية مزيفة.
+     */
+    private fun writeWidgetData(call: MethodCall, result: MethodChannel.Result) {
+        val values = call.argument<Map<*, *>>("values")
+        if (values == null) {
+            result.error("bad_args", "writeWidgetData يحتاج خريطة values", null)
+            return
+        }
+        val editor = HamishWidgetData.prefs(this).edit()
+        for ((rawKey, value) in values) {
+            val key = rawKey as? String ?: continue
+            when (value) {
+                null -> editor.remove(key)
+                is String -> if (value.isBlank()) {
+                    editor.remove(key)
+                } else {
+                    editor.putString(key, value)
+                }
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Number -> editor.putLong(key, value.toLong())
+                else -> editor.putString(key, value.toString())
+            }
+        }
+        editor.putLong("updated_at_epoch_millis", System.currentTimeMillis())
+        editor.apply()
+        result.success(broadcastWidgetUpdate())
+    }
+
+    /** بث تحديث فوري لكل ودجت موجود؛ يعيد عدد الودجتات المحدثة. */
+    private fun broadcastWidgetUpdate(): Int {
+        val manager = AppWidgetManager.getInstance(this)
+        var updated = 0
+        for (provider in WIDGET_PROVIDERS) {
+            val ids = manager.getAppWidgetIds(ComponentName(this, provider))
+            if (ids.isEmpty()) {
+                continue
+            }
+            sendBroadcast(
+                Intent(this, provider).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                },
+            )
+            updated += ids.size
+        }
+        return updated
     }
 
     override fun onRequestPermissionsResult(
@@ -68,6 +198,13 @@ class MainActivity : FlutterActivity() {
         permissions: Array<out String>,
         grantResults: IntArray,
     ) {
+        if (notificationsPlugin?.onRequestPermissionsResult(
+                requestCode,
+                grantResults,
+            ) == true
+        ) {
+            return
+        }
         if (!downloadHandler.onPermissionResult(requestCode, grantResults)) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
@@ -92,6 +229,17 @@ class MainActivity : FlutterActivity() {
         const val DOWNLOADS_CHANNEL = "app.hamishalmushaf.quran/downloads"
         const val DOWNLOAD_EVENTS_CHANNEL =
             "app.hamishalmushaf.quran/download_events"
+        const val WIDGETS_CHANNEL = "app.hamishalmushaf.quran/widgets"
+
+        /** مقدمو الودجتات الستة لبث تحديثهم بعد كتابة بياناتهم. */
+        private val WIDGET_PROVIDERS = listOf(
+            PrayerWidgetProvider::class.java,
+            WirdWidgetProvider::class.java,
+            DhikrWidgetProvider::class.java,
+            RecitationWidgetProvider::class.java,
+            AyahWidgetProvider::class.java,
+            QiblaWidgetProvider::class.java,
+        )
     }
 }
 
