@@ -22,6 +22,13 @@ enum AudioSourceKind {
 ///
 /// [id] مفتاح ثابت يختاره المستدعي (مثل `alafasy-112` أو
 /// `alafasy-2-255`) ويستعمل لمطابقة الحالة والانتقال التلقائي.
+///
+/// مقطع الآية الحي يحمل [clipStart] و[clipEnd] معاً: بداية الآية
+/// ونهايتها داخل ملف السورة الكامل، فيقفز المشغل الأصلي إلى
+/// البداية ويقف عند النهاية كأنه انتهى المقطع، والتكرار قفز
+/// للبداية من جديد. موضع الحالة ومدتها عندها داخل المقطع وحده
+/// (صفر حتى طول الآية) لا داخل ملف السورة. بلا مقطع يشغّل
+/// الملف كله كما كان.
 @immutable
 final class AudioTrack {
   const AudioTrack({
@@ -32,6 +39,8 @@ final class AudioTrack {
     this.reciterName,
     this.surahNumber,
     this.ayahNumber,
+    this.clipStart,
+    this.clipEnd,
     this.headers = const <String, String>{},
   });
 
@@ -44,6 +53,8 @@ final class AudioTrack {
     this.reciterName,
     this.surahNumber,
     this.ayahNumber,
+    this.clipStart,
+    this.clipEnd,
     this.headers = const <String, String>{},
   }) : kind = AudioSourceKind.remote;
 
@@ -55,6 +66,8 @@ final class AudioTrack {
     this.reciterName,
     this.surahNumber,
     this.ayahNumber,
+    this.clipStart,
+    this.clipEnd,
   })  : kind = AudioSourceKind.localFile,
         headers = const <String, String>{};
 
@@ -66,6 +79,8 @@ final class AudioTrack {
     this.reciterName,
     this.surahNumber,
     this.ayahNumber,
+    this.clipStart,
+    this.clipEnd,
   })  : kind = AudioSourceKind.mediaStore,
         headers = const <String, String>{};
 
@@ -94,15 +109,29 @@ final class AudioTrack {
   /// Referer الذي يشترطه IslamWeb وإلا ردّ صفحة لا صوتاً.
   final Map<String, String> headers;
 
+  /// بداية المقطع داخل الملف، و[clipEnd] نهايته؛ يضبطان معاً
+  /// لمقطع آية حي أو يغيبان معاً لتشغيل الملف كله. تتحقق خدمة
+  /// المشغل أن النهاية بعد البداية قبل أي تحميل.
+  final Duration? clipStart;
+  final Duration? clipEnd;
+
+  /// هل هذا مقطع مقصوص ببداية ونهاية داخل ملفه؟
+  bool get hasClip => clipStart != null && clipEnd != null;
+
+  /// طول المقطع المقصوص، أو `null` لملف يشغّل كله.
+  Duration? get clipDuration => hasClip ? clipEnd! - clipStart! : null;
+
   @override
   bool operator ==(Object other) =>
       other is AudioTrack &&
       other.id == id &&
       other.uri == uri &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.clipStart == clipStart &&
+      other.clipEnd == clipEnd;
 
   @override
-  int get hashCode => Object.hash(id, uri, kind);
+  int get hashCode => Object.hash(id, uri, kind, clipStart, clipEnd);
 
   @override
   String toString() => 'AudioTrack($id, $kind)';
@@ -230,6 +259,8 @@ final class DownloadedAudioFile {
     String? reciterName,
     int? surahNumber,
     int? ayahNumber,
+    Duration? clipStart,
+    Duration? clipEnd,
   }) {
     return AudioTrack(
       id: id,
@@ -239,6 +270,8 @@ final class DownloadedAudioFile {
       reciterName: reciterName,
       surahNumber: surahNumber,
       ayahNumber: ayahNumber,
+      clipStart: clipStart,
+      clipEnd: clipEnd,
     );
   }
 

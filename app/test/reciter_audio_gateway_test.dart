@@ -226,6 +226,6 @@ void main() {
       gateway.playbackState.value.status,
       AudioPlaybackStatus.unavailable,
     );
-    expect(gateway.playbackState.value.message, contains('حزم'));
+    expect(gateway.playbackState.value.message, contains('مقطعاً حياً'));
   });
 }

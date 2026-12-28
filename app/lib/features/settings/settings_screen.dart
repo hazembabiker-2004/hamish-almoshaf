@@ -9,6 +9,7 @@ import 'package:hamish_almushaf/core/notifications/notifications.dart'
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 import 'package:hamish_almushaf/features/settings/sources_screen.dart';
 import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
 import 'package:hamish_almushaf/features/settings/widgets/focus_section.dart';
@@ -28,6 +29,7 @@ class SettingsScreen extends StatelessWidget {
     this.repository,
     this.citiesRepository,
     this.notificationsService,
+    this.permissionsGateway,
   });
 
   final VoidCallback onBack;
@@ -37,6 +39,10 @@ class SettingsScreen extends StatelessWidget {
   /// بلا تمرير ينشآن في القسم نفسه.
   final CitiesRepository? citiesRepository;
   final NotificationsService? notificationsService;
+
+  /// بوابة أذونات قسم الأذونات؛ بلا تمرير تنشأ بوابة المنصة
+  /// الحقيقية في القسم نفسه، وتمرر في الاختبارات.
+  final PermissionsGateway? permissionsGateway;
 
   void _openSources(BuildContext context) {
     unawaited(
@@ -201,7 +207,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const PermissionsSection(),
+              PermissionsSection(gateway: permissionsGateway),
               NotificationsSection(
                 service: notificationsService,
                 citiesRepository: citiesRepository,

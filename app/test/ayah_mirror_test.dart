@@ -1,9 +1,11 @@
-/// مرآة آية بآية: عقد الروابط لكل المشايخ والآيات والبسملات،
-/// وربط بوابة الصوت ولوح المعلّم ببث ملف الآية المفردة
-/// وتنزيلها اختيارياً، والنسبة والترخيص في الواجهة.
+/// بث آية بآية الحي: مقطع الآية من ملف السورة الكامل على
+/// archive.org بتوقيتات المصدر v1.0 تجلب مرة وتخزن وتتحقق
+/// 114/6,236/112، ومرآة الملفات المفردة عقداً مستقبلياً،
+/// وتنزيل الآية معطّل بصدق، والنسبة والترخيص في الواجهة.
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,11 +16,13 @@ import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/teacher_sheet.dart';
 
 import 'helpers/hamish_harness.dart';
+import 'helpers/teacher_fake_repository.dart';
 
 final class _FakeEngine implements AudioEnginePlatform {
   final StreamController<EngineEvent> controller =
       StreamController<EngineEvent>.broadcast();
   final List<AudioTrack> loaded = <AudioTrack>[];
+  final List<Duration> seeks = <Duration>[];
 
   /// روابط يفشل تحميلها، لمحاكاة تعذر الأساسي ونجاح البديل.
   final Set<String> failingUris = <String>{};
@@ -50,7 +54,7 @@ final class _FakeEngine implements AudioEnginePlatform {
   Future<void> stop() async {}
 
   @override
-  Future<void> seek(Duration position) async {}
+  Future<void> seek(Duration position) async => seeks.add(position);
 
   @override
   Future<void> setSpeed(double speed) async {}
@@ -161,8 +165,236 @@ class _RecordingGateway implements ReciterAudioGateway {
 
 Future<void> _tick() => Future<void>.delayed(Duration.zero);
 
+/// تخزين توقيتات وهمي في الذاكرة.
+final class _FakeTimingsStore implements AyahTimingsStore {
+  final Map<AyahTeacher, String> stored = <AyahTeacher, String>{};
+
+  @override
+  Future<String?> read(AyahTeacher teacher) async => stored[teacher];
+
+  @override
+  Future<void> write(AyahTeacher teacher, String jsonText) async {
+    stored[teacher] = jsonText;
+  }
+}
+
+/// توقيتات كاملة مصنوعة بصيغة المصدر الحقيقية: بسملة 0–4 حيث
+/// توجد، وكل آية عشر ثوانٍ متسلسلة بعدها، وبصمات 114 بصيغتها.
+Map<String, dynamic> _timingsMap(AyahTeacher teacher) {
+  String padded(int surah) => surah.toString().padLeft(3, '0');
+  return <String, dynamic>{
+    'id': teacher.mirrorId,
+    'reciter_ar': teacher.name,
+    'unit': 'seconds',
+    'source': <String, dynamic>{
+      'archive_org_item': teacher.archiveItem,
+      'file_md5': <String, String>{
+        for (int surah = 1; surah <= 114; surah++) padded(surah): 'a' * 32,
+      },
+    },
+    'suras': <String, dynamic>{
+      for (int surah = 1; surah <= 114; surah++)
+        padded(surah): <String, dynamic>{
+          if (AyahAudioMirror.hasBasmala(surah)) 'basmala': <double>[0, 4],
+          'ayat': <String, List<double>>{
+            for (int ayah = 1; ayah <= kSurahAyahCounts[surah - 1]; ayah++)
+              '$ayah': <double>[
+                (AyahAudioMirror.hasBasmala(surah) ? 4 : 0) + (ayah - 1) * 10,
+                (AyahAudioMirror.hasBasmala(surah) ? 4 : 0) + ayah * 10,
+              ],
+          },
+        },
+    },
+  };
+}
+
+String _timingsJson(AyahTeacher teacher) => jsonEncode(_timingsMap(teacher));
+
 void main() {
-  group('عقد روابط المرآة', () {
+  group('عقد البث الحي: archive.org والتوقيتات', () {
+    test('عنصر كل شيخ واسم ملف سورته ورابطه، و84 عند حاج علي', () {
+      expect(
+        AyahTeacher.values.map((t) => t.archiveItem),
+        <String>[
+          'z250926_1526xxxs',
+          'z_201904zzzzzzzzzzzzzzz15',
+          'Abdualhaleem-Hussain',
+        ],
+      );
+      expect(surahFileName(AyahTeacher.hajali, 1), '001 - الفاتحة.mp3');
+      expect(surahFileName(AyahTeacher.hajali, 84), '084 - الإنشقاق.mp3');
+      expect(surahFileName(AyahTeacher.hajali, 114), '114 - الناس.mp3');
+      expect(surahFileName(AyahTeacher.taher, 84), '084.mp3');
+      expect(surahFileName(AyahTeacher.halim, 2), '002.mp3');
+      expect(
+        surahFileUrl(AyahTeacher.taher, 2),
+        'https://archive.org/download/z_201904zzzzzzzzzzzzzzz15/002.mp3',
+      );
+      expect(
+        surahFileUrl(AyahTeacher.halim, 114),
+        'https://archive.org/download/Abdualhaleem-Hussain/114.mp3',
+      );
+      final String hajali84 = surahFileUrl(AyahTeacher.hajali, 84);
+      expect(
+        hajali84,
+        startsWith('https://archive.org/download/z250926_1526xxxs/'),
+      );
+      expect(
+        Uri.decodeComponent(hajali84.split('/').last),
+        '084 - الإنشقاق.mp3',
+      );
+      // أسماء ملفات حاج علي 114 فريدة، وتختلف عن أسماء العرض
+      // في 84 وحدها فلا تنحرف القائمتان بصمت.
+      expect(kAyahSurahFileNames, hasLength(114));
+      expect(
+        <String>{
+          for (int surah = 1; surah <= 114; surah++)
+            surahFileName(AyahTeacher.hajali, surah),
+        },
+        hasLength(114),
+      );
+      expect(
+        <int>[
+          for (int i = 0; i < 114; i++)
+            if (kAyahSurahFileNames[i] != kSurahNames[i]) i + 1,
+        ],
+        <int>[84],
+      );
+      expect(() => surahFileName(AyahTeacher.hajali, 115), throwsArgumentError);
+      expect(() => surahFileUrl(AyahTeacher.taher, 0), throwsArgumentError);
+    });
+
+    test('رابطا التوقيتات على وسم v1.0: raw أساسي وjsDelivr بديل', () {
+      expect(timingsUrls(AyahTeacher.hajali), <String>[
+        'https://raw.githubusercontent.com/Dafa-Alla/sudanese-reciters-ayah-by-ayah/v1.0/timings/hajali.json',
+        'https://cdn.jsdelivr.net/gh/Dafa-Alla/sudanese-reciters-ayah-by-ayah@v1.0/timings/hajali.json',
+      ]);
+      for (final AyahTeacher teacher in AyahTeacher.values) {
+        expect(timingsUrls(teacher), hasLength(2));
+        expect(
+          timingsUrls(teacher).every(
+            (url) =>
+                url.endsWith('/timings/${teacher.mirrorId}.json') ||
+                url.endsWith('timings/${teacher.mirrorId}.json'),
+          ),
+          isTrue,
+        );
+        expect(
+          timingsUrls(teacher).any((url) => url.contains('/main/')),
+          isFalse,
+        );
+      }
+    });
+
+    test('النسبة كاملة وسبب تعطيل تنزيل الآية مكتوب بصدق', () {
+      expect(AyahMirrorAttribution.licenseName, 'CC BY-NC-ND 4.0');
+      expect(AyahMirrorAttribution.notice, contains('وقف لوجه الله'));
+      expect(AyahMirrorAttribution.notice, contains('ذكر القارئ والمصدر'));
+      expect(AyahMirrorAttribution.notice, contains('بلا أي تعديل'));
+      expect(AyahMirrorAttribution.notice, contains('archive.org'));
+      expect(AyahMirrorAttribution.notice, contains('إصدار v1.0'));
+      expect(
+        AyahMirrorAttribution.ayahDownloadBlockReason,
+        contains('غير متاح الآن'),
+      );
+      expect(
+        AyahMirrorAttribution.ayahDownloadBlockReason,
+        contains('لا نقصّ التلاوة'),
+      );
+    });
+
+    test('تحليل التوقيتات الكاملة: 114 و6236 و112 ومقاطع صحيحة', () {
+      for (final AyahTeacher teacher in AyahTeacher.values) {
+        final AyahTimings timings =
+            AyahTimings.parse(teacher, _timingsJson(teacher));
+        expect(timings.surahCount, 114, reason: teacher.mirrorId);
+        expect(timings.ayahCount, 6236, reason: teacher.mirrorId);
+        expect(timings.basmalaCount, 112, reason: teacher.mirrorId);
+        final AyahSegment first = timings.segment(1, 1);
+        expect(first.start, Duration.zero);
+        expect(first.end, const Duration(seconds: 10));
+        expect(first.surahUrl, surahFileUrl(teacher, 1));
+        final AyahSegment basmala = timings.segment(112, 0);
+        expect(basmala.start, Duration.zero);
+        expect(basmala.end, const Duration(seconds: 4));
+        expect(basmala.duration, const Duration(seconds: 4));
+        final AyahSegment last = timings.segment(114, 6);
+        expect(last.start, const Duration(seconds: 54));
+        expect(last.end, const Duration(seconds: 64));
+        expect(() => timings.segment(1, 0), throwsArgumentError);
+        expect(() => timings.segment(9, 0), throwsArgumentError);
+        expect(() => timings.segment(2, 287), throwsArgumentError);
+      }
+    });
+
+    test('تحليل التوقيتات يرفض كل خلل قبل أي بث', () {
+      void expectRejected(
+        void Function(Map<String, dynamic> map) mutate,
+        String reason,
+      ) {
+        final Map<String, dynamic> map = _timingsMap(AyahTeacher.hajali);
+        mutate(map);
+        expect(
+          () => AyahTimings.parse(AyahTeacher.hajali, jsonEncode(map)),
+          throwsFormatException,
+          reason: reason,
+        );
+      }
+
+      expectRejected((map) => map['id'] = 'taher', 'معرّف شيخ آخر');
+      expectRejected((map) => map['unit'] = 'ms', 'وحدة غير الثواني');
+      expectRejected(
+        (map) => (map['source'] as Map<String, dynamic>)['archive_org_item'] =
+            'عنصر-آخر',
+        'عنصر archive.org آخر',
+      );
+      expectRejected(
+        (map) => ((map['source'] as Map<String, dynamic>)['file_md5']
+                as Map<String, String>)
+            .remove('114'),
+        'بصمة ناقصة',
+      );
+      expectRejected(
+        (map) => (map['suras'] as Map<String, dynamic>).remove('114'),
+        'سورة غائبة',
+      );
+      expectRejected(
+        (map) => (((map['suras'] as Map<String, dynamic>)['002']
+                as Map<String, dynamic>)['ayat'] as Map<String, List<double>>)
+            .remove('286'),
+        'آية غائبة',
+      );
+      expectRejected(
+        (map) => ((map['suras'] as Map<String, dynamic>)['001']
+            as Map<String, dynamic>)['basmala'] = <double>[0, 1],
+        'بسملة زائدة للفاتحة',
+      );
+      expectRejected(
+        (map) => ((map['suras'] as Map<String, dynamic>)['002']
+                as Map<String, dynamic>)
+            .remove('basmala'),
+        'بسملة غائبة',
+      );
+      expectRejected(
+        (map) => (((map['suras'] as Map<String, dynamic>)['001']
+                as Map<String, dynamic>)['ayat']
+            as Map<String, List<double>>)['1'] = <double>[10, 10],
+        'نهاية ليست بعد بداية',
+      );
+      expectRejected(
+        (map) => (((map['suras'] as Map<String, dynamic>)['001']
+                as Map<String, dynamic>)['ayat']
+            as Map<String, List<double>>)['2'] = <double>[5, 15],
+        'رجوع للخلف',
+      );
+      expect(
+        () => AyahTimings.parse(AyahTeacher.hajali, 'ليس JSON'),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('مرآة الملفات المفردة عقد مستقبلي', () {
     const AyahAudioMirror mirror = AyahAudioMirror();
 
     test('ثلاثة مشايخ بمعرّفات المصدر وأسمائهم ونسبتهم', () {
@@ -179,10 +411,6 @@ void main() {
         AyahTeacher.values,
       );
       expect(kTeachers.every((r) => r.hasAyahAudio), isTrue);
-      expect(kTeachers.every((r) => r.downloadAllowed), isTrue);
-      expect(AyahMirrorAttribution.licenseName, 'CC BY-NC-ND 4.0');
-      expect(AyahMirrorAttribution.notice, contains('وقف لوجه الله'));
-      expect(AyahMirrorAttribution.notice, contains('بلا أي تعديل'));
       expect(
         AyahMirrorAttribution.sourceUrl,
         'https://github.com/Dafa-Alla/sudanese-reciters-ayah-by-ayah',
@@ -279,21 +507,45 @@ void main() {
     });
   });
 
-  group('بوابة الصوت تبث الآية المفردة وتنزّلها', () {
+  group('بوابة الصوت تبث مقطع الآية الحي', () {
     late _FakeEngine engine;
     late _FakeDownloads downloads;
     late AudioPlayerService player;
     late DownloadService downloadService;
+    late _FakeTimingsStore timingsStore;
+    late List<Uri> fetchedUrls;
+    late Set<String> failingTimingsUrls;
     late CoreReciterAudioGateway gateway;
+
+    AyahTimingsRepository repository() => AyahTimingsRepository(
+          store: timingsStore,
+          fetcher: (Uri url) async {
+            fetchedUrls.add(url);
+            if (failingTimingsUrls.contains(url.toString())) {
+              throw const AudioException(
+                'تعذر الجلب',
+                code: 'fetch_failed',
+              );
+            }
+            final AyahTeacher teacher = AyahTeacher.values.firstWhere(
+              (t) => url.path.endsWith('${t.mirrorId}.json'),
+            );
+            return _timingsJson(teacher);
+          },
+        );
 
     setUp(() {
       engine = _FakeEngine();
       downloads = _FakeDownloads();
       player = AudioPlayerService.withPlatform(engine);
       downloadService = DownloadService.withPlatform(downloads);
+      timingsStore = _FakeTimingsStore();
+      fetchedUrls = <Uri>[];
+      failingTimingsUrls = <String>{};
       gateway = CoreReciterAudioGateway(
         player: player,
         downloads: downloadService,
+        timings: repository(),
       );
     });
 
@@ -304,46 +556,146 @@ void main() {
       await downloads.dispose();
     });
 
-    test('طلب الشيخ يحمل رابط الآية وبديله وحقوق تنزيله', () {
+    test('طلب الشيخ: ملف السورة الحي وتنزيل آية معطّل بسببه', () {
       final AudioTrackRequest request = AudioTrackRequest.forTeacherAyah(
         kTeachers.first,
         112,
         0,
       );
-      expect(request.audioUrl, endsWith('/hajali/112000.mp3'));
-      expect(request.fallbackAudioUrl, contains('cdn.jsdelivr.net'));
-      expect(request.downloadAllowed, isTrue);
+      expect(request.audioUrl, surahFileUrl(AyahTeacher.hajali, 112));
+      expect(request.fallbackAudioUrl, isNull);
+      expect(request.ayahTeacher, AyahTeacher.hajali);
+      expect(request.downloadAllowed, isFalse);
+      expect(
+        request.downloadBlockReason,
+        AyahMirrorAttribution.ayahDownloadBlockReason,
+      );
       expect(request.isBasmala, isTrue);
       expect(request.label, contains('البسملة'));
-      expect(
-        request.downloadFileName,
-        'محمد عثمان حاج علي - 112000 الإخلاص البسملة.mp3',
-      );
       expect(
         () => AudioTrackRequest.forTeacherAyah(kAllReciters.first, 1, 1),
         throwsArgumentError,
       );
+      expect(
+        () => AudioTrackRequest.forTeacherAyah(kTeachers.first, 9, 0),
+        throwsArgumentError,
+      );
     });
 
-    test('بث ملف الآية المفردة لا السورة، وحالة المشغل واحدة', () async {
+    test('بث مقطع الآية بقصه داخل السورة لا السورة كاملة', () async {
       await gateway.play(
         AudioTrackRequest.forTeacherAyah(kTeachers[1], 36, 58),
       );
       await _tick();
-      expect(engine.loaded.single.uri, endsWith('/taher/036058.mp3'));
+      expect(engine.loaded.single.uri, surahFileUrl(AyahTeacher.taher, 36));
+      expect(engine.loaded.single.clipStart, const Duration(seconds: 574));
+      expect(engine.loaded.single.clipEnd, const Duration(seconds: 584));
+      expect(engine.loaded.single.ayahNumber, 58);
       expect(engine.loaded.single.title, 'سورة يس · الآية 58');
       expect(gateway.playbackState.value.isPlaying, isTrue);
       expect(gateway.playbackState.value.request?.ayahNumber, 58);
+      // التوقيتات جلبت من الأساسي مرة وخزنت محلياً.
+      expect(fetchedUrls.map((u) => u.toString()), <String>[
+        timingsUrls(AyahTeacher.taher).first,
+      ]);
+      expect(timingsStore.stored[AyahTeacher.taher], isNotNull);
     });
 
-    test('تعذر الأساسي يجرب بديل jsDelivr للملف نفسه', () async {
+    test('التوقيتات تجلب مرة واحدة ثم من الذاكرة والتخزين', () async {
+      await gateway.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers[2], 1, 1),
+      );
+      await gateway.stop();
+      await gateway.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers[2], 114, 6),
+      );
+      await _tick();
+      expect(fetchedUrls, hasLength(1));
+      expect(engine.loaded.last.clipStart, const Duration(seconds: 54));
+      expect(engine.loaded.last.clipEnd, const Duration(seconds: 64));
+
+      // بوابة جديدة بمخزن نفسه وجالب يفشل دائماً: البث من
+      // التخزين المحلي بلا جلب.
+      final _FakeEngine engine2 = _FakeEngine();
+      final AudioPlayerService player2 =
+          AudioPlayerService.withPlatform(engine2);
+      final CoreReciterAudioGateway gateway2 = CoreReciterAudioGateway(
+        player: player2,
+        downloads: downloadService,
+        timings: AyahTimingsRepository(
+          store: timingsStore,
+          fetcher: (Uri url) async =>
+              throw const AudioException('لا جلب', code: 'fetch_failed'),
+        ),
+      );
+      addTearDown(() async {
+        gateway2.dispose();
+        await player2.dispose();
+      });
+      await gateway2.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers[2], 112, 1),
+      );
+      await _tick();
+      expect(engine2.loaded.single.clipStart, const Duration(seconds: 4));
+      expect(gateway2.playbackState.value.isPlaying, isTrue);
+    });
+
+    test('تعذر توقيتات raw يجرب بديل jsDelivr للبايتات نفسها', () async {
+      failingTimingsUrls.add(timingsUrls(AyahTeacher.halim).first);
+      await gateway.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers[2], 1, 1),
+      );
+      await _tick();
+      expect(
+        fetchedUrls.map((u) => u.toString()),
+        timingsUrls(AyahTeacher.halim),
+      );
+      expect(engine.loaded.single.uri, surahFileUrl(AyahTeacher.halim, 1));
+      expect(gateway.playbackState.value.isPlaying, isTrue);
+    });
+
+    test('تعذر التوقيتات كلها خطأ صادق ولا يشغّل شيئاً', () async {
+      failingTimingsUrls.addAll(timingsUrls(AyahTeacher.hajali));
+      await gateway.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers.first, 1, 1),
+      );
+      await _tick();
+      expect(engine.loaded, isEmpty);
+      expect(gateway.playbackState.value.status, AudioPlaybackStatus.error);
+      expect(
+        gateway.playbackState.value.message,
+        contains('توقيتات الآية'),
+      );
+      expect(timingsStore.stored, isEmpty);
+    });
+
+    test('مخزن توقيتات فاسد لا يستعمل ويستبدل بجلب متحقق', () async {
+      timingsStore.stored[AyahTeacher.taher] = '{"id":"taher"}';
+      await gateway.play(
+        AudioTrackRequest.forTeacherAyah(kTeachers[1], 1, 2),
+      );
+      await _tick();
+      expect(fetchedUrls, hasLength(1));
+      expect(engine.loaded.single.clipStart, const Duration(seconds: 10));
+      expect(
+        AyahTimings.parse(
+          AyahTeacher.taher,
+          timingsStore.stored[AyahTeacher.taher]!,
+        ).ayahCount,
+        6236,
+      );
+    });
+
+    test('تكرار الآية نفسها قفز لبدايتها بلا إعادة تحميل', () async {
       final AudioTrackRequest request =
-          AudioTrackRequest.forTeacherAyah(kTeachers[2], 1, 1);
-      engine.failingUris.add(request.audioUrl!);
+          AudioTrackRequest.forTeacherAyah(kTeachers.first, 2, 255);
       await gateway.play(request);
       await _tick();
-      expect(engine.loaded, hasLength(2));
-      expect(engine.loaded.last.uri, request.fallbackAudioUrl);
+      expect(gateway.playbackState.value.isPlaying, isTrue);
+      await gateway.play(request);
+      await _tick();
+      expect(engine.loaded, hasLength(1));
+      expect(engine.seeks, <Duration>[const Duration(seconds: 2544)]);
       expect(gateway.playbackState.value.isPlaying, isTrue);
     });
 
@@ -364,66 +716,49 @@ void main() {
       );
     });
 
-    test('تنزيل آية إلى التخزين العام باسمها وعنوانها', () async {
+    test('تنزيل الآية معطّل بسببه ولا يبدأ أي تنزيل', () async {
       final AudioTrackRequest request =
           AudioTrackRequest.forTeacherAyah(kTeachers.first, 1, 2);
       await gateway.download(request);
+      expect(downloads.startedUrls, isEmpty);
+      expect(downloads.startedFileNames, isEmpty);
+      final AudioDownloadState? state =
+          gateway.downloadStates.value[request.key];
+      expect(state?.status, AudioDownloadStatus.unavailable);
       expect(
-        downloads.startedFileNames.single,
-        'محمد عثمان حاج علي - 001002 الفاتحة الآية 2.mp3',
-      );
-      expect(
-        downloads.startedUrls.single.toString(),
-        endsWith('/hajali/001002.mp3'),
-      );
-      expect(downloads.startedTitles.single, 'سورة الفاتحة · الآية 2');
-      expect(
-        gateway.downloadStates.value[request.key]?.status,
-        AudioDownloadStatus.downloaded,
+        state?.message,
+        AyahMirrorAttribution.ayahDownloadBlockReason,
       );
     });
 
-    test('تنزيل آيات سورة آية آية مع بسملتها عبر البوابة', () async {
+    test('تنزيل آيات سورة آية آية يعطّل كله بصدق بلا تنزيل سورة', () async {
       for (int ayah = 0; ayah <= 4; ayah++) {
         await gateway.download(
           AudioTrackRequest.forTeacherAyah(kTeachers[2], 112, ayah),
         );
       }
-      expect(downloads.startedUrls, hasLength(5));
+      expect(downloads.startedUrls, isEmpty);
       expect(
-        downloads.startedUrls.first.toString(),
-        endsWith('/halim/112000.mp3'),
-      );
-      expect(
-        downloads.startedUrls.last.toString(),
-        endsWith('/halim/112004.mp3'),
-      );
-    });
-
-    test('تعذر تنزيل الأساسي يجرب البديل قبل إعلان الخطأ', () async {
-      final AudioTrackRequest request =
-          AudioTrackRequest.forTeacherAyah(kTeachers.first, 114, 6);
-      downloads.failingUrls.add(request.audioUrl!);
-      await gateway.download(request);
-      expect(downloads.startedUrls, hasLength(2));
-      expect(
-        downloads.startedUrls.last.toString(),
-        request.fallbackAudioUrl,
-      );
-      expect(
-        gateway.downloadStates.value[request.key]?.status,
-        AudioDownloadStatus.downloaded,
+        gateway.downloadStates.value.values.every(
+          (state) =>
+              state.status == AudioDownloadStatus.unavailable &&
+              state.message == AyahMirrorAttribution.ayahDownloadBlockReason,
+        ),
+        isTrue,
       );
     });
   });
 
-  group('لوح المعلّم مربوط بالمرآة', () {
-    testWidgets('يشغّل ملف الآية وينزّلها ويعرض النسبة والترخيص',
-        (tester) async {
+  group('لوح المعلّم مربوط بالبث الحي', () {
+    testWidgets('يشغّل مقطع الآية الحي ويعرض النسبة والترخيص', (tester) async {
       final _RecordingGateway gateway = _RecordingGateway();
       await pumpScreen(
         tester,
-        TeacherSheet(teacher: kTeachers.first, audioGateway: gateway),
+        TeacherSheet(
+          teacher: kTeachers.first,
+          audioGateway: gateway,
+          repository: TeacherFakeRepository(),
+        ),
       );
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -432,29 +767,35 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(gateway.played, hasLength(1));
       expect(gateway.played.single.ayahNumber, 1);
-      expect(gateway.played.single.audioUrl, endsWith('/hajali/001001.mp3'));
       expect(
-        gateway.played.single.fallbackAudioUrl,
-        contains('cdn.jsdelivr.net'),
+        gateway.played.single.audioUrl,
+        surahFileUrl(AyahTeacher.hajali, 1),
       );
+      expect(gateway.played.single.fallbackAudioUrl, isNull);
+      expect(gateway.played.single.downloadAllowed, isFalse);
       expect(find.text('إيقاف الترديد'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('نزّل هذه الآية'));
-      await tester.tap(find.text('نزّل هذه الآية'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(gateway.downloaded, hasLength(1));
+      // تنزيل الآية والسورة آية آية معطّلان بصدق وباسمهما
+      // الصريح، وسبب التعطيل مكتوب، والضغط لا ينزّل شيئاً.
+      await tester.ensureVisible(
+        find.text('تنزيل هذه الآية غير متاح الآن'),
+      );
       expect(
-          gateway.downloaded.single.audioUrl, endsWith('/hajali/001001.mp3'));
-
-      await tester.ensureVisible(find.text('نزّل آيات السورة'));
-      await tester.tap(find.text('نزّل آيات السورة'));
-      await tester.pump(const Duration(milliseconds: 300));
-      // الفاتحة 7 آيات بلا بسملة مفردة، فوق الآية المنزلة قبلها.
-      expect(gateway.downloaded, hasLength(1 + 7));
-      expect(
-        find.textContaining('آيات السورة كلها على هاتفك'),
+        find.text('تنزيل آيات السورة آية آية غير متاح الآن'),
         findsOneWidget,
       );
+      expect(
+        find.text(AyahMirrorAttribution.ayahDownloadBlockReason),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('تنزيل هذه الآية غير متاح الآن'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(
+        find.text('تنزيل آيات السورة آية آية غير متاح الآن'),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.downloaded, isEmpty);
+      expect(find.textContaining('على هاتفك'), findsNothing);
 
       await tester.ensureVisible(
         find.textContaining('CC BY-NC-ND 4.0').first,

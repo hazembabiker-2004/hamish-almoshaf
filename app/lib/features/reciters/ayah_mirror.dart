@@ -1,46 +1,62 @@
-/// عقد مرآة ملفات «آية آية» لبث تعلّم التلاوة: ملف mp3 مفرد
-/// لكل آية يبثّ عند الطلب، لا حزمة تنزيل كبيرة على الهاتف.
+/// عقد بث «آية آية» الحي لتعلّم التلاوة، ومرآة الملفات المفردة
+/// عقداً مستقبلياً لا يدّعى أنها تعمل اليوم.
 ///
 /// المصدر الموثق: مشروع «تلاوات سودانية آية بآية»
 /// (Dafa-Alla/sudanese-reciters-ayah-by-ayah) إصدار v1.0، ثلاثة
-/// مشايخ، 6,348 ملفاً لكل قارئ (6,236 آية + 112 بسملة) بتسمية
-/// `SSSAAA.mp3` والبسملة `SSS000.mp3`، 64kbps، مرخص
-/// CC BY-NC-ND 4.0 وقفاً مجانياً غير تجاري مع النسبة وبلا
-/// تعديل في التلاوة. المرآة نسخة حرفية من ملفات الإصدار بعد
-/// تحقق بصمات SHA256SUMS؛ يجهزها `tool/mirror_ayah_audio.py`
-/// ويرفعها حازم إلى مستودع التطبيق العام، فلا مفاتيح ولا
-/// أسرار في أي رابط هنا.
+/// مشايخ، 6,236 آية + 112 بسملة لكل قارئ، مرخص CC BY-NC-ND 4.0
+/// وقفاً مجانياً غير تجاري مع النسبة وبلا تعديل في التلاوة.
 ///
-/// القاعدة الافتراضية ملفات المستودع الخام، والبديل الموثق
-/// jsDelivr على المستودع نفسه إن تعذرت الأولى، وكلتاهما
-/// قابلة للضبط وقت البناء بـ`--dart-define` أو في الاختبار.
+/// البث الأساسي الآن مقطع حي: ملف السورة الكامل على archive.org
+/// (عنصر كل شيخ في [AyahTeacher.archiveItem]) وتوقيتات المصدر
+/// نفسه من وسم v1.0 المثبت ([timingsUrls])، فيقفز المشغل إلى
+/// بداية الآية ويقف أو يكرر عند نهايتها ([AyahSegment] و
+/// `AudioTrack.clipStart/clipEnd` في محرك الصوت). فحص حي
+/// 2026-12-28 في MIRROR_UPLOAD.md: التوقيتات كاملة 114/6,236/112
+/// لكل شيخ، وبصمات MD5 ملفات السور تطابقها 114/114 لكل شيخ،
+/// وarchive.org يرد على طلبات Range بصوت فيبث المقطع بلا تنزيل
+/// السورة. لا مفاتيح ولا أسرار في أي رابط هنا.
+///
+/// مرآة ملفات الآية المفردة ([AyahAudioMirror]) شجرتها مجهزة
+/// محلياً (19,044 ملفاً، 2.437GB) لكنها لم ترفع بعد وروابطها
+/// ترد 404 اليوم، فتبقى عقداً مستقبلياً إن رفعت يوماً بلا تغيير
+/// واجهة، ولا يستعملها البث الحالي ولا يدّعى أنها تعمل.
 library;
 
-/// مشايخ آية بآية الثلاثة بمعرّفات ملفاتهم في المصدر والمرآة.
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show immutable;
+
+/// مشايخ آية بآية الثلاثة بمعرّفات ملفاتهم في المصدر والمرآة
+/// وعناصر ملفات سورهم الكاملة على archive.org.
 enum AyahTeacher {
   hajali(
     mirrorId: 'hajali',
     reciterId: 'teacher-mohamed-othman-haj-ali',
     name: 'محمد عثمان حاج علي',
+    archiveItem: 'z250926_1526xxxs',
   ),
   taher(
     mirrorId: 'taher',
     reciterId: 'teacher-ahmed-mohamed-taher',
     name: 'أحمد محمد طاهر',
+    archiveItem: 'z_201904zzzzzzzzzzzzzzz15',
   ),
   halim(
     mirrorId: 'halim',
     reciterId: 'teacher-abdul-halim-hussein',
     name: 'عبد الحليم حسين',
+    archiveItem: 'Abdualhaleem-Hussain',
   );
 
   const AyahTeacher({
     required this.mirrorId,
     required this.reciterId,
     required this.name,
+    required this.archiveItem,
   });
 
-  /// مجلد القارئ في المرآة: `audio/ayah/<mirrorId>/SSSAAA.mp3`.
+  /// مجلد القارئ في المرآة المستقبلية واسم ملف توقيتاته في
+  /// المصدر: `timings/<mirrorId>.json` على وسم v1.0.
   final String mirrorId;
 
   /// معرّف الشيخ في كتالوج القراء ([kTeachers] في reciters_data).
@@ -48,6 +64,11 @@ enum AyahTeacher {
 
   /// اسم الشيخ كما ينسب في الواجهة والمصادر.
   final String name;
+
+  /// عنصر archive.org الذي يحمل ملفات سور الشيخ الكاملة، وهو
+  /// العنصر نفسه المثبت في `source.archive_org_item` داخل ملف
+  /// توقيتاته، فتتحقق التوقيتات منه قبل الاستعمال.
+  final String archiveItem;
 
   /// الشيخ بمعرّف الكتالوج، أو `null` لمن ليس من الثلاثة.
   static AyahTeacher? byReciterId(String reciterId) {
@@ -66,7 +87,7 @@ abstract final class AyahMirrorAttribution {
   /// اسم المشروع المصدر.
   static const String sourceName = 'مشروع تلاوات سودانية آية بآية';
 
-  /// مستودع المصدر وإصداره الذي أخذت منه الملفات.
+  /// مستودع المصدر وإصداره الذي أخذت منه التوقيتات.
   static const String sourceUrl =
       'https://github.com/Dafa-Alla/sudanese-reciters-ayah-by-ayah';
   static const String sourceRelease = 'v1.0';
@@ -76,17 +97,32 @@ abstract final class AyahMirrorAttribution {
   static const String licenseUrl =
       'https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ar';
 
-  /// نص النسبة الكامل الظاهر للمستخدم في لوح تعلّم التلاوة.
+  /// نص النسبة الكامل الظاهر للمستخدم في لوح تعلّم التلاوة:
+  /// القارئ ينسب باسمه في اللوح نفسه، والمصدر والإصدار والترخيص
+  /// وطريقة البث الحالية هنا بلا ادعاء ملف آية مفرد.
   static const String notice = 'تلاوة آية آية من مشروع تلاوات سودانية آية بآية '
       '(Dafa-Alla/sudanese-reciters-ayah-by-ayah، إصدار v1.0)، '
       'وقف لوجه الله مرخص CC BY-NC-ND 4.0: استعمال مجاني غير '
-      'تجاري مع ذكر القارئ والمصدر، وبلا أي تعديل في التلاوة. '
-      'تبثّ كل آية ملفاً مفرداً من مرآة التطبيق العامة.';
+      'تجاري في هذا التطبيق المجاني مع ذكر القارئ والمصدر، وبلا '
+      'أي تعديل في التلاوة. تبثّ كل آية مقطعاً من ملف السورة '
+      'الكامل على archive.org بتوقيتات المصدر نفسه، فيبدأ '
+      'المشغل من أول الآية ويقف عند آخرها.';
+
+  /// سبب تعطيل تنزيل الآية المفردة مكتوباً بصدق: بالمقطع الحي
+  /// لا يوجد ملف آية مفرد ينزّل كما هو، ولا نقصّ الصوت في
+  /// التطبيق ادعاءً بملف المصدر، ولا نقدّم ملف سورة كاملاً
+  /// (البقرة وحدها 113–247MB بحسب الشيخ) على أنه تنزيل آية.
+  /// يفعّل التنزيل إن رفعت مرآة الملفات المفردة يوماً.
+  static const String ayahDownloadBlockReason =
+      'تنزيل الآية المفردة غير متاح الآن: تبثّ الآية مقطعاً من '
+      'ملف السورة الكامل بتوقيتات المصدر، ولا يوجد ملف آية '
+      'مفرد ينزّل كما هو، ولا نقصّ التلاوة ادعاءً بملف المصدر. '
+      'البث والتكرار يعملان كما هما.';
 }
 
 /// عدد آيات كل سورة بترتيب المصحف، مجموعه 6,236. به يتحقق
-/// بنّاء الروابط من كل آية وبسملة قبل تركيب أي رابط، فلا رابط
-/// لآية غير موجودة أبداً.
+/// بنّاء الروابط والتوقيتات من كل آية وبسملة قبل تركيب أي رابط
+/// أو قبول أي توقيت، فلا رابط ولا مقطع لآية غير موجودة أبداً.
 const List<int> kSurahAyahCounts = <int>[
   7, 286, 200, 176, 120, 165, 206, 75, 129, 109, //
   123, 111, 43, 52, 99, 128, 111, 110, 98, 135, //
@@ -102,8 +138,407 @@ const List<int> kSurahAyahCounts = <int>[
   5, 4, 5, 6,
 ];
 
-/// بنّاء روابط مرآة آية بآية: قاعدة أساسية وبديلة قابلتان
-/// للضبط، بلا مفاتيح وبلا ترويسات خاصة.
+/// أسماء السور كما هي حرفياً في أسماء ملفات عنصر حاج علي على
+/// archive.org (`001 - الفاتحة.mp3`)، عدّت من بيانات العنصر
+/// نفسه وفحصت الـ114 كلها؛ تختلف عن أسماء العرض في سورة 84
+/// وحدها: «الإنشقاق» في اسم الملف لا «الانشقاق». مكررة هنا
+/// عمداً لأن كتالوج القراء يستورد هذا الملف، فاستيراده منه
+/// دائري، واختبار يقارن القائمتين فلا تنحرفان بصمت.
+const List<String> kAyahSurahFileNames = <String>[
+  'الفاتحة',
+  'البقرة',
+  'آل عمران',
+  'النساء',
+  'المائدة',
+  'الأنعام',
+  'الأعراف',
+  'الأنفال',
+  'التوبة',
+  'يونس',
+  'هود',
+  'يوسف',
+  'الرعد',
+  'إبراهيم',
+  'الحجر',
+  'النحل',
+  'الإسراء',
+  'الكهف',
+  'مريم',
+  'طه',
+  'الأنبياء',
+  'الحج',
+  'المؤمنون',
+  'النور',
+  'الفرقان',
+  'الشعراء',
+  'النمل',
+  'القصص',
+  'العنكبوت',
+  'الروم',
+  'لقمان',
+  'السجدة',
+  'الأحزاب',
+  'سبأ',
+  'فاطر',
+  'يس',
+  'الصافات',
+  'ص',
+  'الزمر',
+  'غافر',
+  'فصلت',
+  'الشورى',
+  'الزخرف',
+  'الدخان',
+  'الجاثية',
+  'الأحقاف',
+  'محمد',
+  'الفتح',
+  'الحجرات',
+  'ق',
+  'الذاريات',
+  'الطور',
+  'النجم',
+  'القمر',
+  'الرحمن',
+  'الواقعة',
+  'الحديد',
+  'المجادلة',
+  'الحشر',
+  'الممتحنة',
+  'الصف',
+  'الجمعة',
+  'المنافقون',
+  'التغابن',
+  'الطلاق',
+  'التحريم',
+  'الملك',
+  'القلم',
+  'الحاقة',
+  'المعارج',
+  'نوح',
+  'الجن',
+  'المزمل',
+  'المدثر',
+  'القيامة',
+  'الإنسان',
+  'المرسلات',
+  'النبأ',
+  'النازعات',
+  'عبس',
+  'التكوير',
+  'الانفطار',
+  'المطففين',
+  'الإنشقاق',
+  'البروج',
+  'الطارق',
+  'الأعلى',
+  'الغاشية',
+  'الفجر',
+  'البلد',
+  'الشمس',
+  'الليل',
+  'الضحى',
+  'الشرح',
+  'التين',
+  'العلق',
+  'القدر',
+  'البينة',
+  'الزلزلة',
+  'العاديات',
+  'القارعة',
+  'التكاثر',
+  'العصر',
+  'الهمزة',
+  'الفيل',
+  'قريش',
+  'الماعون',
+  'الكوثر',
+  'الكافرون',
+  'النصر',
+  'المسد',
+  'الإخلاص',
+  'الفلق',
+  'الناس',
+];
+
+/// يتحقق أن السورة والآية موجودتان فعلاً، والآية 0 هي البسملة
+/// حيث توجد. يرمي [ArgumentError] لغير الموجود.
+void _validateAyah(int surahNumber, int ayahNumber) {
+  if (surahNumber < 1 || surahNumber > 114) {
+    throw ArgumentError.value(
+      surahNumber,
+      'surahNumber',
+      'رقم السورة بين 1 و114',
+    );
+  }
+  final int count = kSurahAyahCounts[surahNumber - 1];
+  if (ayahNumber == 0) {
+    if (!AyahAudioMirror.hasBasmala(surahNumber)) {
+      throw ArgumentError.value(
+        ayahNumber,
+        'ayahNumber',
+        'لا بسملة مفردة لسورة $surahNumber',
+      );
+    }
+  } else if (ayahNumber < 1 || ayahNumber > count) {
+    throw ArgumentError.value(
+      ayahNumber,
+      'ayahNumber',
+      'آيات سورة $surahNumber بين 1 و$count',
+    );
+  }
+}
+
+String _paddedSurah(int surahNumber) => surahNumber.toString().padLeft(3, '0');
+
+/// اسم ملف السورة الكامل في عنصر الشيخ على archive.org:
+/// طاهر وحسين `SSS.mp3`، وحاج علي `SSS - <اسم السورة>.mp3`
+/// بأسماء [kAyahSurahFileNames] حرفياً (84 «الإنشقاق»).
+String surahFileName(AyahTeacher teacher, int surahNumber) {
+  if (surahNumber < 1 || surahNumber > 114) {
+    throw ArgumentError.value(
+      surahNumber,
+      'surahNumber',
+      'رقم السورة بين 1 و114',
+    );
+  }
+  final String padded = _paddedSurah(surahNumber);
+  return switch (teacher) {
+    AyahTeacher.hajali =>
+      '$padded - ${kAyahSurahFileNames[surahNumber - 1]}.mp3',
+    AyahTeacher.taher || AyahTeacher.halim => '$padded.mp3',
+  };
+}
+
+/// رابط ملف السورة الكامل على archive.org بلا مفاتيح، مشفراً
+/// اسم الملف العربي ترميز URL. archive.org يرد على طلبات
+/// Range بصوت، فيقفز المشغل لبداية الآية ويبث منها بلا تنزيل
+/// السورة كلها.
+String surahFileUrl(AyahTeacher teacher, int surahNumber) =>
+    'https://archive.org/download/${teacher.archiveItem}/'
+    '${Uri.encodeComponent(surahFileName(teacher, surahNumber))}';
+
+/// رابطا توقيتات الشيخ من وسم v1.0 المثبت بترتيب المحاولة:
+/// raw أساسي وjsDelivr بديل، بالبايتات نفسها وبلا مفاتيح.
+/// الوسم لا فرع main حتى لا تنحرف التوقيتات عن الصوت. تجلب
+/// مرة واحدة (141–144KB) وتخزن محلياً وتتحقق قبل الاستعمال
+/// في بوابة الصوت.
+List<String> timingsUrls(AyahTeacher teacher) => <String>[
+      'https://raw.githubusercontent.com/Dafa-Alla/sudanese-reciters-ayah-by-ayah/v1.0/timings/${teacher.mirrorId}.json',
+      'https://cdn.jsdelivr.net/gh/Dafa-Alla/sudanese-reciters-ayah-by-ayah@v1.0/timings/${teacher.mirrorId}.json',
+    ];
+
+/// مقطع آية واحدة حي: رابط ملف السورة الكامل وبداية الآية
+/// ونهايتها داخله من توقيتات المصدر (الآية 0 هي البسملة حيث
+/// توجد). المشغل يقفز إلى [start] ويقف أو يكرر عند [end] عبر
+/// `AudioTrack.clipStart/clipEnd`؛ لا يعتمد على `#t=` في الرابط
+/// لأن المشغل الأصلي قد يتجاهل جزء الرابط.
+@immutable
+class AyahSegment {
+  const AyahSegment({
+    required this.teacher,
+    required this.surahNumber,
+    required this.ayahNumber,
+    required this.surahUrl,
+    required this.start,
+    required this.end,
+  });
+
+  final AyahTeacher teacher;
+  final int surahNumber;
+
+  /// رقم الآية، و0 للبسملة حيث توجد.
+  final int ayahNumber;
+
+  /// رابط ملف السورة الكامل الذي يبث منه المقطع.
+  final String surahUrl;
+
+  /// بداية الآية داخل ملف السورة.
+  final Duration start;
+
+  /// نهاية الآية داخل ملف السورة، بعد [start] دائماً.
+  final Duration end;
+
+  /// مدة المقطع وحده.
+  Duration get duration => end - start;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AyahSegment &&
+      other.teacher == teacher &&
+      other.surahNumber == surahNumber &&
+      other.ayahNumber == ayahNumber &&
+      other.surahUrl == surahUrl &&
+      other.start == start &&
+      other.end == end;
+
+  @override
+  int get hashCode =>
+      Object.hash(teacher, surahNumber, ayahNumber, surahUrl, start, end);
+
+  @override
+  String toString() =>
+      'AyahSegment(${teacher.mirrorId} $surahNumber:$ayahNumber '
+      '$start-$end)';
+}
+
+/// توقيتات شيخ واحد محللة ومتحقق منها كاملة قبل أي استعمال:
+/// المعرّف والوحدة وعنصر archive.org يطابقون الشيخ، و114 سورة
+/// و6,236 آية و112 بسملة بأعداد المصحف، وكل مقطع بداية قبل
+/// نهاية ومتسلسل لا يرجع للخلف، وبصمات MD5 لملفات السور الـ114
+/// موجودة بصيغتها. أي خلل يرمي [FormatException] فلا يبث مقطع
+/// من توقيتات ناقصة أو لشيخ آخر أو لعنصر آخر.
+class AyahTimings {
+  AyahTimings._(this.teacher, this._segments);
+
+  /// يحلل نص JSON توقيتات [teacher] ويتحقق منه كاملاً.
+  factory AyahTimings.parse(AyahTeacher teacher, String jsonText) {
+    final Object? decoded = jsonDecode(jsonText);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('توقيتات الآية ليست كائن JSON');
+    }
+    if (decoded['id'] != teacher.mirrorId) {
+      throw FormatException(
+        'معرّف التوقيتات ${decoded['id']} لا يطابق ${teacher.mirrorId}',
+      );
+    }
+    if (decoded['unit'] != 'seconds') {
+      throw FormatException('وحدة التوقيتات ${decoded['unit']} ليست ثواني');
+    }
+    final Object? source = decoded['source'];
+    if (source is! Map<String, dynamic> ||
+        source['archive_org_item'] != teacher.archiveItem) {
+      throw const FormatException(
+        'عنصر archive.org في التوقيتات لا يطابق عنصر الشيخ',
+      );
+    }
+    final Object? fileMd5 = source['file_md5'];
+    if (fileMd5 is! Map<String, dynamic> || fileMd5.length != 114) {
+      throw const FormatException('بصمات ملفات السور ليست 114');
+    }
+    final RegExp md5Pattern = RegExp(r'^[0-9a-f]{32}$');
+    for (int surah = 1; surah <= 114; surah++) {
+      final Object? md5 = fileMd5[_paddedSurah(surah)];
+      if (md5 is! String || !md5Pattern.hasMatch(md5)) {
+        throw FormatException('بصمة ملف سورة $surah ناقصة أو فاسدة');
+      }
+    }
+    final Object? suras = decoded['suras'];
+    if (suras is! Map<String, dynamic> || suras.length != 114) {
+      throw const FormatException('سور التوقيتات ليست 114');
+    }
+    final Map<String, AyahSegment> segments = <String, AyahSegment>{};
+    int ayahCount = 0;
+    int basmalaCount = 0;
+    for (int surah = 1; surah <= 114; surah++) {
+      final Object? sura = suras[_paddedSurah(surah)];
+      if (sura is! Map<String, dynamic>) {
+        throw FormatException('سورة $surah غائبة من التوقيتات');
+      }
+      final Object? ayat = sura['ayat'];
+      final int expected = kSurahAyahCounts[surah - 1];
+      if (ayat is! Map<String, dynamic> || ayat.length != expected) {
+        throw FormatException(
+          'آيات سورة $surah في التوقيتات ليست $expected',
+        );
+      }
+      final bool expectBasmala = AyahAudioMirror.hasBasmala(surah);
+      final Object? basmala = sura['basmala'];
+      if (expectBasmala != (basmala != null)) {
+        throw FormatException(
+          expectBasmala
+              ? 'بسملة سورة $surah غائبة من التوقيتات'
+              : 'بسملة مفردة زائدة لسورة $surah في التوقيتات',
+        );
+      }
+      Duration previousEnd = Duration.zero;
+      void addSegment(int ayah, Object? raw) {
+        if (raw is! List<dynamic> || raw.length != 2) {
+          throw FormatException('توقيت $surah:$ayah ليس بداية ونهاية');
+        }
+        final Object? rawStart = raw[0];
+        final Object? rawEnd = raw[1];
+        if (rawStart is! num ||
+            rawEnd is! num ||
+            !rawStart.isFinite ||
+            !rawEnd.isFinite) {
+          throw FormatException('توقيت $surah:$ayah ليس عدداً');
+        }
+        final Duration start =
+            Duration(milliseconds: (rawStart * 1000).round());
+        final Duration end = Duration(milliseconds: (rawEnd * 1000).round());
+        if (start < Duration.zero || end <= start) {
+          throw FormatException('توقيت $surah:$ayah نهاية قبل بداية');
+        }
+        if (start < previousEnd) {
+          throw FormatException('توقيت $surah:$ayah يرجع للخلف');
+        }
+        previousEnd = end;
+        segments['$surah:$ayah'] = AyahSegment(
+          teacher: teacher,
+          surahNumber: surah,
+          ayahNumber: ayah,
+          surahUrl: surahFileUrl(teacher, surah),
+          start: start,
+          end: end,
+        );
+      }
+
+      if (basmala != null) {
+        addSegment(0, basmala);
+        basmalaCount++;
+      }
+      for (int ayah = 1; ayah <= expected; ayah++) {
+        if (!ayat.containsKey('$ayah')) {
+          throw FormatException('آية $surah:$ayah غائبة من التوقيتات');
+        }
+        addSegment(ayah, ayat['$ayah']);
+        ayahCount++;
+      }
+    }
+    if (ayahCount != AyahAudioMirror.totalAyahs ||
+        basmalaCount != AyahAudioMirror.totalBasmalas) {
+      throw FormatException(
+        'مجموع التوقيتات $ayahCount آية و$basmalaCount بسملة، '
+        'والمطلوب 6236 و112',
+      );
+    }
+    return AyahTimings._(teacher, segments);
+  }
+
+  /// الشيخ صاحب التوقيتات.
+  final AyahTeacher teacher;
+
+  final Map<String, AyahSegment> _segments;
+
+  /// عدد السور المتحقق منها: 114 دائماً بعد نجاح التحليل.
+  int get surahCount => 114;
+
+  /// عدد الآيات المتحقق منها: 6,236 دائماً بعد نجاح التحليل.
+  int get ayahCount => AyahAudioMirror.totalAyahs;
+
+  /// عدد البسملات المتحقق منها: 112 دائماً بعد نجاح التحليل.
+  int get basmalaCount => AyahAudioMirror.totalBasmalas;
+
+  /// مقطع آية واحدة (أو البسملة برقم 0 حيث توجد). يرمي
+  /// [ArgumentError] لآية غير موجودة.
+  AyahSegment segment(int surahNumber, int ayahNumber) {
+    _validateAyah(surahNumber, ayahNumber);
+    final AyahSegment? found = _segments['$surahNumber:$ayahNumber'];
+    if (found == null) {
+      // لا يحدث بعد تحقق التحليل الكامل، ويرمى بصدق إن حدث.
+      throw StateError('لا مقطع $surahNumber:$ayahNumber في التوقيتات');
+    }
+    return found;
+  }
+}
+
+/// بنّاء روابط مرآة ملفات الآية المفردة المستقبلية: قاعدة
+/// أساسية وبديلة قابلتان للضبط، بلا مفاتيح وبلا ترويسات خاصة.
+///
+/// الشجرة (19,044 ملفاً) لم ترفع بعد وروابطها ترد 404 اليوم،
+/// فهذا عقد مستقبلي يفعّل إن رفعت يوماً، والبث الحالي من
+/// [AyahSegment] الحي لا من هنا. لا تحذف ولا تدّع أنها تعمل.
 class AyahAudioMirror {
   const AyahAudioMirror({
     this.baseUrl = defaultBaseUrl,
@@ -126,13 +561,14 @@ class AyahAudioMirror {
     );
   }
 
-  /// القاعدة الافتراضية: ملفات مستودع التطبيق العام الخام.
+  /// القاعدة الافتراضية: ملفات مستودع التطبيق العام الخام،
+  /// إن رفعت الشجرة إليه يوماً.
   static const String defaultBaseUrl =
       'https://raw.githubusercontent.com/hazembabiker-2004/'
       'hamish-almoshaf/main/audio/ayah';
 
   /// البديل الموثق: jsDelivr يخدم ملفات المستودع العام نفسه
-  /// من فرع main، فيعمل إن تعذر الخام ولا يحتاج مفتاحاً.
+  /// من فرع main إن رفعت، فيعمل إن تعذر الخام ولا يحتاج مفتاحاً.
   static const String defaultFallbackBaseUrl =
       'https://cdn.jsdelivr.net/gh/hazembabiker-2004/'
       'hamish-almoshaf@main/audio/ayah';
@@ -151,7 +587,7 @@ class AyahAudioMirror {
   static String _trimmed(String base) =>
       base.endsWith('/') ? base.substring(0, base.length - 1) : base;
 
-  /// هل للسورة ملف بسملة مفرد؟ كل السور عدا الفاتحة (بسملتها
+  /// هل للسورة بسملة مفردة؟ كل السور عدا الفاتحة (بسملتها
   /// آيتها الأولى) والتوبة (لا بسملة في أولها): 112 بسملة.
   static bool hasBasmala(int surahNumber) {
     RangeError.checkValueInInterval(surahNumber, 1, 114, 'surahNumber');
@@ -162,35 +598,13 @@ class AyahAudioMirror {
   /// حيث توجد. يرمي [ArgumentError] لسورة أو آية غير موجودة،
   /// فلا يتركب رابط مخمّن أبداً.
   static String fileName(int surahNumber, int ayahNumber) {
-    if (surahNumber < 1 || surahNumber > 114) {
-      throw ArgumentError.value(
-        surahNumber,
-        'surahNumber',
-        'رقم السورة بين 1 و114',
-      );
-    }
-    final int count = kSurahAyahCounts[surahNumber - 1];
-    if (ayahNumber == 0) {
-      if (!hasBasmala(surahNumber)) {
-        throw ArgumentError.value(
-          ayahNumber,
-          'ayahNumber',
-          'لا ملف بسملة مفرد لسورة $surahNumber',
-        );
-      }
-    } else if (ayahNumber < 1 || ayahNumber > count) {
-      throw ArgumentError.value(
-        ayahNumber,
-        'ayahNumber',
-        'آيات سورة $surahNumber بين 1 و$count',
-      );
-    }
-    final String surah = surahNumber.toString().padLeft(3, '0');
+    _validateAyah(surahNumber, ayahNumber);
     final String ayah = ayahNumber.toString().padLeft(3, '0');
-    return '$surah$ayah.mp3';
+    return '${_paddedSurah(surahNumber)}$ayah.mp3';
   }
 
-  /// رابط بث آية واحدة (أو بسملة برقم 0) من القاعدة الأساسية.
+  /// رابط بث آية واحدة (أو بسملة برقم 0) من القاعدة الأساسية،
+  /// إن رفعت المرآة يوماً.
   String ayahUrl(AyahTeacher teacher, int surahNumber, int ayahNumber) {
     return '${_trimmed(baseUrl)}/${teacher.mirrorId}/'
         '${fileName(surahNumber, ayahNumber)}';
@@ -225,7 +639,8 @@ class AyahAudioMirror {
   }
 
   /// روابط آيات سورة كاملة بترتيبها، تسبقها البسملة حيث توجد
-  /// إن طلبت، لتنزيل اختياري آية آية إلى ذاكرة الهاتف العامة.
+  /// إن طلبت، لتنزيل اختياري آية آية إلى ذاكرة الهاتف العامة
+  /// إن رفعت المرآة يوماً.
   List<String> surahAyahUrls(
     AyahTeacher teacher,
     int surahNumber, {
@@ -248,6 +663,6 @@ class AyahAudioMirror {
   }
 }
 
-/// مرآة التطبيق المضبوطة وقت البناء، يستعملها لوح المعلّم
-/// وبوابة الصوت ما لم تمرر مرآة أخرى في الاختبار.
+/// مرآة التطبيق المضبوطة وقت البناء، عقد مستقبلي إن رفعت
+/// الشجرة يوماً؛ البث الحالي لا يستعملها.
 final AyahAudioMirror kAyahAudioMirror = AyahAudioMirror.fromEnvironment();

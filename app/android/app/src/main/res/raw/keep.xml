@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- موارد يستعملها الكود بثوابت R فقط (تخطيطات الودجت الستة بمقاساتها
+     الثلاثة وأيقونة إشعارات ic_stat_hamish): تبقى صراحة عند تقليص
+     الموارد حتى لا يحذفها المقلّص إن فاته تتبع ثابت. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@layout/widget_*,@drawable/ic_stat_hamish,@drawable/widget_*,@xml/widget_*" />

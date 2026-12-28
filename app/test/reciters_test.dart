@@ -1,6 +1,8 @@
 /// كتالوج القراء الحقيقي وربط واجهته ببوابة الصوت المجردة.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,8 @@ import 'package:hamish_almushaf/features/home/today_data.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'helpers/hamish_harness.dart';
 
@@ -328,6 +332,23 @@ void main() {
 
     testWidgets('تعلّم التلاوة يفتح لوح الآيات ويشغل الآية عبر البوابة',
         (tester) async {
+      // لوح المعلّم يقرأ نص المصحف كاملاً من بذرة Tanzil
+      // الحقيقية: SQLite على المضيف ومجلد دعم مؤقت للأصل.
+      sqfliteFfiInit();
+      sqflite.databaseFactory = databaseFactoryFfi;
+      final Directory supportDir =
+          Directory.systemTemp.createTempSync('hamish_teacher_test_');
+      addTearDown(() => supportDir.deleteSync(recursive: true));
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (MethodCall call) async => supportDir.path,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        ),
+      );
       final gateway = _FakeAudioGateway();
       await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
       await settleLoading(tester);
@@ -340,7 +361,17 @@ void main() {
       expect(find.text('نورين محمد صديق'), findsNothing);
 
       await _tapVisible(tester, find.text('تعلّم معه').first);
-      await tester.pump(const Duration(milliseconds: 600));
+      // تحميل البذرة الحقيقية عمل ملفات فعلي خارج الزمن الوهمي.
+      for (int attempt = 0;
+          attempt < 50 && find.textContaining('6236 آية').evaluate().isEmpty;
+          attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('114 سورة'), findsWidgets);
+      expect(find.textContaining('6236 آية'), findsWidgets);
       expect(find.textContaining('نموذج'), findsNothing);
       expect(find.text('شغّل وردد مع الشيخ'), findsOneWidget);
 

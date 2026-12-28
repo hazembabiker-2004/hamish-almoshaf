@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
@@ -15,11 +16,16 @@ enum _ReciterFilter { all, learn, sudanese, general }
 /// وعفيف محمد تاج تحت إثيوبيا. شريط مشغل واحد ظاهر أسفل الشاشة يتبع
 /// حالة بوابة الصوت وحدها.
 class RecitersScreen extends StatefulWidget {
-  const RecitersScreen({super.key, this.audioGateway});
+  const RecitersScreen({super.key, this.audioGateway, this.repository});
 
   /// بوابة الصوت؛ يمررها الهيكل محوّلاً حقيقياً إلى محرك الصوت،
   /// وغيابها ينشئ المحوّل الحقيقي نفسه هنا.
   final ReciterAudioGateway? audioGateway;
+
+  /// مستودع المصحف المشترك؛ يمرره الهيكل نفسه الذي يشاركه
+  /// المصحف والورد والإعدادات إلى لوح المعلّم، وغيابه ينشئ
+  /// مستودع بذرة Tanzil الحقيقي في اللوح عند فتحه.
+  final QuranRepository? repository;
 
   @override
   State<RecitersScreen> createState() => _RecitersScreenState();
@@ -68,7 +74,11 @@ class _RecitersScreenState extends State<RecitersScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => TeacherSheet(teacher: teacher, audioGateway: _gateway),
+      builder: (_) => TeacherSheet(
+        teacher: teacher,
+        audioGateway: _gateway,
+        repository: widget.repository,
+      ),
     );
   }
 

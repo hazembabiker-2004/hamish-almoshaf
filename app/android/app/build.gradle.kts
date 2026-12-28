@@ -37,6 +37,15 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // تقليص مكتبات وموارد R8 لهدف 24.0MB وسقف 25MB
+            // (SIZE_BUDGET.md): يزيل كود/موارد مكتبات لا تصل إليها
+            // أي ميزة، بلا حذف ميزة وبلا تعمية أسماء (proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

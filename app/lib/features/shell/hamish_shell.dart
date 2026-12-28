@@ -391,7 +391,10 @@ class _HamishShellState extends State<HamishShell> {
         initialAyahId: _mushafAyahId,
         initialAyahToken: _mushafAyahToken,
       ),
-      RecitersScreen(audioGateway: _reciterAudioGateway),
+      RecitersScreen(
+        audioGateway: _reciterAudioGateway,
+        repository: _quranRepository,
+      ),
       AdhkarScreen(repository: _adhkarRepository),
       PrayerScreen(citiesRepository: _citiesRepository),
     ];

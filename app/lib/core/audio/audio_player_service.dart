@@ -4,6 +4,12 @@
 /// ملف محلي، إيقاف مؤقت واستئناف وإيقاف، موضع ومدة عبر بثوث،
 /// سرعة تشغيل، وانتقال تلقائي للمقطع التالي عبر رد نداء يقرره
 /// المستدعي (سورة بعد سورة أو آية بعد آية).
+///
+/// مقطع الآية المقصوص (`clipStart/clipEnd`) يبدأ من بدايته داخل
+/// ملف السورة ويقف عند نهايته كأنه انتهى، وموضع الحالة ومدتها
+/// ونقلها كلها داخل المقطع وحده؛ المحرك الأصلي ينفذ القص
+/// بمواضع مطلقة داخل الملف، وهذه الخدمة تترجم بينهما وتفرض
+/// النهاية أيضاً إن تجاوزها حدث من المنصة.
 library;
 
 import 'dart:async';
@@ -60,6 +66,11 @@ final class AudioPlayerService {
   String? _errorMessage;
   NextTrackProvider? _nextTrackProvider;
   bool _advancing = false;
+
+  /// انتهى المقطع الحالي وعولج انتهاؤه، فلا يعالج حدث انتهاء
+  /// ثانٍ متأخر من المنصة فيتخطى مقطعاً. يصفّر عند تشغيل جديد
+  /// أو استئناف بعد انتهاء أو نقل لما قبل النهاية.
+  bool _completionHandled = false;
   bool _disposed = false;
 
   /// لقطة الحالة الحالية فوراً، دون انتظار البث.
@@ -135,11 +146,13 @@ final class AudioPlayerService {
     AudioTrack track, {
     NextTrackProvider? nextTrackProvider,
   }) async {
+    _validateClip(track);
     _track = track;
     _nextTrackProvider = nextTrackProvider;
+    _completionHandled = false;
     _status = PlaybackStatus.loading;
     _position = Duration.zero;
-    _duration = Duration.zero;
+    _duration = track.clipDuration ?? Duration.zero;
     _errorMessage = null;
     _emit();
     try {
@@ -169,14 +182,15 @@ final class AudioPlayerService {
   }
 
   /// يستأنف الصوت من موضعه؛ بعد انتهاء المقطع يعيد تشغيله من
-  /// أوله، وبعد الإيقاف يبدأ من أوله أيضاً.
+  /// أوله (بداية القص لآية حية)، وبعد الإيقاف يبدأ من أوله أيضاً.
   Future<void> resume() async {
     if (_track == null || _status == PlaybackStatus.playing) {
       return;
     }
     try {
       if (_status == PlaybackStatus.completed) {
-        await _platform.seek(Duration.zero);
+        _completionHandled = false;
+        await _platform.seek(_track?.clipStart ?? Duration.zero);
         _position = Duration.zero;
       }
       _status = PlaybackStatus.loading;
@@ -215,19 +229,23 @@ final class AudioPlayerService {
   }
 
   /// ينقل موضع التشغيل داخل المقطع الحالي، مقيّداً بحدود المدة
-  /// إن عرفت.
+  /// إن عرفت. لمقطع مقصوص الموضع داخل الآية وحدها، ويترجم
+  /// لموضع مطلق داخل ملف السورة قبل إرساله للمنصة.
   Future<void> seek(Duration position) async {
     Duration target = position < Duration.zero ? Duration.zero : position;
     if (_duration > Duration.zero && target > _duration) {
       target = _duration;
     }
     try {
-      await _platform.seek(target);
+      await _platform.seek((_track?.clipStart ?? Duration.zero) + target);
     } on Object catch (error) {
       _setError(error);
       rethrow;
     }
     _position = target;
+    if (_duration == Duration.zero || target < _duration) {
+      _completionHandled = false;
+    }
     _emit();
   }
 
@@ -253,6 +271,36 @@ final class AudioPlayerService {
     }
   }
 
+  /// قص صالح أو لا قص أصلاً؛ نصف قص أو نهاية قبل بداية خطأ
+  /// برمجي يرمى قبل تحميل أي صوت فلا يشغّل ملف كامل ادعاء آية.
+  static void _validateClip(AudioTrack track) {
+    final Duration? start = track.clipStart;
+    final Duration? end = track.clipEnd;
+    if ((start == null) != (end == null)) {
+      throw ArgumentError(
+        'clipStart وclipEnd يضبطان معاً أو يغيبان معاً',
+      );
+    }
+    if (start != null && (start < Duration.zero || end! <= start)) {
+      throw ArgumentError('نهاية المقطع المقصوص يجب أن تكون بعد بدايته');
+    }
+  }
+
+  /// موضع المنصة المطلق داخل الملف مترجماً داخل المقطع المقصوص،
+  /// أو كما هو لملف يشغّل كله.
+  Duration _relativePosition(Duration absolute) {
+    final AudioTrack? track = _track;
+    if (track == null || !track.hasClip) {
+      return absolute;
+    }
+    final Duration relative = absolute - track.clipStart!;
+    if (relative < Duration.zero) {
+      return Duration.zero;
+    }
+    final Duration length = track.clipDuration!;
+    return relative > length ? length : relative;
+  }
+
   void _onEngineEvent(EngineEvent event) {
     switch (event) {
       case EngineStateEvent():
@@ -260,9 +308,29 @@ final class AudioPlayerService {
         if (_status == PlaybackStatus.idle && _position == Duration.zero) {
           return;
         }
+        final AudioTrack? track = _track;
+        // فرض نهاية القص هنا أيضاً: حدث موضع بلغ النهاية وهو
+        // يعمل يعني انتهت الآية ولو تأخر حدث انتهاء المنصة،
+        // فيوقف الصوت ولا يتسرب لما بعد الآية.
+        if (track != null &&
+            track.hasClip &&
+            event.status == PlaybackStatus.playing &&
+            event.position >= track.clipEnd!) {
+          if (_completionHandled) {
+            return;
+          }
+          _completionHandled = true;
+          _position = track.clipDuration!;
+          _duration = track.clipDuration!;
+          unawaited(_platform.pause().catchError((Object _) {}));
+          unawaited(_advanceAfterCompletion());
+          return;
+        }
         _status = event.status;
-        _position = event.position;
-        if (event.duration > Duration.zero) {
+        _position = _relativePosition(event.position);
+        if (track != null && track.hasClip) {
+          _duration = track.clipDuration!;
+        } else if (event.duration > Duration.zero) {
           _duration = event.duration;
         }
         if (event.status != PlaybackStatus.error) {
@@ -270,11 +338,16 @@ final class AudioPlayerService {
         }
         _emit();
       case EngineCompletedEvent():
-        if (_status == PlaybackStatus.idle) {
+        if (_status == PlaybackStatus.idle || _completionHandled) {
           return;
         }
-        _position = event.position;
-        if (event.duration > Duration.zero) {
+        _completionHandled = true;
+        _position = _relativePosition(event.position);
+        final AudioTrack? track = _track;
+        if (track != null && track.hasClip) {
+          _duration = track.clipDuration!;
+          _position = _duration;
+        } else if (event.duration > Duration.zero) {
           _duration = event.duration;
         }
         unawaited(_advanceAfterCompletion());
