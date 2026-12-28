@@ -1,17 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/mushaf/basmala.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// صفحة مصحف بهامش حيّ: آيات بأميري، تظليل الآية المختارة مع كلمة مكتوبة،
+/// صفحة مصحف بهامش حيّ: آيات السورة بالنص العثماني الحرفي من بيانات
+/// Tanzil كما هو دون أي تغيير، تظليل الآية المختارة مع كلمة مكتوبة،
 /// وأدوات مكتوبة ظاهرة: تفسير، كلمة كلمة، علامة، مشاركة.
+/// البسملة المدمجة في الآية الأولى تعرض عنواناً بفصل عرض فقط
+/// (انظر splitBasmalaForDisplay)، والفاتحة بسملتها آيتها الأولى فتبقى
+/// آية مرقمة كما هي.
 class AyahPage extends StatelessWidget {
   const AyahPage({
     super.key,
     required this.surah,
-    required this.selectedAyah,
-    required this.bookmarked,
+    required this.ayahs,
+    required this.basmalaText,
+    required this.selectedAyahId,
+    required this.bookmarkedAyahIds,
     required this.showWordByWord,
     required this.onSelectAyah,
     required this.onTafsir,
@@ -20,30 +28,43 @@ class AyahPage extends StatelessWidget {
     required this.onShare,
   });
 
-  final SurahSample surah;
-  final int selectedAyah;
-  final bool bookmarked;
+  final Surah surah;
+  final List<Ayah> ayahs;
+
+  /// نص البسملة الحرفي (الآية 1:1) لفصل العرض فقط.
+  final String basmalaText;
+  final int selectedAyahId;
+  final Set<int> bookmarkedAyahIds;
   final bool showWordByWord;
-  final ValueChanged<int> onSelectAyah;
+  final ValueChanged<Ayah> onSelectAyah;
   final VoidCallback onTafsir;
   final VoidCallback onToggleWordByWord;
   final VoidCallback onToggleBookmark;
   final VoidCallback onShare;
 
+  Ayah? get _selected {
+    for (final ayah in ayahs) {
+      if (ayah.id == selectedAyahId) return ayah;
+    }
+    return ayahs.isEmpty ? null : ayahs.first;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ayahs = kAyahsSample[surah.number];
+    final selected = _selected;
+    final bookmarked =
+        selected != null && bookmarkedAyahIds.contains(selected.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MarginFrame(
-          marginLabel: 'سورة ${surah.name}',
+          marginLabel: 'سورة ${surah.nameAr}',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Text(
-                  'سورة ${surah.name}',
+                  'سورة ${surah.nameAr}',
                   style: const TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 30,
@@ -54,7 +75,9 @@ class AyahPage extends StatelessWidget {
               ),
               Center(
                 child: Text(
-                  '${surah.ayahCount} آية · ${surah.revelation}',
+                  '${surah.ayahCount} آية · '
+                  '${revelationLabel(surah.revelationType)}'
+                  '${selected == null ? '' : ' · صفحة ${selected.page} · الجزء ${selected.juz}'}',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
@@ -66,21 +89,12 @@ class AyahPage extends StatelessWidget {
               const SizedBox(height: 10),
               Container(height: 1, color: AppColors.gold),
               const SizedBox(height: 14),
-              if (ayahs == null)
-                const _PageSampleNote()
-              else
-                for (var i = 0; i < ayahs.length; i++)
-                  _AyahLine(
-                    text: ayahs[i],
-                    number: i + 1,
-                    selected: selectedAyah == i + 1,
-                    onTap: () => onSelectAyah(i + 1),
-                  ),
-              if (ayahs != null) ...[
+              for (final ayah in ayahs) _ayahLine(ayah),
+              if (selected != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'الآية المختارة: $selectedAyah من سورة ${surah.name}، '
-                  'اضغط أي آية لاختيارها.',
+                  'الآية المختارة: ${selected.ayahNo} من سورة '
+                  '${surah.nameAr}، اضغط أي آية لاختيارها.',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
@@ -130,6 +144,41 @@ class AyahPage extends StatelessWidget {
       ],
     );
   }
+
+  Widget _ayahLine(Ayah ayah) {
+    final isFirst = ayah.ayahNo == 1 && surah.id != 1;
+    final split = isFirst
+        ? splitBasmalaForDisplay(ayah.textUthmani, basmalaText)
+        : (heading: null, rest: ayah.textUthmani);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (split.heading != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              split.heading!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 28,
+                height: 1.9,
+                fontWeight: FontWeight.w700,
+                color: AppColors.mosqueDark,
+              ),
+            ),
+          ),
+        _AyahLine(
+          text: split.rest,
+          number: ayah.ayahNo,
+          selected: ayah.id == selectedAyahId,
+          bookmarked: bookmarkedAyahIds.contains(ayah.id),
+          isSajdah: ayah.sajdahType != null,
+          onTap: () => onSelectAyah(ayah),
+        ),
+      ],
+    );
+  }
 }
 
 class _AyahLine extends StatelessWidget {
@@ -137,12 +186,16 @@ class _AyahLine extends StatelessWidget {
     required this.text,
     required this.number,
     required this.selected,
+    required this.bookmarked,
+    required this.isSajdah,
     required this.onTap,
   });
 
   final String text;
   final int number;
   final bool selected;
+  final bool bookmarked;
+  final bool isSajdah;
   final VoidCallback onTap;
 
   @override
@@ -150,7 +203,9 @@ class _AyahLine extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: 'الآية $number${selected ? '، مختارة' : ''}',
+      label: 'الآية $number${selected ? '، مختارة' : ''}'
+          '${bookmarked ? '، عليها علامة' : ''}'
+          '${isSajdah ? '، موضع سجدة' : ''}',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
@@ -186,6 +241,26 @@ class _AyahLine extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (isSajdah)
+                  const TextSpan(
+                    text: '  موضع سجدة',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.mosque,
+                    ),
+                  ),
+                if (bookmarked)
+                  const TextSpan(
+                    text: '  عليها علامة',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.mosque,
+                    ),
+                  ),
                 if (selected)
                   const TextSpan(
                     text: '  مختارة',
@@ -337,32 +412,6 @@ class _WordByWordPanel extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PageSampleNote extends StatelessWidget {
-  const _PageSampleNote();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        SampleTag(label: 'صفحة نموذج'),
-        SizedBox(height: 12),
-        Text(
-          'آيات هذه السورة تدخل مع نص المصحف الكامل المراجع. '
-          'في هذا الهيكل تظهر آيات الفاتحة والعصر والكوثر والإخلاص والفلق والناس كاملة، '
-          'اختر واحدة منها من الفهرس لترى الصفحة والأدوات تعمل.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: 16,
-            height: 1.7,
-            color: AppColors.ink,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,27 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
 /// لوح تفسير سفلي ينزلق من الأسفل فوق الصفحة.
+/// الآية المعروضة بنصها العثماني الحرفي من بيانات المصحف،
+/// والشرح ما زال نموذجاً موسوماً حتى يدخل التفسير المراجع المعتمد.
 class TafsirSheet extends StatelessWidget {
   const TafsirSheet({
     super.key,
     required this.surah,
-    required this.ayahNumber,
+    required this.ayah,
   });
 
-  final SurahSample surah;
-  final int ayahNumber;
+  final Surah surah;
+  final Ayah ayah;
 
   @override
   Widget build(BuildContext context) {
-    final ayahs = kAyahsSample[surah.number];
-    final ayahText = (ayahs != null && ayahNumber <= ayahs.length)
-        ? ayahs[ayahNumber - 1]
-        : null;
     final tafsir =
-        kTafsirSample['${surah.number}:$ayahNumber'] ?? kTafsirSampleFallback;
+        kTafsirSample['${surah.id}:${ayah.ayahNo}'] ?? kTafsirSampleFallback;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -44,7 +43,7 @@ class TafsirSheet extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'تفسير الآية $ayahNumber من سورة ${surah.name}',
+                    'تفسير الآية ${ayah.ayahNo} من سورة ${surah.nameAr}',
                     style: const TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 19,
@@ -56,27 +55,25 @@ class TafsirSheet extends StatelessWidget {
                 const SampleTag(),
               ],
             ),
-            if (ayahText != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.mist,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.gold),
-                ),
-                child: Text(
-                  ayahText,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 26,
-                    height: 1.9,
-                    color: AppColors.ink,
-                  ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.mist,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.gold),
+              ),
+              child: Text(
+                ayah.textUthmani,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 26,
+                  height: 1.9,
+                  color: AppColors.ink,
                 ),
               ),
-            ],
+            ),
             const SizedBox(height: 14),
             Text(
               tafsir,

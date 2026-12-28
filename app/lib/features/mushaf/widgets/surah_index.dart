@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/arabic_search.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
-import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
-import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/mushaf/basmala.dart';
 
-/// فهرس السور مع بحث فوري؛ اختيار سورة يفتح صفحتها.
+/// فهرس السور الكامل من بيانات المصحف مع بحث فوري بالاسم أو الرقم؛
+/// اختيار سورة يفتح صفحتها.
 class SurahIndex extends StatefulWidget {
   const SurahIndex({
     super.key,
-    required this.selectedNumber,
+    required this.surahs,
+    required this.selectedId,
     required this.onSelect,
   });
 
-  final int selectedNumber;
-  final ValueChanged<SurahSample> onSelect;
+  final List<Surah> surahs;
+  final int selectedId;
+  final ValueChanged<Surah> onSelect;
 
   @override
   State<SurahIndex> createState() => _SurahIndexState();
@@ -22,31 +26,21 @@ class SurahIndex extends StatefulWidget {
 class _SurahIndexState extends State<SurahIndex> {
   String _query = '';
 
+  List<Surah> get _results {
+    final query = normalizeArabic(_query);
+    if (query.isEmpty) return widget.surahs;
+    return widget.surahs.where((surah) {
+      return normalizeArabic(surah.nameAr).contains(query) ||
+          '${surah.id}' == query;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final results = kSurahIndexSample
-        .where((s) => _query.isEmpty || s.name.contains(_query.trim()))
-        .toList();
+    final results = _results;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
-          children: [
-            Expanded(
-              child: Text(
-                'فهرس السور',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
-                ),
-              ),
-            ),
-            SampleTag(label: 'فهرس نموذج مختصر'),
-          ],
-        ),
-        const SizedBox(height: 10),
         TextField(
           onChanged: (value) => setState(() => _query = value),
           style: const TextStyle(
@@ -55,7 +49,7 @@ class _SurahIndexState extends State<SurahIndex> {
             color: AppColors.ink,
           ),
           decoration: InputDecoration(
-            hintText: 'ابحث باسم السورة',
+            hintText: 'ابحث باسم السورة أو رقمها',
             hintStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               color: AppColors.goldDark,
@@ -89,7 +83,7 @@ class _SurahIndexState extends State<SurahIndex> {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Text(
-              'لا سورة بهذا الاسم في الفهرس النموذج، جرّب كلمة أقصر.',
+              'لا سورة بهذا الاسم، جرّب كلمة أقصر.',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 15,
@@ -101,7 +95,7 @@ class _SurahIndexState extends State<SurahIndex> {
           for (final surah in results)
             _SurahRow(
               surah: surah,
-              selected: surah.number == widget.selectedNumber,
+              selected: surah.id == widget.selectedId,
               onTap: () => widget.onSelect(surah),
             ),
       ],
@@ -116,7 +110,7 @@ class _SurahRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final SurahSample surah;
+  final Surah surah;
   final bool selected;
   final VoidCallback onTap;
 
@@ -125,7 +119,8 @@ class _SurahRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: 'سورة ${surah.name}، ${surah.ayahCount} آية، ${surah.revelation}'
+      label: 'سورة ${surah.nameAr}، ${surah.ayahCount} آية، '
+          '${revelationLabel(surah.revelationType)}'
           '${selected ? '، مفتوحة الآن' : ''}',
       child: InkWell(
         onTap: onTap,
@@ -155,7 +150,7 @@ class _SurahRow extends StatelessWidget {
                   color: AppColors.paper,
                 ),
                 child: Text(
-                  '${surah.number}',
+                  '${surah.id}',
                   style: const TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 15,
@@ -170,7 +165,7 @@ class _SurahRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      surah.name,
+                      surah.nameAr,
                       style: const TextStyle(
                         fontFamily: 'Amiri',
                         fontSize: 21,
@@ -179,7 +174,8 @@ class _SurahRow extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${surah.ayahCount} آية · ${surah.revelation}'
+                      '${surah.ayahCount} آية · '
+                      '${revelationLabel(surah.revelationType)}'
                       '${selected ? ' · مفتوحة الآن' : ''}',
                       style: const TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
