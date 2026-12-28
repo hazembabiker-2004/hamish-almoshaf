@@ -5,6 +5,7 @@ import 'package:hamish_almushaf/core/backup/backup.dart' show BackupService;
 import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/core/data/wird_repository.dart'
     show SharedPreferencesWirdRepository;
+import 'package:hamish_almushaf/core/diagnostics/crash_log.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart';
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
@@ -44,7 +45,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// shared_preferences التي وفرها عماد البنية. إن تعذرت القراءة لأي سبب
 /// رجعنا إلى ذاكرة الجلسة ([_introSeenInSession]) دون أن يتعطل البدء.
 class HamishShell extends StatefulWidget {
-  const HamishShell({super.key});
+  const HamishShell({super.key, this.previousCrash});
+
+  /// وصف خروج التشغيل السابق قبل استقراره إن حدث؛ يعرض مرة
+  /// واحدة ببساطة فوق «اليوم» ويغلقه المستخدم.
+  final PreviousCrash? previousCrash;
 
   @override
   State<HamishShell> createState() => _HamishShellState();
@@ -57,6 +62,15 @@ class _HamishShellState extends State<HamishShell> {
   static const String _introSeenKey = 'hamish_intro_seen';
 
   bool _introDone = false;
+
+  /// الأبواب التي بنيت فعلاً: «اليوم» أولاً وحدها عند الإقلاع،
+  /// وبقية الأبواب تبنى عند أول فتح لها فلا يحمل الإقلاع
+  /// المصحف والقراء والأذكار والمواقيت دفعة واحدة. ما بني
+  /// يبقى حياً بذاكرته كما كان.
+  final Set<int> _visitedDoors = <int>{0};
+
+  bool _crashNoticeDismissed = false;
+  bool _backgroundStarted = false;
 
   /// مستودعا بيانات المصحف والمستخدم ينشآن مرة واحدة لعمر الهيكل.
   late final QuranRepository _quranRepository = SqliteQuranRepository.app();
@@ -93,18 +107,89 @@ class _HamishShellState extends State<HamishShell> {
   @override
   void initState() {
     super.initState();
+    // إقلاع متدرج 0.1.4: لا تهيئة خلفية مع أول إطار أبداً.
+    // حالة الإنترو وحدها تقرأ بمهلة قصيرة، وقسم الودجت
+    // والإشعارات والودجتات وقاعدة البذرة كلها بعد ظهور
+    // «اليوم» واستقرارها، خطوة خطوة بمهلات وبدائل.
     _resolveIntro();
     _sectionReceiver.listen(_routeSection);
-    unawaited(_readInitialSection());
-    unawaited(_refreshOnOpen());
   }
 
   /// قسم الفتح الابتدائي من نقر ودجت والتطبيق مغلق.
+  /// مهلة محروسة بمؤقت الهيكل نفسه فيلغى عند التخلص منه،
+  /// وبديلها قيمة آمنة عند انقضائها أو تعذر الخطوة.
+  Future<T> _guarded<T>(
+    Future<T> future,
+    Duration timeout,
+    T fallback,
+  ) {
+    final Completer<T> completer = Completer<T>();
+    final Timer timer = Timer(timeout, () {
+      if (!completer.isCompleted) {
+        completer.complete(fallback);
+      }
+    });
+    _timers.add(timer);
+    unawaited(
+      future.then(
+        (T value) {
+          timer.cancel();
+          if (!completer.isCompleted) {
+            completer.complete(value);
+          }
+        },
+        onError: (Object _) {
+          timer.cancel();
+          if (!completer.isCompleted) {
+            completer.complete(fallback);
+          }
+        },
+      ),
+    );
+    return completer.future;
+  }
+
   Future<void> _readInitialSection() async {
-    final AppSection? section = await _sectionReceiver.initialSection();
-    if (section != null && mounted) {
-      _routeSection(section);
+    try {
+      final AppSection? section = await _guarded<AppSection?>(
+        _sectionReceiver.initialSection(),
+        const Duration(seconds: 3),
+        null,
+      );
+      if (section != null && mounted) {
+        _routeSection(section);
+      }
+    } on Object {
+      // قسم الودجت ينتظر فتحاً تالياً؛ «اليوم» ظاهرة أصلاً.
     }
+  }
+
+  /// التهيئات الخلفية بعد «اليوم»: تبدأ مرة واحدة بعد مهلة
+  /// استقرار قصيرة، وتسير خطوة خطوة لا دفعة واحدة، وكل
+  /// خطوة محروسة بمهلة وبديل فتعذر أي منها لا يخرج التطبيق.
+  /// عند اكتمالها أو انقضاء سقفها الكلي يعلّم الإقلاع مستقراً
+  /// في سجل الانهيار المحلي.
+  void _startBackgroundAfterToday() {
+    if (_backgroundStarted) {
+      return;
+    }
+    _backgroundStarted = true;
+    CrashLog.shared.markStage(StartupStage.todayShown);
+    _after(const Duration(milliseconds: 900), () {
+      unawaited(_runBackgroundStages());
+    });
+    // سقف كلي: إن طالت خطوة ما بقي الإقلاع مستقراً في السجل
+    // ما دامت «اليوم» ظاهرة والمستخدم يتصفح.
+    _after(const Duration(seconds: 20), () {
+      CrashLog.shared.markStage(StartupStage.stable);
+    });
+  }
+
+  Future<void> _runBackgroundStages() async {
+    CrashLog.shared.markStage(StartupStage.backgroundRefresh);
+    await _readInitialSection();
+    await _refreshOnOpen();
+    CrashLog.shared.markStage(StartupStage.stable);
   }
 
   /// عند فتح التطبيق: تجديد أفق الإشعارات باختيار المواقيت
@@ -123,18 +208,26 @@ class _HamishShellState extends State<HamishShell> {
         } on Object {
           ramadanManualTrial = false;
         }
-        await _notificationsService.refresh(
-          city: choice.city,
-          method: choice.method,
-          asrFactor: choice.asrFactor,
-          ramadanManualTrial: ramadanManualTrial,
+        await _guarded<Object?>(
+          _notificationsService.refresh(
+            city: choice.city,
+            method: choice.method,
+            asrFactor: choice.asrFactor,
+            ramadanManualTrial: ramadanManualTrial,
+          ),
+          const Duration(seconds: 6),
+          null,
         );
       }
     } on Object {
       // تجديد الأفق ينتظر الفتح التالي؛ الإعدادات محفوظة.
     }
     try {
-      await _homeWidgetDataService.refresh();
+      await _guarded<int>(
+        _homeWidgetDataService.refresh(),
+        const Duration(seconds: 10),
+        0,
+      );
     } on Object {
       // الودجتات تبقى على آخر بيانات كتبت أو دعوتها الصادقة.
     }
@@ -173,6 +266,7 @@ class _HamishShellState extends State<HamishShell> {
 
   /// فتح باب المصحف عند آية بطلب صريح: من الورد أو آية اليوم.
   void _openMushafAtAyah(int ayahId) {
+    _visitedDoors.add(1);
     _mushafAyahId = ayahId;
     _mushafAyahToken++;
     if (_index != 1) {
@@ -195,6 +289,7 @@ class _HamishShellState extends State<HamishShell> {
       // ذاكرة الجلسة بديل كافٍ؛ لا يتعطل بدء التطبيق أبداً.
     }
     if (mounted) {
+      CrashLog.shared.markStage(StartupStage.introShown);
       setState(() => _fullIntro = !seen);
     }
   }
@@ -268,6 +363,7 @@ class _HamishShellState extends State<HamishShell> {
     unawaited(_rememberIntroSeen());
     if (mounted) {
       setState(() => _introDone = true);
+      _startBackgroundAfterToday();
       final AppSection? pending = _pendingSection;
       _pendingSection = null;
       if (pending != null) {
@@ -309,6 +405,7 @@ class _HamishShellState extends State<HamishShell> {
   }
 
   void _selectDoor(int index, {bool recordHistory = true}) {
+    _visitedDoors.add(index);
     if (index == _index && !_anyOverlay) {
       return;
     }
@@ -435,16 +532,9 @@ class _HamishShellState extends State<HamishShell> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_introDone) {
-      final bool? full = _fullIntro;
-      return Scaffold(
-        backgroundColor: AppColors.paper,
-        body: full == null
-            ? const Center(child: HamishStar(progress: 0, size: 120))
-            : IntroScreen(full: full, onFinished: _finishIntro),
-      );
-    }
-    final bool canPop = !_anyOverlay && _history.isEmpty;
+    // «اليوم» تبنى وتظهر أولاً من أول إطار، والإنترو المعتمد
+    // فوقها كما هو بلا حذف، فينكشف اليوم جاهزاً عند تلاشيه.
+    final bool canPop = _introDone && !_anyOverlay && _history.isEmpty;
     return PopScope<void>(
       canPop: canPop,
       onPopInvokedWithResult: (bool didPop, void result) {
@@ -467,6 +557,29 @@ class _HamishShellState extends State<HamishShell> {
             ),
             if (_loadingName != null)
               Positioned.fill(child: PageLoading(pageName: _loadingName!)),
+            if (_introDone &&
+                widget.previousCrash != null &&
+                !_crashNoticeDismissed)
+              Positioned(
+                left: 16,
+                right: 16,
+                top: 12,
+                child: SafeArea(child: _crashNotice(widget.previousCrash!)),
+              ),
+            if (!_introDone)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: AppColors.paper,
+                  child: _fullIntro == null
+                      ? const Center(
+                          child: HamishStar(progress: 0, size: 120),
+                        )
+                      : IntroScreen(
+                          full: _fullIntro!,
+                          onFinished: _finishIntro,
+                        ),
+                ),
+              ),
           ],
         ),
         bottomNavigationBar: BottomDoors(
@@ -478,9 +591,54 @@ class _HamishShellState extends State<HamishShell> {
     );
   }
 
+  /// رسالة الفتح التالي بعد خروج سابق قبل الاستقرار: جملة
+  /// بسيطة واحدة وزر إغلاق، وتمسح من السجل عند إغلاقها.
+  Widget _crashNotice(PreviousCrash crash) {
+    return Material(
+      color: AppColors.paperWarm,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.goldDark, width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                crash.messageAr,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  height: 1.7,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'إغلاق',
+              onPressed: () {
+                CrashLog.shared.clear();
+                setState(() => _crashNoticeDismissed = true);
+              },
+              icon: const Icon(Icons.close, size: 24),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// الصفحات الخمس حية في الذاكرة بذاكرة تنقل كاملة، والمخفية منها
   /// محجوبة عن اللمس وقارئ الشاشة، والإعدادات فوقها عند فتحها.
   Widget _pages() {
+    // بناء كسول: باب لم يفتح بعد لا يبنى أصلاً عند الإقلاع،
+    // فلا تحميل مصحف وقراء وأذكار ومواقيت مع أول إطار.
+    Widget door(int index, Widget page) =>
+        _visitedDoors.contains(index) ? page : const SizedBox.shrink();
     final List<Widget> pages = <Widget>[
       TodayScreen(
         onOpenReciters: () => _selectDoor(2),
@@ -489,23 +647,35 @@ class _HamishShellState extends State<HamishShell> {
         onOpenNamesDuas: _openNames,
         onOpenCalendar: _openCalendar,
       ),
-      MushafScreen(
-        repository: _quranRepository,
-        userRepository: _userRepository,
-        initialAyahId: _mushafAyahId,
-        initialAyahToken: _mushafAyahToken,
+      door(
+        1,
+        MushafScreen(
+          repository: _quranRepository,
+          userRepository: _userRepository,
+          initialAyahId: _mushafAyahId,
+          initialAyahToken: _mushafAyahToken,
+        ),
       ),
-      RecitersScreen(
-        audioGateway: _reciterAudioGateway,
-        repository: _quranRepository,
+      door(
+        2,
+        RecitersScreen(
+          audioGateway: _reciterAudioGateway,
+          repository: _quranRepository,
+        ),
       ),
-      AdhkarScreen(
-        repository: _adhkarRepository,
-        onOpenNamesDuas: _openNames,
+      door(
+        3,
+        AdhkarScreen(
+          repository: _adhkarRepository,
+          onOpenNamesDuas: _openNames,
+        ),
       ),
-      PrayerScreen(
-        citiesRepository: _citiesRepository,
-        onOpenCalendar: _openCalendar,
+      door(
+        4,
+        PrayerScreen(
+          citiesRepository: _citiesRepository,
+          onOpenCalendar: _openCalendar,
+        ),
       ),
     ];
     return Stack(

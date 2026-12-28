@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
 import 'package:hamish_almushaf/features/shell/hamish_shell.dart';
 
@@ -12,9 +13,13 @@ import 'helpers/hamish_harness.dart';
 /// يدخل الهيكل ويتجاوز الإنترو حتى تستقر «اليوم».
 Future<void> enterShell(WidgetTester tester) async {
   await pumpScreen(tester, const HamishShell());
+  // «اليوم» وأبوابها موجودة من أول إطار تحت الإنترو (0.1.4)،
+  // فالجاهزية للضغط هي انتهاء الإنترو نفسه لا ظهور الأبواب.
   final ready = await pumpUntil(
     tester,
-    () => kDoors.every((door) => hasText(tester, door)),
+    () =>
+        find.byType(IntroScreen).evaluate().isEmpty &&
+        kDoors.every((door) => hasText(tester, door)),
   );
   expect(ready, isTrue, reason: 'الهيكل لم يصل إلى «اليوم» بعد الإنترو');
   await settleLoading(tester);

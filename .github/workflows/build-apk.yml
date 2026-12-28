@@ -40,13 +40,13 @@ jobs:
           pip install fonttools pillow
           python3 tool/bootstrap_assets.py
           python3 tool/build_quran_seed.py --source download --out assets/quran_seed.db.gz
-      - name: Firebase خارج حزمة 0.1.3 التشخيصية الآمنة
+      - name: Firebase خارج حزمة 0.1.4 الآمنة
         run: |
-          # انهيار إقلاع 0.1.2 على جهاز حازم: هذا الإصدار بلا
+          # انهيار إقلاع 0.1.2 و0.1.3 على جهاز حازم: هذا الإصدار بلا
           # Firebase أصلاً حتى يثبت الفتح على الجهاز، فلا يركب
           # google-services.json ولو وجد سره. يعاد تركيبه في
           # إصدار تالٍ وحده بعد ثبوت الفتح واختباره على الجهاز.
-          echo "بلا Firebase في 0.1.3؛ البناء كامل بالإشعارات المحلية"
+          echo "بلا Firebase في 0.1.4؛ البناء كامل بالإشعارات المحلية"
       - name: تجهيز توقيع الإصدار من الأسرار فقط
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}

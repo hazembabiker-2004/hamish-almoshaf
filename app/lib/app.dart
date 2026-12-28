@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:hamish_almushaf/core/diagnostics/crash_log.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
@@ -15,11 +16,15 @@ import 'package:hamish_almushaf/features/shell/hamish_shell.dart';
 /// قسم المظهر في الإعدادات يغيّره، وهذا الجذر يستمع فينقلب
 /// التطبيق والمصحف فوراً، والاختيار محفوظ محلياً على الجهاز.
 class HamishApp extends StatefulWidget {
-  const HamishApp({super.key, this.appearanceController});
+  const HamishApp({super.key, this.appearanceController, this.previousCrash});
 
   /// متحكم المظهر؛ بلا تمرير يستعمل النسخة الحية المشتركة،
   /// ويحقن في الاختبارات بمتحكم معزول.
   final AppearanceController? appearanceController;
+
+  /// وصف خروج التشغيل السابق قبل استقراره إن حدث، يعرضه
+  /// الهيكل ببساطة فوق «اليوم» مرة واحدة.
+  final PreviousCrash? previousCrash;
 
   @override
   State<HamishApp> createState() => _HamishAppState();
@@ -71,7 +76,7 @@ class _HamishAppState extends State<HamishApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const HamishShell(),
+      home: HamishShell(previousCrash: widget.previousCrash),
     );
   }
 }
