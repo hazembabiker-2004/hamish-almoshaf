@@ -5,15 +5,22 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
 /// درس «تعلّم التلاوة» يفتح من الأسفل: آيات السورة كلها، آية كبيرة بهامش
-/// مذهب، تظليل كلمة كلمة مع تشغيل نموذج، تكرار وسرعة وإخفاء واكشف وإتقان.
+/// مذهب، تظليل كلمة كلمة مع تشغيل الآية عبر بوابة الصوت وحالة
+/// مشغلها الواحدة، تكرار وسرعة وإخفاء واكشف وإتقان.
 class TeacherSheet extends StatefulWidget {
-  const TeacherSheet({super.key, required this.teacher});
+  const TeacherSheet({
+    super.key,
+    required this.teacher,
+    required this.audioGateway,
+  });
 
-  final ReciterSample teacher;
+  final Reciter teacher;
+  final ReciterAudioGateway audioGateway;
 
   @override
   State<TeacherSheet> createState() => _TeacherSheetState();
@@ -34,6 +41,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
   String _speed = 'متوسطة';
   bool _hidden = false;
   bool _playing = false;
+  String? _gatewayMessage;
   int _wordIndex = -1;
   final Set<String> _mastered = <String>{};
   Timer? _timer;
@@ -43,6 +51,50 @@ class _TeacherSheetState extends State<TeacherSheet> {
   List<String> get _words => _ayahText.split(' ');
   String get _masteryKey => '$_surahNumber:${_ayahIndex + 1}';
 
+  AudioTrackRequest get _currentRequest => AudioTrackRequest(
+        reciterId: widget.teacher.id,
+        reciterName: widget.teacher.name,
+        surahNumber: _surahNumber,
+        surahName:
+            _surahChoices.firstWhere((choice) => choice.$1 == _surahNumber).$2,
+        ayahNumber: _ayahIndex + 1,
+        audioUrl: widget.teacher.surahAudioUrl(_surahNumber),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.audioGateway.playbackState.addListener(_onPlaybackChanged);
+  }
+
+  /// التظليل كلمة كلمة يتبع حالة المشغل الواحدة، فلا يتحرك بلا صوت
+  /// ولا يبقى مشتغلاً إذا أُوقف من موضع آخر.
+  void _onPlaybackChanged() {
+    if (!mounted) {
+      return;
+    }
+    final state = widget.audioGateway.playbackState.value;
+    final mine = state.isCurrent(_currentRequest);
+    if (mine && state.isPlaying && !_playing) {
+      _startHighlight();
+    } else if ((!mine || !state.isPlaying) && _playing) {
+      _timer?.cancel();
+      _timer = null;
+      setState(() {
+        _playing = false;
+        _wordIndex = -1;
+      });
+    }
+    final message = mine &&
+            (state.status == AudioPlaybackStatus.unavailable ||
+                state.status == AudioPlaybackStatus.error)
+        ? state.message
+        : null;
+    if (message != _gatewayMessage) {
+      setState(() => _gatewayMessage = message);
+    }
+  }
+
   Duration get _wordStep => switch (_speed) {
         'بطيئة' => const Duration(milliseconds: 1100),
         'عادية' => const Duration(milliseconds: 450),
@@ -51,6 +103,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
 
   @override
   void dispose() {
+    widget.audioGateway.playbackState.removeListener(_onPlaybackChanged);
     _timer?.cancel();
     super.dispose();
   }
@@ -58,6 +111,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
   void _stopPlayback() {
     _timer?.cancel();
     _timer = null;
+    final state = widget.audioGateway.playbackState.value;
+    if (state.request?.reciterId == widget.teacher.id &&
+        state.status != AudioPlaybackStatus.idle) {
+      unawaited(widget.audioGateway.stop());
+    }
     if (mounted) {
       setState(() {
         _playing = false;
@@ -67,14 +125,29 @@ class _TeacherSheetState extends State<TeacherSheet> {
   }
 
   void _togglePlay() {
-    if (_playing) {
-      _stopPlayback();
+    final state = widget.audioGateway.playbackState.value;
+    if (_playing || (state.isCurrent(_currentRequest) && state.isPlaying)) {
+      unawaited(widget.audioGateway.pause());
+      return;
+    }
+    if (state.isCurrent(_currentRequest) && state.isPaused) {
+      unawaited(widget.audioGateway.resume());
       return;
     }
     setState(() {
+      _repeatDone = 0;
+      _gatewayMessage = null;
+    });
+    unawaited(widget.audioGateway.play(_currentRequest));
+  }
+
+  void _startHighlight() {
+    setState(() {
       _playing = true;
       _wordIndex = 0;
+      _gatewayMessage = null;
     });
+    _timer?.cancel();
     _timer = Timer.periodic(_wordStep, (timer) {
       if (!mounted) {
         timer.cancel();
@@ -86,12 +159,14 @@ class _TeacherSheetState extends State<TeacherSheet> {
         } else if (_repeatDone + 1 < _repeatTarget) {
           _repeatDone++;
           _wordIndex = 0;
+          unawaited(widget.audioGateway.play(_currentRequest));
         } else {
           _repeatDone = _repeatTarget;
           timer.cancel();
           _timer = null;
           _playing = false;
           _wordIndex = -1;
+          unawaited(widget.audioGateway.stop());
         }
       });
     });
@@ -141,6 +216,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       width: 92,
                       child: DrawnPortrait(
                         seed: widget.teacher.portraitSeed,
+                        photoAsset: widget.teacher.photoAsset,
                         height: 92,
                       ),
                     ),
@@ -168,8 +244,6 @@ class _TeacherSheetState extends State<TeacherSheet> {
                             color: AppColors.goldDark,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        const SampleTag(label: 'درس نموذج'),
                       ],
                     ),
                   ),
@@ -291,7 +365,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
               Text(
                 'تقدم الدرس: الآية ${_ayahIndex + 1} من ${_ayahs.length}، '
                 'التكرار $_repeatDone من $_repeatTarget، '
-                'أتقنت ${_mastered.length} آية في هذا الدرس النموذج.',
+                'أتقنت ${_mastered.length} آية في هذا الدرس.',
                 style: const TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -329,6 +403,18 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   ),
                 ],
               ),
+              if (_gatewayMessage != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _gatewayMessage!,
+                  style: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosque,
+                  ),
+                ),
+              ],
               const SectionTitle(title: 'عدد مرات التكرار'),
               Wrap(
                 spacing: 10,

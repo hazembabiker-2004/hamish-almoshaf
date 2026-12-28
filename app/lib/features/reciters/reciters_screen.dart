@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_card.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_sheet.dart';
@@ -10,9 +11,15 @@ import 'package:hamish_almushaf/features/reciters/widgets/teacher_sheet.dart';
 enum _ReciterFilter { all, learn, sudanese, general }
 
 /// شاشة القراء: بحث وشرائح خيارات، «تعلّم التلاوة» بارز يظهر المشايخ
-/// الثلاثة فقط، وقراء السودان أولاً ثم القراء العامون.
+/// الثلاثة فقط، وقراء السودان الأربعة عشر أولاً ثم الأساسيون الثمانية
+/// وعفيف محمد تاج تحت إثيوبيا. شريط مشغل واحد ظاهر أسفل الشاشة يتبع
+/// حالة بوابة الصوت وحدها.
 class RecitersScreen extends StatefulWidget {
-  const RecitersScreen({super.key});
+  const RecitersScreen({super.key, this.audioGateway});
+
+  /// بوابة الصوت؛ يمررها الهيكل محوّلاً حقيقياً إلى محرك الصوت،
+  /// وغيابها ينشئ المحوّل الحقيقي نفسه هنا.
+  final ReciterAudioGateway? audioGateway;
 
   @override
   State<RecitersScreen> createState() => _RecitersScreenState();
@@ -22,11 +29,26 @@ class _RecitersScreenState extends State<RecitersScreen> {
   _ReciterFilter _filter = _ReciterFilter.all;
   String _query = '';
   final Set<String> _favorites = <String>{};
+  late final ReciterAudioGateway _gateway;
+  CoreReciterAudioGateway? _ownedGateway;
 
-  bool _matches(ReciterSample reciter) =>
+  @override
+  void initState() {
+    super.initState();
+    _gateway =
+        widget.audioGateway ?? (_ownedGateway = CoreReciterAudioGateway());
+  }
+
+  @override
+  void dispose() {
+    _ownedGateway?.dispose();
+    super.dispose();
+  }
+
+  bool _matches(Reciter reciter) =>
       _query.isEmpty || reciter.name.contains(_query.trim());
 
-  void _openReciter(ReciterSample reciter) {
+  void _openReciter(Reciter reciter) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.paper,
@@ -34,11 +56,11 @@ class _RecitersScreenState extends State<RecitersScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => ReciterSheet(reciter: reciter),
+      builder: (_) => ReciterSheet(reciter: reciter, audioGateway: _gateway),
     );
   }
 
-  void _openTeacher(ReciterSample teacher) {
+  void _openTeacher(Reciter teacher) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.paper,
@@ -46,26 +68,26 @@ class _RecitersScreenState extends State<RecitersScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => TeacherSheet(teacher: teacher),
+      builder: (_) => TeacherSheet(teacher: teacher, audioGateway: _gateway),
     );
   }
 
-  void _toggleFavorite(ReciterSample reciter) {
+  void _toggleFavorite(Reciter reciter) {
     setState(() {
-      if (_favorites.contains(reciter.name)) {
-        _favorites.remove(reciter.name);
+      if (_favorites.contains(reciter.id)) {
+        _favorites.remove(reciter.id);
       } else {
-        _favorites.add(reciter.name);
+        _favorites.add(reciter.id);
       }
     });
   }
 
-  Widget _grid(List<ReciterSample> reciters, {required bool teacher}) {
+  Widget _grid(List<Reciter> reciters, {required bool teacher}) {
     if (reciters.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 20),
         child: Text(
-          'لا قارئ بهذا الاسم في القائمة النموذج، جرّب كلمة أقصر.',
+          'لا قارئ بهذا الاسم في القائمة، جرّب كلمة أقصر.',
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 15,
@@ -95,7 +117,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                 width: cardWidth,
                 child: ReciterCard(
                   reciter: reciter,
-                  favorite: _favorites.contains(reciter.name),
+                  favorite: _favorites.contains(reciter.id),
                   actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
                   onOpen: () =>
                       teacher ? _openTeacher(reciter) : _openReciter(reciter),
@@ -110,22 +132,22 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final teachers = kTeachersSample.where(_matches).toList();
-    final sudanese = kSudaneseRecitersSample.where(_matches).toList();
-    final general = kGeneralRecitersSample.where(_matches).toList();
+    final teachers = kTeachers.where(_matches).toList();
+    final sudanese = kSudaneseReciters.where(_matches).toList();
+    final general = kGeneralReciters.where(_matches).toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Row(
-                children: [
-                  Expanded(
-                    child: Text(
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
                       'القراء',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
@@ -134,119 +156,242 @@ class _RecitersScreenState extends State<RecitersScreen> {
                         color: AppColors.ink,
                       ),
                     ),
-                  ),
-                  SampleTag(label: 'قائمة نموذج'),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'صور مرسومة نموذجاً حتى ترخص الصور الحقيقية، '
-                'وقراء السودان في المقدمة دائماً.',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  height: 1.6,
-                  color: AppColors.goldDark,
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                onChanged: (value) => setState(() => _query = value),
-                style: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 16,
-                  color: AppColors.ink,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'ابحث باسم القارئ',
-                  hintStyle: const TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    color: AppColors.goldDark,
-                  ),
-                  prefixIcon: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: HamishIconView(
-                      icon: HamishIcon.search,
-                      size: 24,
-                      color: AppColors.mosque,
+                    const SizedBox(height: 4),
+                    const Text(
+                      'قراء السودان الأربعة عشر في المقدمة دائماً، '
+                      'ثم الأساسيون الثمانية وعفيف محمد تاج من إثيوبيا.',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14,
+                        height: 1.6,
+                        color: AppColors.goldDark,
+                      ),
                     ),
-                  ),
-                  filled: true,
-                  fillColor: AppColors.paperWarm,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.gold),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.gold),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        const BorderSide(color: AppColors.mosque, width: 2),
-                  ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      onChanged: (value) => setState(() => _query = value),
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        color: AppColors.ink,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم القارئ',
+                        hintStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          color: AppColors.goldDark,
+                        ),
+                        prefixIcon: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: HamishIconView(
+                            icon: HamishIcon.search,
+                            size: 24,
+                            color: AppColors.mosque,
+                          ),
+                        ),
+                        filled: true,
+                        fillColor: AppColors.paperWarm,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.gold),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.gold),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                              color: AppColors.mosque, width: 2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        _FilterChip(
+                          label: 'الكل',
+                          selected: _filter == _ReciterFilter.all,
+                          prominent: false,
+                          onTap: () =>
+                              setState(() => _filter = _ReciterFilter.all),
+                        ),
+                        _FilterChip(
+                          label: 'تعلّم التلاوة',
+                          selected: _filter == _ReciterFilter.learn,
+                          prominent: true,
+                          onTap: () =>
+                              setState(() => _filter = _ReciterFilter.learn),
+                        ),
+                        _FilterChip(
+                          label: 'قراء السودان',
+                          selected: _filter == _ReciterFilter.sudanese,
+                          prominent: false,
+                          onTap: () =>
+                              setState(() => _filter = _ReciterFilter.sudanese),
+                        ),
+                        _FilterChip(
+                          label: 'قراء عامون',
+                          selected: _filter == _ReciterFilter.general,
+                          prominent: false,
+                          onTap: () =>
+                              setState(() => _filter = _ReciterFilter.general),
+                        ),
+                      ],
+                    ),
+                    if (_filter == _ReciterFilter.learn) ...[
+                      const SectionTitle(
+                        title: 'تعلّم التلاوة آية آية',
+                        subtitle:
+                            'المشايخ الثلاثة فقط، مصحف كل واحد كامل 114 سورة مقطعاً آية آية. '
+                            'اختر شيخاً فتظهر الآيات من الأسفل.',
+                      ),
+                      _grid(teachers, teacher: true),
+                    ],
+                    if (_filter == _ReciterFilter.all ||
+                        _filter == _ReciterFilter.sudanese) ...[
+                      const SectionTitle(
+                        title: 'قراء السودان',
+                        subtitle:
+                            'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
+                      ),
+                      _grid(sudanese, teacher: false),
+                    ],
+                    if (_filter == _ReciterFilter.all ||
+                        _filter == _ReciterFilter.general) ...[
+                      const SectionTitle(
+                        title: 'قراء عامون',
+                        subtitle:
+                            'الأساسيون الثمانية، وعفيف محمد تاج من إثيوبيا.',
+                      ),
+                      _grid(general, teacher: false),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _FilterChip(
-                    label: 'الكل',
-                    selected: _filter == _ReciterFilter.all,
-                    prominent: false,
-                    onTap: () => setState(() => _filter = _ReciterFilter.all),
-                  ),
-                  _FilterChip(
-                    label: 'تعلّم التلاوة',
-                    selected: _filter == _ReciterFilter.learn,
-                    prominent: true,
-                    onTap: () => setState(() => _filter = _ReciterFilter.learn),
-                  ),
-                  _FilterChip(
-                    label: 'قراء السودان',
-                    selected: _filter == _ReciterFilter.sudanese,
-                    prominent: false,
-                    onTap: () =>
-                        setState(() => _filter = _ReciterFilter.sudanese),
-                  ),
-                  _FilterChip(
-                    label: 'قراء عامون',
-                    selected: _filter == _ReciterFilter.general,
-                    prominent: false,
-                    onTap: () =>
-                        setState(() => _filter = _ReciterFilter.general),
-                  ),
-                ],
-              ),
-              if (_filter == _ReciterFilter.learn) ...[
-                const SectionTitle(
-                  title: 'تعلّم التلاوة آية آية',
-                  subtitle:
-                      'المشايخ الثلاثة فقط، مصحف كل واحد كامل 114 سورة مقطعاً آية آية. '
-                      'اختر شيخاً فتظهر الآيات من الأسفل.',
-                ),
-                _grid(teachers, teacher: true),
-              ],
-              if (_filter == _ReciterFilter.all ||
-                  _filter == _ReciterFilter.sudanese) ...[
-                const SectionTitle(
-                  title: 'قراء السودان',
-                  subtitle: 'في المقدمة كما يليق بأهل البلد.',
-                ),
-                _grid(sudanese, teacher: false),
-              ],
-              if (_filter == _ReciterFilter.all ||
-                  _filter == _ReciterFilter.general) ...[
-                const SectionTitle(title: 'قراء عامون'),
-                _grid(general, teacher: false),
-              ],
-            ],
+            ),
           ),
         ),
-      ),
+        _PlayerBar(gateway: _gateway),
+      ],
+    );
+  }
+}
+
+/// شريط المشغل الواحد الظاهر: ما يُشغَّل الآن وحالته وأزراره،
+/// يختفي عند الخمول التام ولا حالة له غير حالة البوابة.
+class _PlayerBar extends StatelessWidget {
+  const _PlayerBar({required this.gateway});
+
+  final ReciterAudioGateway gateway;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AudioPlaybackState>(
+      valueListenable: gateway.playbackState,
+      builder: (context, state, _) {
+        final request = state.request;
+        if (request == null || state.status == AudioPlaybackStatus.idle) {
+          return const SizedBox.shrink();
+        }
+        final statusText = switch (state.status) {
+          AudioPlaybackStatus.playing => 'يُشغَّل الآن',
+          AudioPlaybackStatus.paused => 'متوقف مؤقتاً',
+          AudioPlaybackStatus.loading => 'جارٍ التجهيز',
+          AudioPlaybackStatus.unavailable ||
+          AudioPlaybackStatus.error =>
+            state.message ?? 'تعذر التشغيل الآن',
+          AudioPlaybackStatus.idle => '',
+        };
+        return Container(
+          decoration: const BoxDecoration(
+            color: AppColors.paperWarm,
+            border: Border(
+              top: BorderSide(color: AppColors.gold, width: 1.4),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      request.label,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    Text(
+                      statusText,
+                      style: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (state.isPlaying || state.isPaused) ...[
+                Semantics(
+                  button: true,
+                  label: state.isPlaying
+                      ? 'إيقاف التشغيل مؤقتاً'
+                      : 'استئناف التشغيل',
+                  child: InkWell(
+                    key: const ValueKey<String>('player-toggle'),
+                    onTap: state.isPlaying ? gateway.pause : gateway.resume,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 52,
+                        minHeight: 52,
+                      ),
+                      alignment: Alignment.center,
+                      child: HamishIconView(
+                        icon: state.isPlaying
+                            ? HamishIcon.pause
+                            : HamishIcon.play,
+                        size: 28,
+                        color: AppColors.mosque,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              SizedBox(
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: gateway.stop,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.mosque,
+                    side: const BorderSide(
+                      color: AppColors.mosque,
+                      width: 1.4,
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('إيقاف'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

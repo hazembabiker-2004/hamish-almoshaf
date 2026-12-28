@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
@@ -13,27 +14,34 @@ class AboutCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const MarginFrame(
+        MarginFrame(
           marginLabel: 'عن التطبيق',
           child: Column(
             children: [
-              HamishIconView(
+              const HamishIconView(
                 icon: HamishIcon.mushaf,
                 size: 52,
                 color: AppColors.mosque,
               ),
-              SizedBox(height: 8),
-              Text(
-                'هامش المصحف',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'ArefRuqaa',
-                  fontSize: 44,
-                  height: 1.4,
-                  color: AppColors.mosqueDark,
+              const SizedBox(height: 8),
+              // FittedBox يبقي الاسم سطراً واحداً كاملاً داخل الإطار
+              // عند 280 وخط نظام 200%، بدل التفافه سطرين.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: AppFonts.ruqaaNamePadding(44),
+                  child: Text(
+                    'هامش المصحف',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: AppFonts.ruqaaNameStyle(fontSize: 44),
+                    strutStyle: AppFonts.ruqaaNameStrut(44),
+                  ),
                 ),
               ),
-              Text(
+              const Text(
                 'كل ما يعينك في كتاب الله في هامش واحد',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -43,8 +51,8 @@ class AboutCard extends StatelessWidget {
                   color: AppColors.goldDark,
                 ),
               ),
-              SizedBox(height: 10),
-              Text(
+              const SizedBox(height: 10),
+              const Text(
                 'الإصدار 1.0.0',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -53,8 +61,8 @@ class AboutCard extends StatelessWidget {
                   color: AppColors.ink,
                 ),
               ),
-              SizedBox(height: 8),
-              Text(
+              const SizedBox(height: 8),
+              const Text(
                 'مصحف وتلاوة وتعلّم وأذكار ومواقيت وقبلة، '
                 'كلها محفوظة على هاتفك وتعمل بهدوء في أي مكان.',
                 textAlign: TextAlign.center,

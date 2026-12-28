@@ -7,7 +7,7 @@ import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
 
 /// هيدر «اليوم»: Slide تلقائي كل نحو أربع ثوانٍ بتلاشٍ كامل (Crossfade)
-/// وضباب أبيض ناعم، فيه صورة الشيخ المرسومة بارزة واسمه فقط مرفوعاً
+/// وضباب أبيض ناعم، فيه صورة الشيخ بارزة واسمه فقط مرفوعاً
 /// قليلاً عن القاع. بلا جمل تلميح وبلا أيقونة تشغيل وبلا مؤشرات.
 ///
 /// الضغط على الهيدر يفتح القراء، والسحب الأفقي يبدّل الشيخ. مع تقليل
@@ -170,9 +170,18 @@ class _HeroSlideState extends State<HeroSlide> {
       key: ValueKey<String>(reciter.name),
       fit: StackFit.expand,
       children: <Widget>[
-        ReciterPortrait(
-          seed: reciter.seed,
-          semanticLabel: 'بورتريه مرسوم للشيخ ${reciter.name}',
+        // صورة حقيقية مرخصة من الأصل المحلي إن وُضعت، وإلا
+        // البورتريه المرسوم في الموضع والحجم نفسيهما.
+        Image.asset(
+          reciter.photoAsset,
+          fit: BoxFit.cover,
+          semanticLabel: 'بورتريه الشيخ ${reciter.name}',
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stackTrace) =>
+                  ReciterPortrait(
+            seed: reciter.seed,
+            semanticLabel: 'بورتريه الشيخ ${reciter.name}',
+          ),
         ),
         const _WhiteMist(),
         Positioned(

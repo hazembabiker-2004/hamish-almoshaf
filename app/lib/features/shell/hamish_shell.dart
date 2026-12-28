@@ -11,6 +11,7 @@ import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_screen.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
@@ -44,6 +45,11 @@ class _HamishShellState extends State<HamishShell> {
   late final UserRepository _userRepository = SqliteUserRepository.app();
   late final AdhkarRepository _adhkarRepository = createAdhkarRepository();
   late final CitiesRepository _citiesRepository = createCitiesRepository();
+
+  /// محوّل صوت القراء إلى محرك الصوت والتنزيل، واحد لعمر الهيكل
+  /// فتبقى حالة المشغل الواحدة حية عبر الأبواب.
+  late final CoreReciterAudioGateway _reciterAudioGateway =
+      CoreReciterAudioGateway();
 
   /// null حتى تُقرأ حالة الإنترو المحفوظة؛ عندها يبدأ الإنترو فوراً.
   bool? _fullIntro;
@@ -83,11 +89,16 @@ class _HamishShellState extends State<HamishShell> {
 
   final List<Timer> _timers = <Timer>[];
 
+  /// جيل التنقل الحالي: ضغط سريع متتابع على الأبواب لا يفتح صفحات
+  /// وسيطة، فلا يطبق إلا آخر طلب وذاكرة الرجوع تبقى صادقة.
+  int _navGeneration = 0;
+
   @override
   void dispose() {
     for (final Timer timer in _timers) {
       timer.cancel();
     }
+    _reciterAudioGateway.dispose();
     super.dispose();
   }
 
@@ -121,14 +132,21 @@ class _HamishShellState extends State<HamishShell> {
   /// دخولها المتدرج. مع تقليل الحركة يقصر الغطاء إلى لحظة ثابتة.
   void _openWithLoading(String loadingName, VoidCallback apply) {
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final int generation = ++_navGeneration;
     setState(() => _loadingName = loadingName);
     _after(
       Duration(milliseconds: reduceMotion ? 60 : 220),
-      () => setState(apply),
+      () {
+        if (generation == _navGeneration) setState(apply);
+      },
     );
     _after(
       Duration(milliseconds: reduceMotion ? 260 : 680),
-      () => setState(() => _loadingName = null),
+      () {
+        if (generation == _navGeneration) {
+          setState(() => _loadingName = null);
+        }
+      },
     );
   }
 
@@ -211,7 +229,8 @@ class _HamishShellState extends State<HamishShell> {
           ],
         ),
         bottomNavigationBar: BottomDoors(
-          selectedIndex: _index,
+          // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
+          selectedIndex: _settingsOpen ? -1 : _index,
           onSelect: _selectDoor,
         ),
       ),
@@ -230,7 +249,7 @@ class _HamishShellState extends State<HamishShell> {
         repository: _quranRepository,
         userRepository: _userRepository,
       ),
-      const RecitersScreen(),
+      RecitersScreen(audioGateway: _reciterAudioGateway),
       AdhkarScreen(repository: _adhkarRepository),
       PrayerScreen(citiesRepository: _citiesRepository),
     ];

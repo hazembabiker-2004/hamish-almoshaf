@@ -1,0 +1,440 @@
+/// كتالوج القراء الحقيقي وربط واجهته ببوابة الصوت المجردة.
+library;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/features/home/today_data.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
+import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
+
+import 'helpers/hamish_harness.dart';
+
+/// بوابة وهمية للاختبار تنفذ العقد وتسجل الطلبات.
+class _FakeAudioGateway implements ReciterAudioGateway {
+  final ValueNotifier<AudioPlaybackState> _playback =
+      ValueNotifier<AudioPlaybackState>(const AudioPlaybackState.idle());
+  final ValueNotifier<Map<String, AudioDownloadState>> _downloads =
+      ValueNotifier<Map<String, AudioDownloadState>>(
+    const <String, AudioDownloadState>{},
+  );
+
+  final List<AudioTrackRequest> played = <AudioTrackRequest>[];
+  final List<AudioTrackRequest> downloaded = <AudioTrackRequest>[];
+  int pauses = 0;
+  int resumes = 0;
+  int stops = 0;
+
+  @override
+  ValueListenable<AudioPlaybackState> get playbackState => _playback;
+
+  @override
+  ValueListenable<Map<String, AudioDownloadState>> get downloadStates =>
+      _downloads;
+
+  @override
+  Future<void> play(AudioTrackRequest request) async {
+    played.add(request);
+    _playback.value = AudioPlaybackState(
+      status: AudioPlaybackStatus.playing,
+      request: request,
+    );
+  }
+
+  @override
+  Future<void> pause() async {
+    pauses++;
+    _playback.value = AudioPlaybackState(
+      status: AudioPlaybackStatus.paused,
+      request: _playback.value.request,
+    );
+  }
+
+  @override
+  Future<void> resume() async {
+    resumes++;
+    _playback.value = AudioPlaybackState(
+      status: AudioPlaybackStatus.playing,
+      request: _playback.value.request,
+    );
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    _playback.value = const AudioPlaybackState.idle();
+  }
+
+  @override
+  Future<void> download(AudioTrackRequest request) async {
+    downloaded.add(request);
+    _downloads.value = <String, AudioDownloadState>{
+      ..._downloads.value,
+      request.key: const AudioDownloadState(
+        status: AudioDownloadStatus.downloaded,
+      ),
+    };
+  }
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(finder);
+}
+
+void main() {
+  group('كتالوج القراء', () {
+    test('قراء السودان أربعة عشر أولاً وبترتيب القائمة المعتمدة', () {
+      expect(kSudaneseReciters, hasLength(14));
+      expect(kSudaneseReciters.first.name, 'نورين محمد صديق');
+      expect(kSudaneseReciters.last.name, 'أحمد نور الإسلام');
+      expect(
+        kSudaneseReciters.every((r) => r.country == 'السودان'),
+        isTrue,
+      );
+      expect(
+        kSudaneseReciters.map((r) => r.id).toSet(),
+        hasLength(14),
+      );
+    });
+
+    test('الأساسيون ثمانية وعفيف محمد تاج تحت إثيوبيا لا السودان', () {
+      expect(kGeneralReciters, hasLength(9));
+      final afif = kGeneralReciters.last;
+      expect(afif.name, 'عفيف محمد تاج');
+      expect(afif.country, 'إثيوبيا');
+      expect(afif.note, contains('إثيوبيا'));
+      expect(
+        kSudaneseReciters.any((r) => r.name == 'عفيف محمد تاج'),
+        isFalse,
+      );
+      expect(
+        kGeneralReciters.take(8).map((r) => r.name),
+        containsAll(<String>[
+          'مشاري راشد العفاسي',
+          'محمود خليل الحصري',
+          'محمد صديق المنشاوي',
+          'عبد الباسط عبد الصمد',
+          'عبد الرحمن السديس',
+          'سعود الشريم',
+          'ماهر المعيقلي',
+          'أبو بكر الشاطري',
+        ]),
+      );
+    });
+
+    test('مشايخ تعلّم التلاوة ثلاثة فقط بأسمائهم المعتمدة', () {
+      expect(
+        kTeachers.map((r) => r.name),
+        <String>[
+          'محمد عثمان حاج علي',
+          'أحمد محمد طاهر',
+          'عبد الحليم حسين',
+        ],
+      );
+      expect(kTeachers.every((r) => r.completeMushaf), isTrue);
+    });
+
+    test('السور 114 وأنماط الروابط المتحقق منها في الكتالوج', () {
+      expect(kSurahNames, hasLength(114));
+      expect(kSurahNames.first, 'الفاتحة');
+      expect(kSurahNames.last, 'الناس');
+      expect(kArchiveSurahFileNames, hasLength(114));
+      // الأساسيون من mp3quran CDN بأنماطها الدقيقة، والمرتل
+      // لعبد الباسط r3 لا r1.
+      expect(
+        kGeneralReciters.first.surahAudioUrl(36),
+        'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/036.mp3',
+      );
+      expect(
+        reciterById('abdul-basit-abdul-samad')!.surahAudioUrl(1),
+        'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/001.mp3',
+      );
+      expect(
+        kSudaneseReciters.first.surahAudioUrl(1),
+        'https://cdn.mp3quran.net/audio/noreen-siddiq/r1/001.mp3',
+      );
+      expect(kSudaneseReciters.first.surahAudioUrl(115), isNull);
+      // حاج علي بأسماء ملفات عربية من جدول archive.org حرفياً.
+      final hajAli = reciterById('mohamed-othman-haj-ali')!;
+      expect(
+        hajAli.surahAudioUrl(1),
+        'https://archive.org/download/z250926_1526xxxs/'
+        '${Uri.encodeComponent('001 - الفاتحة.mp3')}',
+      );
+      expect(
+        hajAli.surahAudioUrl(84),
+        contains(Uri.encodeComponent('084 - الإنشقاق.mp3')),
+      );
+      // مشايخ آية بآية بلا رابط آية مباشر حتى تفعّل حزمهم.
+      expect(kTeachers.first.surahAudioUrl(1), isNull);
+    });
+
+    test('المختارات موسومة بعددها الفعلي وقيد الجمع بلا رابط', () {
+      final hammam = reciterById('hammam-taj-alsir')!;
+      expect(hammam.playableSurahs, hasLength(58));
+      expect(hammam.completeMushaf, isFalse);
+      expect(hammam.surahAudioUrl(29), isNull);
+      expect(hammam.nextSurahAfter(28), 31);
+      final afif = reciterById('afif-mohamed-taj')!;
+      expect(afif.playableSurahs, hasLength(22));
+      expect(afif.completeMushaf, isFalse);
+      expect(afif.note, contains('مختارة'));
+      final waddah = reciterById('waddah-khidir-hussein')!;
+      expect(waddah.playableSurahs, <int>[37, 45, 53, 70, 77, 88]);
+      expect(waddah.needsReferer, isTrue);
+      // ثلاثة قيد الجمع وكامل البيلي: لا تشغيل ولا رابط مخترع.
+      for (final id in <String>[
+        'siddig-ahmed-hamdoun',
+        'mohamed-nour-alislam',
+        'ahmed-nour-alislam',
+      ]) {
+        final reciter = reciterById(id)!;
+        expect(reciter.collecting, isTrue, reason: id);
+        expect(reciter.hasPlayableAudio, isFalse, reason: id);
+        expect(reciter.surahAudioUrl(1), isNull, reason: id);
+        expect(reciter.note, contains('قيد الجمع'), reason: id);
+      }
+      final kamel = reciterById('kamel-albaili')!;
+      expect(kamel.completeMushaf, isTrue);
+      expect(kamel.hasPlayableAudio, isFalse);
+      expect(kamel.source, ReciterAudioSource.assabile);
+    });
+
+    test('حقوق التنزيل لكل قارئ: mp3quran مسموح وغيره بث فقط', () {
+      final allowed = kAllReciters.where((r) => r.downloadAllowed).toList();
+      // أربعة سودانيون وثمانية أساسيون من mp3quran.
+      expect(allowed, hasLength(12));
+      expect(
+        allowed.every((r) => r.source == ReciterAudioSource.mp3Quran),
+        isTrue,
+      );
+      final streamOnlyPlayable = kAllReciters
+          .where((r) => r.hasPlayableAudio && !r.downloadAllowed)
+          .toList();
+      // صالح وطاهر وحاج علي وعبد الحليم وهمام ووضاح وعفيف.
+      expect(streamOnlyPlayable, hasLength(7));
+      for (final reciter in kAllReciters) {
+        expect(reciter.rightsNote.trim(), isNotEmpty, reason: reciter.id);
+      }
+    });
+
+    test('الصور المرخصة سبع فقط والهيدر يشارك الكتالوج', () {
+      final withPhoto =
+          kAllReciters.where((r) => r.photoAsset != null).toList();
+      expect(withPhoto, hasLength(7));
+      expect(kReciterPhotoCredits, hasLength(7));
+      for (final reciter in withPhoto) {
+        expect(reciter.photoAsset, 'assets/reciters/${reciter.id}.webp');
+      }
+      // لا صورة لعبد الباسط والشاطري وعفيف وبقية السودانيين.
+      for (final id in <String>[
+        'abdul-basit-abdul-samad',
+        'abu-bakr-alshatri',
+        'afif-mohamed-taj',
+        'nourin-mohamed-siddig',
+      ]) {
+        expect(reciterById(id)!.photoAsset, isNull, reason: id);
+      }
+      expect(kTeachers.every((r) => r.photoAsset == null), isTrue);
+      final catalogIds = <String>{
+        for (final r in kSudaneseReciters) r.id,
+        for (final r in kGeneralReciters) r.id,
+      };
+      expect(
+        todayReciters.every((r) => catalogIds.contains(r.id)),
+        isTrue,
+      );
+    });
+  });
+
+  group('شاشة القراء مربوطة بالبوابة', () {
+    testWidgets('بلا وسم نموذج والسودان أولاً وعفيف يظهر بالبحث',
+        (tester) async {
+      await pumpScreen(
+        tester,
+        RecitersScreen(audioGateway: _FakeAudioGateway()),
+      );
+      await settleLoading(tester);
+
+      expect(find.textContaining('نموذج'), findsNothing);
+      expect(find.text('قراء السودان'), findsWidgets);
+      expect(find.text('نورين محمد صديق'), findsOneWidget);
+      expectNoLayoutException(tester, 'القراء');
+
+      await tester.enterText(find.byType(TextField), 'عفيف');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('عفيف محمد تاج'), findsOneWidget);
+      expect(find.textContaining('إثيوبيا'), findsWidgets);
+    });
+
+    testWidgets('تشغيل وتنزيل من لوح القارئ وشريط مشغل واحد ظاهر',
+        (tester) async {
+      final gateway = _FakeAudioGateway();
+      await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
+      await settleLoading(tester);
+
+      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('سورة الفاتحة'), findsOneWidget);
+      expect(find.textContaining('نموذج'), findsNothing);
+
+      await _tapVisible(tester, find.bySemanticsLabel('تشغيل سورة الفاتحة'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.played, hasLength(1));
+      expect(gateway.played.single.reciterName, 'نورين محمد صديق');
+      expect(gateway.played.single.surahNumber, 1);
+      expect(gateway.played.single.audioUrl, endsWith('/001.mp3'));
+      expect(find.textContaining('يُشغَّل الآن'), findsWidgets);
+
+      await _tapVisible(
+        tester,
+        find.bySemanticsLabel(RegExp('تنزيل سورة الفاتحة')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.downloaded, hasLength(1));
+      expect(find.text('منزّلة'), findsOneWidget);
+
+      await _tapVisible(
+          tester, find.bySemanticsLabel('إيقاف سورة الفاتحة مؤقتاً'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.pauses, 1);
+      expect(find.textContaining('متوقف مؤقتاً'), findsWidgets);
+
+      // إغلاق اللوح يبقي شريط المشغل الواحد ظاهراً في الشاشة.
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.text('نورين محمد صديق · سورة الفاتحة'),
+        findsOneWidget,
+      );
+      expect(find.text('إيقاف'), findsOneWidget);
+
+      await _tapVisible(
+          tester, find.byKey(const ValueKey<String>('player-toggle')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.resumes, 1);
+      expect(find.text('يُشغَّل الآن'), findsOneWidget);
+
+      await tester.tap(find.text('إيقاف'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.stops, 1);
+      expect(find.text('إيقاف'), findsNothing);
+      expectNoLayoutException(tester, 'شريط المشغل');
+    });
+
+    testWidgets('تعلّم التلاوة يفتح لوح الآيات ويشغل الآية عبر البوابة',
+        (tester) async {
+      final gateway = _FakeAudioGateway();
+      await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
+      await settleLoading(tester);
+
+      await tester.tap(find.text('تعلّم التلاوة').first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('محمد عثمان حاج علي'), findsOneWidget);
+      expect(find.text('أحمد محمد طاهر'), findsOneWidget);
+      expect(find.text('عبد الحليم حسين'), findsOneWidget);
+      expect(find.text('نورين محمد صديق'), findsNothing);
+
+      await _tapVisible(tester, find.text('تعلّم معه').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('نموذج'), findsNothing);
+      expect(find.text('شغّل وردد مع الشيخ'), findsOneWidget);
+
+      await _tapVisible(tester, find.text('شغّل وردد مع الشيخ'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.played, hasLength(1));
+      expect(gateway.played.single.reciterId, 'teacher-mohamed-othman-haj-ali');
+      expect(gateway.played.single.surahNumber, 1);
+      expect(gateway.played.single.ayahNumber, 1);
+      expect(find.text('إيقاف الترديد'), findsOneWidget);
+
+      await _tapVisible(tester, find.text('إيقاف الترديد'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.pauses, 1);
+      expectNoLayoutException(tester, 'لوح تعلّم التلاوة');
+    });
+
+    testWidgets('بلا بوابة ممررة المحوّل الحقيقي يعلن تعذر المحرك بصدق',
+        (tester) async {
+      // محرك أصلي غائب: قناة الصوت ترمي كما على جهاز بلا تنفيذ.
+      const MethodChannel audioChannel =
+          MethodChannel('app.hamishalmushaf.quran/audio');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        audioChannel,
+        (call) async => throw PlatformException(code: 'playback_failed'),
+      );
+      for (final String name in <String>[
+        'app.hamishalmushaf.quran/audio_events',
+        'app.hamishalmushaf.quran/download_events',
+      ]) {
+        tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+          EventChannel(name),
+          MockStreamHandler.inline(onListen: (args, sink) {}),
+        );
+      }
+      const MethodChannel downloadsChannel =
+          MethodChannel('app.hamishalmushaf.quran/downloads');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        downloadsChannel,
+        (call) async => null,
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(audioChannel, null);
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(downloadsChannel, null);
+      });
+      await pumpScreen(tester, const RecitersScreen());
+      await settleLoading(tester);
+
+      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      await _tapVisible(tester, find.bySemanticsLabel('تشغيل سورة الفاتحة'));
+      // رسائل قناة المنصة حقيقية لا تحركها ساعة الاختبار الوهمية.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      // في بيئة الاختبار لا محرك أصلي، فيظهر الخطأ ولا يدعى صوت.
+      expect(
+        find.textContaining(RegExp('غير متاح|تعذّر')),
+        findsWidgets,
+      );
+      expect(find.textContaining('يُشغَّل الآن'), findsNothing);
+    });
+
+    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب وقيد الجمع بلا أزرار',
+        (tester) async {
+      final gateway = _FakeAudioGateway();
+      await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
+      await settleLoading(tester);
+
+      await tester.enterText(find.byType(TextField), 'صالح أحمد');
+      await tester.pump(const Duration(milliseconds: 300));
+      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('بث فقط الآن'), findsWidgets);
+      expect(find.text('بث فقط'), findsWidgets);
+      await _tapVisible(
+        tester,
+        find.bySemanticsLabel(RegExp('تنزيل سورة الفاتحة معطّل')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.downloaded, isEmpty);
+
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.enterText(find.byType(TextField), 'حمدون');
+      await tester.pump(const Duration(milliseconds: 300));
+      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.textContaining('قيد الجمع'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('تشغيل سورة')), findsNothing);
+      expectNoLayoutException(tester, 'قيد الجمع');
+    });
+  });
+}

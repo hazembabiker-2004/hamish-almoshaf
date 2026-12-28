@@ -100,6 +100,8 @@ class _AyahSearchState extends State<AyahSearch> {
           ),
           decoration: InputDecoration(
             hintText: 'ابحث في الآيات بلا تشكيل، مثل: اياك نعبد',
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
             hintStyle: const TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               color: AppColors.goldDark,
@@ -128,18 +130,43 @@ class _AyahSearchState extends State<AyahSearch> {
             ),
           ),
         ),
+        if (_controller.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 56,
+            child: OutlinedButton(
+              onPressed: () {
+                _controller.clear();
+                _onChanged('');
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.mosqueDark,
+                side: const BorderSide(color: AppColors.goldDark, width: 1.4),
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: const Text('امسح عبارة البحث'),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         if (_searching)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
-            child: Text(
-              'جارٍ البحث في المصحف…',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.goldDark,
+          Semantics(
+            liveRegion: true,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text(
+                'جارٍ البحث في المصحف…',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.goldDark,
+                ),
               ),
             ),
           )
@@ -156,7 +183,7 @@ class _AyahSearchState extends State<AyahSearch> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 52,
+            height: 56,
             child: FilledButton(
               onPressed: () => unawaited(_search(_controller.text.trim())),
               style: FilledButton.styleFrom(

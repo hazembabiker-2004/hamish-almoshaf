@@ -35,6 +35,11 @@ void main() {
       disableAnimations: true,
     );
     await settleLoading(tester);
+    // صور القراء المرخصة أصول حقيقية تحمل بزمن حقيقي لا وهمي،
+    // فانتظرها قبل اللقطة وإلا ظهرت البطاقة فارغة.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
     // لحظة ثابتة بعد Loading لتجميد Slide في صورته الأولى قدر الإمكان.
     await tester.pump(const Duration(milliseconds: 120));
     await expectLater(

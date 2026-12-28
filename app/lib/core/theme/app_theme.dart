@@ -11,6 +11,56 @@ abstract final class AppFonts {
 
   /// اسم التطبيق «هامش المصحف» حيث يظهر.
   static const String ruqaa = 'ArefRuqaa';
+
+  /// ارتفاع سطر آمن لاسم التطبيق بالرقعة.
+  ///
+  /// مقاييس Aref Ruqaa الطبيعية صعود 1.221em ونزول 0.244em وفجوة
+  /// 0.098em (سطر طبيعي 1.563em)، وحبر الاسم يصعد نحو 0.84em فوق
+  /// خط الأساس بنقاط الشين والفاء وألف اللام، وحافته الأولى ملاصقة
+  /// لحدّ التقدم بلا هامش جانبي. الارتفاعات الأصغر من الطبيعي
+  /// (1.4–1.55 سابقاً) تضغط صندوق السطر وتعرّض الذيول للقصّ عند
+  /// أي Clip أو تداخل مع السطر التالي، لذا 1.75 مع توزيع قيادة
+  /// متساوٍ يعطي فوق الحبر وتحته هامشاً مريحاً دون فراغ مفرط.
+  static const double ruqaaNameLineHeight = 1.75;
+
+  /// أسلوب اسم التطبيق بالرقعة في مواضعه كلها (إنترو، هيدر اليوم،
+  /// عن التطبيق، Loading) حتى لا يختلف موضع عن آخر.
+  static TextStyle ruqaaNameStyle({
+    required double fontSize,
+    Color color = AppColors.mosqueDark,
+  }) {
+    return TextStyle(
+      fontFamily: ruqaa,
+      fontSize: fontSize,
+      height: ruqaaNameLineHeight,
+      leadingDistribution: TextLeadingDistribution.even,
+      fontWeight: FontWeight.w700,
+      color: color,
+    );
+  }
+
+  /// Strut قسري بنفس مقاييس الاسم: يمنع أي أسلوب محيط أو خط نظام
+  /// مكبّر من ضغط ارتفاع السطر تحت الحد الآمن.
+  static StrutStyle ruqaaNameStrut(double fontSize) {
+    return StrutStyle(
+      fontFamily: ruqaa,
+      fontSize: fontSize,
+      height: ruqaaNameLineHeight,
+      leadingDistribution: TextLeadingDistribution.even,
+      fontWeight: FontWeight.w700,
+      forceStrutHeight: true,
+    );
+  }
+
+  /// حشوة أمان حول الاسم داخل أي قصّ أو إطار: الحافة الأولى للحبر
+  /// ملاصقة لحدّ النص، فبلا حشوة تُشذّب شعرة من الهاء عند ClipRect
+  /// الإنترو أو حدود البطاقات.
+  static EdgeInsets ruqaaNamePadding(double fontSize) {
+    return EdgeInsets.symmetric(
+      horizontal: fontSize * 0.08,
+      vertical: fontSize * 0.05,
+    );
+  }
 }
 
 /// ثيم «الهامش الحيّ»: Material عربي RTL على ورق عاجي، خط كبير

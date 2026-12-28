@@ -150,9 +150,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('الآية المختارة: 5'), findsOneWidget);
-      await tester.tap(
-        find.textContaining('ٱلْحَمْدُ لِلَّهِ', findRichText: true),
-      );
+      final ayahTwo =
+          find.textContaining('ٱلْحَمْدُ لِلَّهِ', findRichText: true);
+      await tester.ensureVisible(ayahTwo);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(ayahTwo);
       await tester.pump(const Duration(milliseconds: 700));
       expect(user.savedAyahId, 2);
       expect(user.savedPage, 1);

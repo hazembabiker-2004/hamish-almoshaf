@@ -102,6 +102,9 @@ class MarginFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // على الشاشات الصغيرة يضيق شريط الهامش حتى لا يزاحم النص،
+    // وتبقى النجوم والاسم ظاهرين بهوية الهامش نفسها.
+    final bool narrow = MediaQuery.sizeOf(context).width < 340;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppColors.paper,
@@ -119,7 +122,7 @@ class MarginFrame extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: 36,
+                width: narrow ? 26 : 36,
                 child: Stack(
                   children: [
                     const Positioned.fill(
@@ -141,6 +144,8 @@ class MarginFrame extends StatelessWidget {
                             color: AppColors.paper,
                             child: Text(
                               marginLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'IBMPlexSansArabic',
                                 fontSize: 12,
@@ -156,7 +161,15 @@ class MarginFrame extends StatelessWidget {
               ),
               Container(width: 1, color: AppColors.gold),
               Expanded(
-                child: Padding(padding: padding, child: child),
+                child: Padding(
+                  padding: narrow
+                      ? const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        )
+                      : padding,
+                  child: child,
+                ),
               ),
             ],
           ),
