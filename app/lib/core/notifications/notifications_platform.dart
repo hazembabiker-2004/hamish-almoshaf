@@ -155,6 +155,10 @@ final class MethodChannelNotificationsPlatform
         triggerAt: DateTime.fromMillisecondsSinceEpoch(
           _asInt(map['triggerAtMillis']),
         ),
+        subText: _asString(map['subText']),
+        section: _asString(map['section']),
+        listenSection: _asString(map['listenSection']),
+        snoozeMinutes: _asInt(map['snoozeMinutes']),
       ));
     }
     return List<ScheduledNotificationItem>.unmodifiable(items);
