@@ -44,13 +44,22 @@ jobs:
           pip install fonttools pillow
           python3 tool/bootstrap_assets.py
           python3 tool/build_quran_seed.py --source download --out assets/quran_seed.db.gz
-      - name: Firebase خارج حزمة 0.1.6 (R8 وحده)
+      - name: تركيب Firebase وحده في 0.1.7 من السر فقط
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          # انهيار إقلاع 0.1.2 و0.1.3 على جهاز حازم: هذا الإصدار بلا
-          # Firebase أصلاً حتى يثبت الفتح على الجهاز، فلا يركب
-          # google-services.json ولو وجد سره. يعاد تركيبه في
-          # إصدار تالٍ وحده بعد ثبوت الفتح واختباره على الجهاز.
-          echo "بلا Firebase في 0.1.6؛ R8 وحده يختبر والبناء كامل بالإشعارات المحلية"
+          # حازم ثبت 0.1.6 على جهازه بلا مشاكل فثبت R8؛ هذا
+          # الإصدار يعيد Firebase وحده. ملف الإعداد من سر GitHub
+          # فقط إلى موضعه المحلي في runner، ولا يدخل المستودع
+          # العام أبداً. غياب السر فشل مغلق حتى لا تنشر نسخة
+          # تدعي Firebase وهي بدونه.
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "لا google-services.json في الأسرار؛ أوقف بناء 0.1.7"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+          test -s android/app/google-services.json
+          echo "ركب google-services.json من السر؛ التهيئة يدوية عند التفعيل لا عند الإقلاع"
       - name: تجهيز توقيع الإصدار من الأسرار فقط
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
