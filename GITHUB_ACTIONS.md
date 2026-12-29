@@ -33,3 +33,10 @@ workflow في `.github/workflows/build-apk.yml` يبني APK وAAB موقعين
 - التنزيل الدائم من Releases؛ artifact كل تشغيل من صفحة التشغيل.
   تشغيل يدوي جديد: Actions ثم workflow ثم Run workflow ووسم إصدار
   إن أريد Release.
+- Release دائم v0.2.0 النهائي 2026-12-29:
+  https://github.com/hazembabiker-2004/hamish-almoshaf/releases/tag/v0.2.0
+  تشغيل dispatch أخضر 52478286935، APK arm64 ‏12,425,721 بايت
+  SHA-256 `5897273846be100629b2f69911e33fcd85b16ea5591f91c2780158c61ba6329d`
+  موقع بشهادة CN=Hamish Al-Mushaf نفسها ومتحقق بعد التنزيل، وAAB
+  ‏61,039,030 بايت SHA-256
+  `e110b364567e16ea63f747fd59255a649c028a95e0d80e96c9d3993dcfcf3f51`.
