@@ -17,6 +17,10 @@ data class ScheduledNotification(
     val title: String,
     val body: String,
     val triggerAtMillis: Long,
+    val subText: String = "",
+    val section: String = "",
+    val listenSection: String = "",
+    val snoozeMinutes: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put(KEY_ID, id)
@@ -24,6 +28,10 @@ data class ScheduledNotification(
         .put(KEY_TITLE, title)
         .put(KEY_BODY, body)
         .put(KEY_TRIGGER, triggerAtMillis)
+        .put(KEY_SUB_TEXT, subText)
+        .put(KEY_SECTION, section)
+        .put(KEY_LISTEN_SECTION, listenSection)
+        .put(KEY_SNOOZE_MINUTES, snoozeMinutes)
 
     companion object {
         private const val KEY_ID = "id"
@@ -31,6 +39,10 @@ data class ScheduledNotification(
         private const val KEY_TITLE = "title"
         private const val KEY_BODY = "body"
         private const val KEY_TRIGGER = "triggerAtMillis"
+        private const val KEY_SUB_TEXT = "subText"
+        private const val KEY_SECTION = "section"
+        private const val KEY_LISTEN_SECTION = "listenSection"
+        private const val KEY_SNOOZE_MINUTES = "snoozeMinutes"
 
         /** يحلل عنصراً من Dart أو من المخزن؛ null إن نقص أو فسد. */
         fun fromJson(json: JSONObject): ScheduledNotification? {
@@ -46,7 +58,17 @@ data class ScheduledNotification(
             ) {
                 return null
             }
-            return ScheduledNotification(id, channel, title, body, trigger)
+            return ScheduledNotification(
+                id,
+                channel,
+                title,
+                body,
+                trigger,
+                json.optString(KEY_SUB_TEXT),
+                json.optString(KEY_SECTION),
+                json.optString(KEY_LISTEN_SECTION),
+                json.optInt(KEY_SNOOZE_MINUTES, 0),
+            )
         }
     }
 }
