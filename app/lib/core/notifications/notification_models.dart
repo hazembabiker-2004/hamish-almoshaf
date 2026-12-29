@@ -273,6 +273,10 @@ final class ScheduledNotificationItem {
     required this.title,
     required this.body,
     required this.triggerAt,
+    this.subText = '',
+    this.section = '',
+    this.listenSection = '',
+    this.snoozeMinutes = 0,
   });
 
   /// معرف ثابت؛ إعادة جدولة المعرف نفسه تستبدل القديم.
@@ -281,10 +285,28 @@ final class ScheduledNotificationItem {
 
   final NotificationCategory category;
   final String title;
+
+  /// النص الكامل: ذكر كامل أو آية كاملة أو تنبيه مواقيت
+  /// بوقته ومدينته، يعرض مفتوحاً كله في الإشعار الغني.
   final String body;
 
   /// لحظة الإطلاق؛ تمرر إلى Android بمللي ثانية من epoch.
   final DateTime triggerAt;
+
+  /// سطر البيانات تحت العنوان: مصدر الذكر وعدد تكراره
+  /// والوقت والمدينة حيث يناسب. فارغ يعني بلا سطر.
+  final String subText;
+
+  /// باب التطبيق الذي يفتحه ضغط الإشعار أو زر «فتح»، بقيم
+  /// hamish_section نفسها في الودجتات. فارغ يعني فتح التطبيق.
+  final String section;
+
+  /// باب زر «استماع» إن وجد (القراء للورد، الأذكار للذكر).
+  /// فارغ يعني بلا زر استماع.
+  final String listenSection;
+
+  /// دقائق زر «ذكر لاحقاً»؛ صفر يعني بلا زر تأجيل.
+  final int snoozeMinutes;
 
   /// صورة العقد كما تعبر MethodChannel.
   Map<String, Object?> toChannelMap() => <String, Object?>{
@@ -293,6 +315,10 @@ final class ScheduledNotificationItem {
         'title': title,
         'body': body,
         'triggerAtMillis': triggerAt.millisecondsSinceEpoch,
+        'subText': subText,
+        'section': section,
+        'listenSection': listenSection,
+        'snoozeMinutes': snoozeMinutes,
       };
 
   @override
@@ -302,10 +328,24 @@ final class ScheduledNotificationItem {
       other.category == category &&
       other.title == title &&
       other.body == body &&
-      other.triggerAt == triggerAt;
+      other.triggerAt == triggerAt &&
+      other.subText == subText &&
+      other.section == section &&
+      other.listenSection == listenSection &&
+      other.snoozeMinutes == snoozeMinutes;
 
   @override
-  int get hashCode => Object.hash(id, category, title, body, triggerAt);
+  int get hashCode => Object.hash(
+        id,
+        category,
+        title,
+        body,
+        triggerAt,
+        subText,
+        section,
+        listenSection,
+        snoozeMinutes,
+      );
 }
 
 /// حالة إذني النظام كما هي فعلاً، لعرضها بصدق في الإعدادات.
