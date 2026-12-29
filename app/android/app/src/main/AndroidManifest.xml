@@ -272,10 +272,13 @@
             tools:replace="android:value"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="hamish_ramadan"/>
+            android:value="hamish_occasions"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/ic_launcher"/>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent"/>
         <service
             android:name=".push.HamishPushService"
             android:exported="false">
