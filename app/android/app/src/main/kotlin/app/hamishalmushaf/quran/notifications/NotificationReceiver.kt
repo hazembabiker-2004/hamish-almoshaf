@@ -8,13 +8,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Build
 import app.hamishalmushaf.quran.R
 
 /**
- * يعرض الإشعار عند إطلاق منبهه، ثم يحذفه من المخزن لأنه
+ * يعرض الإشعار الغني عند إطلاق منبهه، ثم يحذفه من المخزن لأنه
  * إشعار مرة واحدة؛ الجدولة التالية مسؤولية Dart عند فتح
  * التطبيق أو تغيير الإعدادات (أفق أيام معلوم في العقد).
+ *
+ * زر «ذكر لاحقاً» يصل هنا أيضاً فيعيد جدولة الإشعار نفسه بعد
+ * دقائقه ويغلق المعروض، بلا فتح التطبيق وبلا إزعاج.
  */
 class NotificationReceiver : BroadcastReceiver() {
 
@@ -26,8 +32,45 @@ class NotificationReceiver : BroadcastReceiver() {
         if (id == Int.MIN_VALUE || channel !in NotificationChannels.ALL) {
             return
         }
+        val subText = intent.getStringExtra(EXTRA_SUB_TEXT) ?: ""
+        val section = intent.getStringExtra(EXTRA_SECTION) ?: ""
+        val listenSection = intent.getStringExtra(EXTRA_LISTEN_SECTION) ?: ""
+        val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 0)
+        if (intent.action == ACTION_SNOOZE) {
+            val minutes = if (snoozeMinutes > 0) snoozeMinutes else 15
+            NotificationScheduler.schedule(
+                context,
+                ScheduledNotification(
+                    id,
+                    channel,
+                    title,
+                    body,
+                    System.currentTimeMillis() + minutes * 60_000L,
+                    subText,
+                    section,
+                    listenSection,
+                    snoozeMinutes,
+                ),
+            )
+            val manager = context.getSystemService(
+                Context.NOTIFICATION_SERVICE,
+            ) as NotificationManager
+            manager.cancel(id)
+            return
+        }
         NotificationStore.remove(context, id)
-        NotificationPoster.show(context, id, channel, title, body)
+        NotificationPoster.show(
+            context,
+            id,
+            channel,
+            title,
+            body,
+            subText,
+            section,
+            listenSection,
+            snoozeMinutes,
+            intent.getLongExtra(EXTRA_TRIGGER_AT, System.currentTimeMillis()),
+        )
     }
 
     companion object {
@@ -35,18 +78,33 @@ class NotificationReceiver : BroadcastReceiver() {
         const val EXTRA_CHANNEL = "hamish_notification_channel"
         const val EXTRA_TITLE = "hamish_notification_title"
         const val EXTRA_BODY = "hamish_notification_body"
+        const val EXTRA_SUB_TEXT = "hamish_notification_sub_text"
+        const val EXTRA_SECTION = "hamish_notification_section"
+        const val EXTRA_LISTEN_SECTION = "hamish_notification_listen"
+        const val EXTRA_SNOOZE_MINUTES = "hamish_notification_snooze"
+        const val EXTRA_TRIGGER_AT = "hamish_notification_trigger_at"
+        const val ACTION_SNOOZE = "app.hamishalmushaf.quran.SNOOZE"
     }
 }
 
 /**
- * بناء الإشعار وعرضه، مشترك بين مستقبِل المنبه والعرض الفوري
- * للتجربة من الإعدادات. بلا androidx: Notification.Builder
+ * بناء الإشعار الغني وعرضه، مشترك بين مستقبِل المنبه والعرض
+ * الفوري للتجربة ودفع Firebase. بلا androidx: Notification.Builder
  * الأصلي يكفي لأن minSdk 26 والقنوات موجودة من Android 8.
+ *
+ * الغنى كله بلا إزعاج: أيقونة التطبيق الرسمية صغيرة في الشريط
+ * وكبيرة بجانب النص، عنوان ونص كامل مفتوح (ذكر أو آية أو
+ * مواقيت)، سطر بيانات (المصدر والتكرار والوقت والمدينة)،
+ * ولون الهامش الأخضر، وأزرار فتح واستماع وذكر لاحقاً حيث
+ * يناسب. ضغط الإشعار يفتح بابه في التطبيق مباشرة.
  */
 object NotificationPoster {
 
     /** لون المسجد من هوية التطبيق (AppColors.mosque). */
     private const val ACCENT_COLOR = 0xFF17573A.toInt()
+
+    /** قسم الفتح في Intent كما في الودجتات وMainActivity. */
+    private const val EXTRA_SECTION = "hamish_section"
 
     /**
      * يعرض الإشعار الآن؛ يعيد false بصدق إن كان إذن الإشعارات
@@ -59,6 +117,11 @@ object NotificationPoster {
         channelId: String,
         title: String,
         body: String,
+        subText: String = "",
+        section: String = "",
+        listenSection: String = "",
+        snoozeMinutes: Int = 0,
+        triggerAtMillis: Long = System.currentTimeMillis(),
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -67,39 +130,131 @@ object NotificationPoster {
             return false
         }
         NotificationChannels.ensureCreated(context)
-        val openApp = context.packageManager
-            .getLaunchIntentForPackage(context.packageName)
-            ?.apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-        val contentIntent = openApp?.let { launch ->
-            PendingIntent.getActivity(
-                context,
-                id,
-                launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE,
-            )
-        }
-        val notification = Notification.Builder(context, channelId)
+        val builder = Notification.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_hamish)
             .setColor(ACCENT_COLOR)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setStyle(
+                Notification.BigTextStyle()
+                    .setBigContentTitle(title)
+                    .bigText(body)
+                    .setSummaryText(subText),
+            )
             .setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setWhen(triggerAtMillis)
+            .setShowWhen(true)
             .setAutoCancel(true)
-            .apply {
-                if (contentIntent != null) {
-                    setContentIntent(contentIntent)
-                }
+        if (subText.isNotEmpty()) {
+            builder.setSubText(subText)
+        }
+        appIconBitmap(context)?.let { builder.setLargeIcon(it) }
+        openIntent(context, id, section)?.let { builder.setContentIntent(it) }
+        openIntent(context, id + 1_000_000, section)?.let { open ->
+            builder.addAction(
+                Notification.Action.Builder(null, "فتح", open).build(),
+            )
+        }
+        if (listenSection.isNotEmpty()) {
+            openIntent(context, id + 2_000_000, listenSection)?.let { listen ->
+                builder.addAction(
+                    Notification.Action.Builder(null, "استماع", listen)
+                        .build(),
+                )
             }
-            .build()
+        }
+        if (snoozeMinutes > 0) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    null,
+                    "ذكر لاحقاً",
+                    snoozeIntent(
+                        context,
+                        id,
+                        channelId,
+                        title,
+                        body,
+                        subText,
+                        section,
+                        listenSection,
+                        snoozeMinutes,
+                    ),
+                ).build(),
+            )
+        }
         val manager =
             context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager
-        manager.notify(id, notification)
+        manager.notify(id, builder.build())
         return true
     }
+
+    /** فتح التطبيق على بابه؛ القسم يقرؤه MainActivity ويوجهه. */
+    private fun openIntent(
+        context: Context,
+        requestCode: Int,
+        section: String,
+    ): PendingIntent? {
+        val launch = context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (section.isNotEmpty()) {
+                    putExtra(EXTRA_SECTION, section)
+                }
+            } ?: return null
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun snoozeIntent(
+        context: Context,
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        subText: String,
+        section: String,
+        listenSection: String,
+        snoozeMinutes: Int,
+    ): PendingIntent {
+        val intent = Intent(context, NotificationReceiver::class.java)
+            .setAction(NotificationReceiver.ACTION_SNOOZE)
+            .putExtra(NotificationReceiver.EXTRA_ID, id)
+            .putExtra(NotificationReceiver.EXTRA_CHANNEL, channelId)
+            .putExtra(NotificationReceiver.EXTRA_TITLE, title)
+            .putExtra(NotificationReceiver.EXTRA_BODY, body)
+            .putExtra(NotificationReceiver.EXTRA_SUB_TEXT, subText)
+            .putExtra(NotificationReceiver.EXTRA_SECTION, section)
+            .putExtra(NotificationReceiver.EXTRA_LISTEN_SECTION, listenSection)
+            .putExtra(NotificationReceiver.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+        return PendingIntent.getBroadcast(
+            context,
+            id + 3_000_000,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /**
+     * أيقونة التطبيق الرسمية نفسها صورة كبيرة بجانب النص،
+     * ترسم من أيقونة الحزمة كما يعرضها المشغل بلا قص ولا
+     * تغيير رسم. تعذرها لا يمنع الإشعار أبداً.
+     */
+    private fun appIconBitmap(context: Context): Bitmap? = runCatching {
+        val drawable: Drawable = context.packageManager
+            .getApplicationIcon(context.packageName)
+        val size = 192
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
 }

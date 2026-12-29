@@ -3,4 +3,5 @@
     <!-- لون خلفية الإقلاع: aapt2 يرفض اللون الحرفي في android:drawable،
          فيُعرَّف مورد لون ويُشار إليه من launch_background. -->
     <color name="launch_background_color">#FFF8E6</color>
+    <color name="notification_accent">#FF17573A</color>
 </resources>

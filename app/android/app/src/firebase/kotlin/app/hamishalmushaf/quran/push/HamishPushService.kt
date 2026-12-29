@@ -1,13 +1,7 @@
 package app.hamishalmushaf.quran.push
 
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import androidx.core.app.NotificationCompat
-import app.hamishalmushaf.quran.MainActivity
-import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.notifications.NotificationChannels
+import app.hamishalmushaf.quran.notifications.NotificationPoster
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -40,7 +34,24 @@ class HamishPushService : FirebaseMessagingService() {
         val title = message.notification?.title ?: message.data["title"]
         val body = message.notification?.body ?: message.data["body"]
         if (!title.isNullOrBlank() || !body.isNullOrBlank()) {
-            show(title ?: "هامش المصحف", body ?: "")
+            // إشعار دفع غني كالمحلي تماماً: أيقونة رسمية صغيرة
+            // وكبيرة ونص كامل وسطر بيانات وأزرار فتح واستماع
+            // وذكر لاحقاً، كلها من بيانات الرسالة إن أرسلت.
+            val channel = message.data["channel"]
+                ?.takeIf { it in NotificationChannels.ALL }
+                ?: NotificationChannels.OCCASIONS
+            NotificationPoster.show(
+                this,
+                (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                channel,
+                title ?: "هامش المصحف",
+                body ?: "",
+                message.data["subText"] ?: "",
+                message.data["section"] ?: "",
+                message.data["listenSection"] ?: "",
+                message.data["snoozeMinutes"]?.toIntOrNull() ?: 15,
+                System.currentTimeMillis(),
+            )
         }
     }
 
@@ -50,24 +61,4 @@ class HamishPushService : FirebaseMessagingService() {
         // ولا يرسل إلى أي جهة.
     }
 
-    private fun show(title: String, body: String) {
-        NotificationChannels.ensureCreated(this)
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(this, NotificationChannels.RAMADAN)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
-            as NotificationManager
-        manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
-    }
 }

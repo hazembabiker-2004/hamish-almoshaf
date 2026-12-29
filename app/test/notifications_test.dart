@@ -198,6 +198,53 @@ void main() {
       expect(byTitle['وردك اليومي'], DateTime(2026, 12, 28, 21, 5));
     });
 
+    test('إشعار غني كامل: ذكر وآية ومصدر وتكرار وأزرار', () {
+      final List<ScheduledNotificationItem> plan = NotificationPlanner.plan(
+        settings: const NotificationSettings(
+          prayerEnabled: true,
+          adhkarEnabled: true,
+          wirdEnabled: true,
+        ),
+        now: now,
+        prayerInstantsForDay: _fakePrayers,
+        cityNameAr: 'الخرطوم',
+        dhikrForSlot: (DateTime day, String slot) => (
+          text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+          source: 'رواه مسلم',
+          repeat: 100,
+        ),
+        ayahForDay: (DateTime day) => (
+          text: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
+          surahNameAr: 'الرعد',
+          ayahNo: 28,
+        ),
+        horizonDays: 1,
+      );
+      final ScheduledNotificationItem adhkar = plan.firstWhere(
+        (ScheduledNotificationItem item) => item.title == 'أذكار الصباح',
+      );
+      expect(adhkar.body, contains('سُبْحَانَ اللَّهِ وَبِحَمْدِهِ'));
+      expect(adhkar.subText, contains('رواه مسلم'));
+      expect(adhkar.subText, contains('يكرر ١٠٠ مرات'));
+      expect(adhkar.section, 'adhkar');
+      expect(adhkar.listenSection, 'adhkar');
+      expect(adhkar.snoozeMinutes, 15);
+      final ScheduledNotificationItem wird = plan.firstWhere(
+        (ScheduledNotificationItem item) => item.title == 'وردك اليومي',
+      );
+      expect(wird.body, contains('تَطْمَئِنُّ الْقُلُوبُ'));
+      expect(wird.body, contains('سورة الرعد'));
+      expect(wird.subText, contains('الآية ٢٨'));
+      expect(wird.listenSection, 'reciters');
+      final ScheduledNotificationItem fajr = plan.firstWhere(
+        (ScheduledNotificationItem item) => item.title == 'حان وقت صلاة الفجر',
+      );
+      expect(fajr.body, contains('الخرطوم'));
+      expect(fajr.body, contains('أذكار بعد الصلاة'));
+      expect(fajr.subText, contains('٥:٠٠ صباحاً'));
+      expect(fajr.section, 'prayer');
+    });
+
     test('إعادة التخطيط تولد المعرفات نفسها فتستبدل لا تضاعف', () {
       const NotificationSettings settings = NotificationSettings(
         prayerEnabled: true,

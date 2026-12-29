@@ -55,6 +55,10 @@ class NotificationsPlugin private constructor(
                         "title" to item.title,
                         "body" to item.body,
                         "triggerAtMillis" to item.triggerAtMillis,
+                        "subText" to item.subText,
+                        "section" to item.section,
+                        "listenSection" to item.listenSection,
+                        "snoozeMinutes" to item.snoozeMinutes,
                     )
                 },
             )
@@ -236,7 +240,18 @@ class NotificationsPlugin private constructor(
             return
         }
         result.success(
-            NotificationPoster.show(context, id, channel, title, body),
+            NotificationPoster.show(
+                context,
+                id,
+                channel,
+                title,
+                body,
+                call.argument<String>("subText") ?: "",
+                call.argument<String>("section") ?: "",
+                call.argument<String>("listenSection") ?: "",
+                call.argument<Number>("snoozeMinutes")?.toInt() ?: 0,
+                System.currentTimeMillis(),
+            ),
         )
     }
 
