@@ -180,6 +180,7 @@ class AudioPlaybackState {
     this.speed = 1,
     this.hasNext = false,
     this.hasPrevious = false,
+    this.buffering = false,
   });
 
   const AudioPlaybackState.idle()
@@ -191,7 +192,8 @@ class AudioPlaybackState {
         duration = Duration.zero,
         speed = 1,
         hasNext = false,
-        hasPrevious = false;
+        hasPrevious = false,
+        buffering = false;
 
   final AudioPlaybackStatus status;
 
@@ -219,6 +221,10 @@ class AudioPlaybackState {
   /// هل يعرف المشغل مقطعاً تالياً أو سابقاً لزرّي التحكم؟
   final bool hasNext;
   final bool hasPrevious;
+
+  /// الصوت في حالة تشغيل لكن بياناته توقفت مؤقتاً؛ موضعه لا
+  /// يتقدم فعلاً فتقف المتابعة والتقدم عنده حتى يعود.
+  final bool buffering;
 
   /// كسر التقدم 0..1، وصفر إن لم تعرف المدة بعد.
   double get progress {
@@ -495,6 +501,12 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
   final Map<String, AudioTrackRequest> _requestsByKey =
       <String, AudioTrackRequest>{};
 
+  /// طلب تشغيل يجهز (توقيتات أو فحص ملف) ولم يصل المشغل بعد؛
+  /// إيقاف مؤقت أو كامل أو طلب أحدث يلغيه فلا يبدأ صوت ألغاه
+  /// المستخدم، واستئنافه يعيد تشغيله هو لا مقطعاً قبله.
+  int _playToken = 0;
+  AudioTrackRequest? _pendingRequest;
+
   final ValueNotifier<AudioPlaybackState> _playback =
       ValueNotifier<AudioPlaybackState>(const AudioPlaybackState.idle());
   final ValueNotifier<Map<String, AudioDownloadState>> _downloadsState =
@@ -520,6 +532,13 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   void _onPlayerSnapshot(PlayerSnapshot snapshot) {
     final AudioTrack? track = snapshot.track;
+    // طلب جديد يجهز أو أوقف أثناء تجهيزه: أحداث المقطع قبله
+    // (نبض موضعه مثلاً) لا ترجع الشاشات إليه فوق الطلب
+    // الجديد، فلا تتناقض الواجهة مع ما ضغطه المستخدم.
+    final AudioTrackRequest? pending = _pendingRequest;
+    if (pending != null && track?.id != pending.key) {
+      return;
+    }
     if (track == null || snapshot.status == PlaybackStatus.idle) {
       if (_playback.value.status != AudioPlaybackStatus.unavailable) {
         _playback.value = const AudioPlaybackState.idle();
@@ -532,6 +551,17 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       return;
     }
     _requestsByKey[track.id] = request;
+    if (_pendingRequest?.key == track.id &&
+        snapshot.status != PlaybackStatus.loading) {
+      _pendingRequest = null;
+    }
+    // مقطع بدأ من إشعار التحكم أو استعيد بعد إغلاق التطبيق
+    // بلا ردّي نداء في هذه الجلسة: تربطهما البوابة بلا
+    // مقاطعة صوته فيعمل التالي والسابق والانتقال التلقائي.
+    _player.attachTrackProviders(
+      nextTrackProvider: _nextTrack,
+      previousTrackProvider: _previousTrack,
+    );
     _playback.value = AudioPlaybackState(
       status: switch (snapshot.status) {
         PlaybackStatus.loading => AudioPlaybackStatus.loading,
@@ -551,6 +581,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       speed: snapshot.speed,
       hasNext: snapshot.hasNext,
       hasPrevious: snapshot.hasPrevious,
+      buffering: snapshot.buffering,
     );
   }
 
@@ -727,7 +758,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   @override
   Future<void> play(AudioTrackRequest request) async {
+    final int token = ++_playToken;
+    _pendingRequest = request;
     if (request.audioUrl == null) {
+      _pendingRequest = null;
       _playback.value = AudioPlaybackState(
         status: AudioPlaybackStatus.unavailable,
         request: request,
@@ -742,8 +776,14 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     // بلا إعادة تحميل ملف السورة، واستئناف إن كانت واقفة عند
     // نهايتها أو موقوفة مؤقتاً.
     final AudioPlaybackState current = _playback.value;
+    // الطلب نفسه يجهز أصلاً: ضغطة ثانية لا تعيد تحميله.
+    if (current.isCurrent(request) &&
+        current.status == AudioPlaybackStatus.loading) {
+      return;
+    }
     if (request.ayahNumber != null &&
         current.isCurrent(request) &&
+        _player.currentTrack?.id == request.key &&
         (current.isPlaying || current.isPaused)) {
       try {
         await _player.seek(Duration.zero);
@@ -751,7 +791,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
           await _player.resume();
         }
       } on Object catch (error) {
-        _reportError(error);
+        if (token == _playToken) {
+          _pendingRequest = null;
+          _reportError(error);
+        }
       }
       return;
     }
@@ -761,6 +804,21 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       request: request,
     );
     _listenToPlayer(_player);
+    // مقطع جديد طلب: صوت السابق يقف فوراً فلا يعمل خلف شاشة
+    // تحميل الجديد ولا يختلف الإشعار عن الشاشات أثناء التجهيز.
+    if (_player.currentTrack != null &&
+        _player.currentTrack!.id != request.key &&
+        (_player.snapshot.status == PlaybackStatus.playing ||
+            _player.snapshot.status == PlaybackStatus.loading)) {
+      try {
+        await _player.pause();
+      } on Object {
+        // تجهيز الجديد يمضي ولو تعذر إيقاف السابق لحظياً.
+      }
+      if (token != _playToken) {
+        return;
+      }
+    }
     try {
       final AudioTrack track;
       final AyahTeacher? ayahTeacher = request.ayahTeacher;
@@ -776,6 +834,11 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       } else {
         track = await _trackFor(request);
       }
+      // أوقف المستخدم أو طلب أحدث أثناء جلب التوقيتات أو فحص
+      // الملف: لا يبدأ هذا الصوت بعد إلغائه.
+      if (token != _playToken) {
+        return;
+      }
       try {
         await _player.playTrack(
           track,
@@ -786,7 +849,8 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         // تعذر الأساسي: يجرب بديل الملف نفسه مرة واحدة إن وجد
         // وكان المشغّل من الرابط لا من ملف منزّل على الهاتف.
         final String? fallback = request.fallbackAudioUrl;
-        if (fallback == null ||
+        if (token != _playToken ||
+            fallback == null ||
             fallback == request.audioUrl ||
             track.uri != request.audioUrl) {
           rethrow;
@@ -798,6 +862,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         );
       }
     } on Object catch (error) {
+      if (token != _playToken) {
+        return;
+      }
+      _pendingRequest = null;
       _playback.value = AudioPlaybackState(
         status: AudioPlaybackStatus.error,
         request: request,
@@ -810,16 +878,44 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   @override
   Future<void> pause() async {
+    // يلغي طلب تشغيل ما زال يجهز قبل وصوله المشغل، فلا يبدأ
+    // بعد الإيقاف؛ يبقى طلبه معروفاً ليستأنف هو عند الطلب.
+    _playToken++;
+    final AudioPlaybackState current = _playback.value;
+    final bool preparing = _pendingRequest != null &&
+        _player.currentTrack?.id != _pendingRequest!.key;
     try {
       await _player.pause();
     } on Object catch (error) {
       _reportError(error);
+      return;
+    }
+    if (preparing && current.request != null) {
+      _playback.value = AudioPlaybackState(
+        status: AudioPlaybackStatus.paused,
+        request: current.request,
+        position: current.position,
+        duration: current.duration,
+        speed: current.speed,
+        hasNext: current.hasNext,
+        hasPrevious: current.hasPrevious,
+      );
     }
   }
 
   @override
   Future<void> resume() async {
     _listenToPlayer(_player);
+    if (_playback.value.status == AudioPlaybackStatus.unavailable) {
+      return;
+    }
+    // طلب أوقف أثناء تجهيزه ولم يصل المشغل: استئنافه تشغيله
+    // هو، لا استئناف مقطع قبله ما زال في المشغل.
+    final AudioTrackRequest? pending = _pendingRequest;
+    if (pending != null && _player.currentTrack?.id != pending.key) {
+      await play(pending);
+      return;
+    }
     try {
       await _player.resume();
     } on Object catch (error) {
@@ -829,6 +925,8 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   @override
   Future<void> stop() async {
+    _playToken++;
+    _pendingRequest = null;
     try {
       await _player.stop();
     } on Object {
