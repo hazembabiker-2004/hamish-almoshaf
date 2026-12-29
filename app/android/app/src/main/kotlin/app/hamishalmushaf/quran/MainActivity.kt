@@ -27,6 +27,7 @@ import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
 import app.hamishalmushaf.quran.push.PushChannelHandler
 import app.hamishalmushaf.quran.share.ShareAyahChannelHandler
+import app.hamishalmushaf.quran.tasbih.TasbihTiltChannelHandler
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
 import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
 import app.hamishalmushaf.quran.widgets.HamishWidgetData
@@ -94,6 +95,7 @@ class MainActivity : FlutterActivity() {
     private val preciseLocationHandler by lazy {
         PreciseLocationChannelHandler(this)
     }
+    private val tasbihTiltHandler by lazy { TasbihTiltChannelHandler(this) }
     private var widgetsChannel: MethodChannel? = null
 
     /** قسم فتح التطبيق من نقر ودجت، يستهلكه Dart مرة واحدة. */
@@ -173,6 +175,12 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                 }
+        }
+        guarded {
+            // ميلان الجهاز للسبحة المتفاعلة: أحداث {x,y} فقط،
+            // والحساس يعمل ما دام مستمع Dart حاضراً وحده.
+            EventChannel(messenger, TasbihTiltChannelHandler.CHANNEL)
+                .setStreamHandler(tasbihTiltHandler)
         }
         guarded {
             MethodChannel(messenger, PERMISSIONS_CHANNEL)
