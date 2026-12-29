@@ -13,7 +13,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/audio/audio.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
-import 'package:hamish_almushaf/features/reciters/qurancom_reciters.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -559,8 +558,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     }
     final int? ayah = request.ayahNumber;
     if (ayah != null) {
-      final Reciter? teacher = reciterById(request.reciterId) ??
-          quranComReciterById(request.reciterId);
+      final Reciter? teacher = reciterById(request.reciterId);
       if (teacher == null || ayah <= 1) {
         return null;
       }
@@ -577,8 +575,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       );
       return _segmentTrack(previous, segment);
     }
-    final Reciter? reciter = reciterById(request.reciterId) ??
-        quranComReciterById(request.reciterId);
+    final Reciter? reciter = reciterById(request.reciterId);
     if (reciter == null) {
       return null;
     }
@@ -603,8 +600,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     if (current == null || current.ayahNumber != null) {
       return null;
     }
-    final Reciter? reciter = reciterById(current.reciterId) ??
-        quranComReciterById(current.reciterId);
+    final Reciter? reciter = reciterById(current.reciterId);
     final int? nextSurah = reciter?.nextSurahAfter(current.surahNumber);
     if (reciter == null || nextSurah == null) {
       return null;
