@@ -215,6 +215,9 @@ final class MethodChannelAudioEnginePlatform
           code: _asString(map['code']).isEmpty
               ? 'playback_failed'
               : _asString(map['code']),
+          trackId: _asString(map['trackId']).isEmpty
+              ? null
+              : _asString(map['trackId']),
         ),
       _ => EngineStateEvent(
           status: _statusFromName(_asString(map['status'])),
@@ -231,6 +234,7 @@ final class MethodChannelAudioEnginePlatform
           queueLength: _asInt(map['queueLength']),
           bufferedPosition:
               Duration(milliseconds: _asInt(map['bufferedPositionMs'])),
+          buffering: map['buffering'] == true,
         ),
     };
   }
