@@ -68,17 +68,17 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
       position: state.position,
       duration: state.duration,
       speed: state.speed,
-      playing: state.isPlaying,
+      playing: state.isPlaying && !state.buffering,
     );
     // نبض خفيف أثناء التشغيل وحده ليتحرك التقدم والآية
     // الجارية بسلاسة بين تحديثات المشغل، ويقف مع الصوت.
-    if (state.isPlaying && _ticker == null) {
+    if (state.isPlaying && !state.buffering && _ticker == null) {
       _ticker = Timer.periodic(const Duration(milliseconds: 120), (_) {
         if (mounted) {
           setState(() {});
         }
       });
-    } else if (!state.isPlaying) {
+    } else if (!state.isPlaying || state.buffering) {
       _ticker?.cancel();
       _ticker = null;
     }
@@ -193,7 +193,8 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
     AudioTrackRequest request,
   ) {
     final String statusText = switch (state.status) {
-      AudioPlaybackStatus.playing => 'يُشغَّل الآن',
+      AudioPlaybackStatus.playing =>
+        state.buffering ? 'جارٍ التجهيز' : 'يُشغَّل الآن',
       AudioPlaybackStatus.paused => 'متوقف مؤقتاً',
       AudioPlaybackStatus.loading => 'جارٍ التجهيز',
       AudioPlaybackStatus.unavailable ||
@@ -295,15 +296,26 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
                     ),
                   );
                   final List<Widget> controls = <Widget>[
-                    if (state.isPlaying || state.isPaused) ...[
+                    // زر واحد في كل حالة: إيقاف أثناء التشغيل أو
+                    // التجهيز، واستئناف أو إعادة محاولة بعدهما؛
+                    // لا يختفي عند التحميل أو الخطأ فيترك
+                    // المستخدم بلا تحكم إلا الإغلاق.
+                    if (state.status != AudioPlaybackStatus.unavailable) ...[
                       _RoundControl(
                         key: const ValueKey<String>('player-toggle'),
-                        label: state.isPlaying ? 'إيقاف مؤقت' : 'استئناف',
-                        icon: state.isPlaying
+                        label: state.isPlaying ||
+                                state.status == AudioPlaybackStatus.loading
+                            ? 'إيقاف مؤقت'
+                            : state.status == AudioPlaybackStatus.error
+                                ? 'إعادة المحاولة'
+                                : 'استئناف',
+                        icon: state.isPlaying ||
+                                state.status == AudioPlaybackStatus.loading
                             ? HamishIcon.pause
                             : HamishIcon.play,
                         filled: true,
-                        onTap: state.isPlaying
+                        onTap: state.isPlaying ||
+                                state.status == AudioPlaybackStatus.loading
                             ? widget.gateway.pause
                             : widget.gateway.resume,
                       ),
@@ -525,15 +537,15 @@ class _PlayerPanelState extends State<PlayerPanel> {
       position: state.position,
       duration: state.duration,
       speed: state.speed,
-      playing: state.isPlaying,
+      playing: state.isPlaying && !state.buffering,
     );
-    if (state.isPlaying && _ticker == null) {
+    if (state.isPlaying && !state.buffering && _ticker == null) {
       _ticker = Timer.periodic(const Duration(milliseconds: 120), (_) {
         if (mounted) {
           setState(() {});
         }
       });
-    } else if (!state.isPlaying) {
+    } else if (!state.isPlaying || state.buffering) {
       _ticker?.cancel();
       _ticker = null;
     }
@@ -576,7 +588,8 @@ class _PlayerPanelState extends State<PlayerPanel> {
             ? 'سورة ${request.surahName} · البسملة'
             : 'سورة ${request.surahName} · الآية $ayah';
     final String statusText = switch (state.status) {
-      AudioPlaybackStatus.playing => 'يُشغَّل الآن',
+      AudioPlaybackStatus.playing =>
+        state.buffering ? 'جارٍ التجهيز' : 'يُشغَّل الآن',
       AudioPlaybackStatus.paused => 'متوقف مؤقتاً',
       AudioPlaybackStatus.loading => 'جارٍ التجهيز',
       AudioPlaybackStatus.unavailable ||
@@ -683,14 +696,23 @@ class _PlayerPanelState extends State<PlayerPanel> {
             ),
             const SizedBox(width: 14),
             _RoundControl(
-              label: state.isPlaying ? 'إيقاف مؤقت' : 'استئناف',
-              icon: state.isPlaying ? HamishIcon.pause : HamishIcon.play,
+              label:
+                  state.isPlaying || state.status == AudioPlaybackStatus.loading
+                      ? 'إيقاف مؤقت'
+                      : state.status == AudioPlaybackStatus.error
+                          ? 'إعادة المحاولة'
+                          : 'استئناف',
+              icon:
+                  state.isPlaying || state.status == AudioPlaybackStatus.loading
+                      ? HamishIcon.pause
+                      : HamishIcon.play,
               filled: true,
-              onTap: state.isPlaying || state.isPaused
-                  ? (state.isPlaying
+              onTap: state.status == AudioPlaybackStatus.unavailable
+                  ? null
+                  : state.isPlaying ||
+                          state.status == AudioPlaybackStatus.loading
                       ? widget.gateway.pause
-                      : widget.gateway.resume)
-                  : null,
+                      : widget.gateway.resume,
             ),
             const SizedBox(width: 14),
             _RoundControl(
