@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.os.Build
 import app.hamishalmushaf.quran.R
 
@@ -26,10 +27,13 @@ class NotificationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra(EXTRA_ID, Int.MIN_VALUE)
-        val channel = intent.getStringExtra(EXTRA_CHANNEL) ?: return
+        // منبه مجدول قبل ترقية القنوات يحمل معرف قناته
+        // القديمة؛ يحول إلى الحالية العالية فيظهر منبثقاً.
+        val channel = intent.getStringExtra(EXTRA_CHANNEL)
+            ?.let { NotificationChannels.normalize(it) } ?: return
         val title = intent.getStringExtra(EXTRA_TITLE) ?: return
         val body = intent.getStringExtra(EXTRA_BODY) ?: ""
-        if (id == Int.MIN_VALUE || channel !in NotificationChannels.ALL) {
+        if (id == Int.MIN_VALUE) {
             return
         }
         val subText = intent.getStringExtra(EXTRA_SUB_TEXT) ?: ""
@@ -50,6 +54,7 @@ class NotificationReceiver : BroadcastReceiver() {
                     section,
                     listenSection,
                     snoozeMinutes,
+                    snoozed = true,
                 ),
             )
             val manager = context.getSystemService(
@@ -108,8 +113,9 @@ object NotificationPoster {
 
     /**
      * يعرض الإشعار الآن؛ يعيد false بصدق إن كان إذن الإشعارات
-     * مرفوضاً (Android 13+) فلا يعرض النظام شيئاً أصلاً، بدل
-     * ادعاء عرض لم يحدث.
+     * مرفوضاً (Android 13+) أو حظر المستخدم التطبيق أو قناة
+     * الفئة في إعدادات النظام، فلا يعرض النظام شيئاً أصلاً،
+     * بدل ادعاء عرض لم يحدث.
      */
     fun show(
         context: Context,
@@ -129,37 +135,61 @@ object NotificationPoster {
         ) {
             return false
         }
+        // قناة قديمة من دفع مرسل بها أو مجدول سابق تحول إلى
+        // قناة فئتها الحالية العالية، والمجهولة لا تعرض.
+        val channel = NotificationChannels.normalize(channelId)
+            ?: return false
         NotificationChannels.ensureCreated(context)
-        val builder = Notification.Builder(context, channelId)
+        val manager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as NotificationManager
+        // حظر المستخدم إشعارات التطبيق أو هذه القناة بعينها
+        // في إعدادات النظام يجعل notify يضيع بصمت؛ نعيد
+        // false بصدق بدل ادعاء عرض لم يره المستخدم.
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(channel)?.importance ==
+            NotificationManager.IMPORTANCE_NONE
+        ) {
+            return false
+        }
+        // RTL أولاً هنا مركزياً، فيغطي المحلي والدفع معاً:
+        // علامة RLM قبل العنوان والنص وسطر البيانات تبقي
+        // بداية السطر عربية الاتجاه مهما كانت لغة الهاتف.
+        val rtlTitle = rtlFirst(title)
+        val rtlBody = rtlFirst(body)
+        val rtlSubText = rtlFirst(subText)
+        val builder = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_hamish)
             .setColor(ACCENT_COLOR)
-            .setContentTitle(title)
-            .setContentText(body)
+            .setContentTitle(rtlTitle)
+            .setContentText(rtlBody)
             .setStyle(
                 Notification.BigTextStyle()
-                    .setBigContentTitle(title)
-                    .bigText(body)
-                    .setSummaryText(subText),
+                    .setBigContentTitle(rtlTitle)
+                    .bigText(rtlBody)
+                    .setSummaryText(rtlSubText),
             )
             .setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setWhen(triggerAtMillis)
             .setShowWhen(true)
             .setAutoCancel(true)
-        if (subText.isNotEmpty()) {
-            builder.setSubText(subText)
+        if (rtlSubText.isNotEmpty()) {
+            builder.setSubText(rtlSubText)
         }
         appIconBitmap(context)?.let { builder.setLargeIcon(it) }
+        val actionIcon =
+            Icon.createWithResource(context, R.drawable.ic_stat_hamish)
         openIntent(context, id, section)?.let { builder.setContentIntent(it) }
         openIntent(context, id + 1_000_000, section)?.let { open ->
             builder.addAction(
-                Notification.Action.Builder(null, "فتح", open).build(),
+                Notification.Action.Builder(actionIcon, "فتح", open).build(),
             )
         }
         if (listenSection.isNotEmpty()) {
             openIntent(context, id + 2_000_000, listenSection)?.let { listen ->
                 builder.addAction(
-                    Notification.Action.Builder(null, "استماع", listen)
+                    Notification.Action.Builder(actionIcon, "استماع", listen)
                         .build(),
                 )
             }
@@ -167,12 +197,12 @@ object NotificationPoster {
         if (snoozeMinutes > 0) {
             builder.addAction(
                 Notification.Action.Builder(
-                    null,
+                    actionIcon,
                     "ذكر لاحقاً",
                     snoozeIntent(
                         context,
                         id,
-                        channelId,
+                        channel,
                         title,
                         body,
                         subText,
@@ -183,12 +213,17 @@ object NotificationPoster {
                 ).build(),
             )
         }
-        val manager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE)
-                as NotificationManager
         manager.notify(id, builder.build())
         return true
     }
+
+    /** علامة اتجاه يمين-ليسار تسبق النص إن لم تكن فيه. */
+    private fun rtlFirst(text: String): String =
+        if (text.isEmpty() || text.startsWith("\u200F")) {
+            text
+        } else {
+            "\u200F$text"
+        }
 
     /** فتح التطبيق على بابه؛ القسم يقرؤه MainActivity ويوجهه. */
     private fun openIntent(
