@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/app.dart';
+import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
+import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 import 'package:hamish_almushaf/features/settings/widgets/appearance_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/hamish_harness.dart';
 
 /// نسبة تباين WCAG بين لونين، لحساب مقروئية الليل والنهار
 /// بأرقام لا بانطباع.
@@ -27,6 +30,13 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  // جذر التطبيق ينشئ المشغل الواحد بمؤقتات قناته؛ يصفّر
+  // بعد كل اختبار فلا مؤقت معلقاً بعد تفكيك الشجرة.
+  setUp(() {
+    mockHamishAudioChannels();
+    addTearDown(AudioPlayerService.resetForTesting);
+    addTearDown(DownloadService.resetForTesting);
+  });
   group('لوحة الليل: تباين عالٍ موثق', () {
     const HamishPalette dark = HamishPalette.dark;
 

@@ -102,6 +102,12 @@ internal class AudioChannelHandler(
                 AudioEngine.setSpeed(speed)
                 result.success(null)
             }
+            "getState" -> {
+                // استطلاع Dart الاحتياطي إن انقطعت أحداث
+                // القناة: الحالة الجارية نفسها التي ترسل
+                // في الحدث، عبر قناة الأوامر التي لا تموت.
+                result.success(AudioEngine.stateMap())
+            }
             "dispose" -> {
                 AudioEngine.dispose()
                 result.success(null)

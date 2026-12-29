@@ -167,14 +167,15 @@ void main() {
         at: at,
       );
       expect(
-        smooth.estimate(at: at.add(const Duration(seconds: 1))),
-        const Duration(seconds: 3),
+        smooth.estimate(at: at.add(const Duration(milliseconds: 200))),
+        const Duration(milliseconds: 2200),
       );
-      // توقفت تحديثات المشغل: الاستكمال يقف بعد ثانية واحدة
-      // من آخر موضع مبلغ فلا يجري التظليل لنهاية الآية وحده.
+      // توقفت تحديثات المشغل: الاستكمال يقف بعد ٣٠٠ms من
+      // آخر موضع مبلغ فلا يسبق التظليل الصوت ولا يجري
+      // لنهاية الآية وحده.
       expect(
         smooth.estimate(at: at.add(const Duration(minutes: 1))),
-        const Duration(seconds: 3),
+        const Duration(milliseconds: 2300),
       );
       smooth.report(
         position: const Duration(seconds: 4),
@@ -254,7 +255,9 @@ void main() {
       await tester.ensureVisible(
         find.text('افتح المصحف عند الآية 5 من الفاتحة'),
       );
-      await tester.pump(const Duration(milliseconds: 300));
+      // تمرير اللوح السفلي إلى الزر يستغرق حركته كاملة؛
+      // اللمس قبل وصوله داخل الشاشة يضيع خارجها.
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('افتح المصحف عند الآية 5 من الفاتحة'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(openedSurah, 1);

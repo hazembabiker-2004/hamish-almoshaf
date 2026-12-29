@@ -46,11 +46,16 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
   AyahTeacher? _timingsTeacher;
   final SmoothPosition _smooth = SmoothPosition();
 
-  /// نبض إطاري أثناء التشغيل وحده، فيتحرك التقدم وموضع
-  /// الآية بسلاسة كاملة متزامناً مع القارئ ويقف بوقوفه.
+  /// كسر تقدم الشريط حياً إطاراً بإطار؛ النبض يحدّثه وحده
+  /// فلا يعاد بناء الشريط وصورته ستين مرة في الثانية،
+  /// وبياناته وآيته تتحدث مع أحداث المشغل (١٠٠ms).
+  final ValueNotifier<double> _fractionNotifier = ValueNotifier<double>(0);
+
+  /// نبض إطاري أثناء التشغيل وحده، فيتحرك التقدم بسلاسة
+  /// كاملة متزامناً مع القارئ ويقف بوقوفه.
   late final Ticker _ticker = createTicker((_) {
     if (mounted) {
-      setState(() {});
+      _fractionNotifier.value = _smooth.fraction();
     }
   });
 
@@ -65,6 +70,7 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
   void dispose() {
     widget.gateway.playbackState.removeListener(_onState);
     _ticker.dispose();
+    _fractionNotifier.dispose();
     super.dispose();
   }
 
@@ -79,6 +85,8 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
       speed: state.speed,
       playing: state.isPlaying && !state.buffering,
     );
+    _fractionNotifier.value =
+        state.duration > Duration.zero ? _smooth.fraction() : state.progress;
     if (state.isPlaying && !state.buffering) {
       if (!_ticker.isActive) {
         _ticker.start();
@@ -220,31 +228,32 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
         state.message ?? 'تعذر التشغيل الآن',
       AudioPlaybackStatus.idle => '',
     };
-    final double fraction =
-        state.duration > Duration.zero ? _smooth.fraction() : state.progress;
+    // شريط صغير أنيق سطراً واحداً دائماً: صورة ٤٠ واسم
+    // وموضع رفيعان وزرّا تحكم دائريان ٤٨، فلا يزحم أي
+    // شاشة ولا ينزل سطراً ثانياً على الضيق؛ النص الطويل
+    // يختصر بنقاط واللوح الكامل يحمل البيانات كلها.
     return Material(
       key: const ValueKey<String>('player-bar'),
       color: AppColors.paperWarm,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
-            top: BorderSide(color: AppColors.gold, width: 1.4),
+            top: BorderSide(color: AppColors.gold, width: 1.2),
           ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // تقدم رفيع أعلى الشريط يتحرك بسلاسة ولا يزحم.
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: fraction),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              curve: Curves.linear,
+            // تقدم رفيع أعلى الشريط يتحرك إطاراً بإطار مع
+            // موضع الصوت الفعلي ويقف بوقوفه.
+            ValueListenableBuilder<double>(
+              valueListenable: _fractionNotifier,
               builder: (BuildContext context, double value, _) {
                 return LinearProgressIndicator(
-                  value: state.duration > Duration.zero ? value : null,
-                  minHeight: 3,
+                  value: state.duration > Duration.zero
+                      ? value.clamp(0, 1).toDouble()
+                      : null,
+                  minHeight: 2.5,
                   backgroundColor: AppColors.mist,
                   valueColor: AlwaysStoppedAnimation<Color>(
                     AppColors.mosque,
@@ -253,135 +262,139 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
               },
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  // على الضيق أو الخط الكبير تنزل أزرار التحكم
-                  // سطراً ثانياً فلا فيض ولا زحمة ولا حذف تحكم.
-                  final bool narrow = constraints.maxWidth < 340 ||
-                      MediaQuery.textScalerOf(context).scale(16) > 24;
-                  final Widget info = Semantics(
-                    button: true,
-                    label: 'المشغل: ${request.reciterName}، '
-                        '${_placeLabel(state)}، $statusText. '
-                        'اضغط لفتح لوح المشغل الكامل',
-                    onTap: _openPanel,
-                    child: ExcludeSemantics(
-                      child: InkWell(
-                        onTap: _openPanel,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Row(
-                          children: [
-                            _Portrait(
-                              request: request,
-                              size: narrow ? 44 : 52,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    request.reciterName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'IBMPlexSansArabic',
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.ink,
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'المشغل: ${request.reciterName}، '
+                          '${_placeLabel(state)}، $statusText. '
+                          'اضغط لفتح لوح المشغل الكامل',
+                      onTap: _openPanel,
+                      child: ExcludeSemantics(
+                        child: InkWell(
+                          onTap: _openPanel,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Row(
+                            children: [
+                              _Portrait(request: request, size: 40),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      request.reciterName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'IBMPlexSansArabic',
+                                        fontSize: 15,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.ink,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    '${_placeLabel(state)} · $statusText'
-                                    '${state.duration > Duration.zero ? ' · ${formatPlayerTime(_smooth.estimate())} من ${formatPlayerTime(state.duration)}' : ''}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'IBMPlexSansArabic',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.goldDark,
+                                    Text(
+                                      '${_placeLabel(state)} · $statusText'
+                                      '${state.duration > Duration.zero ? ' · ${formatPlayerTime(_smooth.estimate())} من ${formatPlayerTime(state.duration)}' : ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'IBMPlexSansArabic',
+                                        fontSize: 13,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.goldDark,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                  final List<Widget> controls = <Widget>[
-                    // زر واحد في كل حالة: إيقاف أثناء التشغيل أو
-                    // التجهيز، واستئناف أو إعادة محاولة بعدهما؛
-                    // لا يختفي عند التحميل أو الخطأ فيترك
-                    // المستخدم بلا تحكم إلا الإغلاق.
-                    if (state.status != AudioPlaybackStatus.unavailable) ...[
-                      _RoundControl(
-                        key: const ValueKey<String>('player-toggle'),
-                        label: state.isPlaying ||
-                                state.status == AudioPlaybackStatus.loading
-                            ? 'إيقاف مؤقت'
-                            : state.status == AudioPlaybackStatus.error
-                                ? 'إعادة المحاولة'
-                                : 'استئناف',
-                        icon: state.isPlaying ||
-                                state.status == AudioPlaybackStatus.loading
-                            ? HamishIcon.pause
-                            : HamishIcon.play,
-                        filled: true,
-                        onTap: state.isPlaying ||
-                                state.status == AudioPlaybackStatus.loading
-                            ? widget.gateway.pause
-                            : widget.gateway.resume,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: OutlinedButton(
-                        onPressed: widget.gateway.stop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.mosque,
-                          side: BorderSide(color: AppColors.mosque, width: 1.4),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(64, 56),
-                          textStyle: const TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            ],
                           ),
                         ),
-                        child: const Text('إيقاف'),
                       ),
                     ),
-                  ];
-                  if (narrow) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        info,
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: controls,
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: info),
-                      ...controls,
-                    ],
-                  );
-                },
+                  ),
+                  const SizedBox(width: 6),
+                  // زر واحد في كل حالة: إيقاف أثناء التشغيل أو
+                  // التجهيز، واستئناف أو إعادة محاولة بعدهما؛
+                  // لا يختفي عند التحميل أو الخطأ فيترك
+                  // المستخدم بلا تحكم إلا الإغلاق.
+                  if (state.status != AudioPlaybackStatus.unavailable) ...[
+                    _RoundControl(
+                      key: const ValueKey<String>('player-toggle'),
+                      label: state.isPlaying ||
+                              state.status == AudioPlaybackStatus.loading
+                          ? 'إيقاف مؤقت'
+                          : state.status == AudioPlaybackStatus.error
+                              ? 'إعادة المحاولة'
+                              : 'استئناف',
+                      icon: state.isPlaying ||
+                              state.status == AudioPlaybackStatus.loading
+                          ? HamishIcon.pause
+                          : HamishIcon.play,
+                      filled: true,
+                      size: 48,
+                      onTap: state.isPlaying ||
+                              state.status == AudioPlaybackStatus.loading
+                          ? widget.gateway.pause
+                          : widget.gateway.resume,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  _StopControl(
+                    key: const ValueKey<String>('player-stop'),
+                    onTap: widget.gateway.stop,
+                  ),
+                ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// زر إيقاف المشغل وإغلاقه: مربع إيقاف صغير داخل دائرة
+/// ٤٨، بلا زر نصي عريض يزحم الشريط الصغير.
+class _StopControl extends StatelessWidget {
+  const _StopControl({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'إيقاف التلاوة وإغلاق المشغل',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.goldDark, width: 1.2),
+            ),
+            child: Center(
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: AppColors.mosque,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -423,6 +436,7 @@ class _RoundControl extends StatelessWidget {
     required this.onTap,
     this.filled = false,
     this.flipIcon = false,
+    this.size = 56,
   });
 
   final String label;
@@ -432,6 +446,9 @@ class _RoundControl extends StatelessWidget {
   final VoidCallback? onTap;
   final bool filled;
   final bool flipIcon;
+
+  /// قطر الزر؛ ٤٨ في الشريط الصغير و٥٦ في اللوح الكامل.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +463,7 @@ class _RoundControl extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
           child: Container(
-            constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+            constraints: BoxConstraints(minWidth: size, minHeight: size),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: filled && enabled ? AppColors.mosque : AppColors.paperWarm,
@@ -462,7 +479,7 @@ class _RoundControl extends StatelessWidget {
               children: [
                 HamishIconView(
                   icon: icon,
-                  size: 24,
+                  size: size * 0.44,
                   flipHorizontal: flipIcon,
                   color: filled && enabled
                       ? AppColors.paper
@@ -629,7 +646,7 @@ class _PlayerPanelState extends State<PlayerPanel>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: _Portrait(request: request, size: 112)),
+        Center(child: _Portrait(request: request, size: 72)),
         const SizedBox(height: 12),
         Semantics(
           header: true,
@@ -820,8 +837,8 @@ class _SpeedChip extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 56, minWidth: 104),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 88),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: selected ? AppColors.mosque : AppColors.paperWarm,
               border: Border.all(

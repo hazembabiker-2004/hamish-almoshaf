@@ -67,17 +67,17 @@ void main() {
         expect(hasText(tester, _contents[i]), isTrue,
             reason: 'العبارة «${_contents[i]}» غائبة من الشجرة');
       }
-      // عند 3.75 ثانية: الأوليان استقرتا والثالثة في طريقها
+      // عند 4.9 ثانية: الأوليان استقرتا والثالثة في طريقها
       // والأخيرة لم تبدأ بعد — تتابع حقيقي لا ظهور دفعة واحدة.
-      await tester.pump(const Duration(milliseconds: 2750));
+      await tester.pump(const Duration(milliseconds: 3900));
       expect(_opacityOf(tester, 'intro-content-0'), 1);
       expect(_opacityOf(tester, 'intro-content-1'), 1);
       expect(
           _opacityOf(tester, 'intro-content-2'), inInclusiveRange(0.05, 0.95));
       expect(_opacityOf(tester, 'intro-content-5'), 0);
-      // عند 5.55 ثانية كل الست باقية بكامل وضوحها مع الشعار:
-      // لا كلمة اختفت قبل أن تُقرأ كما في النسخة السابقة.
-      await tester.pump(const Duration(milliseconds: 1800));
+      // عند 7 ثوانٍ كل الست باقية بكامل وضوحها مع الشعار:
+      // لا كلمة اختفت قبل أن تُقرأ ولا اختفى المشهد بسرعة.
+      await tester.pump(const Duration(milliseconds: 2100));
       for (int i = 0; i < 6; i++) {
         expect(_opacityOf(tester, 'intro-content-$i'), 1,
             reason: 'العبارة «${_contents[i]}» لم تبقَ ظاهرة');
@@ -89,15 +89,15 @@ void main() {
 
     testWidgets('الاسم يكتب بموضع ثابت ويستقر كاملاً بلا قناع', (tester) async {
       await pumpScreen(tester, IntroScreen(full: true, onFinished: () {}));
-      // منتصف الكتابة نحو 2.1 ثانية.
-      await tester.pump(const Duration(milliseconds: 2100));
+      // منتصف الكتابة المطولة نحو 2.5 ثانية.
+      await tester.pump(const Duration(milliseconds: 2500));
       final Finder name = find.byKey(const ValueKey<String>('intro-name'));
       expect(name, findsOneWidget);
       expect(find.byType(ShaderMask), findsOneWidget,
           reason: 'حافة كتابة الاسم الناعمة غائبة أثناء الكتابة');
       final Rect during = tester.getRect(name);
       // بعد اكتمال الكتابة: نفس الموضع والحجم تماماً، وبلا قناع.
-      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 1300));
       final Rect after = tester.getRect(name);
       expect(after.center.dx, closeTo(during.center.dx, 0.5),
           reason: 'الاسم قفز أفقياً أثناء الكتابة: $during ثم $after');
@@ -112,18 +112,18 @@ void main() {
       expectNoLayoutException(tester, 'كتابة الاسم');
     });
 
-    testWidgets('الكامل ست ثوانٍ ويتلاشى قبل أن ينتهي مرة واحدة',
+    testWidgets('الكامل 7.6 ثانية ويتلاشى قبل أن ينتهي مرة واحدة',
         (tester) async {
       var finishes = 0;
       await pumpScreen(
         tester,
         IntroScreen(full: true, onFinished: () => finishes++),
       );
-      await tester.pump(const Duration(milliseconds: 5400));
+      await tester.pump(const Duration(milliseconds: 6900));
       expect(finishes, 0, reason: 'انتهى الكامل قبل وقته');
       expect(_opacityOf(tester, 'intro-scene-fade'), 1);
       // داخل التلاشي الأخير المشهد يخفّ بهدوء لا يختفي فجأة.
-      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pump(const Duration(milliseconds: 500));
       final double fading = _opacityOf(tester, 'intro-scene-fade');
       expect(fading, inInclusiveRange(0.05, 0.95),
           reason: 'لا تلاشٍ تدريجي قبل النهاية: $fading');
@@ -133,13 +133,13 @@ void main() {
       expect(finishes, 1, reason: 'onFinished استدعي أكثر من مرة');
     });
 
-    testWidgets('المختصر بلا محتويات وينتهي في نحو 1.7 ثانية', (tester) async {
+    testWidgets('المختصر بلا محتويات وينتهي في نحو 2.6 ثانية', (tester) async {
       var finishes = 0;
       await pumpScreen(
         tester,
         IntroScreen(full: false, onFinished: () => finishes++),
       );
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 2300));
       for (final String phrase in _contents) {
         expect(hasText(tester, phrase), isFalse,
             reason: 'ظهرت «$phrase» في الإنترو المختصر');

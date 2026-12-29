@@ -17,6 +17,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/share_ayah/ayah_image_card.dart';
@@ -33,7 +34,7 @@ Future<void> showShareAyahSheet(
   required Ayah ayah,
   ShareAyahPlatform? platform,
 }) {
-  return showModalBottomSheet<void>(
+  return showHamishSheet<void>(
     context: context,
     backgroundColor: AppColors.paper,
     isScrollControlled: true,

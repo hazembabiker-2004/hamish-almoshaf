@@ -11,6 +11,7 @@ import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/features/settings/developer_links.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
+import 'package:hamish_almushaf/features/settings/widgets/appearance_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/focus_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/notifications_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/permissions_section.dart';
@@ -88,7 +89,9 @@ void main() {
         size: const Size(390, 2400),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('+249 925 385 818'), // secret_scan:allow رقم واتساب عام بأمر حازم
+      expect(
+          find.text(
+              '+249 925 385 818'), // secret_scan:allow رقم واتساب عام بأمر حازم
           findsOneWidget); // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
       expect(find.text('Hazem Babiker Algiely'), findsOneWidget);
       expect(find.text('@hazem_babiker_algiely'), findsOneWidget);
@@ -178,6 +181,72 @@ void main() {
         theme.expansionTileTheme.expansionAnimationStyle?.curve,
         HamishMotion.curve,
       );
+    });
+
+    test('مدد الفتح والإغلاق والتنزيل واحدة في الطرق والألواح', () {
+      final HamishPageRoute<void> route =
+          HamishPageRoute<void>(builder: (_) => const SizedBox());
+      expect(route.transitionDuration, HamishMotion.page);
+      expect(route.reverseTransitionDuration, HamishMotion.pageReverse);
+      final HamishPageRoute<void> reduced = HamishPageRoute<void>(
+        builder: (_) => const SizedBox(),
+        reduceMotion: true,
+      );
+      expect(reduced.transitionDuration, Duration.zero);
+      expect(reduced.reverseTransitionDuration, Duration.zero);
+      expect(HamishMotion.sheetStyle.duration, HamishMotion.sheet);
+      expect(
+          HamishMotion.sheetStyle.reverseDuration, HamishMotion.sheetReverse);
+      expect(HamishMotion.expansionStyle.duration, HamishMotion.section);
+      expect(HamishMotion.expansionStyle.reverseDuration,
+          HamishMotion.sectionReverse);
+      // سرعة المنحنى صفر عند الطرفين فلا تسارع مفاجئ ولا ارتداد.
+      expect(HamishMotion.curve.transform(0.01), lessThan(0.01));
+      expect(HamishMotion.curve.transform(0.99), greaterThan(0.99));
+      double previous = 0;
+      for (double t = 0; t <= 1; t += 0.02) {
+        final double value = HamishMotion.curve.transform(t);
+        expect(value, greaterThanOrEqualTo(previous));
+        previous = value;
+      }
+    });
+
+    testWidgets('تقليل الحركة يصفر المدد وأساليب الألواح والأقسام',
+        (tester) async {
+      late Duration duration;
+      late AnimationStyle sheet;
+      late AnimationStyle expansion;
+      await pumpScreen(
+        tester,
+        Builder(
+          builder: (BuildContext context) {
+            duration = HamishMotion.durationFor(context, HamishMotion.section);
+            sheet = HamishMotion.sheetStyleFor(context);
+            expansion = HamishMotion.expansionStyleFor(context);
+            return const SizedBox();
+          },
+        ),
+        disableAnimations: true,
+      );
+      expect(duration, Duration.zero);
+      expect(sheet, AnimationStyle.noAnimation);
+      expect(expansion, AnimationStyle.noAnimation);
+    });
+
+    testWidgets('كل أقسام الإعدادات مطوية كسولة بنفس الطريقة', (tester) async {
+      await pumpScreen(tester, SettingsScreen(onBack: () {}));
+      await tester.pump(const Duration(milliseconds: 300));
+      // لا قسم يبنى قبل فتحه، بما فيه المظهر وعن التطبيق
+      // اللذان كانا مفتوحين دائماً يثقلان فتح الإعدادات.
+      expect(find.byType(AppearanceSection), findsNothing);
+      expect(find.byType(AboutCard), findsNothing);
+      expect(find.text('المظهر ولون التطبيق'), findsWidgets);
+      expect(find.text('عن التطبيق والمطور'), findsWidgets);
+      // فهرس القسم يفتحه بحركته نفسها ثم يظهر محتواه.
+      await tester.tap(find.text('المظهر ولون التطبيق').first);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(AppearanceSection), findsOneWidget);
+      expectNoLayoutException(tester, 'توحيد أقسام الإعدادات');
     });
 
     test('الألوان المشعة خفضت تشبعها بهدوء مع بقاء التباين', () {

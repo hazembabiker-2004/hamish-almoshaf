@@ -195,9 +195,11 @@ double progressFraction(Duration position, Duration duration) {
 /// الأصلي) حتى تتحرك الكلمة وشريط التقدم بسلاسة لا
 /// قفزاً: آخر موضع مبلغ وسرعته ووقت وصوله، والتقدير
 /// لا يتجاوز نهاية المقطع أبداً ولا يرجع للخلف، ولا
-/// يستكمل أكثر من ثانية واحدة بعد آخر موضع مبلغ؛ إن
-/// توقفت تحديثات المشغل أو بياناته وقف التظليل قريباً
-/// من آخر موضع حقيقي بدل أن يجري لنهاية الآية وحده.
+/// يستكمل أكثر من ٣٠٠ms بعد آخر موضع مبلغ (نبض الأصلي
+/// ١٠٠ms والاستطلاع الاحتياطي ٢٥٠ms، فهذا يكفي سلاسة
+/// الإطار ولا يسبق الصوت المبلغ إلا بهذا الحد وحده)؛ إن
+/// توقفت تحديثات المشغل أو بياناته وقف التظليل عند آخر
+/// موضع حقيقي تقريباً بدل أن يجري لنهاية الآية وحده.
 class SmoothPosition {
   Duration _reported = Duration.zero;
   Duration _duration = Duration.zero;
@@ -249,7 +251,7 @@ class SmoothPosition {
     Duration value = _reported;
     if (elapsed > Duration.zero) {
       final int cappedMs =
-          elapsed.inMilliseconds > 1000 ? 1000 : elapsed.inMilliseconds;
+          elapsed.inMilliseconds > 300 ? 300 : elapsed.inMilliseconds;
       final int advancedMs = (cappedMs * _speed).round();
       value = _reported + Duration(milliseconds: advancedMs);
     }

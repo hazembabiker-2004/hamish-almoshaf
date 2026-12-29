@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
@@ -16,7 +17,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// (الخرطوم افتراضياً) بطريقة حساب وعامل عصر يختارهما المستخدم
 /// ويحفظان على هاتفه، بطاقات الصلوات والشروق بأجراس تنبيه تعمل،
 /// وقبلة ببطاقة موجزة تفتح ورقة من أسفل الشاشة بحركة سلسة
-/// فيها بوصلة حية بحساس الاتجاه ودرجة ومسافة محسوبتين محلياً،
+/// فيها بوصلة حية بحساس الاتجاه وكعبة ثلاثية الأبعاد تدور
+/// معه ودرجة ومسافة محسوبتين محلياً، وبطاقة القبلة نفسها
+/// حية ما دامت الشاشة ظاهرة،
 /// وزر موقع دقيق لا يطلب الإذن إلا بضغط المستخدم فتصير
 /// المواقيت والقبلة من موضعه، وبديل مدينة يدوي دائم. على بنية أنصت وداوِم: الصلاة القادمة وعدّها أول ما يرى،
 /// وشريط مواقيت اليوم وتقدم الوقت نحوها في البطل نفسه، وكل
@@ -55,6 +58,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
       widget.locationService ?? PlatformPreciseLocationService();
 
   Timer? _timer;
+  StreamSubscription<HeadingReading>? _headingSubscription;
+  double? _heading;
+  bool _needsCalibration = false;
+  bool _screenVisible = false;
   DateTime _now = DateTime.now();
   bool _loading = true;
   bool _failed = false;
@@ -86,8 +93,57 @@ class _PrayerScreenState extends State<PrayerScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // الشاشة المخفية خلف باب آخر لا تشغّل حساساً (ع-7).
+    _screenVisible = TickerMode.of(context);
+    _syncHeadingSubscription();
+  }
+
+  /// بوصلة البطاقة حية ما دامت الشاشة ظاهرة ومدينة مختارة؛
+  /// الاشتراك مشترك مع ورقة القبلة عبر الخدمة نفسها فلا
+  /// يتنازعان قناة الحساس، وإخفاء الشاشة يوقفه.
+  void _syncHeadingSubscription() {
+    final City? city = _city;
+    if (!_screenVisible || city == null) {
+      unawaited(_headingSubscription?.cancel());
+      _headingSubscription = null;
+      return;
+    }
+    unawaited(_headingSubscription?.cancel());
+    _headingSubscription = _locationService
+        .headingStream(latitude: city.latitude, longitude: city.longitude)
+        .listen(
+      (HeadingReading reading) {
+        if (!mounted) {
+          return;
+        }
+        final double? shown = _heading;
+        final bool moved = shown == null ||
+            shortestAngleDelta(shown, reading.degrees).abs() >= 1;
+        if (moved || reading.needsCalibration != _needsCalibration) {
+          setState(() {
+            _heading = reading.degrees;
+            _needsCalibration = reading.needsCalibration;
+          });
+        }
+      },
+      onError: (Object _) {
+        // لا حساس: البطاقة ثابتة الشمال بصدق، والورقة تشرح.
+        if (mounted && _heading != null) {
+          setState(() {
+            _heading = null;
+            _needsCalibration = false;
+          });
+        }
+      },
+    );
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    unawaited(_headingSubscription?.cancel());
     super.dispose();
   }
 
@@ -151,6 +207,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
         _loading = false;
         _failed = cities.isEmpty;
       });
+      _syncHeadingSubscription();
     } on Object {
       if (mounted) {
         setState(() {
@@ -216,7 +273,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
   }
 
   Future<void> _chooseCity() async {
-    final chosen = await showModalBottomSheet<City>(
+    final chosen = await showHamishSheet<City>(
       context: context,
       backgroundColor: AppColors.paper,
       isScrollControlled: true,
@@ -231,6 +288,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
         _usingPreciseLocation = false;
         _locationNote = null;
       });
+      _syncHeadingSubscription();
       unawaited(_remember());
     }
   }
@@ -249,6 +307,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       _usingPreciseLocation = true;
       _locationNote = null;
     });
+    _syncHeadingSubscription();
     try {
       final prefs = await SharedPreferences.getInstance()
           .timeout(const Duration(milliseconds: 300));
@@ -623,8 +682,24 @@ class _PrayerScreenState extends State<PrayerScreen> {
               QiblaCompass(
                 degrees: qiblaDegrees,
                 directionName: qiblaDirectionName(qiblaDegrees),
+                headingDegrees: _heading,
                 size: 196,
               ),
+              if (_needsCalibration) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'حساس الاتجاه يحتاج معايرة: حرّك الهاتف على '
+                  'شكل ثمانية بعيداً عن الحديد والمغناطيس.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 13.5,
+                    height: 1.6,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 'اتجاه القبلة ${qiblaDegrees.round()} درجة من الشمال '

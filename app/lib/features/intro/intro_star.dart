@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 
 /// نجمة هامش المصحف الثمانية في الإنترو، تُبنى أمام العين كما في
 /// الزخرفة الهندسية: نقطة نور تولد في المركز وتصعد إلى رأس الدائرة،
@@ -314,7 +315,7 @@ class IntroStarPainter extends CustomPainter {
       ((value - start) / (end - start)).clamp(0.0, 1.0);
 
   double _ease(double value, double start, double end) =>
-      Curves.easeInOut.transform(_segment(value, start, end));
+      HamishMotion.curve.transform(_segment(value, start, end));
 
   @override
   bool shouldRepaint(IntroStarPainter oldDelegate) =>

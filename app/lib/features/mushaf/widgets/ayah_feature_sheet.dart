@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 
 /// لوح ميزة يظهر من الأسفل بأنيميشن إسلامي سلس جداً:
@@ -14,8 +15,7 @@ Future<T?> showAyahFeatureSheet<T>(
   required String title,
   required WidgetBuilder builder,
 }) {
-  final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
-  return showModalBottomSheet<T>(
+  return showHamishSheet<T>(
     context: context,
     backgroundColor: AppColors.paper,
     isScrollControlled: true,
@@ -23,14 +23,6 @@ Future<T?> showAyahFeatureSheet<T>(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    sheetAnimationStyle: reduceMotion
-        ? AnimationStyle.noAnimation
-        : const AnimationStyle(
-            duration: Duration(milliseconds: 520),
-            reverseDuration: Duration(milliseconds: 360),
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          ),
     builder: (BuildContext sheetContext) {
       return AyahFeatureSheet(title: title, child: builder(sheetContext));
     },

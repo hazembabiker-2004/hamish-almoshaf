@@ -9,13 +9,18 @@ import 'package:hamish_almushaf/features/mushaf/basmala.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 
-/// صفحة مصحف بهامش حيّ: آيات السورة بالنص العثماني الحرفي من
-/// بيانات Tanzil كما هو دون أي تغيير، والآية المختارة
-/// ومميزاتها أسفل الصفحة لا أعلاها، فتقرأ الصفحة أولاً ثم
-/// تجد أدوات آيتك تحتها بلا زحمة: السابق والتالي، استمع
-/// وتابع مع شيخ، تفسير، كلمة كلمة، علامة، مشاركة. كل ميزة
-/// تحتاج مساحة تظهر من الأسفل بأنيميشن إسلامي سلس (انظر
-/// ayah_feature_sheet.dart) فلا تتكدس الألواح على الصفحة.
+/// صفحة مصحف بهامش حيّ افتراضية كسولة: آيات السورة بالنص
+/// العثماني الحرفي من بيانات Tanzil كما هو دون أي تغيير،
+/// ولا يبنى منها إلا ما حول الشاشة مهما كبرت السورة، ففتح
+/// البقرة بآياتها الـ286 فوري كفتح سورة قصيرة. كل آية في
+/// حدود رسم معزولة فلا يعاد رسم جاراتها مع التظليل.
+/// مميزات الآية المختارة شريط متحرك أسفل الصفحة لا ثابت:
+/// يظهر عند اختيار آية أو فتحها من البحث، وينسحب بسلاسة
+/// عند التمرير للقراءة، ويعود بالتمرير عكساً أو بضغط
+/// «مميزات الآية» أو بسحبه، فلا يزاحم النص أبداً: السابق
+/// والتالي، استمع وتابع مع شيخ، تفسير، كلمة كلمة، علامة،
+/// مشاركة. كل ميزة تحتاج مساحة تظهر من الأسفل بأنيميشن
+/// إسلامي سلس (انظر ayah_feature_sheet.dart).
 ///
 /// متابعة التلاوة الحية: الآية الجارية تظلَّل ويمسح
 /// التظليل كلمتها الحالية من أول حرفها إلى آخره مسحاً
@@ -44,6 +49,7 @@ class AyahPage extends StatefulWidget {
     this.followFraction = 0,
     this.followFractionListenable,
     this.isListening = false,
+    this.revealSelectedToken = 0,
   });
 
   final Surah surah;
@@ -82,6 +88,12 @@ class AyahPage extends StatefulWidget {
   /// هل المتابعة جارية الآن (تشغيل أو توقف مؤقت)؟
   final bool isListening;
 
+  /// عدّاد طلب إظهار الآية المختارة: يزيده المصحف عند فتح
+  /// سورة أو آية من البحث أو آخر موضع، فتمرر الصفحة إلى
+  /// الآية نفسها ولو كانت عميقة في سورة كبيرة، ويظهر شريط
+  /// مميزاتها. اختيار آية بالضغط لا يحتاجه.
+  final int revealSelectedToken;
+
   @override
   State<AyahPage> createState() => _AyahPageState();
 }
@@ -89,58 +101,433 @@ class AyahPage extends StatefulWidget {
 class _AyahPageState extends State<AyahPage> {
   final Map<int, GlobalKey> _ayahKeys = <int, GlobalKey>{};
 
-  Ayah? get _selected {
-    for (final Ayah ayah in widget.ayahs) {
-      if (ayah.id == widget.selectedAyahId) {
-        return ayah;
-      }
+  late final ScrollController _scrollController;
+  bool _controllerReady = false;
+
+  /// شريط المميزات ظاهر الآن؟ يظهر عند الفتح والاختيار،
+  /// وينسحب عند التمرير للقراءة، ويعود متى سمحت الفرصة:
+  /// تمرير عكسي، أو ضغط آية، أو زر «مميزات الآية».
+  bool _featuresVisible = true;
+  double _downDistance = 0;
+  double _upDistance = 0;
+  bool _programmaticReveal = false;
+
+  /// مهلة بقاء الشريط بعد طلبه صراحة، فلا يخفيه زخم
+  /// تمرير ما زال يجري لحظة ضغط زر إظهاره.
+  bool _holdFeatures = false;
+  Timer? _holdTimer;
+  final GlobalKey _listKey = GlobalKey();
+  double _pageWidth = 390;
+
+  // فهارس مخزنة لقائمة الآيات الحالية: موضع كل آية وطولها
+  // الفعّال، تبنى مرة واحدة لكل قائمة لا مع كل إطار، فلا
+  // بحث خطي في 286 آية عند كل بناء أو اختيار.
+  List<Ayah>? _indexedAyahs;
+  Map<int, int> _indexByAyahId = const <int, int>{};
+  List<int> _effectiveLengths = const <int>[];
+
+  // مواضع تمرير مقدّرة لكل آية عند عرض وخط بعينهما، مخزنة
+  // حتى يقفز الفتح إلى آية عميقة فوراً ثم يصحح موضعها
+  // بدقة بعد بنائها، بلا بناء ما قبلها من آيات.
+  List<Ayah>? _offsetAyahs;
+  double _offsetWidth = 0;
+  double _offsetTextScale = 0;
+  List<double> _offsets = const <double>[];
+
+  void _ensureIndex() {
+    if (identical(_indexedAyahs, widget.ayahs)) {
+      return;
     }
-    return widget.ayahs.isEmpty ? null : widget.ayahs.first;
+    _indexedAyahs = widget.ayahs;
+    _indexByAyahId = <int, int>{
+      for (int i = 0; i < widget.ayahs.length; i++) widget.ayahs[i].id: i,
+    };
+    _effectiveLengths = <int>[
+      for (final Ayah ayah in widget.ayahs) _effectiveLength(ayah.textUthmani),
+    ];
+    _offsetAyahs = null;
+  }
+
+  /// طول النص بلا تشكيل ولا علامات وقف، لتقدير عدد أسطره.
+  static int _effectiveLength(String text) {
+    int length = 0;
+    for (final int rune in text.runes) {
+      if (rune >= 0x064B && rune <= 0x065F ||
+          rune == 0x0670 ||
+          rune >= 0x06D6 && rune <= 0x06ED ||
+          rune == 0x0640) {
+        continue;
+      }
+      length++;
+    }
+    return length;
+  }
+
+  int get _selectedIndex {
+    _ensureIndex();
+    return _indexByAyahId[widget.selectedAyahId] ??
+        (widget.ayahs.isEmpty ? -1 : 0);
+  }
+
+  Ayah? get _selected {
+    final int index = _selectedIndex;
+    return index < 0 ? null : widget.ayahs[index];
+  }
+
+  /// موضع تمرير بداية كل آية تقديراً من طولها وعرض الصفحة
+  /// وخط النظام، مخزناً فلا يحسب إلا عند تغير أحدها.
+  List<double> _offsetsFor(double width, double textScale) {
+    _ensureIndex();
+    if (identical(_offsetAyahs, widget.ayahs) &&
+        (_offsetWidth - width).abs() < 1 &&
+        _offsetTextScale == textScale) {
+      return _offsets;
+    }
+    final double stripWidth = width < 340 ? 26 : 36;
+    final double textWidth =
+        (width - stripWidth - 1 - 32 - 24).clamp(110, 980).toDouble();
+    final double charsPerLine =
+        (textWidth / (9.0 * textScale)).clamp(12, 130).toDouble();
+    final double lineHeight = 27 * 1.9 * textScale;
+    final List<double> offsets = <double>[];
+    // رأس السورة داخل التمرير: العنوان وموضعها وخطها الذهبي.
+    double cursor = 128 * textScale.clamp(1, 1.6).toDouble();
+    for (int i = 0; i < widget.ayahs.length; i++) {
+      offsets.add(cursor);
+      final int lines =
+          (_effectiveLengths[i] / charsPerLine).ceil().clamp(1, 80);
+      double height = lines * lineHeight + 20;
+      if (height < 56) {
+        height = 56;
+      }
+      final Ayah ayah = widget.ayahs[i];
+      if (ayah.ayahNo == 1 && widget.surah.id != 1) {
+        // عنوان البسملة فوق الآية الأولى.
+        height += 28 * 1.9 * textScale + 10;
+      }
+      cursor += height + 6;
+    }
+    _offsetAyahs = widget.ayahs;
+    _offsetWidth = width;
+    _offsetTextScale = textScale;
+    _offsets = offsets;
+    return offsets;
   }
 
   @override
-  void initState() {
-    super.initState();
-    // فتح المصحف والتلاوة جارية: مرر إلى آيتها من أول
-    // إطار فلا يبحث المستخدم عن موضع القارئ بنفسه.
-    if (widget.followAyahId != null) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controllerReady) {
+      return;
+    }
+    _controllerReady = true;
+    // فتح عند آية عميقة (آخر موضع أو بحث أو ورد): يبدأ
+    // التمرير قربها من أول إطار بتقدير موضعها، ثم يصحح
+    // بعد الإطار الأول إلى موضعها الدقيق، فلا ومضة عند
+    // أول السورة ولا بناء لما قبلها.
+    final Size size = MediaQuery.sizeOf(context);
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
+    final double contentWidth = (size.width - 32).clamp(240, 1180).toDouble();
+    final double pageWidth =
+        size.width >= 900 ? (contentWidth - 24) * 5 / 9 : contentWidth;
+    _pageWidth = pageWidth;
+    double initialOffset = 0;
+    final int index = _selectedIndex;
+    if (index > 0) {
+      final List<double> offsets = _offsetsFor(pageWidth, textScale);
+      if (index < offsets.length) {
+        initialOffset = (offsets[index] - size.height * 0.22)
+            .clamp(0, double.infinity)
+            .toDouble();
+      }
+    }
+    _scrollController = ScrollController(initialScrollOffset: initialOffset);
+    if (index > 0 || widget.followAyahId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToFollow(widget.followAyahId!);
+        _revealIndex(
+          widget.followAyahId == null
+              ? _selectedIndex
+              : _indexByAyahId[widget.followAyahId] ?? _selectedIndex,
+          animate: false,
+        );
       });
     }
   }
 
-  void _scrollToFollow(int follow) {
-    final BuildContext? ayahContext = _ayahKeys[follow]?.currentContext;
-    if (ayahContext != null && mounted) {
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    if (_controllerReady) {
+      _scrollController.dispose();
+    }
+    super.dispose();
+  }
+
+  /// إظهار آية بموضعها: إن كانت مبنية مرر إليها بدقة،
+  /// وإلا اقفز بتقدير موضعها فتبنى حول الشاشة وحدها ثم
+  /// صحح، فلا تبنى آيات السورة كلها للوصول إلى آخرها.
+  void _revealIndex(int index, {required bool animate, int attempts = 7}) {
+    if (!mounted ||
+        index < 0 ||
+        index >= widget.ayahs.length ||
+        !_controllerReady ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final Ayah ayah = widget.ayahs[index];
+    final BuildContext? ayahContext = _ayahKeys[ayah.id]?.currentContext;
+    if (ayahContext != null) {
+      _programmaticReveal = true;
       unawaited(
         Scrollable.ensureVisible(
           ayahContext,
-          alignment: 0.25,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 650),
+          alignment: 0.22,
+          duration: animate && !MediaQuery.disableAnimationsOf(context)
+              ? const Duration(milliseconds: 520)
+              : Duration.zero,
           curve: Curves.easeOutCubic,
-        ),
+        ).whenComplete(() {
+          _programmaticReveal = false;
+          _downDistance = 0;
+          _upDistance = 0;
+        }),
       );
+      return;
     }
+    if (attempts <= 0) {
+      return;
+    }
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
+    final List<double> offsets = _offsetsFor(_pageWidth, textScale);
+    final ScrollPosition position = _scrollController.position;
+    double target = offsets[index] - position.viewportDimension * 0.22;
+    // تصحيح من أقرب آية مبنية فعلاً: موضعها الحقيقي ومتوسط
+    // ارتفاع ما قبلها يقدران موضع الهدف أدق من تقدير النص
+    // وحده، ويتقارب القفز في محاولات قليلة مهما اختلف
+    // الخط الفعلي عن التقدير.
+    final ({int index, double offset, double height})? built =
+        _nearestBuiltAyah(index);
+    if (built != null && built.index != index) {
+      final double averageHeight = built.index >= 8
+          ? (built.offset - offsets.first) / built.index
+          : built.height;
+      if (averageHeight > 0) {
+        target = built.offset +
+            (index - built.index) * averageHeight -
+            position.viewportDimension * 0.22;
+      }
+    }
+    target = target.clamp(0, position.maxScrollExtent).toDouble();
+    _programmaticReveal = true;
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      unawaited(
+        _scrollController
+            .animateTo(
+          target,
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeOutCubic,
+        )
+            .whenComplete(() {
+          _programmaticReveal = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _revealIndex(index, animate: false, attempts: attempts - 1);
+          });
+        }),
+      );
+    } else {
+      _scrollController.jumpTo(target);
+      _programmaticReveal = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _revealIndex(index, animate: false, attempts: attempts - 1);
+      });
+    }
+  }
+
+  /// أقرب آية مبنية الآن إلى الهدف وموضع تمريرها الحقيقي
+  /// وارتفاعها، لتصحيح قفزة الإظهار من الواقع لا التقدير.
+  ({int index, double offset, double height})? _nearestBuiltAyah(int target) {
+    final BuildContext? listContext = _listKey.currentContext;
+    final RenderObject? listRender = listContext?.findRenderObject();
+    if (listRender is! RenderBox || !_scrollController.hasClients) {
+      return null;
+    }
+    final double listTop = listRender.localToGlobal(Offset.zero).dy;
+    ({int index, double offset, double height})? best;
+    for (final MapEntry<int, GlobalKey> entry in _ayahKeys.entries) {
+      final int? index = _indexByAyahId[entry.key];
+      final BuildContext? ayahContext = entry.value.currentContext;
+      if (index == null || ayahContext == null) {
+        continue;
+      }
+      final RenderObject? render = ayahContext.findRenderObject();
+      if (render is! RenderBox || !render.hasSize) {
+        continue;
+      }
+      final double offset = _scrollController.position.pixels +
+          render.localToGlobal(Offset.zero).dy -
+          listTop;
+      if (best == null ||
+          (index - target).abs() < (best.index - target).abs()) {
+        best = (index: index, offset: offset, height: render.size.height);
+      }
+    }
+    return best;
+  }
+
+  /// هل الآية ظاهرة في الشاشة الآن ولو جزئياً؟ اختيار آية
+  /// بالضغط لا يحرك الصفحة، وزر التالي يحركها إن خرجت.
+  bool _isIndexVisible(int index) {
+    if (index < 0 || index >= widget.ayahs.length) {
+      return true;
+    }
+    final BuildContext? ayahContext =
+        _ayahKeys[widget.ayahs[index].id]?.currentContext;
+    if (ayahContext == null) {
+      return false;
+    }
+    final RenderObject? render = ayahContext.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) {
+      return false;
+    }
+    final Offset topLeft = render.localToGlobal(Offset.zero);
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    return topLeft.dy + render.size.height > 0 && topLeft.dy < viewportHeight;
+  }
+
+  /// هل الآية ظاهرة كاملة تقريباً داخل منطقة مريحة من
+  /// الشاشة؟ بها لا تحرك المتابعة الصفحة بلا حاجة.
+  bool _isIndexComfortablyVisible(int index) {
+    if (index < 0 || index >= widget.ayahs.length) {
+      return false;
+    }
+    final BuildContext? ayahContext =
+        _ayahKeys[widget.ayahs[index].id]?.currentContext;
+    if (ayahContext == null) {
+      return false;
+    }
+    final RenderObject? render = ayahContext.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) {
+      return false;
+    }
+    final double top = render.localToGlobal(Offset.zero).dy;
+    final double bottom = top + render.size.height;
+    final double height = MediaQuery.sizeOf(context).height;
+    return top >= height * 0.08 && bottom <= height * 0.82;
   }
 
   @override
   void didUpdateWidget(AyahPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final bool surahChanged = widget.surah.id != oldWidget.surah.id;
+    final bool revealRequested =
+        widget.revealSelectedToken != oldWidget.revealSelectedToken;
+    final bool ayahsGrew = !identical(widget.ayahs, oldWidget.ayahs) &&
+        widget.ayahs.length > oldWidget.ayahs.length;
+    if (surahChanged) {
+      _ayahKeys.clear();
+    }
+    if (surahChanged || revealRequested || ayahsGrew) {
+      // فتح جديد: المميزات ظاهرة والآية المطلوبة في الشاشة.
+      _featuresVisible = true;
+      _downDistance = 0;
+      _upDistance = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _revealIndex(_selectedIndex, animate: false);
+      });
+      return;
+    }
     final int? follow = widget.followAyahId;
     if (follow != null && follow != oldWidget.followAyahId) {
+      // آية جارية ظاهرة براحة في الشاشة لا تحرك الصفحة
+      // أصلاً، فلا تقفز الصفحة مع كل آية أثناء المتابعة؛
+      // التمرير عند خروجها عن منطقة الرؤية وحدها.
+      _ensureIndex();
+      final int followIndex = _indexByAyahId[follow] ?? -1;
+      if (followIndex >= 0 && _isIndexComfortablyVisible(followIndex)) {
+        return;
+      }
       // تمرير هادئ إلى الآية الجارية كلما تقدمت التلاوة،
-      // فلا تضيع العين بين الآيات ولا يقفز النص قفزاً.
+      // فلا تضيع العين بين الآيات ولا يقفز النص قفزاً،
+      // وشريط المميزات يبقى على حاله فلا يزاحم المتابعة.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToFollow(follow);
+        _ensureIndex();
+        _revealIndex(_indexByAyahId[follow] ?? -1, animate: true);
+      });
+      return;
+    }
+    if (widget.selectedAyahId != oldWidget.selectedAyahId) {
+      // اختيار بالضغط أو السابق/التالي: المميزات تظهر،
+      // والصفحة تتحرك فقط إن كانت الآية خارج الشاشة.
+      // تقدم المتابعة وحدها لا يخرج الشريط من انسحابه.
+      if (widget.selectedAyahId != widget.followAyahId) {
+        _featuresVisible = true;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final int index = _selectedIndex;
+        if (!_isIndexVisible(index)) {
+          _revealIndex(index, animate: true);
+        }
       });
     }
   }
 
+  void _showFeatures() {
+    if (!_featuresVisible && mounted) {
+      setState(() => _featuresVisible = true);
+    }
+    _downDistance = 0;
+    _upDistance = 0;
+    _holdFeatures = true;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(const Duration(milliseconds: 900), () {
+      _holdFeatures = false;
+      _downDistance = 0;
+      _upDistance = 0;
+    });
+  }
+
+  void _hideFeatures() {
+    if (_featuresVisible && mounted) {
+      setState(() => _featuresVisible = false);
+    }
+    _downDistance = 0;
+    _upDistance = 0;
+  }
+
+  /// انسحاب المميزات عند التمرير للقراءة وعودتها عند
+  /// التمرير عكساً أو بلوغ أول الصفحة، بمسافات مقصودة
+  /// فلا تومض مع كل حركة صغيرة.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (_programmaticReveal ||
+        _holdFeatures ||
+        notification is! ScrollUpdateNotification ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final double delta = notification.scrollDelta ?? 0;
+    if (notification.metrics.pixels <= 24) {
+      _showFeatures();
+      return false;
+    }
+    if (delta > 0) {
+      _downDistance += delta;
+      _upDistance = 0;
+      if (_downDistance > 90) {
+        _hideFeatures();
+      }
+    } else if (delta < 0) {
+      _upDistance += -delta;
+      _downDistance = 0;
+      if (_upDistance > 45) {
+        _showFeatures();
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
+    _ensureIndex();
     final Ayah? selected = _selected;
     if (widget.ayahs.isEmpty || selected == null) {
       return MarginFrame(
@@ -175,103 +562,255 @@ class _AyahPageState extends State<AyahPage> {
       );
     }
     final bool bookmarked = widget.bookmarkedAyahIds.contains(selected.id);
-    final int selectedIndex =
-        widget.ayahs.indexWhere((Ayah a) => a.id == selected.id);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MarginFrame(
-          marginLabel: 'سورة ${widget.surah.nameAr}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Text(
-                  'سورة ${widget.surah.nameAr}',
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.mosqueDark,
-                  ),
-                ),
+    final int selectedIndex = _selectedIndex;
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final Duration dockDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 440);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        _pageWidth = constraints.maxWidth;
+        final bool bounded = constraints.hasBoundedHeight;
+        final bool narrow = constraints.maxWidth < 340;
+        final Widget list = NotificationListener<ScrollNotification>(
+          onNotification: _onScrollNotification,
+          child: CustomScrollView(
+            key: _listKey,
+            controller: _scrollController,
+            // داخل المصحف ارتفاعها محدود فافتراضية كسولة
+            // كاملة؛ وتضمينها في تمرير خارجي يبقيها تعمل.
+            shrinkWrap: !bounded,
+            cacheExtent: 900,
+            slivers: [
+              SliverToBoxAdapter(child: _header(selected)),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                // سورة قصيرة تبنى كاملة فهي خفيفة أصلاً،
+                // والكبيرة افتراضية كسولة فلا يبنى منها إلا
+                // ما حول الشاشة مهما بلغت آياتها.
+                sliver: widget.ayahs.length <= 16
+                    ? SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            for (final Ayah ayah in widget.ayahs)
+                              RepaintBoundary(
+                                key: ValueKey<int>(ayah.id),
+                                child: _ayahLine(ayah),
+                              ),
+                          ],
+                        ),
+                      )
+                    : SliverList.builder(
+                        itemCount: widget.ayahs.length,
+                        findChildIndexCallback: (Key key) {
+                          if (key is ValueKey<int>) {
+                            return _indexByAyahId[key.value];
+                          }
+                          return null;
+                        },
+                        itemBuilder: (BuildContext context, int index) {
+                          final Ayah ayah = widget.ayahs[index];
+                          return RepaintBoundary(
+                            key: ValueKey<int>(ayah.id),
+                            child: _ayahLine(ayah),
+                          );
+                        },
+                      ),
               ),
-              Center(
-                child: Text(
-                  '${widget.surah.ayahCount} آية · '
-                  '${revelationLabel(widget.surah.revelationType)}'
-                  ' · صفحة ${selected.page} · الجزء ${selected.juz}',
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.goldDark,
+              SliverToBoxAdapter(
+                child: Padding(
+                  // فراغ أخير حتى تصعد آخر آية فوق شريط
+                  // المميزات أو زر إظهاره ولا تختبئ خلفهما.
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 196),
+                  child: Text(
+                    'اضغط أي آية لاختيارها، فتظهر مميزاتها أسفل الصفحة.',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.goldDark,
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(height: 1, color: AppColors.gold),
-              const SizedBox(height: 14),
-              for (final Ayah ayah in widget.ayahs) _ayahLine(ayah),
-              const SizedBox(height: 8),
-              Text(
-                'اضغط أي آية لاختيارها، فتجدها ومميزاتها أسفل الصفحة.',
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.goldDark,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        // الآية المختارة ومميزاتها أسفل الصفحة، تتبدل
-        // بتلاشٍ وصعود خفيفين كلما اخترت آية أخرى أو
-        // تقدمت المتابعة، فلا زحمة فوق النص أبداً.
-        AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 420),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (Widget child, Animation<double> animation) {
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.06),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            );
-          },
-          child: _SelectedAyahFeatures(
-            key: ValueKey<int>(selected.id),
-            surah: widget.surah,
-            selected: selected,
-            bookmarked: bookmarked,
-            isListening: widget.isListening,
-            hasPrevious: selectedIndex > 0,
-            hasNext:
-                selectedIndex >= 0 && selectedIndex < widget.ayahs.length - 1,
-            onPrevious: selectedIndex > 0
-                ? () => widget.onSelectAyah(widget.ayahs[selectedIndex - 1])
-                : null,
-            onNext:
-                selectedIndex >= 0 && selectedIndex < widget.ayahs.length - 1
-                    ? () => widget.onSelectAyah(widget.ayahs[selectedIndex + 1])
-                    : null,
-            onListen: widget.onListen,
-            onTafsir: widget.onTafsir,
-            onWordByWord: widget.onWordByWord,
-            onToggleBookmark: widget.onToggleBookmark,
-            onShare: widget.onShare,
+        );
+        final Widget frame = DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.paper,
+            border: Border.all(color: AppColors.mosque, width: 1.4),
+            borderRadius: BorderRadius.circular(14),
           ),
+          child: Container(
+            margin: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.gold, width: 1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: bounded
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.start,
+              children: [
+                HamishMarginStrip(
+                  label: 'سورة ${widget.surah.nameAr}',
+                  width: narrow ? 26 : 36,
+                ),
+                Container(width: 1, color: AppColors.gold),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: list),
+                      // شريط المميزات المتحرك أسفل الصفحة:
+                      // ينسحب منزلقاً ومتلاشياً عند القراءة،
+                      // ويعود بالحركة نفسها متى طلبته.
+                      PositionedDirectional(
+                        start: 12,
+                        end: 12,
+                        bottom: 12,
+                        child: IgnorePointer(
+                          ignoring: !_featuresVisible,
+                          child: ExcludeSemantics(
+                            excluding: !_featuresVisible,
+                            child: AnimatedSlide(
+                              offset: _featuresVisible
+                                  ? Offset.zero
+                                  : const Offset(0, 1.3),
+                              duration: dockDuration,
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: _featuresVisible ? 1 : 0,
+                                duration: dockDuration,
+                                curve: Curves.easeOutCubic,
+                                child: RepaintBoundary(
+                                  child: GestureDetector(
+                                    onVerticalDragEnd:
+                                        (DragEndDetails details) {
+                                      if ((details.primaryVelocity ?? 0) >
+                                          260) {
+                                        _hideFeatures();
+                                      }
+                                    },
+                                    child: _SelectedAyahFeatures(
+                                      surah: widget.surah,
+                                      selected: selected,
+                                      bookmarked: bookmarked,
+                                      isListening: widget.isListening,
+                                      hasPrevious: selectedIndex > 0,
+                                      hasNext: selectedIndex >= 0 &&
+                                          selectedIndex <
+                                              widget.ayahs.length - 1,
+                                      onPrevious: selectedIndex > 0
+                                          ? () => widget.onSelectAyah(
+                                                widget.ayahs[selectedIndex - 1],
+                                              )
+                                          : null,
+                                      onNext: selectedIndex >= 0 &&
+                                              selectedIndex <
+                                                  widget.ayahs.length - 1
+                                          ? () => widget.onSelectAyah(
+                                                widget.ayahs[selectedIndex + 1],
+                                              )
+                                          : null,
+                                      onListen: widget.onListen,
+                                      onTafsir: widget.onTafsir,
+                                      onWordByWord: widget.onWordByWord,
+                                      onToggleBookmark: widget.onToggleBookmark,
+                                      onShare: widget.onShare,
+                                      onHide: _hideFeatures,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // زر إظهار المميزات: يصعد مكان الشريط
+                      // المنسحب بسلاسة، فالفرصة دائماً قريبة.
+                      PositionedDirectional(
+                        start: 0,
+                        end: 0,
+                        bottom: 12,
+                        child: Center(
+                          child: IgnorePointer(
+                            ignoring: _featuresVisible,
+                            child: ExcludeSemantics(
+                              excluding: _featuresVisible,
+                              child: AnimatedSlide(
+                                offset: _featuresVisible
+                                    ? const Offset(0, 1.8)
+                                    : Offset.zero,
+                                duration: dockDuration,
+                                curve: Curves.easeOutCubic,
+                                child: AnimatedOpacity(
+                                  opacity: _featuresVisible ? 0 : 1,
+                                  duration: dockDuration,
+                                  curve: Curves.easeOutCubic,
+                                  child: _ShowFeaturesButton(
+                                    onTap: _showFeatures,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        // تضمين الصفحة في تمرير خارجي بارتفاع غير محدود:
+        // تأخذ ارتفاع صفحة ثابتاً فتبقى افتراضية وشريطها
+        // المتحرك فوقها كما في المصحف نفسه.
+        return bounded ? frame : SizedBox(height: 640, child: frame);
+      },
+    );
+  }
+
+  Widget _header(Ayah selected) {
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Text(
+                'سورة ${widget.surah.nameAr}',
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 30,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+            ),
+            Center(
+              child: Text(
+                '${widget.surah.ayahCount} آية · '
+                '${revelationLabel(widget.surah.revelationType)}'
+                ' · صفحة ${selected.page} · الجزء ${selected.juz}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(height: 1, color: AppColors.gold),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -311,9 +850,68 @@ class _AyahPageState extends State<AyahPage> {
           followFraction: following ? widget.followFraction : 0,
           followFractionListenable:
               following ? widget.followFractionListenable : null,
-          onTap: () => widget.onSelectAyah(ayah),
+          onTap: () {
+            _showFeatures();
+            widget.onSelectAyah(ayah);
+          },
         ),
       ],
+    );
+  }
+}
+
+/// زر إظهار مميزات الآية بعد انسحاب شريطها، يصعد من
+/// الأسفل بالحركة نفسها ويختفي عند عودة الشريط.
+class _ShowFeaturesButton extends StatelessWidget {
+  const _ShowFeaturesButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'إظهار مميزات الآية',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          color: AppColors.mosque,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56, minWidth: 168),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Transform.rotate(
+                    angle: 1.5708,
+                    child: HamishIconView(
+                      icon: HamishIcon.chevron,
+                      size: 20,
+                      color: AppColors.paper,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'مميزات الآية',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.paper,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -471,45 +1069,64 @@ class _AyahLine extends StatelessWidget {
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     final ValueListenable<double>? listenable =
         following ? followFractionListenable : null;
+    // سطر الآية الجارية وحده يعاد بناؤه كل إطار من كسر
+    // تقدمها الحي، فالمسح سلس كاملاً بلا إعادة بناء
+    // الصفحة وآياتها كلها ستين مرة في الثانية.
+    final Widget content = listenable == null
+        ? _content(followFraction)
+        : ValueListenableBuilder<double>(
+            valueListenable: listenable,
+            builder: (BuildContext context, double fraction, _) =>
+                _content(fraction),
+          );
+    final BoxDecoration decoration = BoxDecoration(
+      color: following || selected ? AppColors.mist : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(
+        color: following
+            ? AppColors.mosque
+            : selected
+                ? AppColors.goldDark
+                : Colors.transparent,
+        width: following ? 1.6 : 1.2,
+      ),
+    );
+    // الحاوية المتحركة للمختارة والجارية وحدهما حيث ينتقل
+    // التظليل بسلاسة؛ بقية الآيات بلا محركات حركة أصلاً،
+    // فسورة كبيرة لا تحمل مئات الحاويات المتحركة.
+    final Widget line = following || selected
+        ? AnimatedContainer(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 380),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 6),
+            decoration: decoration,
+            child: content,
+          )
+        : Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 6),
+            decoration: decoration,
+            child: content,
+          );
     return Semantics(
       button: true,
       selected: selected,
-      label: 'الآية $number${selected ? '، مختارة' : ''}'
+      // نص الآية نفسه في الاسم الدلالي حتى يصل لقارئ
+      // الشاشة كاملاً، وعقدته بارتفاع سطرها كله لا حبره.
+      label: 'الآية $number\n$text${selected ? '، مختارة' : ''}'
           '${following ? '، تُتلى الآن' : ''}'
           '${bookmarked ? '، عليها علامة' : ''}'
           '${isSajdah ? '، موضع سجدة' : ''}',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: AnimatedContainer(
-          duration:
-              reduceMotion ? Duration.zero : const Duration(milliseconds: 380),
-          curve: Curves.easeOutCubic,
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          margin: const EdgeInsets.only(bottom: 6),
-          decoration: BoxDecoration(
-            color: following || selected ? AppColors.mist : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: following
-                  ? AppColors.mosque
-                  : selected
-                      ? AppColors.goldDark
-                      : Colors.transparent,
-              width: following ? 1.6 : 1.2,
-            ),
-          ),
-          // سطر الآية الجارية وحده يعاد بناؤه كل إطار من
-          // كسر تقدمها الحي، فالمسح سلس كاملاً بلا إعادة
-          // بناء الصفحة وآياتها كلها ستين مرة في الثانية.
-          child: listenable == null
-              ? _content(followFraction)
-              : ValueListenableBuilder<double>(
-                  valueListenable: listenable,
-                  builder: (BuildContext context, double fraction, _) =>
-                      _content(fraction),
-                ),
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: line,
         ),
       ),
     );
@@ -606,8 +1223,8 @@ class _ToolButton extends StatelessWidget {
         child: Container(
           constraints:
               BoxConstraints(minHeight: 56, minWidth: compact ? 0 : 118),
-          padding:
-              EdgeInsets.symmetric(horizontal: compact ? 8 : 14, vertical: 10),
+          padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : 14, vertical: compact ? 6 : 10),
           decoration: BoxDecoration(
             color: active
                 ? AppColors.mosque
@@ -629,7 +1246,7 @@ class _ToolButton extends StatelessWidget {
             children: [
               HamishIconView(
                 icon: icon,
-                size: compact ? 20 : 24,
+                size: compact ? 18 : 24,
                 flipHorizontal: flipIcon,
                 color: active
                     ? AppColors.paper
@@ -640,9 +1257,13 @@ class _ToolButton extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: compact ? 14.5 : 16,
+                  fontSize: compact ? 13.5 : 16,
+                  height: 1.2,
                   fontWeight: FontWeight.w800,
                   color: active
                       ? AppColors.paper
@@ -660,12 +1281,14 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-/// الآية المختارة ومميزاتها أسفل الصفحة: نصها وموضعها
-/// مكتوبان، وأدواتها كلها تحتها، وحدّا أول السورة وآخرها
-/// مكتوبان لا صامتان.
+/// شريط مميزات الآية المختارة المتحرك أسفل الصفحة: موضعها
+/// مكتوب وأدواتها كلها في صف واحد ينزلق على الهاتف وشبكة
+/// على الشاشة الواسعة، وحدّا أول السورة وآخرها مكتوبان لا
+/// صامتان، وزر إخفاء يعيده منزلقاً متى أردت القراءة وحدها.
+/// نص الآية نفسه مظلَّل في الصفحة فوقه فلا يكرر هنا فيثقل
+/// الشريط ويحجب النص.
 class _SelectedAyahFeatures extends StatelessWidget {
   const _SelectedAyahFeatures({
-    super.key,
     required this.surah,
     required this.selected,
     required this.bookmarked,
@@ -679,6 +1302,7 @@ class _SelectedAyahFeatures extends StatelessWidget {
     required this.onWordByWord,
     required this.onToggleBookmark,
     required this.onShare,
+    required this.onHide,
   });
 
   final Surah surah;
@@ -695,128 +1319,235 @@ class _SelectedAyahFeatures extends StatelessWidget {
   final VoidCallback onToggleBookmark;
   final VoidCallback onShare;
 
+  /// إخفاء الشريط منزلقاً إلى الأسفل؛ يعود بزر
+  /// «مميزات الآية» أو التمرير عكساً أو ضغط آية.
+  final VoidCallback onHide;
+
+  List<Widget> _tools({required bool compact}) {
+    return <Widget>[
+      _ToolButton(
+        compact: compact,
+        label: 'الآية السابقة',
+        icon: HamishIcon.chevron,
+        active: false,
+        onTap: onPrevious,
+        flipIcon: true,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: 'الآية التالية',
+        icon: HamishIcon.chevron,
+        active: false,
+        onTap: onNext,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: isListening ? 'إيقاف المتابعة' : 'استمع وتابع',
+        icon: isListening ? HamishIcon.pause : HamishIcon.play,
+        active: isListening,
+        onTap: onListen,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: 'تفسير',
+        icon: HamishIcon.mushaf,
+        active: false,
+        onTap: onTafsir,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: 'كلمة كلمة',
+        icon: HamishIcon.star,
+        active: false,
+        onTap: onWordByWord,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: bookmarked ? 'العلامة محفوظة' : 'علامة',
+        icon: HamishIcon.bookmark,
+        active: bookmarked,
+        onTap: onToggleBookmark,
+      ),
+      _ToolButton(
+        compact: compact,
+        label: 'مشاركة',
+        icon: HamishIcon.lantern,
+        active: false,
+        onTap: onShare,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
         color: AppColors.paperWarm,
         border: Border.all(color: AppColors.goldDark, width: 1.2),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.mosqueDark.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            liveRegion: true,
-            label: 'الآية المختارة: ${selected.ayahNo} من سورة '
-                '${surah.nameAr}، صفحة ${selected.page}، '
-                'الجزء ${selected.juz}',
-            child: Text(
-              'الآية المختارة: ${selected.ayahNo} من ${surah.nameAr}'
-              ' · صفحة ${selected.page} · الجزء ${selected.juz}',
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.mosqueDark,
+          Row(
+            children: [
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 320),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder:
+                      (Widget child, Animation<double> animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.25),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Semantics(
+                    key: ValueKey<int>(selected.id),
+                    liveRegion: true,
+                    label: 'الآية المختارة: ${selected.ayahNo} من سورة '
+                        '${surah.nameAr}، صفحة ${selected.page}، '
+                        'الجزء ${selected.juz}',
+                    child: Text(
+                      'الآية المختارة: ${selected.ayahNo} من ${surah.nameAr}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: 'إخفاء مميزات الآية',
+                onTap: onHide,
+                child: ExcludeSemantics(
+                  child: InkWell(
+                    onTap: onHide,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      width: textScale >= 1.6 ? 96 : 76,
+                      constraints: const BoxConstraints(minHeight: 56),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Transform.rotate(
+                            angle: -1.5708,
+                            child: HamishIconView(
+                              icon: HamishIcon.chevron,
+                              size: 18,
+                              color: AppColors.mosque,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              'إخفاء',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 15,
+                                height: 1.2,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.mosque,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!hasPrevious || !hasNext)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                !hasPrevious
+                    ? 'أنت عند أول آية في السورة.'
+                    : 'أنت عند آخر آية في السورة.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.goldDark,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            selected.textUthmani,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Amiri',
-              fontSize: 25,
-              height: 1.9,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 12),
           LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
-              // ثلاثة أزرار في الصف على الهاتف وزرّان على الشاشة
-              // الصغيرة، فلا يتكدس الشريط طولاً ولا يبعد النص.
-              final int columns = constraints.maxWidth < 300 ? 2 : 3;
-              final double toolWidth =
-                  (constraints.maxWidth - 10 * (columns - 1)) / columns;
-              Widget sized(Widget child) =>
-                  SizedBox(width: toolWidth, child: child);
-              final bool compact = toolWidth < 110;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: 'الآية السابقة',
-                    icon: HamishIcon.chevron,
-                    active: false,
-                    onTap: onPrevious,
-                    flipIcon: true,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: 'الآية التالية',
-                    icon: HamishIcon.chevron,
-                    active: false,
-                    onTap: onNext,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: isListening ? 'إيقاف المتابعة' : 'استمع وتابع',
-                    icon: isListening ? HamishIcon.pause : HamishIcon.play,
-                    active: isListening,
-                    onTap: onListen,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: 'تفسير',
-                    icon: HamishIcon.mushaf,
-                    active: false,
-                    onTap: onTafsir,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: 'كلمة كلمة',
-                    icon: HamishIcon.star,
-                    active: false,
-                    onTap: onWordByWord,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: bookmarked ? 'العلامة محفوظة' : 'علامة',
-                    icon: HamishIcon.bookmark,
-                    active: bookmarked,
-                    onTap: onToggleBookmark,
-                  )),
-                  sized(_ToolButton(
-                    compact: compact,
-                    label: 'مشاركة',
-                    icon: HamishIcon.lantern,
-                    active: false,
-                    onTap: onShare,
-                  )),
-                ],
+              if (constraints.maxWidth >= 260) {
+                // الهاتف شبكة ثلاثية والواسعة صف واحد: كل
+                // المميزات ظاهرة عند إظهار الشريط، لا تختبئ
+                // ميزة خلف تمرير أفقي، والشريط نفسه ينسحب
+                // كله عند القراءة فلا يحجب النص.
+                final int columns = constraints.maxWidth >= 620 ? 7 : 3;
+                final double toolWidth =
+                    (constraints.maxWidth - 8 * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final Widget tool in _tools(compact: toolWidth < 110))
+                      SizedBox(width: toolWidth, child: tool),
+                  ],
+                );
+              }
+              // أضيق الشاشات صف أفقي واحد ينزلق، فالشريط
+              // قصير لا يحجب الآيات، وكل أداة على بعد إصبع.
+              final List<Widget> tools = _tools(compact: true);
+              final double toolWidth = 108 * textScale.clamp(1, 2).toDouble();
+              return SizedBox(
+                height: (74 + 22 * textScale).clamp(94, 134).toDouble(),
+                // سبع أدوات فقط تبنى كلها داخل تمرير أفقي،
+                // فكلها موجودة لقارئ الشاشة والوصول المباشر
+                // ولو خرج آخرها عن عرض الهاتف.
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (int i = 0; i < tools.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        SizedBox(width: toolWidth, child: tools[i]),
+                      ],
+                    ],
+                  ),
+                ),
               );
             },
           ),
-          if (!hasPrevious || !hasNext) ...[
-            const SizedBox(height: 8),
-            Text(
-              !hasPrevious
-                  ? 'أنت عند أول آية في السورة.'
-                  : 'أنت عند آخر آية في السورة.',
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.goldDark,
-              ),
-            ),
-          ],
         ],
       ),
     );

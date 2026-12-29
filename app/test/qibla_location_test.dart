@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/prayer/city.dart';
+import 'package:hamish_almushaf/core/data/prayer/prayer_calculator.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer_choice.dart';
 import 'package:hamish_almushaf/features/prayer/precise_location.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/kaaba_3d.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_compass.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,8 +17,8 @@ class _FakeLocationService implements PreciseLocationService {
   PreciseLocationResult result;
   int requests = 0;
   // ignore: close_sinks
-  final StreamController<double> headings =
-      StreamController<double>.broadcast();
+  final StreamController<HeadingReading> headings =
+      StreamController<HeadingReading>.broadcast();
 
   @override
   Future<PreciseLocationResult> requestPreciseLocation() async {
@@ -28,7 +30,10 @@ class _FakeLocationService implements PreciseLocationService {
   Future<bool> openLocationSettings() async => true;
 
   @override
-  Stream<double> headingStream({double? latitude, double? longitude}) =>
+  Stream<HeadingReading> headingStream({
+    double? latitude,
+    double? longitude,
+  }) =>
       headings.stream;
 }
 
@@ -75,6 +80,152 @@ void main() {
         0,
       );
       expect(qiblaOnScreenDegrees(qiblaDegrees: 48), 48);
+    });
+  });
+
+  group('حساب القبلة لمدن معروفة', () {
+    test('درجات ومسافات صحيحة من الشمال الحقيقي', () {
+      // الخرطوم شمال شرقي، والقاهرة جنوب شرقي، ولندن جنوب
+      // شرقي، وجاكرتا شمال غربي، ونيويورك شمال شرقي.
+      expect(
+          PrayerCalculator.qiblaBearing(15.5007, 32.5599), closeTo(48.2, 0.3));
+      expect(
+          PrayerCalculator.qiblaBearing(30.0444, 31.2357), closeTo(136.1, 0.3));
+      expect(
+          PrayerCalculator.qiblaBearing(51.5074, -0.1278), closeTo(119.0, 0.3));
+      expect(PrayerCalculator.qiblaBearing(-6.2088, 106.8456),
+          closeTo(295.2, 0.3));
+      expect(
+          PrayerCalculator.qiblaBearing(40.7128, -74.0060), closeTo(58.5, 0.3));
+      expect(PrayerCalculator.qiblaDistanceKm(15.5007, 32.5599),
+          closeTo(1010, 15));
+      expect(PrayerCalculator.qiblaDistanceKm(51.5074, -0.1278),
+          closeTo(4794, 25));
+    });
+
+    test('عند الكعبة نفسها المسافة صفر تقريباً', () {
+      expect(
+        PrayerCalculator.qiblaDistanceKm(
+          PrayerCalculator.kaabaLatitude,
+          PrayerCalculator.kaabaLongitude,
+        ),
+        closeTo(0, 0.01),
+      );
+    });
+  });
+
+  group('اتجاه الهاتف مسطحاً وقائماً', () {
+    test('مسطح نحو الشمال والشرق', () {
+      // مصفوفة الوحدة: أعلى الشاشة شمالاً.
+      expect(
+        headingFromRotationMatrix(
+          <double>[1, 0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+        closeTo(0, 0.001),
+      );
+      // أعلى الشاشة شرقاً ويمينها جنوباً.
+      expect(
+        headingFromRotationMatrix(
+          <double>[0, 1, 0, -1, 0, 0, 0, 0, 1],
+        ),
+        closeTo(90, 0.001),
+      );
+    });
+
+    test('قائم في اليد نحو الشمال والشرق لا ينهار', () {
+      // الأعلى إلى السماء وظهر الهاتف شمالاً: سمت الأعلى
+      // وحده صفر الإسقاط، والظهر هو الذي يحدد.
+      expect(
+        headingFromRotationMatrix(
+          <double>[1, 0, 0, 0, 0, -1, 0, 1, 0],
+        ),
+        closeTo(0, 0.001),
+      );
+      // قائم وظهره شرقاً.
+      expect(
+        headingFromRotationMatrix(
+          <double>[0, 0, -1, -1, 0, 0, 0, 1, 0],
+        ),
+        closeTo(90, 0.001),
+      );
+    });
+
+    test('تخلفية الاستقبال تمنع الوميض', () {
+      expect(
+        alignedWithHysteresis(
+          wasAligned: false,
+          headingDegrees: 44,
+          qiblaDegrees: 48,
+        ),
+        isFalse,
+      );
+      expect(
+        alignedWithHysteresis(
+          wasAligned: true,
+          headingDegrees: 44,
+          qiblaDegrees: 48,
+        ),
+        isTrue,
+      );
+      expect(
+        alignedWithHysteresis(
+          wasAligned: true,
+          headingDegrees: 42,
+          qiblaDegrees: 48,
+        ),
+        isFalse,
+      );
+      expect(
+        qiblaRelativeDegrees(headingDegrees: 350, qiblaDegrees: 10),
+        20,
+      );
+      expect(
+        qiblaRelativeDegrees(headingDegrees: 10, qiblaDegrees: 350),
+        -20,
+      );
+    });
+
+    test('دقة الحساس المنخفضة تطلب المعايرة', () {
+      expect(const HeadingReading(degrees: 10, accuracy: 1).needsCalibration,
+          isTrue);
+      expect(const HeadingReading(degrees: 10, accuracy: 0).needsCalibration,
+          isTrue);
+      expect(const HeadingReading(degrees: 10, accuracy: 3).needsCalibration,
+          isFalse);
+      expect(const HeadingReading(degrees: 10).needsCalibration, isFalse);
+    });
+  });
+
+  group('الكعبة ثلاثية الأبعاد', () {
+    List<String> names(double yaw) =>
+        kaabaFaces(yaw).map((KaabaFace f) => f.name).toList();
+
+    test('عند الاستقبال وجه الباب والسطح فقط', () {
+      expect(names(0), containsAll(<String>['front', 'top']));
+      expect(names(0), isNot(contains('right')));
+      expect(names(0), isNot(contains('left')));
+      expect(names(0), isNot(contains('back')));
+    });
+
+    test('القبلة يميناً يظهر الجانب الأيمن ويساراً الأيسر', () {
+      expect(names(40), containsAll(<String>['front', 'right', 'top']));
+      expect(names(-40), containsAll(<String>['front', 'left', 'top']));
+    });
+
+    test('القبلة خلف المستخدم يظهر ظهر الكعبة لا بابها', () {
+      expect(names(180), contains('back'));
+      expect(names(180), isNot(contains('front')));
+    });
+
+    test('الوجوه مرتبة من الأبعد إلى الأقرب وإضاءتها محدودة', () {
+      final List<KaabaFace> faces = kaabaFaces(35);
+      for (var i = 1; i < faces.length; i++) {
+        expect(faces[i].depth, greaterThanOrEqualTo(faces[i - 1].depth));
+      }
+      for (final KaabaFace face in faces) {
+        expect(face.shade, inInclusiveRange(0, 1));
+        expect(face.points, hasLength(4));
+      }
     });
   });
 
@@ -155,6 +306,29 @@ void main() {
       expect(find.text('استخدم موقعي الدقيق'), findsOneWidget);
       expect(find.text('اختر مدينة يدوياً بدلاً من الموقع'), findsOneWidget);
       expect(service.requests, 0);
+    });
+
+    testWidgets('الحساس الحي يعرض الباقي وطلب المعايرة عند لزومها',
+        (tester) async {
+      final _FakeLocationService service = await pumpSheet(
+        tester,
+        const PreciseLocationResult(status: PreciseLocationStatus.denied),
+      );
+      // قبلة الخرطوم نحو 48 درجة؛ وجه الهاتف عند 18 فيبقى
+      // 30 درجة يميناً، والدقة منخفضة فتطلب المعايرة.
+      service.headings.add(const HeadingReading(degrees: 18, accuracy: 1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('باقي 30 درجة يميناً'), findsOneWidget);
+      expect(find.textContaining('يحتاج معايرة'), findsOneWidget);
+      service.headings.add(const HeadingReading(degrees: 48, accuracy: 3));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.textContaining('أنت تستقبل القبلة الآن'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('يحتاج معايرة'), findsNothing);
     });
 
     testWidgets('الرفض يبقي البديل اليدوي مكتوباً', (tester) async {

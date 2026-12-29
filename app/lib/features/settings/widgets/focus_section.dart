@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/focus/focus.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 
 /// وضع التركيز الصارم الحقيقي بالتصميم المعتمد: مدة مختارة،
 /// تطبيقات الجهاز الحقيقية تختار منها ما يحجب، وبدء عبر
@@ -67,8 +69,9 @@ class _FocusSectionState extends State<FocusSection>
   String? _note;
   Timer? _timer;
 
-  /// مؤقت تأجيل القراءة الأصلية حتى تستقر حركة فتح القسم.
-  Timer? _deferredLoad;
+  /// تأجيل القراءة الأصلية حتى تستقر حركة فتح القسم،
+  /// بالأداة الموحدة نفسها لبقية أقسام الإعدادات.
+  final DeferredSectionLoad _deferred = DeferredSectionLoad();
 
   /// مؤقت تهدئة بحث التطبيقات حتى لا يعاد بناء القائمة مع كل حرف.
   Timer? _searchDebounce;
@@ -91,16 +94,7 @@ class _FocusSectionState extends State<FocusSection>
       _apps = _cachedApps;
     }
     if (widget.deferLoad) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        _deferredLoad = Timer(const Duration(milliseconds: 540), () {
-          if (mounted) {
-            unawaited(_load());
-          }
-        });
-      });
+      _deferred.schedule(() => mounted, _load);
     } else {
       unawaited(_load());
     }
@@ -111,7 +105,7 @@ class _FocusSectionState extends State<FocusSection>
     _searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    _deferredLoad?.cancel();
+    _deferred.dispose();
     _searchDebounce?.cancel();
     super.dispose();
   }
@@ -491,7 +485,18 @@ class _FocusSectionState extends State<FocusSection>
                 ),
               ),
               const SizedBox(height: 10),
-              ..._appsArea(),
+              // وصول قائمة التطبيقات ينساب ارتفاعه بحركة
+              // الهامش فلا يقفز القسم ولا يجمد عند ظهورها.
+              AnimatedSize(
+                duration:
+                    HamishMotion.durationFor(context, HamishMotion.section),
+                curve: HamishMotion.curve,
+                alignment: AlignmentDirectional.topStart,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _appsArea(),
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
                 _blocked.isEmpty

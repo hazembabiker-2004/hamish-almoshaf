@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
+import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
@@ -46,6 +48,13 @@ List<double> bottomDoorIconSizes(WidgetTester tester) {
 }
 
 void main() {
+  // جذر التطبيق ينشئ المشغل الواحد بمؤقتات قناته؛ يصفّر
+  // بعد كل اختبار فلا مؤقت معلقاً بعد تفكيك الشجرة.
+  setUp(() {
+    mockHamishAudioChannels();
+    addTearDown(AudioPlayerService.resetForTesting);
+    addTearDown(DownloadService.resetForTesting);
+  });
   group('الأبواب الخمسة', () {
     testWidgets('موجودة كلها أسفل الشاشة', (tester) async {
       await enterShell(tester);

@@ -33,6 +33,16 @@ final class DownloadService {
     return _instance ??= DownloadService._(MethodChannelDownloadPlatform());
   }
 
+  /// يلغي اشتراك النسخة الوحيدة ومؤقتات قناتها ويصفّرها،
+  /// للاختبارات وحدها كما في خدمة المشغل.
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    final DownloadService? current = _instance;
+    _instance = null;
+    await current?._subscription.cancel();
+    await current?._allProgress.close();
+  }
+
   /// اسم مجلد الحفظ داخل Music العام.
   static const String folderName = 'هامش المصحف';
 
