@@ -38,7 +38,7 @@ class HamishPushService : FirebaseMessagingService() {
             // وكبيرة ونص كامل وسطر بيانات وأزرار فتح واستماع
             // وذكر لاحقاً، كلها من بيانات الرسالة إن أرسلت.
             val channel = message.data["channel"]
-                ?.takeIf { it in NotificationChannels.ALL }
+                ?.let { NotificationChannels.normalize(it) }
                 ?: NotificationChannels.OCCASIONS
             NotificationPoster.show(
                 this,
