@@ -79,6 +79,8 @@
 # (ComponentDiscoveryService) ومزوّد التهيئة وخدمة الرسائل
 # ومستقبل IID تناديها Play services بالاسم، فتبقى كلها.
 -keep class com.google.firebase.provider.FirebaseInitProvider { *; }
+-keep class com.google.firebase.FirebaseApp { *; }
+-keep class com.google.firebase.messaging.FirebaseMessaging { *; }
 -keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
 -keep class com.google.firebase.messaging.FirebaseMessagingService { *; }
 -keep class com.google.firebase.iid.FirebaseInstanceIdReceiver { *; }

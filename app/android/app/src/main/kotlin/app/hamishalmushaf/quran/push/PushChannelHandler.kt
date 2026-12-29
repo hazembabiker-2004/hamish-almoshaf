@@ -1,13 +1,16 @@
 package app.hamishalmushaf.quran.push
 
 import android.content.Context
+import app.hamishalmushaf.quran.notifications.NotificationChannels
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * جسر Firebase بالانعكاس: بلا مكتبة Firebase في البناء الحالي
- * يعلن notConfigured بصدق، وعند وصول google-services.json
- * وإعادة البناء تدخل التبعية شرطياً فيعمل الاشتراك فعلياً.
+ * جسر Firebase بالانعكاس في 0.1.7: التبعية وموارد الإعداد
+ * تدخلان من سر GitHub فقط، والتهيئة يدوية هنا عند اشتراك
+ * المستخدم في مواضيع المناسبات والتحديثات فقط، لا عند إقلاع
+ * التطبيق ولا عند مجرد فتح الإعدادات. بلا ملف إعداد يعلن
+ * notConfigured بصدق ويبقى التطبيق كاملاً بالإشعارات المحلية.
  * لا مفتاح ولا ملف إعداد في المستودع العام أبداً.
  */
 object PushChannelHandler {
@@ -32,8 +35,14 @@ object PushChannelHandler {
         val id = context.resources.getIdentifier(
             "google_app_id", "string", context.packageName,
         )
+        // فحص وجود الكلاس وحده بلا تهيئته: فتح الإعدادات لا
+        // يهيئ Firebase، والتهيئة عند التفعيل فقط أسفل.
         return id != 0 && runCatching {
-            Class.forName("com.google.firebase.messaging.FirebaseMessaging")
+            Class.forName(
+                "com.google.firebase.messaging.FirebaseMessaging",
+                false,
+                context.classLoader,
+            )
         }.isSuccess
     }
 
@@ -57,6 +66,9 @@ object PushChannelHandler {
         name: String,
         subscribe: Boolean,
     ): Boolean = runCatching {
+        // قناة الدفع الافتراضية في المانيفست تنشأ قبل الاشتراك
+        // حتى يعرض النظام رسائل الخلفية عليها ولا تضيع لغيابها.
+        NotificationChannels.ensureCreated(context)
         ensureInitialized(context)
         val messagingClass =
             Class.forName("com.google.firebase.messaging.FirebaseMessaging")
