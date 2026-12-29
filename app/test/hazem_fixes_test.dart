@@ -871,7 +871,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.textContaining('تفسير الآية'), findsWidgets,
           reason: 'لوح التفسير لم يفتح من الأسفل');
-      await _tapText(tester, 'إغلاق التفسير');
+      await _tapText(tester, 'إغلاق');
       await tester.pump(const Duration(milliseconds: 500));
 
       await _tapText(tester, 'مشاركة');
