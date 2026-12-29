@@ -15,11 +15,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum _ReciterFilter { all, learn, sudanese, general, favorites, complete }
 
 /// شاشة القراء على بنية أنصت: بحث عربي متسامح وشرائح خيارات،
-/// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، وقراء السودان الأربعة
-/// عشر أولاً، ثم قراء العالم كلهم الموثقين في فهرس mp3quran
+/// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، وقراء السودان العشرة
+/// العاملون أولاً، ثم قراء العالم الموثقون في فهرس mp3quran
 /// الرسمي المرخص (مضمّناً في التطبيق، ولا Quran.com).
-/// كل قارئ صورة دائرية متقدمة واسمه تحتها. الشبكة كسولة فلا
-/// تبنى مئات البطاقات دفعة واحدة، والمفضلة محفوظة على الهاتف.
+/// كل قارئ دائرة صورة واسمه تحتها فقط. الشبكة كسولة فلا تبنى
+/// مئات العناصر دفعة واحدة، والمفضلة محفوظة على الهاتف.
 /// شريط مشغل واحد ظاهر أسفل الشاشة يتبع حالة بوابة الصوت وحدها.
 class RecitersScreen extends StatefulWidget {
   const RecitersScreen({
@@ -98,7 +98,12 @@ class _RecitersScreenState extends State<RecitersScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => ReciterSheet(reciter: reciter, audioGateway: _gateway),
+      builder: (_) => ReciterSheet(
+        reciter: reciter,
+        audioGateway: _gateway,
+        favorite: _favorites.contains(reciter.id),
+        onToggleFavorite: () => _toggleFavorite(reciter),
+      ),
     );
   }
 
@@ -114,6 +119,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
         teacher: teacher,
         audioGateway: _gateway,
         repository: widget.repository,
+        favorite: _favorites.contains(teacher.id),
+        onToggleFavorite: () => _toggleFavorite(teacher),
       ),
     );
   }
@@ -142,9 +149,32 @@ class _RecitersScreenState extends State<RecitersScreen> {
     setState(() => _query = '');
   }
 
-  /// شبكة كسولة: البطاقة تبنى عند اقترابها من الشاشة فقط،
+  /// أعمدة دوائر القراء بحسب العرض وخط النظام: ثلاثة على
+  /// الهاتف، وأكثر على الشاشات الواسعة، وأقل مع خط كبير.
+  int _columns(double width, double textScale) {
+    final int base = width >= 1024
+        ? 6
+        : width >= 760
+            ? 5
+            : width >= 540
+                ? 4
+                : width >= 300
+                    ? 3
+                    : 2;
+    return textScale >= 1.6 && base > 2 ? base - 1 : base;
+  }
+
+  /// ارتفاع عنصر القارئ: الدائرة والاسم بسطرين تحتها،
+  /// ويكبر مع خط النظام فلا يقص الاسم.
+  double _itemHeight(double width, int columns, double textScale) {
+    final double itemWidth = (width - 14 * (columns - 1)) / columns;
+    final double diameter = (itemWidth * 0.84).clamp(64, 104);
+    return diameter + 13 + 17.5 * 1.45 * 2 * textScale;
+  }
+
+  /// شبكة كسولة: عنصر القارئ يبنى عند اقترابه من الشاشة فقط،
   /// فمئات قراء العالم لا يثقلون أول إطار.
-  Widget _gridSliver(List<Reciter> reciters, {required bool teacher}) {
+  Widget _gridSliver(List<Reciter> reciters) {
     if (reciters.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(
@@ -154,7 +184,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
             children: [
               Text(
                 _filter == _ReciterFilter.favorites && _query.trim().isEmpty
-                    ? 'لا مفضلين بعد؛ اضغط «فضّله» على أي قارئ فيظهر هنا.'
+                    ? 'لا مفضلين بعد؛ افتح صفحة أي قارئ وفضّله من هناك.'
                     : 'لا قارئ بهذا الاسم في القائمة، جرّب كلمة أقصر.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -194,28 +224,24 @@ class _RecitersScreenState extends State<RecitersScreen> {
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final double width = constraints.maxWidth;
-            final int columns = width >= 1024
-                ? 4
-                : width >= 700
-                    ? 3
-                    : width >= 340
-                        ? 2
-                        : 1;
-            final double cardWidth = (width - 16 * (columns - 1)) / columns;
             final double textScale = MediaQuery.textScalerOf(context).scale(1);
+            final int columns = _columns(width, textScale);
+            final double itemWidth = (width - 14 * (columns - 1)) / columns;
             return Wrap(
-              spacing: 16,
-              runSpacing: 16,
+              spacing: 14,
+              runSpacing: 18,
               children: [
                 for (final Reciter reciter in reciters)
                   SizedBox(
-                    width: cardWidth,
-                    height: 415 + (textScale - 1).clamp(0, 1) * 270,
+                    width: itemWidth,
+                    height: _itemHeight(width, columns, textScale),
                     child: ReciterCard(
                       reciter: reciter,
                       favorite: _favorites.contains(reciter.id),
-                      actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
-                      onOpen: () => teacher
+                      actionLabel: reciter.group == ReciterGroup.teacher
+                          ? 'تعلّم معه'
+                          : 'افتح صفحته',
+                      onOpen: () => reciter.group == ReciterGroup.teacher
                           ? _openTeacher(reciter)
                           : _openReciter(reciter),
                       onToggleFavorite: () => _toggleFavorite(reciter),
@@ -230,22 +256,14 @@ class _RecitersScreenState extends State<RecitersScreen> {
     return SliverLayoutBuilder(
       builder: (BuildContext context, constraints) {
         final double width = constraints.crossAxisExtent;
-        final int columns = width >= 1024
-            ? 4
-            : width >= 700
-                ? 3
-                : width >= 340
-                    ? 2
-                    : 1;
         final double textScale = MediaQuery.textScalerOf(context).scale(1);
+        final int columns = _columns(width, textScale);
         return SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            // ارتفاع يكفي الدائرة والاسم والرواية والزرين، ويكبر
-            // مع خط النظام فلا يقص شيء.
-            mainAxisExtent: 415 + (textScale - 1).clamp(0, 1) * 270,
+            mainAxisSpacing: 18,
+            crossAxisSpacing: 14,
+            mainAxisExtent: _itemHeight(width, columns, textScale),
           ),
           itemCount: reciters.length,
           itemBuilder: (BuildContext context, int index) {
@@ -253,9 +271,12 @@ class _RecitersScreenState extends State<RecitersScreen> {
             return ReciterCard(
               reciter: reciter,
               favorite: _favorites.contains(reciter.id),
-              actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
-              onOpen: () =>
-                  teacher ? _openTeacher(reciter) : _openReciter(reciter),
+              actionLabel: reciter.group == ReciterGroup.teacher
+                  ? 'تعلّم معه'
+                  : 'افتح صفحته',
+              onOpen: () => reciter.group == ReciterGroup.teacher
+                  ? _openTeacher(reciter)
+                  : _openReciter(reciter),
               onToggleFavorite: () => _toggleFavorite(reciter),
             );
           },
@@ -510,8 +531,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
     required List<Reciter> favorites,
     required List<Reciter> complete,
   }) {
-    Widget section(String title, String subtitle, List<Reciter> reciters,
-        {required bool teacher}) {
+    Widget section(String title, List<Reciter> reciters) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverMainAxisGroup(
@@ -520,7 +540,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1180),
-                  child: SectionTitle(title: title, subtitle: subtitle),
+                  child: SectionTitle(title: title),
                 ),
               ),
             ),
@@ -532,7 +552,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                 ),
               ),
             ),
-            _gridSliver(reciters, teacher: teacher),
+            _gridSliver(reciters),
           ],
         ),
       );
@@ -542,42 +562,31 @@ class _RecitersScreenState extends State<RecitersScreen> {
       _ReciterFilter.learn => [
           section(
             'تعلّم التلاوة آية آية',
-            'المشايخ الثلاثة فقط، مصحف كل واحد كامل 114 سورة مقطعاً آية آية. '
-                'اختر شيخاً فتظهر الآيات من الأسفل.',
             teachers,
-            teacher: true,
           ),
         ],
       _ReciterFilter.sudanese => [
           section(
             'قراء السودان',
-            'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
             sudanese,
-            teacher: false,
           ),
         ],
       _ReciterFilter.general => [
           section(
             'قراء العالم',
-            'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
             general,
-            teacher: false,
           ),
         ],
       _ReciterFilter.favorites => [
           section(
             'المفضلون',
-            'من فضّلتهم بنجمتك، محفوظون على هاتفك.',
             favorites,
-            teacher: false,
           ),
         ],
       _ReciterFilter.complete => [
           section(
             'مصحف كامل',
-            'من وثّق لهم مصدرهم مصحفاً كاملاً 114 سورة.',
             complete,
-            teacher: false,
           ),
         ],
       // عند البحث يخفى القسم الخالي فلا يدفع النتائج أسفل
@@ -586,23 +595,17 @@ class _RecitersScreenState extends State<RecitersScreen> {
           if (sudanese.isNotEmpty || _query.trim().isEmpty)
             section(
               'قراء السودان',
-              'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
               sudanese,
-              teacher: false,
             ),
           if (general.isNotEmpty || _query.trim().isEmpty)
             section(
               'قراء العالم',
-              'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
               general,
-              teacher: false,
             ),
           if (sudanese.isEmpty && general.isEmpty && _query.trim().isNotEmpty)
             section(
               'قراء العالم',
-              'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
               general,
-              teacher: false,
             ),
         ],
     };
