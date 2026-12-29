@@ -211,7 +211,7 @@ void main() {
     );
   });
 
-  test('آية بآية وقيد الجمع يعلنان بصدق ولا يشغّلان شيئاً', () async {
+  test('آية بآية بلا مقطع حي يعلن بصدق ولا يشغّل شيئاً', () async {
     await gateway.play(
       const AudioTrackRequest(
         reciterId: 'teacher-mohamed-othman-haj-ali',
