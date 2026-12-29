@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
@@ -7,7 +6,6 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
-import 'package:hamish_almushaf/features/reciters/qurancom_reciters.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_card.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_sheet.dart';
@@ -42,20 +40,12 @@ class _RecitersScreenState extends State<RecitersScreen> {
   final Set<String> _favorites = <String>{};
   late final ReciterAudioGateway _gateway;
   CoreReciterAudioGateway? _ownedGateway;
-  List<Reciter> _quranCom = const <Reciter>[];
 
   @override
   void initState() {
     super.initState();
     _gateway =
         widget.audioGateway ?? (_ownedGateway = CoreReciterAudioGateway());
-    unawaited(
-      loadQuranComReciters().then((List<Reciter> reciters) {
-        if (mounted) {
-          setState(() => _quranCom = reciters);
-        }
-      }),
-    );
   }
 
   @override
@@ -159,7 +149,6 @@ class _RecitersScreenState extends State<RecitersScreen> {
     final teachers = kTeachers.where(_matches).toList();
     final sudanese = kSudaneseReciters.where(_matches).toList();
     final general = kGeneralReciters.where(_matches).toList();
-    final quranCom = _quranCom.where(_matches).toList();
 
     return Column(
       children: [
@@ -266,7 +255,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          'وجدنا ${teachers.length + sudanese.length + general.length + quranCom.length} '
+                          'وجدنا ${teachers.length + sudanese.length + general.length} '
                           'قارئاً بهذا البحث.',
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
@@ -338,26 +327,6 @@ class _RecitersScreenState extends State<RecitersScreen> {
                             'الأساسيون الثمانية، وعفيف محمد تاج من إثيوبيا.',
                       ),
                       _grid(general, teacher: false),
-                      const SectionTitle(
-                        title: 'قراء Quran.com',
-                        subtitle: 'أصواتهم وصورهم من Quran.com. '
-                            'الاستماع مباشرة، والتنزيل ينتظر إذن صاحب الحق.',
-                      ),
-                      if (quranCom.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'جارٍ تجهيز قراء Quran.com، لحظة هادئة…',
-                            style: TextStyle(
-                              fontFamily: 'IBMPlexSansArabic',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.goldDark,
-                            ),
-                          ),
-                        )
-                      else
-                        _grid(quranCom, teacher: false),
                     ],
                   ],
                 ),
