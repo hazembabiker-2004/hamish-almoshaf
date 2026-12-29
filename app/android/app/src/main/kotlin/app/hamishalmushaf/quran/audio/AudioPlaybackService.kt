@@ -214,12 +214,18 @@ internal class AudioPlaybackService : Service() {
                 .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, artwork)
                 .build(),
         )
-        val state = when (AudioEngine.currentStatus) {
-            AudioEngine.STATUS_PLAYING -> PlaybackState.STATE_PLAYING
-            AudioEngine.STATUS_LOADING -> PlaybackState.STATE_BUFFERING
-            AudioEngine.STATUS_PAUSED -> PlaybackState.STATE_PAUSED
-            AudioEngine.STATUS_COMPLETED -> PlaybackState.STATE_STOPPED
-            AudioEngine.STATUS_ERROR -> PlaybackState.STATE_ERROR
+        val state = when {
+            AudioEngine.isBuffering -> PlaybackState.STATE_BUFFERING
+            AudioEngine.currentStatus == AudioEngine.STATUS_PLAYING ->
+                PlaybackState.STATE_PLAYING
+            AudioEngine.currentStatus == AudioEngine.STATUS_LOADING ->
+                PlaybackState.STATE_BUFFERING
+            AudioEngine.currentStatus == AudioEngine.STATUS_PAUSED ->
+                PlaybackState.STATE_PAUSED
+            AudioEngine.currentStatus == AudioEngine.STATUS_COMPLETED ->
+                PlaybackState.STATE_STOPPED
+            AudioEngine.currentStatus == AudioEngine.STATUS_ERROR ->
+                PlaybackState.STATE_ERROR
             else -> PlaybackState.STATE_STOPPED
         }
         val actions = PlaybackState.ACTION_PLAY or
@@ -297,7 +303,7 @@ internal class AudioPlaybackService : Service() {
                 duration.coerceAtLeast(0),
                 position.coerceIn(0, duration.coerceAtLeast(0)),
                 AudioEngine.currentStatus == AudioEngine.STATUS_LOADING ||
-                    duration <= 0,
+                    AudioEngine.isBuffering || duration <= 0,
             )
             .setContentIntent(openAppIntent(this))
             .setDeleteIntent(serviceIntent(ACTION_CLOSE, REQUEST_CLOSE))
