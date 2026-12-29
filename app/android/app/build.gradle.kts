@@ -143,18 +143,18 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
             } else {
                 signingConfigs.getByName("debug")
             }
-            // 0.1.3 تشخيصية آمنة بعد انهيار إقلاع 0.1.2 على جهاز
-            // حازم (ثبتت ولم تفتح): R8 وتقليص الموارد معطّلان
-            // عمداً في هذا الإصدار. آخر نسخة فتحت على الجهاز كانت
-            // يدوية بلا R8 بنمط Gradle الكامل وبلا Firebase، وفحص
-            // APK ‏0.1.2 المنشور أثبت سلامة المانيفست والمكتبات
-            // ومحاذاة 16KB وdex بنيوياً، فالعزل هنا يزيل الطبقات
-            // غير المختبرة على الجهاز دفعة واحدة حتى يثبت الفتح،
-            // ثم يعاد تفعيل R8 وحده في إصدار تالٍ ويختبر على
-            // الجهاز قبل عودة Firebase. قواعد proguard-rules.pro
-            // باقية كما هي لذلك اليوم، ولا ميزة حذفت.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // 0.1.6 إعادة R8 وحده بأمر حازم بعد نجاح 0.1.5 على
+            // جهازه سامسونج بالفيديو (القراء والسور والتشغيل
+            // بالخلفية وإشعار التحكم تعمل): R8 وتقليص الموارد
+            // مفعّلان من جديد، وFirebase يبقى خارج الحزمة تماماً
+            // كما في 0.1.5 حتى يثبت R8 على الجهاز، ثم Firebase
+            // وحده في إصدار لاحق بقرار بعد اختباره. قواعد
+            // proguard-rules.pro كما هي (بلا تعمية أسماء، إبقاء
+            // Flutter وJNI والمكونات المناداة بالاسم)، ولا ميزة
+            // حذفت؛ R8 يزيل فقط كود مكتبات وموارد لا يصل إليها
+            // أي مسار في التطبيق.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
