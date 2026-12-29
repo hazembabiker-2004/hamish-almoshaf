@@ -3,8 +3,9 @@
 /// Android. بلا Firebase وبلا Supabase وبلا أي خادم.
 ///
 /// قاعدتا صدق تحكمانها:
-/// - إذن الإشعارات يطلب عند تفعيل المستخدم فقط
-///   ([applySettings] بفئة مفعلة)، ولا يطلب أبداً عند فتح
+/// - إذن الإشعارات يطلب عند فعل صريح من المستخدم فقط:
+///   تفعيله فئة ([applySettings] بفئة مفعلة) أو ضغطه زر
+///   تجربة ليرى الإشعار الآن، ولا يطلب أبداً عند فتح
 ///   التطبيق أو تجديد الأفق ([refresh]).
 /// - غياب إذن المنبهات الدقيقة لا يخفى: حصيلة الجدولة تقول
 ///   كم إشعاراً غير دقيق قد يتأخر، لتعرضه الواجهة للمستخدم.
@@ -14,6 +15,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
+import 'package:hamish_almushaf/core/calendar/islamic_occasions.dart'
+    show IslamicOccasion, nextOccasion;
 import 'package:hamish_almushaf/core/data/adhkar/adhkar_repository.dart';
 import 'package:hamish_almushaf/core/data/adhkar/dhikr.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
@@ -156,12 +159,53 @@ final class NotificationsService {
   Future<bool> openNotificationSettings() =>
       _platform.openNotificationSettings();
 
-  /// إشعار تجريبي فوري لفئة، لزر «تجربة» في الإعدادات؛
-  /// false بصدق إن كان الإذن مرفوضاً فلم يعرض شيء.
-  Future<bool> showTest(NotificationCategory category) async {
+  /// يطلب إذن الإشعارات إن لم يكن ممنوحاً، لزر تجربة ضغطه
+  /// المستخدم بنفسه ليرى الإشعار الآن؛ هذه لحظة طلب صريحة
+  /// كتفعيل فئة، ولا تستدعى عند فتح التطبيق أو التجديد.
+  Future<bool> _ensurePermissionForTest() async {
+    if ((await _platform.permissionStatus()).notificationsGranted) {
+      return true;
+    }
+    await _platform.requestNotificationPermission();
+    return (await _platform.permissionStatus()).notificationsGranted;
+  }
+
+  /// إشعار تجريبي فوري لفئة، لزر «تجربة» في الإعدادات،
+  /// بالمحتوى الغني الحقيقي نفسه الذي سيصل مجدولاً: عنوانه
+  /// ونصه الكامل وسطر بياناته وأزراره وقناته، فما يراه
+  /// المستخدم في التجربة هو ما سيراه عند الظهور فعلاً.
+  /// [cityNameAr] مدينة المواقيت المختارة لعينة المواقيت
+  /// ورمضان. false بصدق إن رفض الإذن أو حظر النظام القناة
+  /// فلم يعرض شيء.
+  Future<bool> showTest(
+    NotificationCategory category, {
+    String? cityNameAr,
+  }) async {
+    if (!await _ensurePermissionForTest()) {
+      return false;
+    }
     final DateTime now = _clock();
+    if (category == NotificationCategory.occasions) {
+      final IslamicOccasion occasion = nextOccasion(now);
+      return _platform.showNow(ScheduledNotificationItem(
+        id: 900000 + category.index,
+        category: category,
+        title: occasion.nameAr,
+        body: '${occasion.descriptionAr}\n'
+            '${occasion.countdownAr(now)}، '
+            '${occasion.hijriDate.formatAr()}',
+        triggerAt: now,
+        subText: 'المناسبات والتحديثات · '
+            '${occasion.hijriDate.formatAr(withWeekday: false)}',
+        snoozeMinutes: 15,
+      ));
+    }
     final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
         await _richContent(now);
+    // عينة الغد بوقت الآن: خطة اليوم بوقت الآن يحذفها
+    // المخطط كلها لأن وقتها فات أو ساوى الآن، فكانت التجربة
+    // تعرض نصاً عاماً بلا بيانات ولا أزرار. أفق يومين يبقي
+    // عينة الغد الغنية وحدها لتعرض الآن بمعرف التجربة.
     final List<ScheduledNotificationItem> sample = NotificationPlanner.plan(
       settings: NotificationSettings(
         prayerEnabled: category == NotificationCategory.prayer,
@@ -172,7 +216,7 @@ final class NotificationsService {
         eveningAdhkarTime: DayTime(now.hour, now.minute),
         wirdTime: DayTime(now.hour, now.minute),
       ),
-      now: now.subtract(const Duration(days: 1)),
+      now: now,
       prayerInstantsForDay: (DateTime day) => <PrayerKind, DateTime>{
         for (final PrayerKind prayer in PrayerKind.values)
           prayer: DateTime(day.year, day.month, day.day, now.hour, now.minute),
@@ -180,26 +224,41 @@ final class NotificationsService {
       ramadanDayForDay: (DateTime day) => 1,
       dhikrForSlot: rich.dhikr,
       ayahForDay: rich.ayah,
-      horizonDays: 1,
+      cityNameAr: cityNameAr,
+      horizonDays: 2,
     );
-    final ScheduledNotificationItem item = sample.isEmpty
+    // عينة ممثلة ثابتة لكل فئة، لا أول الخطة بترتيب قد
+    // يتبدل عند تساوي الأوقات: فجر المواقيت، وأذكار
+    // الصباح، و«حان الإفطار» عند المغرب لا تنبيه قبله.
+    bool representative(ScheduledNotificationItem item) => switch (category) {
+          NotificationCategory.prayer => item.title == 'حان وقت صلاة الفجر',
+          NotificationCategory.adhkar => item.title == 'أذكار الصباح',
+          NotificationCategory.ramadan => item.title == 'حان الإفطار',
+          _ => true,
+        };
+    final ScheduledNotificationItem? chosen = sample.isEmpty
+        ? null
+        : sample.firstWhere(representative, orElse: () => sample.first);
+    final ScheduledNotificationItem item = chosen == null
         ? ScheduledNotificationItem(
             id: 900000 + category.index,
             category: category,
             title: 'هامش المصحف',
             body: 'هكذا سيصلك تنبيه ${category.nameAr}',
             triggerAt: now,
+            subText: category.nameAr,
+            snoozeMinutes: 15,
           )
         : ScheduledNotificationItem(
             id: 900000 + category.index,
             category: category,
-            title: sample.first.title,
-            body: sample.first.body,
+            title: chosen.title,
+            body: chosen.body,
             triggerAt: now,
-            subText: sample.first.subText,
-            section: sample.first.section,
-            listenSection: sample.first.listenSection,
-            snoozeMinutes: sample.first.snoozeMinutes,
+            subText: chosen.subText,
+            section: chosen.section,
+            listenSection: chosen.listenSection,
+            snoozeMinutes: chosen.snoozeMinutes,
           );
     return _platform.showNow(item);
   }
@@ -208,6 +267,9 @@ final class NotificationsService {
   /// ثابت واحد: إعادته تعدّل المعروض نفسه ولا تكدّس نسخاً.
   /// false بصدق إن كان إذن الإشعارات مرفوضاً.
   Future<bool> showDhikrNow() async {
+    if (!await _ensurePermissionForTest()) {
+      return false;
+    }
     final DateTime now = _clock();
     final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
         await _richContent(now);
@@ -224,7 +286,7 @@ final class NotificationsService {
       subText: dhikr == null
           ? 'حصن المسلم'
           : '${dhikr.source}'
-              '${dhikr.repeat > 1 ? ' · يكرر ${dhikr.repeat} مرات' : ''}',
+              '${dhikr.repeat > 1 ? ' · يكرر ${arabicIndicDigits(dhikr.repeat)} مرات' : ''}',
       section: 'adhkar',
       listenSection: 'adhkar',
       snoozeMinutes: 15,
@@ -234,6 +296,9 @@ final class NotificationsService {
   /// إشعار آية فوري الآن بآية كاملة من المصحف بسورةها ورقمها،
   /// بمعرف ثابت واحد يعدّل المعروض عند الإعادة.
   Future<bool> showAyahNow() async {
+    if (!await _ensurePermissionForTest()) {
+      return false;
+    }
     final DateTime now = _clock();
     final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
         await _richContent(now);
@@ -246,11 +311,11 @@ final class NotificationsService {
       body: ayah == null
           ? 'آية من كتاب الله ترافق صباحك'
           : '${ayah.text} ﴿سورة ${ayah.surahNameAr}، '
-              'الآية ${ayah.ayahNo}﴾',
+              'الآية ${arabicIndicDigits(ayah.ayahNo)}﴾',
       triggerAt: now,
       subText: ayah == null
           ? 'المصحف'
-          : 'سورة ${ayah.surahNameAr} · الآية ${ayah.ayahNo}',
+          : 'سورة ${ayah.surahNameAr} · الآية ${arabicIndicDigits(ayah.ayahNo)}',
       section: 'mushaf',
       listenSection: 'reciters',
       snoozeMinutes: 15,
@@ -378,18 +443,33 @@ final class NotificationsService {
     // مزامنة فورية: كل مجدول قديم لم يعد في الخطة الجديدة
     // (فئة أغلقت، وقت تغير، أفق تقدم) يحذف الآن، وما بقي
     // بمعرفه نفسه يستبدل نصه ووقته عند الجدولة فلا تكرار
-    // ولا بقايا من إعداد سابق.
+    // ولا بقايا من إعداد سابق. استثناء واحد: إشعار ضغط
+    // المستخدم «ذكر لاحقاً» عليه وما زال ينتظر وقته المؤجل
+    // يبقى كما هو، ولا يلغى ولا يستبدل بموعد الخطة الذي
+    // يحمل معرفه نفسه، وإلا ضاع التأجيل عند فتح التطبيق.
+    // إغلاق فئته أعلاه يلغيه معها كما ينتظر المستخدم.
+    final List<ScheduledNotificationItem> oldItems =
+        await _platform.scheduled();
+    final Set<int> preservedIds = <int>{
+      for (final ScheduledNotificationItem old in oldItems)
+        if (old.snoozed && old.triggerAt.isAfter(now)) old.id,
+    };
     final Set<int> planIds = <int>{
       for (final ScheduledNotificationItem item in plan) item.id,
     };
     final List<int> staleIds = <int>[
-      for (final ScheduledNotificationItem old in await _platform.scheduled())
-        if (!planIds.contains(old.id)) old.id,
+      for (final ScheduledNotificationItem old in oldItems)
+        if (!planIds.contains(old.id) && !preservedIds.contains(old.id)) old.id,
     ];
     if (staleIds.isNotEmpty) {
       await _platform.cancel(staleIds);
     }
-    final ScheduleResult result = await _platform.schedule(plan);
+    final ScheduleResult result = await _platform.schedule(
+      <ScheduledNotificationItem>[
+        for (final ScheduledNotificationItem item in plan)
+          if (!preservedIds.contains(item.id)) item,
+      ],
+    );
     return NotificationsApplyResult(
       settings: settings,
       permissionStatus: status,
