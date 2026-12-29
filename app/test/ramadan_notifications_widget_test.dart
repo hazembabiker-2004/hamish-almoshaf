@@ -13,10 +13,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart';
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
+import 'package:hamish_almushaf/core/push/push_service.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan.dart';
 import 'package:hamish_almushaf/features/settings/widgets/notifications_section.dart';
@@ -57,6 +59,8 @@ final class _FakePlatform implements NotificationsPlatform {
       <ScheduledNotificationItem>[];
   final List<NotificationCategory> cancelledCategories =
       <NotificationCategory>[];
+  final List<ScheduledNotificationItem> shownNow =
+      <ScheduledNotificationItem>[];
 
   @override
   Future<NotificationPermissionStatus> permissionStatus() async {
@@ -124,7 +128,10 @@ final class _FakePlatform implements NotificationsPlatform {
       List<ScheduledNotificationItem>.unmodifiable(scheduledItems);
 
   @override
-  Future<bool> showNow(ScheduledNotificationItem item) async => granted;
+  Future<bool> showNow(ScheduledNotificationItem item) async {
+    shownNow.add(item);
+    return granted;
+  }
 }
 
 List<ScheduledNotificationItem> _ramadanOnly(
@@ -674,6 +681,107 @@ void main() {
       expect(
         find.text('تجربة تنبيه رمضان: الإفطار والإمساك'),
         findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('أزرار تجربة الفئات السبع كلها تعرض بقنواتها',
+        (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'hamish_notifications_settings_v1': jsonEncode(
+          const NotificationSettings(
+            prayerEnabled: true,
+            adhkarEnabled: true,
+            wirdEnabled: true,
+            ramadanEnabled: true,
+            dailyDhikrEnabled: true,
+            dailyAyahEnabled: true,
+          ).toJson(),
+        ),
+        'push_enabled': true,
+      });
+      const MethodChannel pushChannel =
+          MethodChannel('app.hamishalmushaf.quran/push');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pushChannel, (MethodCall call) async {
+        return call.method == 'state' ? 'ready' : true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(pushChannel, null);
+      });
+      final _FakePlatform platform = _FakePlatform();
+      await pump(
+        tester,
+        NotificationsSection(
+          service: NotificationsService(
+            platform: platform,
+            clock: () => DateTime(2026, 12, 28, 12, 34, 56),
+          ),
+          pushService: PushService(
+            channel: pushChannel,
+            notifications: platform,
+          ),
+          citiesRepository: CitiesRepository(
+            loader: (String path) async => jsonEncode(<String, Object?>{
+              'cities': <Map<String, Object?>>[
+                <String, Object?>{
+                  'nameAr': 'الخرطوم',
+                  'countryAr': 'السودان',
+                  'lat': 15.5007,
+                  'lng': 32.5599,
+                  'utcOffset': 2,
+                },
+              ],
+            }),
+          ),
+        ),
+        size: const Size(390, 2600),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      for (final String label in <String>[
+        'تجربة تنبيه مواقيت الصلاة',
+        'تجربة تنبيه الأذكار',
+        'تجربة تنبيه ذكر اليوم',
+        'تجربة تنبيه الورد اليومي',
+        'تجربة تنبيه آية اليوم',
+        'تجربة تنبيه رمضان: الإفطار والإمساك',
+        'تجربة تنبيه المناسبات والتحديثات',
+      ]) {
+        final Finder button = find.text(label);
+        expect(button, findsOneWidget, reason: label);
+        await tester.ensureVisible(button);
+        await tester.pump();
+        // المحتوى الغني يحمل من أصول حقيقية، فينتظر بزمن
+        // حقيقي لا بزمن اختبار الواجهة الوهمي.
+        await tester.runAsync(() async {
+          await tester.tap(button);
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+        });
+        await tester.pump();
+      }
+      expect(
+        platform.shownNow
+            .map((ScheduledNotificationItem item) => item.id)
+            .toList(),
+        <int>[900000, 900001, 910001, 900002, 910002, 900003, 900004],
+      );
+      expect(
+        platform.shownNow
+            .map(
+              (ScheduledNotificationItem item) =>
+                  item.toChannelMap()['channel'],
+            )
+            .toList(),
+        <Object?>[
+          'hamish_prayer',
+          'hamish_adhkar_v2',
+          'hamish_adhkar_v2',
+          'hamish_wird_v2',
+          'hamish_wird_v2',
+          'hamish_ramadan',
+          'hamish_occasions_v2',
+        ],
       );
       expect(tester.takeException(), isNull);
     });
