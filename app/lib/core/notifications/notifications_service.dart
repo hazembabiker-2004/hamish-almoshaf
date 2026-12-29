@@ -14,7 +14,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
+import 'package:hamish_almushaf/core/data/adhkar/adhkar_repository.dart';
+import 'package:hamish_almushaf/core/data/adhkar/dhikr.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer.dart';
+import 'package:hamish_almushaf/core/data/quran_repository.dart';
+import 'package:hamish_almushaf/core/data/wird_models.dart' show kTotalAyahs;
 import 'package:hamish_almushaf/core/notifications/notification_models.dart';
 import 'package:hamish_almushaf/core/notifications/notification_planner.dart';
 import 'package:hamish_almushaf/core/notifications/notifications_platform.dart';
@@ -43,13 +48,19 @@ final class NotificationsService {
   NotificationsService({
     NotificationsPlatform? platform,
     DateTime Function()? clock,
+    AdhkarRepository? adhkarRepository,
+    QuranRepository? quranRepository,
   })  : _platform = platform ?? MethodChannelNotificationsPlatform(),
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _adhkarRepository = adhkarRepository ?? AdhkarRepository(),
+        _quranRepository = quranRepository ?? SqliteQuranRepository.app();
 
   static const String _settingsKey = 'hamish_notifications_settings_v1';
 
   final NotificationsPlatform _platform;
   final DateTime Function() _clock;
+  final AdhkarRepository _adhkarRepository;
+  final QuranRepository _quranRepository;
 
   /// الإعدادات المحفوظة، أو الافتراضية المغلقة كلها إن لا شيء
   /// أو فسد المحفوظ؛ لا يرمى خطأ في وجه المستخدم لفساد تخزين.
@@ -147,14 +158,128 @@ final class NotificationsService {
 
   /// إشعار تجريبي فوري لفئة، لزر «تجربة» في الإعدادات؛
   /// false بصدق إن كان الإذن مرفوضاً فلم يعرض شيء.
-  Future<bool> showTest(NotificationCategory category) {
-    return _platform.showNow(ScheduledNotificationItem(
-      id: 900000 + category.index,
-      category: category,
-      title: 'هامش المصحف',
-      body: 'هكذا سيصلك تنبيه ${category.nameAr}',
-      triggerAt: _clock(),
-    ));
+  Future<bool> showTest(NotificationCategory category) async {
+    final DateTime now = _clock();
+    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
+        await _richContent(now);
+    final List<ScheduledNotificationItem> sample = NotificationPlanner.plan(
+      settings: NotificationSettings(
+        prayerEnabled: category == NotificationCategory.prayer,
+        adhkarEnabled: category == NotificationCategory.adhkar,
+        wirdEnabled: category == NotificationCategory.wird,
+        ramadanEnabled: category == NotificationCategory.ramadan,
+        morningAdhkarTime: DayTime(now.hour, now.minute),
+        eveningAdhkarTime: DayTime(now.hour, now.minute),
+        wirdTime: DayTime(now.hour, now.minute),
+      ),
+      now: now.subtract(const Duration(days: 1)),
+      prayerInstantsForDay: (DateTime day) => <PrayerKind, DateTime>{
+        for (final PrayerKind prayer in PrayerKind.values)
+          prayer: DateTime(day.year, day.month, day.day, now.hour, now.minute),
+      },
+      ramadanDayForDay: (DateTime day) => 1,
+      dhikrForSlot: rich.dhikr,
+      ayahForDay: rich.ayah,
+      horizonDays: 1,
+    );
+    final ScheduledNotificationItem item = sample.isEmpty
+        ? ScheduledNotificationItem(
+            id: 900000 + category.index,
+            category: category,
+            title: 'هامش المصحف',
+            body: 'هكذا سيصلك تنبيه ${category.nameAr}',
+            triggerAt: now,
+          )
+        : ScheduledNotificationItem(
+            id: 900000 + category.index,
+            category: category,
+            title: sample.first.title,
+            body: sample.first.body,
+            triggerAt: now,
+            subText: sample.first.subText,
+            section: sample.first.section,
+            listenSection: sample.first.listenSection,
+            snoozeMinutes: sample.first.snoozeMinutes,
+          );
+    return _platform.showNow(item);
+  }
+
+  /// محتوى الإشعار الغني الحقيقي: ذكر كامل من حصن المسلم
+  /// يتناوب كل يوم، وآية كاملة من المصحف بسورةها ورقمها.
+  /// أي تعذر في التحميل يعيد منتقيات فارغة فيستعمل المخطط
+  /// نصه العام، ولا يكسر جدولة الإشعارات أبداً.
+  Future<({DhikrForSlot dhikr, AyahForDay ayah})> _richContent(
+    DateTime now,
+  ) async {
+    List<Dhikr> morning = const <Dhikr>[];
+    List<Dhikr> evening = const <Dhikr>[];
+    List<Dhikr> afterPrayer = const <Dhikr>[];
+    try {
+      morning = await _adhkarRepository.byCategory(AdhkarCategory.morning);
+      evening = await _adhkarRepository.byCategory(AdhkarCategory.evening);
+      afterPrayer =
+          await _adhkarRepository.byCategory(AdhkarCategory.afterPrayer);
+    } on Object {
+      // بلا أذكار محملة يبقى النص العام؛ الجدولة لا تنكسر.
+    }
+    final Map<int, ({String text, String surahNameAr, int ayahNo})> ayahs =
+        <int, ({String text, String surahNameAr, int ayahNo})>{};
+    try {
+      final List<Surah> surahs = await _quranRepository.surahs();
+      final Map<int, String> surahNames = <int, String>{
+        for (final Surah surah in surahs) surah.id: surah.nameAr,
+      };
+      for (int offset = 0;
+          offset < NotificationPlanner.defaultHorizonDays;
+          offset++) {
+        final DateTime day =
+            DateTime(now.year, now.month, now.day).add(Duration(days: offset));
+        final int seed = day.difference(DateTime(day.year)).inDays;
+        for (int attempt = 0; attempt < 8; attempt++) {
+          final int ayahId = (seed * 37 + attempt * 101) % kTotalAyahs + 1;
+          final Ayah ayah = await _quranRepository.ayahById(ayahId);
+          if (ayah.textUthmani.length <= 240) {
+            ayahs[offset] = (
+              text: ayah.textUthmani,
+              surahNameAr: surahNames[ayah.surahId] ?? '',
+              ayahNo: ayah.ayahNo,
+            );
+            break;
+          }
+        }
+      }
+    } on Object {
+      // بلا آية محملة يبقى نص الورد العام؛ الجدولة لا تنكسر.
+    }
+    ({String text, String source, int repeat})? pick(
+      List<Dhikr> list,
+      DateTime day,
+      int salt,
+    ) {
+      if (list.isEmpty) {
+        return null;
+      }
+      final int seed = day.difference(DateTime(day.year)).inDays + salt;
+      final Dhikr dhikr = list[seed % list.length];
+      return (text: dhikr.text, source: dhikr.source, repeat: dhikr.repeat);
+    }
+
+    return (
+      dhikr: (DateTime day, String slot) => switch (slot) {
+            'morning' => pick(morning, day, 0),
+            'evening' => pick(evening, day, 7),
+            _ => pick(
+                afterPrayer,
+                day,
+                int.tryParse(slot.replaceAll('afterPrayer', '')) ?? 0,
+              ),
+          },
+      ayah: (DateTime day) {
+        final int offset =
+            day.difference(DateTime(now.year, now.month, now.day)).inDays;
+        return ayahs[offset] ?? ayahs[0];
+      },
+    );
   }
 
   Future<NotificationsApplyResult> _reschedule(
@@ -170,9 +295,14 @@ final class NotificationsService {
         await _platform.cancelCategory(category);
       }
     }
+    final DateTime now = _clock();
+    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
+        await _richContent(now);
     final List<ScheduledNotificationItem> plan = NotificationPlanner.plan(
       settings: settings,
-      now: _clock(),
+      now: now,
+      dhikrForSlot: rich.dhikr,
+      ayahForDay: rich.ayah,
       prayerInstantsForDay: prayerInstantsForDay(
         city: city,
         method: method,
