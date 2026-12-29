@@ -21,6 +21,11 @@ data class ScheduledNotification(
     val section: String = "",
     val listenSection: String = "",
     val snoozeMinutes: Int = 0,
+    /**
+     * هل هو نتيجة ضغط «ذكر لاحقاً» على إشعار ظهر فعلاً؟
+     * يبقى كما هو عند تجديد Dart لأفق الجدولة.
+     */
+    val snoozed: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put(KEY_ID, id)
@@ -32,6 +37,7 @@ data class ScheduledNotification(
         .put(KEY_SECTION, section)
         .put(KEY_LISTEN_SECTION, listenSection)
         .put(KEY_SNOOZE_MINUTES, snoozeMinutes)
+        .put(KEY_SNOOZED, snoozed)
 
     companion object {
         private const val KEY_ID = "id"
@@ -43,16 +49,21 @@ data class ScheduledNotification(
         private const val KEY_SECTION = "section"
         private const val KEY_LISTEN_SECTION = "listenSection"
         private const val KEY_SNOOZE_MINUTES = "snoozeMinutes"
+        private const val KEY_SNOOZED = "snoozed"
 
         /** يحلل عنصراً من Dart أو من المخزن؛ null إن نقص أو فسد. */
         fun fromJson(json: JSONObject): ScheduledNotification? {
             val id = json.optInt(KEY_ID, Int.MIN_VALUE)
-            val channel = json.optString(KEY_CHANNEL)
+            // قناة قديمة منخفضة الظهور من مخزن سابق أو دفع
+            // مرسل بها تحول إلى قناة فئتها الحالية العالية.
+            val channel = NotificationChannels.normalize(
+                json.optString(KEY_CHANNEL),
+            )
             val title = json.optString(KEY_TITLE)
             val body = json.optString(KEY_BODY)
             val trigger = json.optLong(KEY_TRIGGER, 0L)
             if (id == Int.MIN_VALUE ||
-                channel !in NotificationChannels.ALL ||
+                channel == null ||
                 title.isBlank() ||
                 trigger <= 0L
             ) {
@@ -68,6 +79,7 @@ data class ScheduledNotification(
                 json.optString(KEY_SECTION),
                 json.optString(KEY_LISTEN_SECTION),
                 json.optInt(KEY_SNOOZE_MINUTES, 0),
+                json.optBoolean(KEY_SNOOZED, false),
             )
         }
     }
