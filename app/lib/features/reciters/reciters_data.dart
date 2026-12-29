@@ -31,7 +31,6 @@ enum ReciterAudioSource {
   islamWeb('IslamWeb'),
   assabile('Assabile'),
   ayahByAyahProject('مشروع تلاوات سودانية آية بآية'),
-  quranCom('Quran.com'),
   collecting('قيد الجمع');
 
   const ReciterAudioSource(this.label);
@@ -137,7 +136,7 @@ class Reciter {
   /// وإلا `null`.
   final AyahTeacher? ayahTeacher;
 
-  /// روابط سور صريحة موثقة لكل سورة كما في كتالوج Quran.com،
+  /// روابط سور صريحة موثقة لكل سورة من مصدرها،
   /// تتقدم قالب الرابط؛ `null` لمن يعمل بالقالب وحده.
   final Map<int, String>? explicitSurahUrls;
 
