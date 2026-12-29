@@ -17,7 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// (قبل الإفطار وعنده وقبل الإمساك وعنده) وأوقاتها ودقائق
 /// التذكير قبلها، تستعمل [NotificationsService]
 /// باختيار المواقيت المحفوظ نفسه. إذن الإشعارات يطلب عند تفعيل
-/// فئة فقط، لا عند فتح الإعدادات ولا عند تغيير وقت، وتحذيرا
+/// فئة أو ضغط زر تجربتها فقط، لا عند فتح الإعدادات ولا عند
+/// تغيير وقت، وتحذيرا
 /// رفض الإذن والمنبهات غير الدقيقة يعرضان بصدق مع طريقهما
 /// المباشر إلى إعدادات النظام بضغط المستخدم وحده.
 class NotificationsSection extends StatefulWidget {
@@ -230,6 +231,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                 'حاول مرة أخرى.';
       }
     });
+    await _reloadStatus();
   }
 
   Future<void> _pickTime(
@@ -250,9 +252,16 @@ class _NotificationsSectionState extends State<NotificationsSection>
   }
 
   Future<void> _showTest(NotificationCategory category) async {
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
     bool shown = false;
     try {
-      shown = await _service.showTest(category);
+      shown = await _service.showTest(
+        category,
+        cityNameAr: _choice?.city.nameAr,
+      );
     } on Object {
       shown = false;
     }
@@ -260,15 +269,23 @@ class _NotificationsSectionState extends State<NotificationsSection>
       return;
     }
     setState(() {
+      _busy = false;
       _note = shown
-          ? 'أرسلنا إشعار تجربة ${category.nameAr} الآن.'
-          : 'لم يعرض النظام إشعار التجربة؛ إذن الإشعارات غير ممنوح بعد.';
+          ? 'أرسلنا إشعار تجربة ${category.nameAr} الآن، '
+              'وهكذا سيظهر عند وصوله فعلاً.'
+          : 'لم يعرض النظام إشعار التجربة؛ تأكد من إذن '
+              'الإشعارات ومن أن قناة ${category.nameAr} غير '
+              'محظورة في إعدادات إشعارات التطبيق.';
     });
     await _reloadStatus();
   }
 
   /// تجربة فورية لذكر اليوم أو آية اليوم بمحتواهما الحقيقي.
   Future<void> _showDailyTest({required bool dhikr}) async {
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
     bool shown = false;
     try {
       shown =
@@ -280,9 +297,14 @@ class _NotificationsSectionState extends State<NotificationsSection>
       return;
     }
     setState(() {
+      _busy = false;
       _note = shown
-          ? 'أرسلنا إشعار تجربة ${dhikr ? 'ذكر اليوم' : 'آية اليوم'} الآن.'
-          : 'لم يعرض النظام إشعار التجربة؛ إذن الإشعارات غير ممنوح بعد.';
+          ? 'أرسلنا إشعار تجربة ${dhikr ? 'ذكر اليوم' : 'آية اليوم'} '
+              'الآن، وهكذا سيظهر عند وصوله فعلاً.'
+          : 'لم يعرض النظام إشعار التجربة؛ تأكد من إذن '
+              'الإشعارات ومن أن قناة '
+              '${dhikr ? 'الأذكار' : 'الورد اليومي'} غير محظورة '
+              'في إعدادات إشعارات التطبيق.';
     });
     await _reloadStatus();
   }
@@ -545,8 +567,10 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       enabled: _pushEnabled,
                       onChanged: _pushState == PushState.ready
                           ? (bool value) => unawaited(_applyPush(value))
-                          : (bool value) {},
+                          : null,
                     ),
+                    if (_pushState == PushState.ready && _pushEnabled)
+                      _testButton(NotificationCategory.occasions),
                     ..._warnings(settings),
                     if (_note != null) ...<Widget>[
                       const SizedBox(height: 12),
@@ -618,7 +642,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
 
   List<Widget> _warnings(NotificationSettings settings) {
     final NotificationPermissionStatus? status = _status;
-    if (!settings.anyEnabled || status == null) {
+    if ((!settings.anyEnabled && !_pushEnabled) || status == null) {
       return const <Widget>[];
     }
     final List<Widget> warnings = <Widget>[];
@@ -654,7 +678,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
       ]);
     }
     final int inexact = _scheduleResult?.inexact ?? 0;
-    if (!status.exactAlarmsAllowed || inexact > 0) {
+    if (settings.anyEnabled && (!status.exactAlarmsAllowed || inexact > 0)) {
       warnings.addAll(<Widget>[
         const SizedBox(height: 12),
         Text(
@@ -697,7 +721,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
     required String title,
     required String explanation,
     required bool enabled,
-    required ValueChanged<bool> onChanged,
+    required ValueChanged<bool>? onChanged,
   }) {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
