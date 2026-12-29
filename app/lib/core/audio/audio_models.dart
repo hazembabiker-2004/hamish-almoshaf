@@ -206,6 +206,7 @@ final class PlayerSnapshot {
     this.queueIndex = -1,
     this.queueLength = 0,
     this.bufferedPosition = Duration.zero,
+    this.buffering = false,
   });
 
   /// الحالة الابتدائية قبل أي تشغيل.
@@ -250,6 +251,12 @@ final class PlayerSnapshot {
   /// آخر موضع وصلته بيانات التحميل إن أعلنه الأصلي.
   final Duration bufferedPosition;
 
+  /// الصوت في حالة تشغيل لكن بياناته توقفت مؤقتاً عند الأصلي؛
+  /// الموضع لا يتقدم فعلاً، فلا تستكمله المتابعة ولا يسبق
+  /// التظليل الصوت. الحالة تبقى [PlaybackStatus.playing] لأن
+  /// نية المستخدم والتحكم لم يتغيرا.
+  final bool buffering;
+
   /// نسبة التقدم 0..1، وصفر إن لم تعرف المدة بعد.
   double get progress {
     if (duration <= Duration.zero) {
@@ -262,7 +269,7 @@ final class PlayerSnapshot {
   /// هل الصوت يعمل الآن؟
   bool get isPlaying => status == PlaybackStatus.playing;
 
-  bool get isBuffering => status == PlaybackStatus.loading;
+  bool get isBuffering => buffering || status == PlaybackStatus.loading;
 
   Duration get remaining =>
       duration > position ? duration - position : Duration.zero;
