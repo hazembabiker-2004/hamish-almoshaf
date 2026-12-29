@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/prayer/precise_location.dart';
@@ -32,7 +33,10 @@ Future<QiblaSheetAction?> showQiblaSheet(
     barrierDismissible: true,
     barrierLabel: 'إغلاق ورقة القبلة',
     barrierColor: Colors.black.withValues(alpha: 0.45),
-    transitionDuration: const Duration(milliseconds: 560),
+    transitionDuration: HamishMotion.durationFor(
+      context,
+      HamishMotion.sheet,
+    ),
     pageBuilder: (context, animation, secondaryAnimation) {
       return Align(
         alignment: Alignment.bottomCenter,
@@ -47,8 +51,8 @@ Future<QiblaSheetAction?> showQiblaSheet(
     transitionBuilder: (context, animation, secondaryAnimation, child) {
       final Animation<double> curved = CurvedAnimation(
         parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
+        curve: HamishMotion.curve,
+        reverseCurve: HamishMotion.reverseCurve,
       );
       return SlideTransition(
         position: Tween<Offset>(
@@ -86,17 +90,17 @@ class QiblaSheet extends StatefulWidget {
 class _QiblaSheetState extends State<QiblaSheet> {
   late City _city = widget.city;
   late bool _usingPrecise = widget.usingPreciseLocation;
-  StreamSubscription<double>? _headingSubscription;
+  StreamSubscription<HeadingReading>? _headingSubscription;
   double? _heading;
+  bool _needsCalibration = false;
+  bool _sensorUnavailable = false;
   bool _wasAligned = false;
   bool _busy = false;
   String? _note;
   PreciseLocationStatus? _lastStatus;
 
   double get _degrees => qiblaDegreesFor(_city);
-  bool get _aligned =>
-      _heading != null &&
-      isFacingQibla(headingDegrees: _heading!, qiblaDegrees: _degrees);
+  bool get _aligned => _wasAligned;
 
   @override
   void initState() {
@@ -110,25 +114,35 @@ class _QiblaSheetState extends State<QiblaSheet> {
     _headingSubscription = widget.locationService
         .headingStream(latitude: _city.latitude, longitude: _city.longitude)
         .listen(
-      (double heading) {
+      (HeadingReading reading) {
         if (!mounted) {
           return;
         }
-        final bool aligned = isFacingQibla(
-          headingDegrees: heading,
+        final bool aligned = alignedWithHysteresis(
+          wasAligned: _wasAligned,
+          headingDegrees: reading.degrees,
           qiblaDegrees: _degrees,
         );
         if (aligned && !_wasAligned) {
           unawaited(HapticFeedback.lightImpact());
         }
         _wasAligned = aligned;
-        setState(() => _heading = heading);
+        setState(() {
+          _heading = reading.degrees;
+          _needsCalibration = reading.needsCalibration;
+          _sensorUnavailable = false;
+        });
       },
       onError: (Object _) {
         // لا حساس على هذا الهاتف: تبقى البوصلة ثابتة الشمال
-        // والإرشاد مكتوباً بصدق.
+        // والإرشاد مكتوباً بصدق، ولا ادعاء أنها حية.
         if (mounted) {
-          setState(() => _heading = null);
+          setState(() {
+            _heading = null;
+            _needsCalibration = false;
+            _sensorUnavailable = true;
+            _wasAligned = false;
+          });
         }
       },
     );
@@ -196,17 +210,39 @@ class _QiblaSheetState extends State<QiblaSheet> {
 
   String get _statusLine {
     if (_heading == null) {
-      return 'الشمال في أعلى البوصلة؛ در '
-          '${_degrees.round()} درجة باتجاه عقارب الساعة منه '
-          'نحو ${qiblaDirectionName(_degrees)}.';
+      final String lead = _sensorUnavailable
+          ? 'لا حساس اتجاه على هذا الهاتف، فالبوصلة ثابتة؛ '
+          : 'الشمال في أعلى البوصلة؛ ';
+      return '$leadدر ${_degrees.round()} درجة باتجاه '
+          'عقارب الساعة منه نحو ${qiblaDirectionName(_degrees)}.';
     }
     if (_aligned) {
       return 'أنت تستقبل القبلة الآن، تقبل الله.';
     }
-    final double delta = shortestAngleDelta(_heading!, _degrees);
+    final double delta = qiblaRelativeDegrees(
+      headingDegrees: _heading!,
+      qiblaDegrees: _degrees,
+    );
     return delta > 0
-        ? 'در هاتفك يميناً ببطء حتى يصعد سهم الكعبة إلى المؤشر.'
-        : 'در هاتفك يساراً ببطء حتى يصعد سهم الكعبة إلى المؤشر.';
+        ? 'در هاتفك يميناً ببطء حتى يستقيم وجه الكعبة أمامك.'
+        : 'در هاتفك يساراً ببطء حتى يستقيم وجه الكعبة أمامك.';
+  }
+
+  /// كم بقي من الدوران مكتوباً، أو الاستقبال نفسه.
+  String? get _remainingLabel {
+    if (_heading == null) {
+      return null;
+    }
+    if (_aligned) {
+      return 'تستقبل القبلة الآن';
+    }
+    final double delta = qiblaRelativeDegrees(
+      headingDegrees: _heading!,
+      qiblaDegrees: _degrees,
+    );
+    return delta > 0
+        ? 'باقي ${delta.abs().round()} درجة يميناً'
+        : 'باقي ${delta.abs().round()} درجة يساراً';
   }
 
   @override
@@ -313,8 +349,36 @@ class _QiblaSheetState extends State<QiblaSheet> {
                       label: 'إلى الكعبة نحو '
                           '${qiblaDistanceKmFor(_city).round()} كم',
                     ),
+                    if (_remainingLabel != null)
+                      _FactChip(label: _remainingLabel!),
                   ],
                 ),
+                if (_needsCalibration) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.paperWarm,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    child: Text(
+                      'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
+                      'عن الحديد والمغناطيس وحرّكه في الهواء على '
+                      'شكل ثمانية مرات، وسيستقر الاتجاه.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14.5,
+                        height: 1.7,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -447,8 +511,9 @@ class _QiblaSheetState extends State<QiblaSheet> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'إن اهتزت الإبرة فابعد الهاتف عن الحديد '
-                  'والمغناطيس وحرّكه على شكل ثمانية لمعايرة الحساس.',
+                  'امسك الهاتف مسطحاً أو قائماً كما يريحك؛ '
+                  'البوصلة تقرأ وجهه في الحالين. وإن اهتزت '
+                  'فابعدها عن الحديد والمغناطيس.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',

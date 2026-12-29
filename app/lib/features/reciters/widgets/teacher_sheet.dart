@@ -147,6 +147,12 @@ class _TeacherSheetState extends State<TeacherSheet> {
   void initState() {
     super.initState();
     widget.audioGateway.playbackState.addListener(_onPlaybackChanged);
+    // توقيتات الشيخ تجلب وتخزن عند فتح الدرس، فلا يحجب
+    // جلبها بدء أول آية عند ضغط التشغيل.
+    final AyahTeacher? teacher = widget.teacher.ayahTeacher;
+    if (teacher != null) {
+      unawaited(widget.audioGateway.ayahTimings(teacher));
+    }
     unawaited(_load());
   }
 

@@ -358,12 +358,12 @@ class _WidgetCardState extends State<_WidgetCard> {
 
   void _openAddSteps() {
     unawaited(
-      showModalBottomSheet<void>(
+      // صعود اللوح وتنزيله وإغلاقه بمنحنى الهامش الهادئ
+      // ومدده، وبلا حركة مع تقليل حركة النظام.
+      showHamishSheet<void>(
         context: context,
         backgroundColor: AppColors.paper,
         isScrollControlled: true,
-        // صعود اللوح وتنزيله وإغلاقه بمنحنى الهامش الهادئ.
-        sheetAnimationStyle: HamishMotion.sheetStyle,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),

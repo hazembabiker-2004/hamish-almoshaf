@@ -5,6 +5,7 @@
 - `today_phone.png`
 - `reciters_phone.png`
 - `settings_phone.png`
+- `qibla_kaaba_3d.png` (بوصلة القبلة بالكعبة ثلاثية الأبعاد: يميناً واستقبالاً ويساراً، تولد بـ`flutter test --update-goldens test/qibla_screenshot_test.dart`)
 
 تولَّد بعد دمج الشاشات والخطوط الحقيقية، وتراجع بصرياً قبل الاعتماد:
 

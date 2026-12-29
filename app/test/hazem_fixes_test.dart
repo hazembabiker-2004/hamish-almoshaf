@@ -1418,6 +1418,11 @@ void main() {
     testWidgets('عن المطور بعد كل الأقسام وقبل زر الرجوع فقط', (tester) async {
       await pumpSettings(tester);
       await tester.pump(const Duration(milliseconds: 400));
+      // كل الأقسام مطوية بنفس الطريقة: عن التطبيق يفتح من
+      // فهرسه فيظهر عن المطور داخله أخيراً.
+      await tester.tap(find.text('عن التطبيق والمطور').first);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 700));
       final double developer = _maxTextTop(tester, 'عن المطور');
       for (final String section in <String>[
         'عن التطبيق',
@@ -1437,6 +1442,10 @@ void main() {
     testWidgets('كل أقسام الإعدادات موجودة بأسمائها المكتوبة', (tester) async {
       await pumpSettings(tester);
       await tester.pump(const Duration(milliseconds: 400));
+      // كل الأقسام مطوية بنفس الطريقة: عن التطبيق يفتح من
+      // فهرسه فيظهر عن المطور داخله أخيراً.
+      await tester.tap(find.text('عن التطبيق والمطور').first);
+      await tester.pump(const Duration(milliseconds: 700));
       final List<String> texts = _allTexts(tester);
       for (final String section in <String>[
         'عن التطبيق',

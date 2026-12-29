@@ -66,9 +66,11 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final GlobalKey _aboutKey = GlobalKey();
   final GlobalKey _entriesKey = GlobalKey();
-  final GlobalKey _appearanceKey = GlobalKey();
+  final GlobalKey<_FoldedSectionState> _appearanceKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _aboutKey =
+      GlobalKey<_FoldedSectionState>();
   final GlobalKey<_FoldedSectionState> _permissionsKey =
       GlobalKey<_FoldedSectionState>();
   final GlobalKey<_FoldedSectionState> _notificationsKey =
@@ -93,22 +95,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (target == null) {
       return;
     }
-    unawaited(
-      Scrollable.ensureVisible(
-        target,
-        alignment: 0,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : HamishMotion.scroll,
-        curve: HamishMotion.curve,
-      ),
-    );
+    unawaited(hamishScrollTo(target));
   }
 
   void _openSources(BuildContext context) {
     unawaited(
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        HamishPageRoute<void>(
+          reduceMotion: HamishMotion.reduceMotionOf(context),
           builder: (routeContext) => Scaffold(
             backgroundColor: AppColors.paperWarm,
             body: SafeArea(
@@ -402,12 +396,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'التركيز وحجب التطبيقات',
                 child: const FocusSection(deferLoad: true),
               ),
-              KeyedSubtree(
+              // كل الأقسام تظهر بالطريقة نفسها: عنوان مطوي
+              // كسول ينفتح بحركة الهامش عند طلبه وحده، فلا
+              // قسم مفتوح دائماً يثقل فتح الإعدادات ولا قسم
+              // يختلف عرضه عن بقية الأقسام.
+              _FoldedSection(
                 key: _appearanceKey,
+                title: 'المظهر ولون التطبيق',
                 child: const AppearanceSection(),
               ),
-              KeyedSubtree(
+              _FoldedSection(
                 key: _aboutKey,
+                title: 'عن التطبيق والمطور',
                 child: AboutCard(onOpenSources: () => _openSources(context)),
               ),
               const SizedBox(height: 22),
@@ -460,7 +460,7 @@ class _FoldedSectionState extends State<_FoldedSection>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: HamishMotion.section,
-    reverseDuration: const Duration(milliseconds: 400),
+    reverseDuration: HamishMotion.sectionReverse,
   );
 
   bool _expanded = false;
@@ -569,26 +569,11 @@ class _FoldedSectionState extends State<_FoldedSection>
         if (_built)
           Offstage(
             offstage: !_visible,
-            child: AnimatedBuilder(
+            // انكشاف الهامش الموحد: المحتوى يرسم مرة داخل
+            // حد رسم ثم يقص ويتركب، فلا يعاد رسم قسم طويل
+            // كل إطار ولا تجمد حركة فتحه أو طيه.
+            child: HamishReveal(
               animation: _controller,
-              builder: (BuildContext context, Widget? child) {
-                final double t = HamishMotion.curve.transform(
-                  _controller.value,
-                );
-                return ClipRect(
-                  child: Align(
-                    alignment: AlignmentDirectional.topStart,
-                    heightFactor: t.clamp(0.0, 1.0),
-                    child: Opacity(
-                      opacity: t.clamp(0.0, 1.0),
-                      child: Transform.translate(
-                        offset: Offset(0, 12 * (1 - t)),
-                        child: child,
-                      ),
-                    ),
-                  ),
-                );
-              },
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: widget.child,

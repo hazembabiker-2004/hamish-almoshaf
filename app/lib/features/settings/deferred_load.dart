@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 
 /// تأجيل تحميل قسم إعدادات حتى تستقر حركة فتحه: القسم يبنى
 /// عند أول فتحه فقط، وتحميله (قنوات أصلية وحالة جهاز وقراءة
@@ -17,7 +18,7 @@ final class DeferredSectionLoad {
       if (!mounted()) {
         return;
       }
-      _timer = Timer(const Duration(milliseconds: 540), () {
+      _timer = Timer(HamishMotion.afterSection, () {
         if (mounted()) {
           unawaited(load());
         }

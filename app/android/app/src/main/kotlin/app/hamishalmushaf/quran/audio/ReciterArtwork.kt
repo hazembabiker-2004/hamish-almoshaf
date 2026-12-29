@@ -17,11 +17,17 @@ import android.graphics.Typeface
  *
  * الصورة الحقيقية من أصول التطبيق المرخصة وحدها: إما أصل صريح
  * يحمله المقطع، أو مطابقة معرّف/اسم معروف من الصور السبع
- * المرخصة. من لا صورة مرخصة له يظهر بحرف اسمه على هوية
- * الهامش، ولا تقدم صورة مولدة على أنها صورته.
+ * المرخصة. من لا صورة مرخصة له يظهر بالبورتريه التوضيحي
+ * العام الذي زوده حازم، وهو رسم عام لا يمثل شيخاً بعينه ولا
+ * يقدم على أنه صورة القارئ؛ وحرف الاسم احتياط أخير عند غياب
+ * المقطع أو تعذر قراءة الأصل.
  */
 internal object ReciterArtwork {
     private const val SIZE = 512
+
+    /** البورتريه التوضيحي العام، يقابل kGenericReciterPortraitAsset في Dart. */
+    private const val GENERIC_ASSET =
+        "assets/reciters/generic-reciter-portrait.webp"
     private var cachedKey: String? = null
     private var cachedBitmap: Bitmap? = null
 
@@ -54,9 +60,12 @@ internal object ReciterArtwork {
         track.reciterId?.trim()?.let { knownAssetsById[it]?.let { asset -> return asset } }
         track.reciterName?.trim()?.let { knownAssetsByName[it]?.let { asset -> return asset } }
         // معرّفات المقاطع الحالية تبدأ غالباً بمعرّف القارئ.
-        return knownAssetsById.entries.firstOrNull { (id, _) ->
+        knownAssetsById.entries.firstOrNull { (id, _) ->
             track.id == id || track.id.startsWith("$id-") || track.id.startsWith("$id:")
-        }?.value
+        }?.value?.let { return it }
+        // قارئ فعلي بلا صورة مرخصة: البورتريه التوضيحي العام،
+        // كما في دوائر القراء والمشغل داخل التطبيق تماماً.
+        return GENERIC_ASSET
     }
 
     fun bitmap(context: Context, track: AudioEngine.Track?): Bitmap {

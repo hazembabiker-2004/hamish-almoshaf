@@ -8,12 +8,21 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
+import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/diagnostics/crash_log.dart';
 import 'package:hamish_almushaf/features/shell/hamish_shell.dart';
 
 import 'helpers/hamish_harness.dart';
 
 void main() {
+  // جذر التطبيق ينشئ المشغل الواحد بمؤقتات قناته؛ يصفّر
+  // بعد كل اختبار فلا مؤقت معلقاً بعد تفكيك الشجرة.
+  setUp(() {
+    mockHamishAudioChannels();
+    addTearDown(AudioPlayerService.resetForTesting);
+    addTearDown(DownloadService.resetForTesting);
+  });
   group('سجل الانهيار المحلي', () {
     late Directory dir;
     late CrashLog log;

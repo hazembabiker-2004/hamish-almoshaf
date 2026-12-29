@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -25,8 +26,11 @@ import 'package:hamish_almushaf/features/share_ayah/share_ayah.dart';
 /// شاشة المصحف مربوطة ببيانات Tanzil الحقيقية عبر عقد
 /// TANZIL_SLICE.md §9: فهرس السور كاملاً، آيات السورة بالنص العثماني
 /// الحرفي، بحث الآيات بلا تشكيل بنتائجه ومواضعها، علامات وآخر موضع
-/// من قاعدة المستخدم المنفصلة. على الشاشات الواسعة عمودان، وعلى
-/// الضيقة مفتاح مكتوب بين الصفحة والفهرس، والتصميم المعتمد كما هو.
+/// من قاعدة المستخدم المنفصلة. على الشاشات الواسعة عمودان لكل
+/// منهما تمريره المستقل، وعلى الضيقة مفتاح مكتوب بين الصفحة
+/// والفهرس. الصفحة والفهرس ونتائج البحث افتراضية كسولة، وآيات
+/// آخر سور مفتوحة مخزنة، ففتح سورة كبيرة فوري تدريجي بلا
+/// بناء مئات الآيات ولا إعادة استعلام ما فتح قبل قليل.
 ///
 /// الربط على واجهتي QuranRepository وUserRepository في
 /// core/data كما صممتا في §9.4 و§9.6 حرفياً. الهيكل يمرر
@@ -76,6 +80,19 @@ class _MushafScreenState extends State<MushafScreen>
   Set<int> _bookmarkedAyahIds = <int>{};
   bool _showPageOnNarrow = true;
 
+  /// فهارس وذاكرة فتح: سورة برقمها وآية بمعرفها بلا بحث
+  /// خطي، وآيات آخر أربع سور مفتوحة فإعادة فتحها فورية
+  /// بلا استعلام. عدّاد الإظهار يطلب تمرير الصفحة إلى
+  /// الآية المختارة عند كل فتح، وجيل الفتح يلغي نتيجة
+  /// فتح تجاوزه فتح أحدث.
+  Map<int, Surah> _surahById = const <int, Surah>{};
+  Map<int, Ayah> _ayahById = const <int, Ayah>{};
+  final LinkedHashMap<int, List<Ayah>> _surahAyahCache =
+      LinkedHashMap<int, List<Ayah>>();
+  int _revealToken = 0;
+  int _openGeneration = 0;
+  int? _openingSurahId;
+
   /// متابعة التلاوة الحية في المصحف: شيخها وجيل جلستها،
   /// فلا يتقدم تقدمٌ من جلسة أوقفت ولا يقطع صوت بدأ من باب
   /// آخر. الموضع يستكمل بسلاسة بين تحديثات المشغل.
@@ -98,6 +115,15 @@ class _MushafScreenState extends State<MushafScreen>
   /// وحدّا مقطعها داخل موضع المقطع، من توقيتات المصدر
   /// إن وجدت أو تقدير متناسب بوزن الآيات إن لم توجد.
   int? _autoFollowAyahId;
+
+  /// مفتاح مقطع تصفح المستخدم يدوياً لسورة غير سورته أثناء
+  /// تشغيله: لا تصارعه المتابعة بإعادة فتح سورة القارئ،
+  /// وينتهي كبحها بتغير المقطع نفسه (سورة تالية مثلاً).
+  String? _autoFollowSuppressedKey;
+
+  /// مفتاح مقطع جارٍ فتح سورته للمتابعة، فلا يتكرر الفتح
+  /// مع كل نبض موضع أثناء تحميل آياتها.
+  String? _openingFollowKey;
   Duration _autoSegmentStart = Duration.zero;
   Duration _autoSegmentEnd = Duration.zero;
   bool _autoFollowing = false;
@@ -127,11 +153,32 @@ class _MushafScreenState extends State<MushafScreen>
 
   bool get _isFollowing => _followTeacherId != null;
 
-  Ayah? get _selectedAyah {
-    for (final ayah in _ayahs) {
-      if (ayah.id == _selectedAyahId) return ayah;
+  Ayah? get _selectedAyah =>
+      _ayahById[_selectedAyahId] ?? (_ayahs.isEmpty ? null : _ayahs.first);
+
+  /// تثبيت آيات معروضة وبناء فهرسها مرة واحدة، وتخزينها
+  /// إن كانت سورة كاملة من المستودع لا آية بذرة من بحث.
+  void _setAyahs(Surah surah, List<Ayah> ayahs, {bool cache = false}) {
+    _surah = surah;
+    _ayahs = ayahs;
+    _ayahById = <int, Ayah>{for (final Ayah ayah in ayahs) ayah.id: ayah};
+    if (cache) {
+      _surahAyahCache.remove(surah.id);
+      _surahAyahCache[surah.id] = ayahs;
+      while (_surahAyahCache.length > 4) {
+        _surahAyahCache.remove(_surahAyahCache.keys.first);
+      }
     }
-    return _ayahs.isEmpty ? null : _ayahs.first;
+  }
+
+  /// سورة آية بمعرفها الشامل من مديات السور، بلا استعلام.
+  Surah? _surahOfAyahId(int ayahId) {
+    for (final Surah surah in _surahs) {
+      if (ayahId >= surah.startAyahId && ayahId <= surah.endAyahId) {
+        return surah;
+      }
+    }
+    return null;
   }
 
   @override
@@ -154,20 +201,17 @@ class _MushafScreenState extends State<MushafScreen>
   }
 
   /// فتح المصحف عند آية بمعرفها الشامل بطلب من الهيكل.
+  /// سورتها من مديات السور مباشرة بلا استعلام آية زائد.
   Future<void> _openAyahById(int ayahId) async {
-    final repository = _repository;
-    if (repository == null) return;
-    try {
-      final ayah = await repository.ayahById(ayahId);
-      final surah = _surahs.firstWhere(
-        (item) => item.id == ayah.surahId,
-        orElse: () => _surahs.first,
-      );
-      await _openSurah(surah, ayahId: ayah.id);
-    } on Object {
-      if (!mounted) return;
-      _showMessage('تعذر فتح الآية المطلوبة، حاول مرة أخرى.');
+    if (_repository == null) return;
+    final Surah? surah = _surahOfAyahId(ayahId);
+    if (surah == null) {
+      if (mounted) {
+        _showMessage('تعذر فتح الآية المطلوبة، حاول مرة أخرى.');
+      }
+      return;
     }
+    await _openSurah(surah, ayahId: ayahId);
   }
 
   @override
@@ -193,7 +237,10 @@ class _MushafScreenState extends State<MushafScreen>
 
   /// تحميل المصحف يتعافى وحده من تعثر عابر: ثلاث محاولات
   /// متباعدة قليلاً قبل إظهار زر إعادة المحاولة، فلا يقف
-  /// المصحف مغلقاً عند أول هفوة تجهيز على الجهاز.
+  /// المصحف مغلقاً عند أول هفوة تجهيز على الجهاز. السور
+  /// والبسملة وعلامات المستخدم وآخر موضعه كلها متوازية،
+  /// وسورة آخر موضع من مديات السور بلا استعلام آية زائد،
+  /// فلا ينتظر الفتح سلسلة استعلامات متتابعة.
   Future<void> _load({int attempt = 0}) async {
     final repository = _repository;
     if (repository == null) {
@@ -207,71 +254,73 @@ class _MushafScreenState extends State<MushafScreen>
       _loading = true;
       _failed = false;
     });
+    Future<List<Bookmark>> loadBookmarks() async {
+      try {
+        if (_userRepository == null) return const <Bookmark>[];
+        return await _userRepository!
+            .bookmarks()
+            .timeout(const Duration(seconds: 5));
+      } on Object {
+        return const <Bookmark>[];
+      }
+    }
+
+    Future<LastPosition?> loadLast() async {
+      try {
+        if (_userRepository == null) return null;
+        return await _userRepository!
+            .lastPosition()
+            .timeout(const Duration(seconds: 5));
+      } on Object {
+        return null;
+      }
+    }
+
     try {
-      // الأساسي أولاً ومتوازياً: السور والبسملة. علامات المستخدم
-      // وآخر موضعه تحسين لا شرط؛ تعذرهما لا يمنع فتح المصحف.
       final results = await Future.wait<Object?>(<Future<Object?>>[
         repository.surahs(),
         repository.ayahByRef(1, 1),
+        loadBookmarks(),
+        loadLast(),
       ]);
       final surahs = results[0]! as List<Surah>;
       final basmala = results[1]! as Ayah;
-      List<Bookmark> bookmarks = const <Bookmark>[];
-      LastPosition? last;
-      try {
-        if (_userRepository != null) {
-          bookmarks = await _userRepository!
-              .bookmarks()
-              .timeout(const Duration(seconds: 5));
-          last = await _userRepository!
-              .lastPosition()
-              .timeout(const Duration(seconds: 5));
-        }
-      } on Object {
-        bookmarks = const <Bookmark>[];
-        last = null;
-      }
+      final bookmarks = results[2]! as List<Bookmark>;
+      final last = results[3] as LastPosition?;
 
       var surah = surahs.first;
       var selectedAyahId = surah.startAyahId;
       String? restoredNote;
       // طلب فتح صريح عند آية (ورد أو آية اليوم) يتقدم آخر موضع.
-      final int? requestedAyahId = widget.initialAyahId;
-      try {
-        if (requestedAyahId != null) {
-          final ayah = await repository.ayahById(requestedAyahId);
-          surah = surahs.firstWhere(
-            (item) => item.id == ayah.surahId,
-            orElse: () => surahs.first,
-          );
-          selectedAyahId = ayah.id;
-        } else if (last != null) {
-          final ayah = await repository.ayahById(last.ayahId);
-          surah = surahs.firstWhere(
-            (item) => item.id == ayah.surahId,
-            orElse: () => surahs.first,
-          );
-          selectedAyahId = ayah.id;
-          restoredNote = 'فتحنا لك آخر موضع: سورة ${surah.nameAr}، '
-              'الآية ${ayah.ayahNo}.';
+      final int? targetAyahId = widget.initialAyahId ?? last?.ayahId;
+      if (targetAyahId != null) {
+        for (final Surah item in surahs) {
+          if (targetAyahId >= item.startAyahId &&
+              targetAyahId <= item.endAyahId) {
+            surah = item;
+            selectedAyahId = targetAyahId;
+            if (widget.initialAyahId == null) {
+              restoredNote = 'فتحنا لك آخر موضع: سورة ${surah.nameAr}، '
+                  'الآية ${targetAyahId - surah.startAyahId + 1}.';
+            }
+            break;
+          }
         }
-      } on Object {
-        // موضع محفوظ تعذر فتحه: نفتح الفاتحة ولا نغلق المصحف.
-        surah = surahs.first;
-        selectedAyahId = surah.startAyahId;
-        restoredNote = null;
       }
       final ayahs = await repository.ayahsInSurah(surah.id);
       if (!mounted) return;
       setState(() {
         _surahs = surahs;
+        _surahById = <int, Surah>{
+          for (final Surah item in surahs) item.id: item,
+        };
         _basmalaText = basmala.textUthmani;
         _bookmarkedAyahIds = bookmarks.map((item) => item.ayahId).toSet();
-        _surah = surah;
-        _ayahs = ayahs;
+        _setAyahs(surah, ayahs, cache: true);
         _selectedAyahId = selectedAyahId;
         _restoredNote = restoredNote;
         _loading = false;
+        _revealToken++;
       });
     } on Object {
       if (!mounted) return;
@@ -289,22 +338,84 @@ class _MushafScreenState extends State<MushafScreen>
     }
   }
 
-  Future<void> _openSurah(Surah surah, {int? ayahId}) async {
+  /// فتح سورة فوري تدريجي: المخزنة تفتح في الإطار نفسه
+  /// بلا استعلام، وغيرها تظهر صفحتها فوراً بآية البذرة من
+  /// البحث إن وجدت أو بحالة فتح قصيرة، ثم تصل آياتها
+  /// كاملة فتخزن لإعادة الفتح. فتح أحدث يلغي نتيجة أقدم.
+  Future<void> _openSurah(
+    Surah surah, {
+    int? ayahId,
+    bool fromFollow = false,
+    Ayah? seedAyah,
+  }) async {
     final repository = _repository;
     if (repository == null) return;
-    try {
-      final ayahs = await repository.ayahsInSurah(surah.id);
+    if (!fromFollow) {
+      // فتح يدوي لسورة غير سورة المقطع الجاري يكبح إعادة
+      // فتح سورة القارئ لهذا المقطع وحده؛ وفتح سورة القارئ
+      // نفسه يرفع الكبح فتعود المتابعة فوراً.
+      final AudioTrackRequest? playing = _gateway?.playbackState.value.request;
+      _autoFollowSuppressedKey =
+          playing != null && playing.surahNumber != surah.id
+              ? playing.key
+              : null;
+    }
+    final int generation = ++_openGeneration;
+    final int targetAyahId = ayahId ?? surah.startAyahId;
+    final List<Ayah>? cached = _surahAyahCache.remove(surah.id);
+    if (cached != null) {
+      _surahAyahCache[surah.id] = cached;
       if (!mounted) return;
       setState(() {
-        _surah = surah;
-        _ayahs = ayahs;
-        _selectedAyahId = ayahId ?? surah.startAyahId;
+        _setAyahs(surah, cached);
+        _selectedAyahId = targetAyahId;
         _showPageOnNarrow = true;
         _restoredNote = null;
+        _openingSurahId = null;
+        _revealToken++;
       });
       _scheduleSaveLastPosition();
+      final ReciterAudioGateway? gateway = _gateway;
+      if (gateway != null) {
+        _updateAutoFollow(gateway.playbackState.value);
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _setAyahs(
+          surah,
+          seedAyah == null ? const <Ayah>[] : <Ayah>[seedAyah],
+        );
+        _selectedAyahId = targetAyahId;
+        _showPageOnNarrow = true;
+        _restoredNote = null;
+        _openingSurahId = surah.id;
+        _revealToken++;
+      });
+    }
+    try {
+      final ayahs = await repository.ayahsInSurah(surah.id);
+      if (!mounted || generation != _openGeneration) return;
+      setState(() {
+        _setAyahs(surah, ayahs, cache: true);
+        _selectedAyahId = targetAyahId;
+        _showPageOnNarrow = true;
+        _restoredNote = null;
+        _openingSurahId = null;
+        _revealToken++;
+      });
+      _scheduleSaveLastPosition();
+      // فتح سورة القارئ للمتابعة يحدد آيتها الجارية فوراً،
+      // فلا تنتظر نبض موضع تالياً ولا تقف بلا تظليل إن
+      // كان الصوت موقوفاً مؤقتاً عند آية بعينها.
+      final ReciterAudioGateway? gateway = _gateway;
+      if (gateway != null) {
+        _updateAutoFollow(gateway.playbackState.value);
+      }
     } on Object {
-      if (!mounted) return;
+      if (!mounted || generation != _openGeneration) return;
+      setState(() => _openingSurahId = null);
       _showMessage('تعذر فتح سورة ${surah.nameAr}، حاول مرة أخرى.');
     }
   }
@@ -421,25 +532,37 @@ class _MushafScreenState extends State<MushafScreen>
       return;
     }
     if (_surah?.id != request.surahNumber) {
-      if (_autoFollowing &&
-          state.isPlaying &&
-          !fromTick &&
-          request.surahNumber != _autoFollowSurah) {
-        // كانت المتابعة جارية وانتقل القارئ لسورة أخرى:
-        // افتحها وتابع فيها، فالمتابعة لا تنقطع بحد سورة.
-        for (final Surah item in _surahs) {
-          if (item.id == request.surahNumber) {
-            unawaited(_openSurah(item));
-            break;
-          }
-        }
-      }
       if (_autoFollowing && request.surahNumber == _autoFollowSurah) {
         // المستخدم نفسه تنقل لسورة أخرى أثناء التشغيل:
         // لا تصارعه المتابعة، وتعود وحدها إن رجع لسورة
         // القارئ فوجدتها ما زالت تُتلى.
         _autoFollowing = false;
         _autoFollowAyahId = null;
+      }
+      // سورة القارئ غير المفتوحة: افتحها وتابع فيها ما
+      // دام الصوت يعمل، سواء بدأ من باب القراء والمصحف
+      // عند آخر موضع، أو انتقل لسورة تالية أثناء المتابعة،
+      // فلا يقف التتبع لأن المصحف كان عند سورة أخرى.
+      // تصفح يدوي لسورة أخرى أثناء المقطع نفسه يكبح هذا
+      // وحده (انظر _autoFollowSuppressedKey).
+      if (state.isPlaying &&
+          !fromTick &&
+          _surahs.isNotEmpty &&
+          _autoFollowSuppressedKey != request.key &&
+          _openingFollowKey != request.key) {
+        for (final Surah item in _surahs) {
+          if (item.id == request.surahNumber) {
+            _openingFollowKey = request.key;
+            unawaited(
+              _openSurah(item, fromFollow: true).whenComplete(() {
+                if (_openingFollowKey == request.key) {
+                  _openingFollowKey = null;
+                }
+              }),
+            );
+            break;
+          }
+        }
       }
       return;
     }
@@ -576,7 +699,7 @@ class _MushafScreenState extends State<MushafScreen>
         }
       }
       if (next != null) {
-        await _openSurah(next);
+        await _openSurah(next, fromFollow: true);
       }
     }
     if (!mounted || generation != _followGeneration || !_isFollowing) {
@@ -634,6 +757,11 @@ class _MushafScreenState extends State<MushafScreen>
     final Ayah? selected = _selectedAyah;
     if (surah == null || selected == null) {
       return;
+    }
+    // توقيتات المشايخ تجلب وتخزن أثناء اختيار المستخدم،
+    // فلا يحجب جلبها بدء الصوت عند ضغط الشيخ.
+    for (final AyahTeacher teacher in AyahTeacher.values) {
+      unawaited(_ensureGateway().ayahTimings(teacher));
     }
     unawaited(
       showAyahFeatureSheet<void>(
@@ -868,24 +996,24 @@ class _MushafScreenState extends State<MushafScreen>
     );
   }
 
-  String _surahNameOf(int surahId) {
-    for (final surah in _surahs) {
-      if (surah.id == surahId) return surah.nameAr;
-    }
-    return '$surahId';
-  }
+  String _surahNameOf(int surahId) => _surahById[surahId]?.nameAr ?? '$surahId';
 
+  /// ضغط نتيجة بحث يفتح الآية نفسها فوراً: بذرتها تظهر
+  /// بمميزاتها وزر سماعها في الإطار نفسه، وآيات سورتها
+  /// تصل بعدها مباشرة فتتمرر الصفحة إلى موضعها الدقيق.
   void _openHit(SearchHit hit) {
-    for (final surah in _surahs) {
-      if (surah.id == hit.ayah.surahId) {
-        unawaited(_openSurah(surah, ayahId: hit.ayah.id));
-        return;
-      }
+    final Surah? surah = _surahById[hit.ayah.surahId];
+    if (surah == null) {
+      return;
     }
+    unawaited(
+      _openSurah(surah, ayahId: hit.ayah.id, seedAyah: hit.ayah),
+    );
   }
 
   Widget _page() {
     final surah = _surah!;
+    final bool opening = _openingSurahId == surah.id && _ayahs.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -931,49 +1059,88 @@ class _MushafScreenState extends State<MushafScreen>
           ),
           const SizedBox(height: 14),
         ],
-        AyahPage(
-          surah: surah,
-          ayahs: _ayahs,
-          basmalaText: _basmalaText,
-          selectedAyahId: _selectedAyahId,
-          bookmarkedAyahIds: _bookmarkedAyahIds,
-          onSelectAyah: _selectAyah,
-          onTafsir: _openTafsir,
-          onWordByWord: _openWordByWord,
-          onToggleBookmark: () => unawaited(_toggleBookmark()),
-          onShare: _share,
-          onListen: _onListen,
-          followAyahId: _followView.ayahId,
-          followFraction: _followView.fraction,
-          followFractionListenable: _followFractionNotifier,
-          isListening: _isFollowing,
+        Expanded(
+          child: opening
+              ? MarginFrame(
+                  marginLabel: 'سورة ${surah.nameAr}',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'سورة ${surah.nameAr}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 30,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosqueDark,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'جارٍ فتح آياتها…',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : AyahPage(
+                  surah: surah,
+                  ayahs: _ayahs,
+                  basmalaText: _basmalaText,
+                  selectedAyahId: _selectedAyahId,
+                  bookmarkedAyahIds: _bookmarkedAyahIds,
+                  onSelectAyah: _selectAyah,
+                  onTafsir: _openTafsir,
+                  onWordByWord: _openWordByWord,
+                  onToggleBookmark: () => unawaited(_toggleBookmark()),
+                  onShare: _share,
+                  onListen: _onListen,
+                  followAyahId: _followView.ayahId,
+                  followFraction: _followView.fraction,
+                  followFractionListenable: _followFractionNotifier,
+                  isListening: _isFollowing,
+                  revealSelectedToken: _revealToken,
+                ),
         ),
       ],
     );
   }
 
   Widget _panel() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _PanelSwitch(
-          tab: _panelTab,
-          onChanged: (tab) => setState(() => _panelTab = tab),
-        ),
-        const SizedBox(height: 14),
-        if (_panelTab == _PanelTab.surahs)
-          SurahIndex(
-            surahs: _surahs,
-            selectedId: _surah?.id ?? 1,
-            onSelect: (surah) => unawaited(_openSurah(surah)),
-          )
-        else
-          AyahSearch(
-            repository: _repository!,
-            surahNameOf: _surahNameOf,
-            onOpenHit: _openHit,
+    return RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _PanelSwitch(
+            tab: _panelTab,
+            onChanged: (tab) => setState(() => _panelTab = tab),
           ),
-      ],
+          const SizedBox(height: 14),
+          Expanded(
+            child: _panelTab == _PanelTab.surahs
+                ? SurahIndex(
+                    surahs: _surahs,
+                    selectedId: _surah?.id ?? 1,
+                    onSelect: (surah) => unawaited(_openSurah(surah)),
+                  )
+                : AyahSearch(
+                    repository: _repository!,
+                    surahNameOf: _surahNameOf,
+                    onOpenHit: _openHit,
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1032,30 +1199,39 @@ class _MushafScreenState extends State<MushafScreen>
   Widget build(BuildContext context) {
     final Widget content;
     if (_loading) {
-      content = _stateCard(
-        title: 'جارٍ تجهيز المصحف',
-        body: 'لحظة هادئة… نفتح لك صفحته وفهرس سوره وبحث آياته '
-            'من بيانات محفوظة على هاتفك.',
+      content = SingleChildScrollView(
+        child: _stateCard(
+          title: 'جارٍ تجهيز المصحف',
+          body: 'لحظة هادئة… نفتح لك صفحته وفهرس سوره وبحث آياته '
+              'من بيانات محفوظة على هاتفك.',
+        ),
       );
     } else if (_failed) {
-      content = _stateCard(
-        title: 'تعذر فتح المصحف',
-        body: 'لم نستطع تجهيز المصحف على هاتفك هذه المرة، '
-            'ولم يضع موضعك المحفوظ. حاول مرة أخرى.',
+      content = SingleChildScrollView(
+        child: _stateCard(
+          title: 'تعذر فتح المصحف',
+          body: 'لم نستطع تجهيز المصحف على هاتفك هذه المرة، '
+              'ولم يضع موضعك المحفوظ. حاول مرة أخرى.',
+        ),
       );
     } else if (_repository == null || _surah == null) {
-      content = _stateCard(
-        title: 'المصحف يجهز على هاتفك',
-        body: 'جارٍ تجهيز المصحف على هاتفك، وستفتح صفحته هنا '
-            'بفهرس السور والبحث والعلامات وآخر موضع وقفت عنده.',
+      content = SingleChildScrollView(
+        child: _stateCard(
+          title: 'المصحف يجهز على هاتفك',
+          body: 'جارٍ تجهيز المصحف على هاتفك، وستفتح صفحته هنا '
+              'بفهرس السور والبحث والعلامات وآخر موضع وقفت عنده.',
+        ),
       );
     } else {
+      // لكل عمود تمريره الافتراضي المستقل بارتفاع الشاشة،
+      // فلا تمرير واحد يبني السورة والفهرس كاملين دفعة
+      // واحدة ولا يثقل فتح سورة كبيرة أبداً.
       content = LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
           if (wide) {
             return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(flex: 5, child: _page()),
                 const SizedBox(width: 24),
@@ -1072,14 +1248,14 @@ class _MushafScreenState extends State<MushafScreen>
                     setState(() => _showPageOnNarrow = showPage),
               ),
               const SizedBox(height: 14),
-              if (_showPageOnNarrow) _page() else _panel(),
+              Expanded(child: _showPageOnNarrow ? _page() : _panel()),
             ],
           );
         },
       );
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1180),
@@ -1090,9 +1266,12 @@ class _MushafScreenState extends State<MushafScreen>
                 header: true,
                 child: Text(
                   'المصحف',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 26,
+                    height: 1.25,
                     fontWeight: FontWeight.w800,
                     color: AppColors.ink,
                   ),
@@ -1104,16 +1283,18 @@ class _MushafScreenState extends State<MushafScreen>
                     ? 'صفحتك وفهرس السور وبحث الآيات في مكان واحد هادئ.'
                     : 'سورة ${_surah!.nameAr} مفتوحة، وآخر موضع محفوظ '
                         'على هاتفك.',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
-                  height: 1.6,
+                  height: 1.4,
                   fontWeight: FontWeight.w600,
                   color: AppColors.goldDark,
                 ),
               ),
               const SizedBox(height: 16),
-              content,
+              Expanded(child: content),
             ],
           ),
         ),
@@ -1233,10 +1414,13 @@ class _SwitchHalf extends StatelessWidget {
                   Flexible(
                     child: Text(
                       label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 16,
+                        height: 1.25,
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
                         color: selected ? AppColors.paper : AppColors.ink,

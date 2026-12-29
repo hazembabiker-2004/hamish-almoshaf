@@ -57,6 +57,18 @@ final class AudioPlayerService {
     );
   }
 
+  /// يلغي اشتراك النسخة الوحيدة ومؤقتات قناتها ويصفّرها،
+  /// للاختبارات وحدها حتى لا تعيش مؤقتات إعادة الاستماع
+  /// والاستطلاع بعد انتهاء شجرة الودجت. لا يستعمل في
+  /// التطبيق: المشغل يعيش عمر التطبيق كله قصداً.
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    final AudioPlayerService? current = _instance;
+    _instance = null;
+    await current?._subscription.cancel();
+    await current?._states.close();
+  }
+
   /// أدنى سرعة تشغيل مسموحة.
   static const double minSpeed = 0.5;
 
@@ -498,12 +510,17 @@ final class AudioPlayerService {
     }
     // يلغي بدء صوت مقطع ما زال يحمّل في playTrack، فلا يبدأ
     // بعد ضغط الإيقاف ولو اكتمل تحميله بعدها بلحظة.
-    _intent++;
+    final int intent = ++_intent;
     try {
       await _platform.pause();
     } on Object catch (error) {
       _setError(error);
       rethrow;
+    }
+    // أمر أحدث (تشغيل مقطع جديد) تجاوز هذا الإيقاف أثناء
+    // انتظاره القناة: لا تقلب حالته موقوفة وصوته يعمل.
+    if (intent != _intent) {
+      return;
     }
     if (_status == PlaybackStatus.playing ||
         _status == PlaybackStatus.loading) {
@@ -791,6 +808,21 @@ final class AudioPlayerService {
           _errorMessage = null;
         }
         _emit();
+        // اكتمال وصل حالةً لا حدث انتهاء: استطلاع المنصة
+        // الاحتياطي إن انقطعت قناة الأحداث يرد الحالة
+        // الجارية وحدها، فبدون هذا يقف الانتقال التالي
+        // عند آخر مقطع ولو عرف تاليه. علم الاكتمال يمنع
+        // معالجته مرتين إن وصل حدث الانتهاء بعده أيضاً،
+        // وغياب رد النداء (تبنّي حالة عند فتح التطبيق)
+        // يبقيه مكتملاً كما هو بلا انتقال مفاجئ.
+        if (event.status == PlaybackStatus.completed &&
+            !_explicitlyStopped &&
+            !_completionHandled &&
+            _pendingTrackId == null &&
+            _track != null) {
+          _completionHandled = true;
+          unawaited(_advanceAfterCompletion());
+        }
       case EngineCompletedEvent():
         // انتهاء متأخر لمقطع استبدل لا ينهي المقطع الجديد
         // ولا يقفز به لتاليه قبل أن يبدأ.

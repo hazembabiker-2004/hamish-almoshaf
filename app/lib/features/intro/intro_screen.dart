@@ -16,10 +16,12 @@ import 'package:hamish_almushaf/features/intro/intro_star.dart';
 ///   بعد أخرى وتبقى كلها على الشاشة، لا كلمة تومض وتختفي قبل أن
 ///   تُقرأ؛ لكل عبارة خط تذهيب رقيق ينمو تحتها كمسطرة الخطاط.
 ///
-/// المشهد الكامل (أول تشغيل) ست ثوانٍ هادئة: نقطة نور تبني النجمة
-/// الثمانية من دائرة ومربعين بينهما ٤٥ درجة بتذهيب مطفي، ثم الاسم،
-/// ثم المحتويات الست متتابعة، ثم الشعار، ثم تلاشٍ رقيق إلى «اليوم».
-/// المختصر بعدها ١٫٧ ثانية: نجمة واسم وشعار. بلا أي زر تجاوز وبلا
+/// المشهد الكامل (أول تشغيل) سبع ثوانٍ وستة أعشار هادئة: نقطة نور
+/// تبني النجمة الثمانية من دائرة ومربعين بينهما ٤٥ درجة بتذهيب
+/// مطفي، ثم الاسم يكتب على مهل في أكثر من ثانيتين، ثم المحتويات
+/// الست متتابعة، ثم الشعار يستقر، ثم تلاشٍ رقيق إلى «اليوم» فلا
+/// يختفي المشهد بسرعة قبل أن يقرأ. المختصر بعدها ثانيتان وستة
+/// أعشار: نجمة واسم يكتب في أكثر من ثانية وشعار. بلا أي زر تجاوز وبلا
 /// وسيلة لإعادته وبلا وميض وبلا أي صوت. مع تقليل الحركة
 /// يظهر المشهد مكتملاً ثابتاً من أول لحظة ويتلاشى فقط في آخره.
 ///
@@ -50,8 +52,8 @@ class _IntroScreenState extends State<IntroScreen>
     'ورد وحفظ',
   ];
 
-  static const Duration _fullDuration = Duration(milliseconds: 6000);
-  static const Duration _shortDuration = Duration(milliseconds: 1700);
+  static const Duration _fullDuration = Duration(milliseconds: 7600);
+  static const Duration _shortDuration = Duration(milliseconds: 2600);
   static const Duration _reducedFullDuration = Duration(milliseconds: 1500);
   static const Duration _reducedShortDuration = Duration(milliseconds: 1200);
 
@@ -196,19 +198,20 @@ class _IntroScreenState extends State<IntroScreen>
         ? 1 - _smoother(rawT, 0.76, 1)
         : 1 - _smoother(rawT, full ? 0.935 : 0.88, 1);
 
-    // الخط الزمني الكامل (6 ثوانٍ): نجمة 0.01–0.26، اسم
-    // 0.22–0.50 يكتب بتنعيم خماسي في نحو 1.7 ثانية، محتويات
-    // من 0.51 متتابعة، شعار 0.84–0.92، تلاشٍ 0.935–1.
-    // المختصر (1.7 ثانية): نجمة 0.02–0.50، اسم 0.40–0.82،
-    // شعار 0.76–0.92، تلاشٍ 0.88–1، وبلا محتويات.
+    // الخط الزمني الكامل (7.6 ثانية): نجمة 0.01–0.20، اسم
+    // 0.18–0.48 يكتب بتنعيم خماسي في نحو 2.3 ثانية على مهل،
+    // محتويات من 0.53 متتابعة، شعار 0.82–0.90 يستقر قبل
+    // تلاشٍ 0.94–1. المختصر (2.6 ثانية): نجمة 0.02–0.42،
+    // اسم 0.36–0.78 يكتب في نحو 1.1 ثانية، شعار 0.78–0.90،
+    // تلاشٍ 0.92–1، وبلا محتويات.
     final double starProgress =
-        full ? _smoother(t, 0.01, 0.26) : _smoother(t, 0.02, 0.50);
+        full ? _smoother(t, 0.01, 0.20) : _smoother(t, 0.02, 0.42);
     final double nameReveal =
-        full ? _smoother(t, 0.22, 0.50) : _smoother(t, 0.40, 0.82);
+        full ? _smoother(t, 0.18, 0.48) : _smoother(t, 0.36, 0.78);
     final double flourishIn =
-        full ? _smoother(t, 0.49, 0.57) : _smoother(t, 0.80, 0.90);
+        full ? _smoother(t, 0.47, 0.54) : _smoother(t, 0.76, 0.86);
     final double sloganIn =
-        full ? _smoother(t, 0.84, 0.92) : _smoother(t, 0.76, 0.92);
+        full ? _smoother(t, 0.82, 0.90) : _smoother(t, 0.78, 0.90);
 
     final double starSize =
         math.min(screen.width * 0.46, screen.height * 0.3).clamp(104.0, 196.0);
@@ -278,10 +281,10 @@ class _IntroScreenState extends State<IntroScreen>
     } else if (reveal <= 0) {
       written = Opacity(opacity: 0, child: name);
     } else {
-      // حافة ناعمة بعرض 30% من الاسم بتدرج خماسي متعدد
+      // حافة ناعمة بعرض 36% من الاسم بتدرج خماسي متعدد
       // الوقفات: الحبر خلفها مكتمل وأمامها يذوب تدريجياً كأن
       // القلم ما زال يكتب، لا سكين قصّ حادة ولا خطوة لونية.
-      const double soft = 0.30;
+      const double soft = 0.36;
       written = Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
@@ -393,11 +396,11 @@ class _IntroScreenState extends State<IntroScreen>
     );
   }
 
-  /// تقدّم ظهور العبارة: تبدأ كل 0.045 من المشهد (نحو 270ms)
-  /// وتكتمل في 0.08 (نحو 480ms) بتنعيم خماسي، فتُقرأ كل
+  /// تقدّم ظهور العبارة: تبدأ كل 0.04 من المشهد (نحو 300ms)
+  /// وتكتمل في 0.07 (نحو 530ms) بتنعيم خماسي، فتُقرأ كل
   /// عبارة وهي تستقر بهدوء ولا تختفي.
   double _phraseProgress(int index, double t) =>
-      _smoother(t, 0.50 + index * 0.045, 0.50 + index * 0.045 + 0.08);
+      _smoother(t, 0.53 + index * 0.04, 0.53 + index * 0.04 + 0.07);
 
   Widget _contentPhrase(int index, double t, double fontSize) {
     final double progress = _phraseProgress(index, t);

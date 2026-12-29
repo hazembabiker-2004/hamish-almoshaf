@@ -183,36 +183,54 @@ Future<T> _guard<T>(Future<T> Function() action) async {
 
 /// بث أحداث قناة ينجو من سباق تسجيلها الأصلي المؤجل.
 ///
-/// السبب الجذري لتعطل المشغل الداخلي وعدم اتساقه: خدمة
-/// المشغل الواحدة تنشأ مع أول إطار وتستمع لقناة الأحداث
-/// قبل أن يسجلها الأصلي (تسجيل مؤجل بعد الإقلاع)، فيفشل
-/// الاستماع الأول بـMissingPlugin ويموت البث صامتاً للأبد:
-/// الأوامر تصل بعدها فيعمل الصوت، لكن لا حالة ولا موضع
-/// ولا انتهاء يعود إلى Dart أبداً، فتبقى الشاشات عالقة
-/// في «جارٍ التجهيز» والتظليل واقفاً وزر التبديل معكوساً.
+/// السبب الجذري لتعطل المشغل الداخلي وعدم اتساقه على
+/// الجهاز: خدمة المشغل الواحدة تنشأ مع أول إطار وتستمع
+/// لقناة الأحداث قبل أن يسجلها الأصلي (تسجيل مؤجل نحو
+/// ثانية ونصف بعد الإقلاع). فشل تفعيل EventChannel لا
+/// يصل خطأً في البث أبداً؛ Flutter يبتلعه في FlutterError
+/// وحده (انظر receiveBroadcastStream في platform_channel)،
+/// فمن انتظر onError ليعيد الاستماع انتظر للأبد: الأوامر
+/// تصل بعد التسجيل فيعمل الصوت، لكن لا حالة ولا موضع
+/// ولا انتهاء يعود إلى Dart، فتبقى الشاشات عالقة في
+/// «جارٍ التجهيز» والتظليل واقفاً وزر التبديل معكوساً.
+/// اختبار يحاكي الفشل بـsink.error يمرّ وهو لا يشبه
+/// الجهاز؛ المحاكاة الصادقة غياب المعالج أصلاً.
 ///
-/// هنا يعاد الاستماع كل ربع ثانية حتى يقبل الأصلي
-/// الاستماع ويرسل حالته الجارية فوراً، فتتبنى الشاشات
-/// ما يعمل فعلاً. خطأ بعد أول حدث حقيقي يمرر كما هو،
-/// وغياب القناة الدائم (اختبار أو بناء بلا محرك) يصمت
-/// بعد مهلة التسجيل فلا خطأ يعرض للمستخدم.
+/// هنا يعاد الاستماع دورياً بلا انتظار أي خطأ، حتى يصل
+/// أول حدث حقيقي (الأصلي يرسل حالته فور قبول الاستماع)
+/// أو تنفد المحاولات، فيبقى آخر استماع حياً كما هو.
+/// إلغاء الاستماع السابق ينتظر اكتماله قبل الجديد، فلا
+/// يمحو إلغاء متأخر معالج رسائل الاستماع الجديد. خطأ
+/// بعد أول حدث حقيقي يمرر كما هو.
 Stream<T> _resilientEvents<T>(
   EventChannel channel,
-  T Function(Object? raw) map,
-) {
+  T Function(Object? raw) map, {
+  required int maxAttempts,
+}) {
   // ignore: close_sinks
   late StreamController<T> controller;
   StreamSubscription<Object?>? subscription;
   Timer? retryTimer;
   bool cancelled = false;
   bool gotEvent = false;
+  bool subscribing = false;
   int attempts = 0;
 
-  void subscribe() {
+  Future<void> subscribe() async {
+    if (cancelled || gotEvent || subscribing || attempts >= maxAttempts) {
+      return;
+    }
+    subscribing = true;
+    attempts++;
+    final StreamSubscription<Object?>? old = subscription;
+    subscription = null;
+    // انتظر إلغاء السابق: إلغاؤه يصفّر معالج رسائل القناة،
+    // ولو جرى بعد بدء الجديد لمحا معالجه فمات البث صامتاً.
+    await old?.cancel();
+    subscribing = false;
     if (cancelled || gotEvent) {
       return;
     }
-    attempts++;
     subscription = channel.receiveBroadcastStream().listen(
       (Object? raw) {
         gotEvent = true;
@@ -222,35 +240,41 @@ Stream<T> _resilientEvents<T>(
         }
       },
       onError: (Object error, StackTrace stackTrace) {
-        if (gotEvent) {
-          if (error is! MissingPluginException && !controller.isClosed) {
-            controller.addError(error, stackTrace);
-          }
-          return;
+        // خطأ مرسل من الأصلي نفسه (sink.error) لا فشل
+        // تفعيل؛ قبل أول حدث تعالجه إعادة الاستماع
+        // الدورية، وبعده يمرر كما هو.
+        if (gotEvent &&
+            error is! MissingPluginException &&
+            !controller.isClosed) {
+          controller.addError(error, stackTrace);
         }
-        // لم يقبل الأصلي الاستماع بعد: أعد المحاولة بعد
-        // ربع ثانية، حتى نحو عشر ثوانٍ، ولو سكنت الواجهة.
-        unawaited(subscription?.cancel());
-        subscription = null;
-        if (cancelled || attempts >= 40) {
-          return;
-        }
-        retryTimer?.cancel();
-        retryTimer = Timer(const Duration(milliseconds: 250), subscribe);
       },
     );
+  }
+
+  void start() {
+    unawaited(subscribe());
+    // إعادة استماع دورية حتى أول حدث حقيقي: هي وحدها
+    // تنجو من فشل التفعيل الصامت، لأن لا خطأ يصل البث
+    // أصلاً لينبّه أحداً. نصف ثانية بين المحاولات تكفي
+    // تسجيلاً مؤجلاً ثانية ونصفاً في أربع محاولات.
+    retryTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (cancelled || gotEvent || attempts >= maxAttempts) {
+        retryTimer?.cancel();
+        return;
+      }
+      unawaited(subscribe());
+    });
   }
 
   // لا يغلق المتحكم من onCancel: إغلاقه هناك يدور مع
   // إلغاء المستمع، وحياته مربوطة باستماعه وحده أصلاً.
   controller = StreamController<T>(
-    onListen: subscribe,
-    onCancel: () {
+    onListen: start,
+    onCancel: () async {
       cancelled = true;
       retryTimer?.cancel();
-      // إلغاء الاستماع الأصلي لا ينتظر: إغلاق البث عند
-      // مستمعه لا يعلق على رد قناة قد لا يأتي.
-      unawaited(subscription?.cancel());
+      await subscription?.cancel();
     },
   );
   return controller.stream;
@@ -271,11 +295,136 @@ final class MethodChannelAudioEnginePlatform
   final MethodChannel _methods;
   final EventChannel _eventsChannel;
 
+  /// صدر أمر تشغيل في هذه الجلسة: به وحده يبدأ استطلاع
+  /// الحالة الاحتياطي، فلا استطلاع قبل أي تشغيل أصلاً.
+  bool _commandIssued = false;
+
+  /// يبدأ استطلاع الحالة عند أول أمر تشغيل وحده، فلا مؤقت
+  /// دوري يعيش قبل أي تشغيل أصلاً.
+  void Function()? _ensurePolling;
+
+  void _markCommand() {
+    _commandIssued = true;
+    _ensurePolling?.call();
+  }
+
+  /// أحداث المشغل: قناة الأحداث أولاً، واستطلاع حالة عبر
+  /// قناة الأوامر احتياطاً لا يموت صامتاً أبداً.
+  ///
+  /// قناة الأحداث تنجو من سباق التسجيل المؤجل بإعادة
+  /// الاستماع حتى أول حدث (انظر _resilientEvents)، لكن
+  /// موتها بعد ذلك لأي سبب (إعادة بناء النشاط مثلاً)
+  /// كان يجمّد الشاشات والتتبع والصوت يعمل. هنا إن
+  /// انقطعت أحداثها أكثر من ٧٠٠ms أثناء تحميل أو تشغيل
+  /// سئل الأصلي عن حالته كل ٢٥٠ms عبر قناة الأوامر
+  /// نفسها التي يصلها التشغيل، فتصل الحالة والموضع
+  /// والانتهاء على أي حال ويتحرك التتبع مع القارئ.
+  /// ما دامت الأحداث حية (نبض ١٠٠ms) لا استطلاع أصلاً،
+  /// وحالة مطابقة لآخر ما عرض لا تعاد فلا زحمة بناء.
   @override
   Stream<EngineEvent> get events {
-    // بث ينجو من سباق تسجيل القناة المؤجل بعد الإقلاع؛
-    // انظر _resilientEvents لسبب تعطل المشغل الذي يصلحه.
-    return _resilientEvents(_eventsChannel, _eventFromPlatform);
+    // ignore: close_sinks
+    late StreamController<EngineEvent> controller;
+    StreamSubscription<EngineEvent>? subscription;
+    Timer? pollTimer;
+    DateTime? lastEventAt;
+    PlaybackStatus? lastStatus;
+    String? lastSignature;
+    bool polling = false;
+    bool cancelled = false;
+
+    String signatureOf(EngineStateEvent event) =>
+        '${event.status.name}|${event.track?.id ?? event.trackId}|'
+        '${event.position.inMilliseconds}|${event.duration.inMilliseconds}|'
+        '${event.buffering}|${event.speed}|${event.hasNext}|'
+        '${event.hasPrevious}|${event.queueIndex}|${event.queueLength}';
+
+    void emit(EngineEvent event, {required bool fromChannel}) {
+      if (fromChannel) {
+        lastEventAt = DateTime.now();
+      }
+      if (event is EngineStateEvent) {
+        lastStatus = event.status;
+        lastSignature = signatureOf(event);
+      }
+      if (!controller.isClosed) {
+        controller.add(event);
+      }
+    }
+
+    Future<void> poll() async {
+      if (cancelled || polling || !_commandIssued) {
+        return;
+      }
+      final bool active = lastStatus == null ||
+          lastStatus == PlaybackStatus.playing ||
+          lastStatus == PlaybackStatus.loading;
+      final DateTime? seen = lastEventAt;
+      final bool stale = seen == null ||
+          DateTime.now().difference(seen) > const Duration(milliseconds: 700);
+      if (!active || !stale) {
+        return;
+      }
+      polling = true;
+      try {
+        final Object? raw = await _methods.invokeMethod<Object?>('getState');
+        if (cancelled || raw == null) {
+          return;
+        }
+        final EngineEvent event = _eventFromPlatform(raw);
+        if (event is EngineStateEvent && signatureOf(event) == lastSignature) {
+          return;
+        }
+        emit(event, fromChannel: false);
+      } on Object {
+        // القناة لم تسجل بعد أو غابت: المحاولة التالية
+        // بعد ربع ثانية، ولا خطأ يعرض للمستخدم من احتياط.
+      } finally {
+        polling = false;
+      }
+    }
+
+    controller = StreamController<EngineEvent>(
+      onListen: () {
+        subscription = _resilientEvents(
+          _eventsChannel,
+          _eventFromPlatform,
+          // الأصلي يرسل حالته فور قبول الاستماع، فإعادة
+          // الاستماع حتى أول حدث تغطي تأخر تسجيل بأي طول
+          // معقول (٨٠ محاولة في ٤٠ ثانية) ثم يبقى آخر
+          // استماع حياً ويحمل الاستطلاع الاحتياطي الباقي.
+          maxAttempts: 80,
+        ).listen(
+          (EngineEvent event) => emit(event, fromChannel: true),
+          onError: (Object error, StackTrace stackTrace) {
+            if (!controller.isClosed) {
+              controller.addError(error, stackTrace);
+            }
+          },
+        );
+        // الاستطلاع يبدأ عند أول أمر تشغيل وحده: قبل أي
+        // تشغيل لا حالة تنتظر ولا مؤقت دوري يعيش عبثاً.
+        _ensurePolling = () {
+          if (cancelled || pollTimer != null) {
+            return;
+          }
+          pollTimer = Timer.periodic(
+            const Duration(milliseconds: 250),
+            (_) => unawaited(poll()),
+          );
+        };
+        if (_commandIssued) {
+          _ensurePolling!();
+        }
+      },
+      onCancel: () async {
+        cancelled = true;
+        _ensurePolling = null;
+        pollTimer?.cancel();
+        await subscription?.cancel();
+      },
+    );
+    return controller.stream;
   }
 
   EngineEvent _eventFromPlatform(Object? raw) {
@@ -322,6 +471,7 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Future<void> load(AudioTrack track) {
+    _markCommand();
     return _guard<void>(() async {
       await _methods.invokeMethod<void>('load', _trackToMap(track));
     });
@@ -333,6 +483,7 @@ final class MethodChannelAudioEnginePlatform
     int index, {
     bool autoplay = true,
   }) {
+    _markCommand();
     return _guard<void>(() async {
       await _methods.invokeMethod<void>('setQueue', <String, Object?>{
         'tracks': <Map<String, Object?>>[
@@ -361,6 +512,7 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Future<void> next() {
+    _markCommand();
     return _guard<void>(() async {
       await _methods.invokeMethod<void>('next');
     });
@@ -368,6 +520,7 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Future<void> previous() {
+    _markCommand();
     return _guard<void>(() async {
       await _methods.invokeMethod<void>('previous');
     });
@@ -375,6 +528,7 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Future<void> play() {
+    _markCommand();
     return _guard<void>(() async {
       await _methods.invokeMethod<void>('play');
     });
@@ -437,7 +591,14 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
   @override
   Stream<DownloadProgress> get progress {
     // السباق نفسه وقناة التنزيل تسجل مع قناة المشغل معاً.
-    return _resilientEvents(_eventsChannel, _progressFromPlatform);
+    return _resilientEvents(
+      _eventsChannel,
+      _progressFromPlatform,
+      // لا حدث أول عند قبول الاستماع هنا، فإعادة الاستماع
+      // تغطي تأخر التسجيل وحده (٨ محاولات في ٤ ثوانٍ) ثم
+      // يبقى آخر استماع حياً لتقدم التنزيل كله.
+      maxAttempts: 8,
+    );
   }
 
   DownloadProgress _progressFromPlatform(Object? raw) {

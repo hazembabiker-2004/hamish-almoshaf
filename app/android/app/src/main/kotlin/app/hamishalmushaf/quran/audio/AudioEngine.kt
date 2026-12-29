@@ -1018,29 +1018,36 @@ internal object AudioEngine {
     private fun currentPositionMs(): Int =
         pendingSeekMs ?: if (seeking) seekTargetMs else rawPositionMs()
 
-    private fun sendState(stateStatus: String) {
+    /**
+     * حالة المشغل الجارية خريطة واحدة، ترسل في حدث القناة
+     * وترد على استطلاع Dart الاحتياطي (getState) بالبيانات
+     * نفسها، فلا تختلف حالة الاحتياط عن حالة الحدث أبداً.
+     */
+    fun stateMap(stateStatus: String = status): Map<String, Any?> {
         val track = currentTrack
-        eventSink?.success(
-            mapOf(
-                "type" to "state",
-                "status" to stateStatus,
-                "positionMs" to currentPositionMs(),
-                "durationMs" to durationMs,
-                "relativePositionMs" to relativePositionMs,
-                "relativeDurationMs" to relativeDurationMs,
-                "bufferedPositionMs" to
-                    ((track?.clipStartMs ?: 0) + relativeBufferedPositionMs),
-                "speed" to speed.toDouble(),
-                "buffering" to (buffering &&
-                    stateStatus == STATUS_PLAYING),
-                "hasNext" to hasNext,
-                "hasPrevious" to hasPrevious,
-                "queueIndex" to queueIndex,
-                "queueLength" to queue.size,
-                "trackId" to track?.id,
-                "track" to track?.toMap(),
-            ),
+        return mapOf(
+            "type" to "state",
+            "status" to stateStatus,
+            "positionMs" to currentPositionMs(),
+            "durationMs" to durationMs,
+            "relativePositionMs" to relativePositionMs,
+            "relativeDurationMs" to relativeDurationMs,
+            "bufferedPositionMs" to
+                ((track?.clipStartMs ?: 0) + relativeBufferedPositionMs),
+            "speed" to speed.toDouble(),
+            "buffering" to (buffering &&
+                stateStatus == STATUS_PLAYING),
+            "hasNext" to hasNext,
+            "hasPrevious" to hasPrevious,
+            "queueIndex" to queueIndex,
+            "queueLength" to queue.size,
+            "trackId" to track?.id,
+            "track" to track?.toMap(),
         )
+    }
+
+    private fun sendState(stateStatus: String) {
+        eventSink?.success(stateMap(stateStatus))
     }
 
     private fun notifyState() {
@@ -1087,9 +1094,9 @@ internal object AudioEngine {
     private const val MIN_SPEED = 0.5f
     private const val MAX_SPEED = 2f
     private const val RESTART_THRESHOLD_MS = 3_000
-    private const val SEEK_TIMEOUT_MS = 10_000L
+    private const val SEEK_TIMEOUT_MS = 6_000L
     private const val SEEK_TOLERANCE_MS = 1_500
-    private const val PREPARE_TIMEOUT_MS = 45_000L
+    private const val PREPARE_TIMEOUT_MS = 30_000L
     private const val RETRY_DELAY_MS = 800L
     private const val PERSIST_INTERVAL_MS = 5_000L
     private const val SEEK_STEP_MS = 10_000

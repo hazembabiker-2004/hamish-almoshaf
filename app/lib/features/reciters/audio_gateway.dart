@@ -668,8 +668,14 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     _requestsByKey[request.key] = request;
     if (request.downloadAllowed) {
       try {
+        // فحص المنزّل لا يحجب بدء الصوت: إن تأخر فحص
+        // MediaStore عن ٧٠٠ms بثّ من المصدر مباشرة، فالتشغيل
+        // الفوري أولى من توفير بيانات مرة واحدة.
         final DownloadedAudioFile? saved =
-            await _downloads.findDownloaded(request.downloadFileName);
+            await _downloads.findDownloaded(request.downloadFileName).timeout(
+                  const Duration(milliseconds: 700),
+                  onTimeout: () => null,
+                );
         if (saved != null) {
           _setDownload(
             request.key,
@@ -805,19 +811,15 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     );
     _listenToPlayer(_player);
     // مقطع جديد طلب: صوت السابق يقف فوراً فلا يعمل خلف شاشة
-    // تحميل الجديد ولا يختلف الإشعار عن الشاشات أثناء التجهيز.
+    // تحميل الجديد، لكن إيقافه لا يحجب تجهيز الجديد: أمر
+    // الإيقاف يرسل أولاً فيصل الأصلي قبل تحميل الجديد
+    // بترتيب القناة نفسه، والتجهيز (توقيتات أو فحص ملف)
+    // يمضي بموازاته فيبدأ الصوت الجديد أبكر ما يمكن.
     if (_player.currentTrack != null &&
         _player.currentTrack!.id != request.key &&
         (_player.snapshot.status == PlaybackStatus.playing ||
             _player.snapshot.status == PlaybackStatus.loading)) {
-      try {
-        await _player.pause();
-      } on Object {
-        // تجهيز الجديد يمضي ولو تعذر إيقاف السابق لحظياً.
-      }
-      if (token != _playToken) {
-        return;
-      }
+      unawaited(_player.pause().catchError((Object _) {}));
     }
     try {
       final AudioTrack track;

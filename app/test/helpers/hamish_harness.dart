@@ -21,6 +21,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
+import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,6 +42,42 @@ const List<String> kDoors = <String>[
   'المواقيت',
 ];
 
+/// محاكاة قناتي أحداث المشغل والتنزيل كما الأصلي على
+/// الجهاز: قناة المشغل ترسل حالتها فور قبول الاستماع،
+/// فتقف إعادة الاستماع الدورية ولا مؤقت معلقاً بعد
+/// الاختبار. حدث التنزيل بمعرف مجهول تتجاهله الخدمة.
+void mockHamishAudioChannels() {
+  final TestDefaultBinaryMessenger messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockStreamHandler(
+    const EventChannel('app.hamishalmushaf.quran/audio_events'),
+    MockStreamHandler.inline(
+      onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
+        sink.success(<String, Object?>{
+          'type': 'state',
+          'status': 'idle',
+          'positionMs': 0,
+          'durationMs': 0,
+        });
+      },
+    ),
+  );
+  messenger.setMockStreamHandler(
+    const EventChannel('app.hamishalmushaf.quran/download_events'),
+    MockStreamHandler.inline(
+      onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
+        sink.success(<String, Object?>{
+          'downloadId': '',
+          'fileName': '',
+          'receivedBytes': 0,
+          'totalBytes': 0,
+          'status': 'downloading',
+        });
+      },
+    ),
+  );
+}
+
 /// يضبط حجم سطح الاختبار ونسبة البكسل وتكبير الخط، ثم يبني الشاشة
 /// داخل MaterialApp عربي RTL كما يعمل التطبيق فعلياً.
 Future<void> pumpScreen(
@@ -51,10 +89,15 @@ Future<void> pumpScreen(
 }) async {
   // قيم وهمية حتى لا تعلق قراءة حالة الإنترو على قناة نظام غائبة.
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  mockHamishAudioChannels();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  // المشغل الواحد ينشأ مع شاشات القراء والمصحف ويعيش بمؤقتات
+  // إعادة استماع قناته؛ يصفّر بعد كل اختبار فلا مؤقت معلقاً.
+  addTearDown(AudioPlayerService.resetForTesting);
+  addTearDown(DownloadService.resetForTesting);
 
   await tester.pumpWidget(
     MaterialApp(

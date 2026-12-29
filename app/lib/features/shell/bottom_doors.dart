@@ -136,9 +136,7 @@ class _DoorButtonState extends State<_DoorButton> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               AnimatedContainer(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 260),
+                duration: reduceMotion ? Duration.zero : HamishMotion.small,
                 curve: HamishMotion.curve,
                 width: 34,
                 height: 4,

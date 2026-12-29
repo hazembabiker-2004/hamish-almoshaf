@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/features/prayer/precise_location.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/kaaba_3d.dart';
 
 /// بوصلة قبلة متقدمة هادئة مستوحاة من مرجع Nusuk على Behance
 /// (كسوة الكعبة السوداء بحزامها الذهبي المطرز وحركة سلسة
 /// متصلة بلا قفز): قرص عميق كالكسوة، حزام ذهبي بمعينات
-/// مطرزة حول الحافة، إبرة ذهبية منسابة إلى علامة كعبة عند
-/// درجة القبلة، ونجمة ثمانية في المركز.
+/// مطرزة حول الحافة، إبرة ذهبية منسابة نحو درجة القبلة،
+/// وفي المركز الكعبة نفسها ثلاثية الأبعاد بمنظور حي
+/// (kaaba_3d.dart) تدور مع اتجاه الجهاز، فيستقيم وجه
+/// بابها أمام المستخدم لحظة استقباله القبلة.
 ///
 /// بحساس اتجاه ([headingDegrees]) يدور القرص عكس دوران
 /// الهاتف بتنعيم زاوي على أقصر طريق، فيصعد سهم الكعبة إلى
@@ -70,6 +73,12 @@ class _QiblaCompassState extends State<QiblaCompass>
     super.didUpdateWidget(oldWidget);
     if (widget.headingDegrees != null && _displayHeading == null) {
       _displayHeading = widget.headingDegrees;
+    }
+    if (widget.headingDegrees == null) {
+      // فقد الحساس: الشمال أعلى القرص بصدق، لا تجميد على
+      // آخر اتجاه كأنه حي.
+      _displayHeading = null;
+      _glow = 0;
     }
     _syncTicker();
   }
@@ -316,36 +325,24 @@ class _CompassPainter extends CustomPainter {
       Paint()..color = Color.lerp(_Kiswa.gold, _Kiswa.aligned, glow * 0.55)!,
     );
 
-    // علامة الكعبة عند طرف الإبرة: مكعب كسوة بحزام ذهبي.
-    final Offset kaabaCenter = Offset(
-      center.dx + (radius - 34) * math.cos(qiblaAngle),
-      center.dy + (radius - 34) * math.sin(qiblaAngle),
-    );
-    final Rect kaaba = Rect.fromCenter(
-      center: kaabaCenter,
-      width: 27,
-      height: 25,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(kaaba, const Radius.circular(3)),
-      Paint()..color = const Color(0xFF0A0A09),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(kaaba.left, kaaba.top + 5, kaaba.width, 5),
-      Paint()..color = _Kiswa.gold,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(kaaba, const Radius.circular(3)),
-      Paint()
-        ..color = _Kiswa.goldSoft.withValues(alpha: 0.65)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+    // معينة ذهبية عند طرف الإبرة تشير إلى درجة القبلة.
+    _diamond(
+      canvas,
+      tip,
+      6,
+      Color.lerp(_Kiswa.goldSoft, _Kiswa.aligned, glow)!,
     );
 
-    // نجمة ثمانية في المركز ونقطة محور.
-    _star(canvas, center, 16, _Kiswa.goldSoft.withValues(alpha: 0.9));
-    canvas.drawCircle(center, 4, Paint()..color = _Kiswa.gold);
-    canvas.drawCircle(center, 1.8, Paint()..color = _Kiswa.discDeep);
+    // الكعبة ثلاثية الأبعاد في المركز تدور بزاوية القبلة
+    // على الشاشة نفسها: صفر عند الاستقبال فيستقيم وجه
+    // بابها، وموجبة يميناً وسالبة يساراً كبقية البوصلة.
+    paintKaaba3D(
+      canvas,
+      center: center,
+      width: size.width * 0.36,
+      yawDegrees: degrees + dialTurn,
+      glow: glow,
+    );
 
     // مؤشر وجه الهاتف الثابت في أعلى الشاشة بحساس حي فقط.
     if (headingDegrees != null) {
@@ -394,30 +391,6 @@ class _CompassPainter extends CustomPainter {
       canvas,
       Offset(center.dx - painter.width / 2, center.dy - painter.height / 2),
     );
-  }
-
-  void _star(Canvas canvas, Offset center, double r, Color color) {
-    final Paint paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    for (final double turn in [0.0, math.pi / 4]) {
-      final Path path = Path();
-      for (var i = 0; i < 4; i++) {
-        final double angle = turn + i * math.pi / 2 - math.pi / 2;
-        final Offset point = Offset(
-          center.dx + r * math.cos(angle),
-          center.dy + r * math.sin(angle),
-        );
-        if (i == 0) {
-          path.moveTo(point.dx, point.dy);
-        } else {
-          path.lineTo(point.dx, point.dy);
-        }
-      }
-      path.close();
-      canvas.drawPath(path, paint);
-    }
   }
 
   @override

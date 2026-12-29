@@ -202,15 +202,22 @@ void main() {
       // الفهرس ثم يمرر إلى مدخل المصادر والحقوق الكامل.
       await tester.tap(find.text('عن التطبيق والمطور').first);
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.scrollUntilVisible(
-        find.text('المصادر والحقوق والتفاصيل'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pump(const Duration(milliseconds: 300));
+      // القسم المطوي انفتح من الفهرس؛ مدخل المصادر أسفل
+      // بطاقة عن التطبيق الطويلة فيمرر إليه حتى يظهر فعلياً
+      // داخل الشاشة قبل لمسه، كما يفعل المستخدم.
+      for (int i = 0; i < 6; i++) {
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -700),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        final Offset center =
+            tester.getCenter(find.text('المصادر والحقوق والتفاصيل'));
+        if (center.dy > 0 && center.dy < 800) break;
+      }
       await tester.tap(find.text('المصادر والحقوق والتفاصيل'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 700));
       expect(find.textContaining('مشروع Tanzil'), findsWidgets);
       expect(find.text('https://tanzil.net'), findsWidgets);
       expect(

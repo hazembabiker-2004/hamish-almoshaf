@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
@@ -17,11 +18,12 @@ enum _ReciterFilter { all, learn, sudanese, general, favorites, complete }
 /// شاشة القراء على بنية أنصت: بحث عربي متسامح وشرائح خيارات،
 /// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، ومشايخ السودان
 /// العشرة أولاً، ثم مشايخ العالم الموثقون في فهرس mp3quran
-/// الرسمي المرخص (مضمّناً في التطبيق، ولا Quran.com).
+/// الرسمي المرخص (مضمّناً في التطبيق، ولا مصدر ملغي).
 /// كل شيخ مرة واحدة مهما تعددت رواياته: دائرة صورة واسمه
 /// تحتها فقط، ورواياته تختار من صفحته. الشبكة كسولة فلا
-/// تبنى مئات العناصر دفعة واحدة، والمفضلة محفوظة على
-/// الهاتف لكل رواية بعينها كما كانت.
+/// تبنى مئات العناصر دفعة واحدة، وبحث الاسم على فهرس
+/// مطبّع مخزن تظهر نتائجه من أولها مباشرة، والمفضلة
+/// محفوظة على الهاتف لكل رواية بعينها كما كانت.
 class RecitersScreen extends StatefulWidget {
   const RecitersScreen({
     super.key,
@@ -47,7 +49,25 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   _ReciterFilter _filter = _ReciterFilter.all;
   String _query = '';
+
+  /// عبارة البحث مطبّعة مرة واحدة عند كتابتها، لا مع كل
+  /// شيخ في كل بناء.
+  String _normalizedQuery = '';
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  /// مشايخ تعلّم التلاوة بهويات ثابتة، ففهرس بحثهم المخزن
+  /// لا يعاد بناؤه مع كل إطار.
+  static final List<ReciterSheikh> _teacherSheikhs = <ReciterSheikh>[
+    for (final Reciter teacher in kTeachers)
+      ReciterSheikh(mushafs: <Reciter>[teacher]),
+  ];
+
+  /// نص بحث كل شيخ مطبّعاً مرة واحدة في عمر التطبيق: اسمه
+  /// ورواياته وبلده، وصورته بلا مسافات لمطابقة «عبدالصمد»
+  /// بـ«عبد الصمد». البحث بعدها احتواء نصي فقط.
+  static final Expando<(String, String)> _searchHaystacks =
+      Expando<(String, String)>();
   final Set<String> _favorites = <String>{};
   late final ReciterAudioGateway _gateway;
   CoreReciterAudioGateway? _ownedGateway;
@@ -63,6 +83,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     _ownedGateway?.dispose();
     super.dispose();
   }
@@ -81,26 +102,76 @@ class _RecitersScreenState extends State<RecitersScreen> {
     }
   }
 
+  (String, String) _haystack(ReciterSheikh sheikh) {
+    final (String, String)? cached = _searchHaystacks[sheikh];
+    if (cached != null) {
+      return cached;
+    }
+    final StringBuffer buffer = StringBuffer(normalizeArabicName(sheikh.name));
+    for (final Reciter mushaf in sheikh.mushafs) {
+      buffer
+        ..write(' ')
+        ..write(normalizeArabicName(mushaf.riwaya))
+        ..write(' ')
+        ..write(normalizeArabicName(mushaf.country));
+    }
+    final String haystack = buffer.toString();
+    final (String, String) value = (haystack, haystack.replaceAll(' ', ''));
+    _searchHaystacks[sheikh] = value;
+    return value;
+  }
+
   /// البحث يجد الشيخ باسمه أو بأي رواية من رواياته أو بلده،
-  /// فمن بحث «ورش» وجد مشايخها ولو لم تكن روايتهم الأولى.
+  /// فمن بحث «ورش» وجد مشايخها ولو لم تكن روايتهم الأولى،
+  /// ومن بحث كلمات متفرقة «عبد الباسط ورش» وجد من تجتمع
+  /// فيه كلها، وبلا مسافات «عبدالصمد» يجد «عبد الصمد».
   bool _matches(ReciterSheikh sheikh) {
-    final String query = normalizeArabicName(_query);
+    final String query = _normalizedQuery;
     if (query.isEmpty) {
       return true;
     }
-    return normalizeArabicName(sheikh.name).contains(query) ||
-        sheikh.mushafs.any(
-          (Reciter mushaf) =>
-              normalizeArabicName(mushaf.riwaya).contains(query) ||
-              normalizeArabicName(mushaf.country).contains(query),
-        );
+    final (String haystack, String compact) = _haystack(sheikh);
+    if (compact.contains(query.replaceAll(' ', ''))) {
+      return true;
+    }
+    for (final String token in query.split(' ')) {
+      if (token.isNotEmpty && !haystack.contains(token)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// نتائج البحث والتصفية تظهر من أولها مباشرة: أي تغيير
+  /// فيهما يعيد التمرير إلى الأعلى فلا تبقى النتائج خلف
+  /// موضع تمرير قديم.
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    });
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      _normalizedQuery = normalizeArabicName(value);
+    });
+    _scrollToTop();
+  }
+
+  void _setFilter(_ReciterFilter filter) {
+    if (_filter == filter) return;
+    setState(() => _filter = filter);
+    _scrollToTop();
   }
 
   bool _isFavorite(ReciterSheikh sheikh) =>
       sheikh.mushafs.any((Reciter mushaf) => _favorites.contains(mushaf.id));
 
   void _openReciter(ReciterSheikh sheikh) {
-    showModalBottomSheet<void>(
+    showHamishSheet<void>(
       context: context,
       backgroundColor: AppColors.paper,
       isScrollControlled: true,
@@ -118,7 +189,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
   }
 
   void _openTeacher(Reciter teacher) {
-    showModalBottomSheet<void>(
+    showHamishSheet<void>(
       context: context,
       backgroundColor: AppColors.paper,
       isScrollControlled: true,
@@ -174,7 +245,11 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   void _clearSearch() {
     _searchController.clear();
-    setState(() => _query = '');
+    setState(() {
+      _query = '';
+      _normalizedQuery = '';
+    });
+    _scrollToTop();
   }
 
   /// أعمدة دوائر القراء بحسب العرض وخط النظام: ثلاثة على
@@ -207,14 +282,16 @@ class _RecitersScreenState extends State<RecitersScreen> {
   Widget _card(ReciterSheikh sheikh) {
     final Reciter representative = sheikh.representative;
     final bool teacher = representative.group == ReciterGroup.teacher;
-    return ReciterCard(
-      reciter: representative,
-      mushafs: sheikh.mushafs,
-      favorite: _isFavorite(sheikh),
-      actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
-      onOpen: () =>
-          teacher ? _openTeacher(representative) : _openReciter(sheikh),
-      onToggleFavorite: () => _toggleSheikhFavorite(sheikh),
+    return RepaintBoundary(
+      child: ReciterCard(
+        reciter: representative,
+        mushafs: sheikh.mushafs,
+        favorite: _isFavorite(sheikh),
+        actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
+        onOpen: () =>
+            teacher ? _openTeacher(representative) : _openReciter(sheikh),
+        onToggleFavorite: () => _toggleSheikhFavorite(sheikh),
+      ),
     );
   }
 
@@ -309,24 +386,32 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<ReciterSheikh> teachers = <ReciterSheikh>[
-      for (final Reciter teacher in kTeachers)
-        ReciterSheikh(mushafs: <Reciter>[teacher]),
-    ].where(_matches).toList();
+    // القوائم المطلوبة للتصفية الحالية وحدها تحسب، فلا
+    // يرشح الكتالوج كله خمس مرات مع كل حرف بحث.
+    final List<ReciterSheikh> teachers = _filter == _ReciterFilter.learn
+        ? _teacherSheikhs.where(_matches).toList()
+        : const <ReciterSheikh>[];
     final List<ReciterSheikh> sudanese =
-        kSudaneseSheikhs.where(_matches).toList();
+        _filter == _ReciterFilter.all || _filter == _ReciterFilter.sudanese
+            ? kSudaneseSheikhs.where(_matches).toList()
+            : const <ReciterSheikh>[];
     // مشايخ العالم بلا تكرار: الأساسيون وعفيف وكتالوج العالم
     // كله الموثق من mp3quran مضمّناً في التطبيق بلا شبكة،
     // وكل شيخ مرة واحدة برواياته كلها في صفحته.
     final List<ReciterSheikh> general =
-        kGeneralSheikhs.where(_matches).toList();
-    final List<ReciterSheikh> favorites = <ReciterSheikh>[
-      ...teachers,
-      ...kAllSheikhs,
-    ].where((ReciterSheikh s) => _isFavorite(s) && _matches(s)).toList();
-    final List<ReciterSheikh> complete = kAllSheikhs
-        .where((ReciterSheikh s) => s.hasCompleteMushaf && _matches(s))
-        .toList();
+        _filter == _ReciterFilter.all || _filter == _ReciterFilter.general
+            ? kGeneralSheikhs.where(_matches).toList()
+            : const <ReciterSheikh>[];
+    final List<ReciterSheikh> favorites = _filter == _ReciterFilter.favorites
+        ? <ReciterSheikh>[..._teacherSheikhs, ...kAllSheikhs]
+            .where((ReciterSheikh s) => _isFavorite(s) && _matches(s))
+            .toList()
+        : const <ReciterSheikh>[];
+    final List<ReciterSheikh> complete = _filter == _ReciterFilter.complete
+        ? kAllSheikhs
+            .where((ReciterSheikh s) => s.hasCompleteMushaf && _matches(s))
+            .toList()
+        : const <ReciterSheikh>[];
     final int totalShown = switch (_filter) {
       _ReciterFilter.learn => teachers.length,
       _ReciterFilter.sudanese => sudanese.length,
@@ -340,9 +425,10 @@ class _RecitersScreenState extends State<RecitersScreen> {
       children: [
         Expanded(
           child: CustomScrollView(
-            // ذاكرة بناء أوسع قليلاً فتظهر أول نتائج البحث
+            controller: _scrollController,
+            // ذاكرة بناء حول الشاشة فتظهر أول نتائج البحث
             // فوراً رغم رأس الشاشة وشرائحها، بلا بناء الكل.
-            cacheExtent: 1600,
+            cacheExtent: 600,
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -384,8 +470,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                           const SizedBox(height: 14),
                           TextField(
                             controller: _searchController,
-                            onChanged: (value) =>
-                                setState(() => _query = value),
+                            onChanged: _onQueryChanged,
                             style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 16,
@@ -480,16 +565,15 @@ class _RecitersScreenState extends State<RecitersScreen> {
                                     label: 'الكل',
                                     selected: _filter == _ReciterFilter.all,
                                     prominent: false,
-                                    onTap: () => setState(
-                                        () => _filter = _ReciterFilter.all),
+                                    onTap: () => _setFilter(_ReciterFilter.all),
                                   ),
                                   const SizedBox(width: 10),
                                   _FilterChip(
                                     label: 'تعلّم التلاوة',
                                     selected: _filter == _ReciterFilter.learn,
                                     prominent: true,
-                                    onTap: () => setState(
-                                        () => _filter = _ReciterFilter.learn),
+                                    onTap: () =>
+                                        _setFilter(_ReciterFilter.learn),
                                   ),
                                   const SizedBox(width: 10),
                                   _FilterChip(
@@ -497,16 +581,16 @@ class _RecitersScreenState extends State<RecitersScreen> {
                                     selected:
                                         _filter == _ReciterFilter.sudanese,
                                     prominent: false,
-                                    onTap: () => setState(() =>
-                                        _filter = _ReciterFilter.sudanese),
+                                    onTap: () =>
+                                        _setFilter(_ReciterFilter.sudanese),
                                   ),
                                   const SizedBox(width: 10),
                                   _FilterChip(
                                     label: 'قراء العالم',
                                     selected: _filter == _ReciterFilter.general,
                                     prominent: false,
-                                    onTap: () => setState(
-                                        () => _filter = _ReciterFilter.general),
+                                    onTap: () =>
+                                        _setFilter(_ReciterFilter.general),
                                   ),
                                   const SizedBox(width: 10),
                                   _FilterChip(
@@ -514,8 +598,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
                                     selected:
                                         _filter == _ReciterFilter.favorites,
                                     prominent: false,
-                                    onTap: () => setState(() =>
-                                        _filter = _ReciterFilter.favorites),
+                                    onTap: () =>
+                                        _setFilter(_ReciterFilter.favorites),
                                   ),
                                   const SizedBox(width: 10),
                                   _FilterChip(
@@ -523,8 +607,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
                                     selected:
                                         _filter == _ReciterFilter.complete,
                                     prominent: false,
-                                    onTap: () => setState(() =>
-                                        _filter = _ReciterFilter.complete),
+                                    onTap: () =>
+                                        _setFilter(_ReciterFilter.complete),
                                   ),
                                 ],
                               ),
@@ -728,13 +812,26 @@ class _FilterChip extends StatelessWidget {
 }
 
 /// تطبيع اسم عربي للبحث المتسامح: بلا تشكيل ولا همزات مميزة،
-/// وة/ه وي/ى سواء، فلا يضيع قارئ لاختلاف كتابة.
+/// وة/ه وي/ى سواء، ومسافات مضغوطة بلا تعبير نمطي يبنى مع
+/// كل نداء، فلا يضيع قارئ لاختلاف كتابة ولا يثقل البحث.
 String normalizeArabicName(String value) {
   final StringBuffer out = StringBuffer();
+  bool lastWasSpace = true;
   for (final int rune in value.runes) {
-    if (rune >= 0x064B && rune <= 0x0652 || rune == 0x0670 || rune == 0x0640) {
+    if (rune >= 0x064B && rune <= 0x065F ||
+        rune == 0x0670 ||
+        rune >= 0x06D6 && rune <= 0x06ED ||
+        rune == 0x0640) {
       continue;
     }
+    if (rune == 0x20 || rune == 0x09 || rune == 0x0A || rune == 0x0D) {
+      if (!lastWasSpace) {
+        out.writeCharCode(0x20);
+        lastWasSpace = true;
+      }
+      continue;
+    }
+    lastWasSpace = false;
     out.writeCharCode(switch (rune) {
       0x0622 || 0x0623 || 0x0625 || 0x0671 => 0x0627,
       0x0629 => 0x0647,
@@ -744,5 +841,6 @@ String normalizeArabicName(String value) {
       _ => rune,
     });
   }
-  return out.toString().trim().replaceAll(RegExp(r'\s+'), ' ');
+  final String result = out.toString();
+  return result.endsWith(' ') ? result.substring(0, result.length - 1) : result;
 }

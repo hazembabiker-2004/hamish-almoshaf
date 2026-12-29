@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 
@@ -253,7 +254,7 @@ class _PageLoadingState extends State<PageLoading>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 560),
+    duration: HamishMotion.page,
   );
 
   bool _started = false;
@@ -307,7 +308,7 @@ class _PageLoadingState extends State<PageLoading>
                         child: AnimatedBuilder(
                           animation: _controller,
                           builder: (BuildContext context, Widget? child) {
-                            final double t = Curves.easeOutCubic.transform(
+                            final double t = HamishMotion.curve.transform(
                               _controller.value,
                             );
                             return Transform.translate(

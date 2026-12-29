@@ -578,15 +578,8 @@ class _HamishShellState extends State<HamishShell> {
             // غطاء التحميل يتلاشى ظهوراً واختفاءً بهدوء، فلا
             // يقطع تداخل الصفحات بظهور أو اختفاء مفاجئ.
             Positioned.fill(
-              child: AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : HamishMotion.small,
-                switchInCurve: HamishMotion.curve,
-                switchOutCurve: HamishMotion.reverseCurve,
-                transitionBuilder: (Widget child, Animation<double> animation) {
-                  return FadeTransition(opacity: animation, child: child);
-                },
+              child: HamishOverlap(
+                duration: HamishMotion.small,
                 child: _loadingName == null
                     ? const SizedBox.shrink(key: ValueKey<String>('no-loading'))
                     : PageLoading(
@@ -865,22 +858,26 @@ class _PageEntryState extends State<_PageEntry>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (BuildContext context, Widget? child) {
-        final double t = HamishMotion.curve.transform(_controller.value);
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 18 * (1 - t)),
-            child: Transform.scale(
-              scale: 0.99 + 0.01 * t,
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: widget.child,
+    // انتقالات جاهزة بلا إعادة بناء كل إطار، والصفحة داخل
+    // حد رسم ترسم مرة وتتركب أثناء دخولها فلا تجمد الحركة
+    // على صفحة طويلة.
+    final Animation<double> curved = CurvedAnimation(
+      parent: _controller,
+      curve: HamishMotion.curve,
+      reverseCurve: HamishMotion.reverseCurve,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.025),
+          end: Offset.zero,
+        ).animate(curved),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.99, end: 1).animate(curved),
+          child: RepaintBoundary(child: widget.child),
+        ),
+      ),
     );
   }
 }

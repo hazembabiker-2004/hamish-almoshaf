@@ -508,7 +508,12 @@ void main() {
       // وتقدمه في سطر تحته، بلا زحمة.
       expect(find.text('نورين محمد صديق'), findsWidgets);
       expect(find.textContaining('سورة الفاتحة ·'), findsWidgets);
-      expect(find.text('إيقاف'), findsOneWidget);
+      // الشريط الداخلي الأصغر: الإيقاف الكامل زر أيقوني
+      // بدلالته الصريحة لا زر نصي عريض يزحم الشريط.
+      expect(
+        find.byKey(const ValueKey<String>('player-stop')),
+        findsOneWidget,
+      );
 
       await _tapVisible(
           tester, find.byKey(const ValueKey<String>('player-toggle')));
@@ -516,11 +521,16 @@ void main() {
       expect(gateway.resumes, 1);
       expect(find.textContaining('يُشغَّل الآن'), findsWidgets);
 
-      await tester.tap(find.text('إيقاف'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('player-stop')),
+      );
       // الشريط ينسحب بأنيميشن سلس بعد الإيقاف الكامل.
       await tester.pumpAndSettle();
       expect(gateway.stops, 1);
-      expect(find.text('إيقاف'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('player-stop')),
+        findsNothing,
+      );
       expectNoLayoutException(tester, 'شريط المشغل');
     });
 

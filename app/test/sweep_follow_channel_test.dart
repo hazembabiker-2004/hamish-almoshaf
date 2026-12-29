@@ -17,6 +17,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/ayah_page.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/live_follow.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 
 import 'helpers/hamish_harness.dart';
 import 'mushaf/fake_repositories.dart';
@@ -122,9 +123,11 @@ void main() {
         playing: true,
         at: at,
       );
+      // الاستكمال سقفه ٣٠٠ms بعد آخر موضع مبلغ، فلا يسبق
+      // التظليل الصوت المبلغ أكثر من ذلك أبداً.
       expect(
         smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
-        const Duration(milliseconds: 2500),
+        const Duration(milliseconds: 2300),
       );
       // موضع مبلغ متأخر قليلاً لا يرد التظليل للخلف.
       smooth.report(
@@ -136,7 +139,7 @@ void main() {
       );
       expect(
         smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
-        const Duration(milliseconds: 2500),
+        const Duration(milliseconds: 2300),
       );
       // وقف القارئ: التظليل يقف عند موضعه بالضبط.
       smooth.report(
@@ -167,43 +170,50 @@ void main() {
 
   group('قناة المشغل وسباق تسجيلها المؤجل', () {
     test('الأحداث تصل ولو استمع قبل تسجيل القناة الأصلية', () async {
+      // محاكاة الجهاز صدقاً: لا معالج مسجل أصلاً أولاً،
+      // ففشل تفعيل EventChannel يبتلع في FlutterError ولا
+      // يصل خطأً في البث (sink.error محاكاة كاذبة كانت
+      // تمرّ والجهاز يفشل). التسجيل يأتي متأخراً كما في
+      // MainActivity بعد الإقلاع، وإعادة الاستماع الدورية
+      // وحدها تلتقطه.
       const EventChannel eventsChannel = EventChannel('test/audio_events');
-      int listens = 0;
-      // أول استماع يفشل كما عند الإقلاع قبل تسجيل
-      // القنوات المؤجل، ثم يسجل الأصلي ويرسل حالته.
+      final FlutterExceptionHandler? oldOnError = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      addTearDown(() => FlutterError.onError = oldOnError);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockStreamHandler(
-        eventsChannel,
-        MockStreamHandler.inline(
-          onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
-            listens++;
-            if (listens == 1) {
-              sink.error(code: 'missing', message: 'not registered yet');
-              return;
-            }
-            sink.success(<String, Object?>{
-              'type': 'state',
-              'status': 'playing',
-              'positionMs': 3000,
-              'durationMs': 10000,
-              'speed': 1.0,
-              'hasNext': true,
-              'hasPrevious': false,
-              'queueIndex': 0,
-              'queueLength': 3,
-              'bufferedPositionMs': 5000,
-              'buffering': false,
-              'trackId': 'r:1',
-              'track': <String, Object?>{
-                'id': 'r:1',
-                'kind': 'remote',
-                'uri': 'https://example.invalid/001.mp3',
-                'title': 'الفاتحة',
-              },
-            });
-          },
-        ),
-      );
+          .setMockStreamHandler(eventsChannel, null);
+      int listens = 0;
+      Future<void>.delayed(const Duration(milliseconds: 700), () {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockStreamHandler(
+          eventsChannel,
+          MockStreamHandler.inline(
+            onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
+              listens++;
+              sink.success(<String, Object?>{
+                'type': 'state',
+                'status': 'playing',
+                'positionMs': 3000,
+                'durationMs': 10000,
+                'speed': 1.0,
+                'hasNext': true,
+                'hasPrevious': false,
+                'queueIndex': 0,
+                'queueLength': 3,
+                'bufferedPositionMs': 5000,
+                'buffering': false,
+                'trackId': 'r:1',
+                'track': <String, Object?>{
+                  'id': 'r:1',
+                  'kind': 'remote',
+                  'uri': 'https://example.invalid/001.mp3',
+                  'title': 'الفاتحة',
+                },
+              });
+            },
+          ),
+        );
+      });
       final MethodChannelAudioEnginePlatform platform =
           MethodChannelAudioEnginePlatform(
         methodChannel: const MethodChannel('test/audio'),
@@ -211,13 +221,71 @@ void main() {
       );
       final EngineEvent received =
           await platform.events.first.timeout(const Duration(seconds: 5));
-      expect(listens, greaterThan(1));
+      expect(listens, greaterThanOrEqualTo(1));
       final EngineStateEvent event = received as EngineStateEvent;
       expect(event.status, PlaybackStatus.playing);
       expect(event.position, const Duration(seconds: 3));
       expect(event.track?.id, 'r:1');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockStreamHandler(eventsChannel, null);
+    });
+
+    test('استطلاع الحالة يحمل الموضع إن ماتت قناة الأحداث', () async {
+      // قناة أحداث بلا معالج أبداً، وقناة أوامر حية ترد
+      // getState: الحالة والموضع يصلان بالاستطلاع وحده،
+      // فلا تجمد الشاشات والتتبع والصوت يعمل.
+      const MethodChannel methods = MethodChannel('test/audio_poll');
+      const EventChannel eventsChannel = EventChannel('test/audio_events_poll');
+      final FlutterExceptionHandler? oldOnError = FlutterError.onError;
+      FlutterError.onError = (_) {};
+      addTearDown(() => FlutterError.onError = oldOnError);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(eventsChannel, null);
+      int positionMs = 1000;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methods, (MethodCall call) async {
+        if (call.method == 'getState') {
+          positionMs += 250;
+          return <String, Object?>{
+            'type': 'state',
+            'status': 'playing',
+            'positionMs': positionMs,
+            'durationMs': 10000,
+            'speed': 1.0,
+            'hasNext': false,
+            'hasPrevious': false,
+            'queueIndex': 0,
+            'queueLength': 1,
+            'bufferedPositionMs': 9000,
+            'buffering': false,
+            'trackId': 'r:1',
+            'track': <String, Object?>{
+              'id': 'r:1',
+              'kind': 'remote',
+              'uri': 'https://example.invalid/001.mp3',
+              'title': 'الفاتحة',
+            },
+          };
+        }
+        return null;
+      });
+      final MethodChannelAudioEnginePlatform platform =
+          MethodChannelAudioEnginePlatform(
+        methodChannel: methods,
+        eventChannel: eventsChannel,
+      );
+      final Future<List<EngineEvent>> eventsFuture =
+          platform.events.take(2).toList();
+      await platform.play();
+      final List<EngineEvent> events =
+          await eventsFuture.timeout(const Duration(seconds: 5));
+      expect(events, hasLength(2));
+      final EngineStateEvent first = events.first as EngineStateEvent;
+      final EngineStateEvent second = events.last as EngineStateEvent;
+      expect(first.status, PlaybackStatus.playing);
+      expect(second.position, greaterThan(first.position));
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methods, null);
     });
 
     test('أمر قبل تسجيل القناة يعاد فيعمل لا يخطئ', () async {
@@ -346,6 +414,83 @@ void main() {
       final double pausedStop = stopOf();
       await tester.pump(const Duration(seconds: 2));
       expect(stopOf(), pausedStop);
+    });
+
+    testWidgets('تلاوة جارية في سورة غير المفتوحة تفتحها وتتابعها',
+        (WidgetTester tester) async {
+      final _FakeGateway gateway = _FakeGateway();
+      await pumpScreen(
+        tester,
+        MushafScreen(
+          repository: FakeQuranRepository(),
+          userRepository: FakeUserRepository(),
+          audioGateway: gateway,
+        ),
+      );
+      await tester.pump();
+      final bool loaded = await pumpUntil(
+        tester,
+        () => find.textContaining('الآية المختارة:').evaluate().isNotEmpty,
+      );
+      expect(loaded, isTrue);
+      // المصحف عند الفاتحة والقارئ في الإخلاص: المتابعة
+      // تفتح سورة القارئ وتظلل آيتها، لا تقف عند اختلاف
+      // السورة المفتوحة.
+      gateway.emit(
+        const AudioPlaybackState(
+          status: AudioPlaybackStatus.playing,
+          request: AudioTrackRequest(
+            reciterId: 'some-reciter',
+            reciterName: 'قارئ',
+            surahNumber: 112,
+            surahName: 'الإخلاص',
+            audioUrl: 'https://example.invalid/112.mp3',
+          ),
+          position: Duration(seconds: 5),
+          duration: Duration(seconds: 10),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.textContaining('سورة الإخلاص'), findsWidgets);
+      expect(
+          find.textContaining('تُتلى الآن', findRichText: true), findsWidgets);
+      expect(find.byType(ShaderMask), findsOneWidget);
+    });
+
+    testWidgets('شريط المشغل الداخلي صغير سطراً واحداً',
+        (WidgetTester tester) async {
+      final _FakeGateway gateway = _FakeGateway();
+      gateway.emit(
+        const AudioPlaybackState(
+          status: AudioPlaybackStatus.playing,
+          request: AudioTrackRequest(
+            reciterId: 'some-reciter',
+            reciterName: 'قارئ',
+            surahNumber: 1,
+            surahName: 'الفاتحة',
+            audioUrl: 'https://example.invalid/001.mp3',
+          ),
+          position: Duration(seconds: 5),
+          duration: Duration(seconds: 60),
+        ),
+      );
+      await pumpScreen(
+        tester,
+        Scaffold(
+          bottomNavigationBar: GlobalPlayerBar(gateway: gateway),
+          body: const SizedBox.expand(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final Size size =
+          tester.getSize(find.byKey(const ValueKey<String>('player-bar')));
+      // تقدم رفيع وسطر واحد ٤٨ وحواشٍ صغيرة: لا شريط ضخم.
+      expect(size.height, lessThanOrEqualTo(66));
+      expect(
+          find.byKey(const ValueKey<String>('player-toggle')), findsOneWidget);
     });
   });
 }

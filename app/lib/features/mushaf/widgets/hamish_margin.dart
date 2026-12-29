@@ -89,6 +89,61 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
+/// شريط هامش جانبي بنجوم ثمانية مرسومة واسم عمودي اختياري.
+/// منفصل عن [MarginFrame] حتى تستعمله صفحة المصحف الافتراضية
+/// بارتفاع الشاشة وحده، فلا ترسم النجوم على طول سورة كاملة
+/// ولا يعاد رسمها مع تمرير الآيات.
+class HamishMarginStrip extends StatelessWidget {
+  const HamishMarginStrip({super.key, this.label, this.width = 36});
+
+  final String? label;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _MarginStarsPainter(color: AppColors.goldDark),
+              ),
+            ),
+          ),
+          if (label != null)
+            Center(
+              child: ExcludeSemantics(
+                child: RotatedBox(
+                  quarterTurns: 3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    color: AppColors.paper,
+                    child: Text(
+                      label!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// إطار «الهامش الحيّ»: حدّ مزدوج وشريط هامش جانبي بنجوم ثمانية مرسومة،
 /// كما في المصحف الورقي وهوامشه المزخرفة.
 class MarginFrame extends StatelessWidget {
