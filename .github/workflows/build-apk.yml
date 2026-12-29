@@ -44,17 +44,17 @@ jobs:
           pip install fonttools pillow
           python3 tool/bootstrap_assets.py
           python3 tool/build_quran_seed.py --source download --out assets/quran_seed.db.gz
-      - name: تركيب Firebase وحده في 0.1.7 من السر فقط
+      - name: تركيب Firebase في 0.1.8 من السر فقط
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          # حازم ثبت 0.1.6 على جهازه بلا مشاكل فثبت R8؛ هذا
-          # الإصدار يعيد Firebase وحده. ملف الإعداد من سر GitHub
+          # حازم ثبت 0.1.7 على سامسونج بلا مشاكل فثبت Firebase
+          # مع R8؛ هذا الإصدار إشعارات غنية كاملة. ملف الإعداد من سر GitHub
           # فقط إلى موضعه المحلي في runner، ولا يدخل المستودع
           # العام أبداً. غياب السر فشل مغلق حتى لا تنشر نسخة
           # تدعي Firebase وهي بدونه.
           if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "لا google-services.json في الأسرار؛ أوقف بناء 0.1.7"
+            echo "لا google-services.json في الأسرار؛ أوقف بناء 0.1.8"
             exit 1
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
