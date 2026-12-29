@@ -3,6 +3,8 @@
 /// الإذن يطلب عند التفعيل فقط ولا يطلب عند التجديد.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer.dart';
@@ -34,6 +36,7 @@ Map<PrayerKind, DateTime> _fakePrayers(DateTime day) {
 
 final class _FakePlatform implements NotificationsPlatform {
   bool granted = false;
+  bool grantOnRequest = true;
   bool exactAllowed = true;
   int permissionRequests = 0;
   final List<ScheduledNotificationItem> scheduledItems =
@@ -53,8 +56,8 @@ final class _FakePlatform implements NotificationsPlatform {
   @override
   Future<bool> requestNotificationPermission() async {
     permissionRequests++;
-    granted = true;
-    return true;
+    granted = grantOnRequest;
+    return granted;
   }
 
   @override
@@ -576,6 +579,216 @@ void main() {
       expect(applied.scheduleResult.exact, 0);
       expect(applied.scheduleResult.inexact, greaterThan(0));
       expect(applied.permissionStatus.exactAlarmsAllowed, isFalse);
+    });
+
+    group('تجربة كل فئة تعرض غنياً كالمجدول تماماً', () {
+      late _FakePlatform platform;
+      late NotificationsService service;
+
+      setUp(() {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        platform = _FakePlatform()..granted = true;
+        service = NotificationsService(
+          platform: platform,
+          clock: () => DateTime(2026, 12, 28, 12, 34, 56),
+        );
+      });
+
+      // عنوان العينة وقسم فتحها وقسم استماعها لكل فئة، كما
+      // سيصل إشعارها المجدول أو المدفوع فعلاً.
+      const Map<NotificationCategory, (String, String, String)> expected =
+          <NotificationCategory, (String, String, String)>{
+        NotificationCategory.prayer: ('حان وقت صلاة الفجر', 'prayer', ''),
+        NotificationCategory.adhkar: ('أذكار الصباح', 'adhkar', 'adhkar'),
+        NotificationCategory.wird: ('وردك اليومي', 'mushaf', 'reciters'),
+        NotificationCategory.ramadan: ('حان الإفطار', 'ramadan', ''),
+        NotificationCategory.occasions: ('بداية رمضان', '', ''),
+      };
+
+      for (final NotificationCategory category in NotificationCategory.values) {
+        test('تجربة ${category.nameAr} بقناتها وبياناتها وأزرارها', () async {
+          expect(
+            await service.showTest(category, cityNameAr: 'الخرطوم'),
+            isTrue,
+          );
+          expect(platform.shownNow, hasLength(1));
+          final ScheduledNotificationItem item = platform.shownNow.single;
+          final (String title, String section, String listen) =
+              expected[category]!;
+          expect(item.category, category);
+          expect(item.id, 900000 + category.index);
+          expect(item.title, title);
+          expect(item.body, isNot(contains('هكذا سيصلك')));
+          expect(item.body.trim(), isNotEmpty);
+          expect(item.subText.trim(), isNotEmpty);
+          expect(item.section, section);
+          expect(item.listenSection, listen);
+          expect(item.snoozeMinutes, 15);
+          final Map<String, Object?> map = item.toChannelMap();
+          expect(map['channel'], category.channelId);
+          expect(map['appName'], 'هامش المصحف');
+          expect(map['rtl'], isTrue);
+          expect(map['title'], startsWith('\u200F'));
+          expect(map['body'], startsWith('\u200F'));
+          expect(map['subText'], startsWith('\u200Fهامش المصحف · '));
+          if (category == NotificationCategory.prayer ||
+              category == NotificationCategory.ramadan) {
+            expect(item.body, contains('الخرطوم'));
+          }
+          if (category == NotificationCategory.ramadan) {
+            expect(item.body, contains('اليوم ١ من رمضان'));
+          }
+        });
+      }
+
+      test('قنوات كل الفئات حالية، والقديمة تحول إلى فئتها', () {
+        expect(
+          NotificationCategory.values
+              .map((NotificationCategory c) => c.channelId)
+              .toList(),
+          <String>[
+            'hamish_prayer',
+            'hamish_adhkar_v2',
+            'hamish_wird_v2',
+            'hamish_ramadan',
+            'hamish_occasions_v2',
+          ],
+        );
+        expect(
+          NotificationCategory.fromChannelId('hamish_adhkar'),
+          NotificationCategory.adhkar,
+        );
+        expect(
+          NotificationCategory.fromChannelId('hamish_wird'),
+          NotificationCategory.wird,
+        );
+        expect(
+          NotificationCategory.fromChannelId('hamish_occasions'),
+          NotificationCategory.occasions,
+        );
+        expect(NotificationCategory.fromChannelId('مجهولة'), isNull);
+      });
+
+      test('زر التجربة يطلب الإذن عند الضغط فيعرض، ورفضه لا يعرض', () async {
+        platform.granted = false;
+        expect(
+          await service.showTest(NotificationCategory.adhkar),
+          isTrue,
+        );
+        expect(platform.permissionRequests, 1);
+        expect(platform.shownNow, hasLength(1));
+
+        platform
+          ..granted = false
+          ..grantOnRequest = false;
+        expect(
+          await service.showTest(NotificationCategory.wird),
+          isFalse,
+        );
+        expect(platform.shownNow, hasLength(1), reason: 'لا عرض بلا إذن');
+      });
+
+      test('ذكر وآية اليوم يعرضان بقناتيهما وأزرارهما', () async {
+        expect(await service.showDhikrNow(), isTrue);
+        expect(await service.showAyahNow(), isTrue);
+        final ScheduledNotificationItem dhikr = platform.shownNow.first;
+        expect(dhikr.toChannelMap()['channel'], 'hamish_adhkar_v2');
+        expect(dhikr.section, 'adhkar');
+        expect(dhikr.listenSection, 'adhkar');
+        expect(dhikr.snoozeMinutes, 15);
+        final ScheduledNotificationItem ayah = platform.shownNow.last;
+        expect(ayah.toChannelMap()['channel'], 'hamish_wird_v2');
+        expect(ayah.section, 'mushaf');
+        expect(ayah.listenSection, 'reciters');
+        expect(ayah.snoozeMinutes, 15);
+      });
+
+      test('تجديد الأفق لا يلغي مؤجلاً بذكر لاحقاً ولا يستبدله', () async {
+        await service.applySettings(
+          const NotificationSettings(adhkarEnabled: true),
+          city: _khartoum,
+        );
+        final ScheduledNotificationItem planned = platform.scheduledItems
+            .firstWhere((ScheduledNotificationItem item) => item.id == 200001);
+        final ScheduledNotificationItem snoozed = ScheduledNotificationItem(
+          id: planned.id,
+          category: planned.category,
+          title: planned.title,
+          body: planned.body,
+          triggerAt: DateTime(2026, 12, 28, 12, 49),
+          subText: planned.subText,
+          section: planned.section,
+          listenSection: planned.listenSection,
+          snoozeMinutes: planned.snoozeMinutes,
+          snoozed: true,
+        );
+        platform.scheduledItems
+          ..removeWhere(
+            (ScheduledNotificationItem item) => item.id == planned.id,
+          )
+          ..add(snoozed);
+        await service.refresh(city: _khartoum);
+        expect(platform.cancelledIds, isNot(contains(200001)));
+        expect(
+          platform.scheduledItems
+              .firstWhere(
+                (ScheduledNotificationItem item) => item.id == 200001,
+              )
+              .triggerAt,
+          DateTime(2026, 12, 28, 12, 49),
+        );
+      });
+
+      test('عقد Android: قنوات عالية وأيقونة وRTL وحظر صادق', () {
+        final String channels = File(
+          'android/app/src/main/kotlin/app/hamishalmushaf/quran/'
+          'notifications/NotificationChannels.kt',
+        ).readAsStringSync();
+        expect(
+          'IMPORTANCE_HIGH'.allMatches(channels).length,
+          greaterThanOrEqualTo(5),
+        );
+        expect(channels, isNot(contains('IMPORTANCE_DEFAULT')));
+        for (final NotificationCategory category
+            in NotificationCategory.values) {
+          expect(channels, contains('"${category.channelId}"'));
+        }
+
+        final String receiver = File(
+          'android/app/src/main/kotlin/app/hamishalmushaf/quran/'
+          'notifications/NotificationReceiver.kt',
+        ).readAsStringSync();
+        expect(receiver, contains('setSmallIcon(R.drawable.ic_stat_hamish)'));
+        expect(receiver, contains('setLargeIcon'));
+        expect(receiver, contains('BigTextStyle'));
+        expect(receiver, contains('areNotificationsEnabled()'));
+        expect(receiver, contains('IMPORTANCE_NONE'));
+        expect(receiver, contains('rtlFirst(title)'));
+        expect(receiver, contains('"فتح"'));
+        expect(receiver, contains('"استماع"'));
+        expect(receiver, contains('"ذكر لاحقاً"'));
+        expect(receiver, contains('snoozed = true'));
+
+        final String manifest =
+            File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+        expect(manifest, contains('android:value="hamish_occasions_v2"'));
+        expect(
+          manifest,
+          contains(
+            'default_notification_icon"\n'
+            '            android:resource="@drawable/ic_stat_hamish"',
+          ),
+        );
+        expect(manifest, contains('android:supportsRtl="true"'));
+
+        final String fallback = File(
+          'android/app/src/noFirebase/kotlin/app/hamishalmushaf/'
+          'quran/push/HamishPushServiceFallback.kt',
+        ).readAsStringSync();
+        expect(fallback, contains('NotificationPoster.show'));
+        expect(fallback, contains('NotificationChannels.OCCASIONS'));
+        expect(fallback, isNot(contains('NotificationChannels.RAMADAN')));
+      });
     });
   });
 }
