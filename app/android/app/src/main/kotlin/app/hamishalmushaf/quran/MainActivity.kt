@@ -81,10 +81,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * حفظ PNG في Pictures/هامش المصحف ومشاركته بـFileProvider.
  */
 class MainActivity : FlutterActivity() {
-    private val playerHandler = AudioChannelHandler(this)
-    private val downloadHandler = DownloadHandler(this)
-    private val backupHandler = BackupChannelHandler(this)
-    private val shareAyahHandler = ShareAyahChannelHandler(this)
+    // 0.1.5 أبسط إقلاع أصلي: لا معالج يبنى مع النشاط قبل أول
+    // إطار؛ كلها كسولة تبنى عند تسجيل قنواتها المؤجل لما بعد
+    // ظهور الواجهة، فلا يموت الإقلاع في منشئ معالج أبداً.
+    private val playerHandler by lazy { AudioChannelHandler(this) }
+    private val downloadHandler by lazy { DownloadHandler(this) }
+    private val backupHandler by lazy { BackupChannelHandler(this) }
+    private val shareAyahHandler by lazy { ShareAyahChannelHandler(this) }
     private var notificationsPlugin: NotificationsPlugin? = null
     private var widgetsChannel: MethodChannel? = null
 
@@ -93,36 +96,70 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val messenger = flutterEngine.dartExecutor.binaryMessenger
-        MethodChannel(messenger, PLAYER_CHANNEL).setMethodCallHandler(playerHandler)
-        EventChannel(messenger, PLAYER_EVENTS_CHANNEL)
-            .setStreamHandler(playerHandler)
-        MethodChannel(messenger, DOWNLOADS_CHANNEL)
-            .setMethodCallHandler(downloadHandler)
-        EventChannel(messenger, DOWNLOAD_EVENTS_CHANNEL)
-            .setStreamHandler(downloadHandler)
-        MethodChannel(messenger, FocusChannelHandler.CHANNEL)
-            .setMethodCallHandler(FocusChannelHandler(this))
-        notificationsPlugin = NotificationsPlugin.register(messenger, this)
-        PushChannelHandler.register(messenger, this)
-        MethodChannel(messenger, PERMISSIONS_CHANNEL)
-            .setMethodCallHandler(PermissionsChannelHandler(this))
-        MethodChannel(messenger, BackupChannelHandler.CHANNEL)
-            .setMethodCallHandler(backupHandler)
-        MethodChannel(messenger, ShareAyahChannelHandler.CHANNEL)
-            .setMethodCallHandler(shareAyahHandler)
+        // 0.1.5: تسجيل قنواتنا الأصلية مؤجل إلى ما بعد أول إطار
+        // واستقرار الواجهة، وكل تسجيل محروس وحده فتعذر أي قناة
+        // لا يخرج التطبيق أبداً. الإقلاع الأصلي يبقى أبسط ما
+        // يمكن: محرك Flutter وواجهته أولاً، والقنوات بعدها.
         pendingSection = intent?.getStringExtra(HamishWidgetData.EXTRA_SECTION)
-        widgetsChannel = MethodChannel(messenger, WIDGETS_CHANNEL).also { channel ->
-            channel.setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "writeWidgetData" -> writeWidgetData(call, result)
-                    "requestPinWidget" -> requestPinWidget(call, result)
-                    "getInitialSection" -> {
-                        val section = pendingSection
-                        pendingSection = null
-                        result.success(section)
+        Handler(Looper.getMainLooper()).postDelayed({
+            registerChannels(flutterEngine)
+        }, CHANNEL_REGISTRATION_DELAY_MS)
+    }
+
+    private fun registerChannels(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        fun guarded(register: () -> Unit) {
+            try {
+                register()
+            } catch (_: Throwable) {
+                // قناة تعذرت لا تقتل التطبيق؛ ميزتها وحدها تتأثر.
+            }
+        }
+        guarded {
+            MethodChannel(messenger, PLAYER_CHANNEL)
+                .setMethodCallHandler(playerHandler)
+            EventChannel(messenger, PLAYER_EVENTS_CHANNEL)
+                .setStreamHandler(playerHandler)
+        }
+        guarded {
+            MethodChannel(messenger, DOWNLOADS_CHANNEL)
+                .setMethodCallHandler(downloadHandler)
+            EventChannel(messenger, DOWNLOAD_EVENTS_CHANNEL)
+                .setStreamHandler(downloadHandler)
+        }
+        guarded {
+            MethodChannel(messenger, FocusChannelHandler.CHANNEL)
+                .setMethodCallHandler(FocusChannelHandler(this))
+        }
+        guarded {
+            notificationsPlugin = NotificationsPlugin.register(messenger, this)
+        }
+        guarded { PushChannelHandler.register(messenger, this) }
+        guarded {
+            MethodChannel(messenger, PERMISSIONS_CHANNEL)
+                .setMethodCallHandler(PermissionsChannelHandler(this))
+        }
+        guarded {
+            MethodChannel(messenger, BackupChannelHandler.CHANNEL)
+                .setMethodCallHandler(backupHandler)
+        }
+        guarded {
+            MethodChannel(messenger, ShareAyahChannelHandler.CHANNEL)
+                .setMethodCallHandler(shareAyahHandler)
+        }
+        guarded {
+            widgetsChannel = MethodChannel(messenger, WIDGETS_CHANNEL).also { channel ->
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "writeWidgetData" -> writeWidgetData(call, result)
+                        "requestPinWidget" -> requestPinWidget(call, result)
+                        "getInitialSection" -> {
+                            val section = pendingSection
+                            pendingSection = null
+                            result.success(section)
+                        }
+                        else -> result.notImplemented()
                     }
-                    else -> result.notImplemented()
                 }
             }
         }
@@ -287,6 +324,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private const val CHANNEL_REGISTRATION_DELAY_MS = 1500L
         const val PLAYER_CHANNEL = "app.hamishalmushaf.quran/audio"
         const val PLAYER_EVENTS_CHANNEL = "app.hamishalmushaf.quran/audio_events"
         const val DOWNLOADS_CHANNEL = "app.hamishalmushaf.quran/downloads"
