@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 
-/// صورة القارئ في بطاقات القراء وألواحهم بالارتفاع والعرض الكامل.
+/// صورة الشيخ في دوائر القراء وألواحهم بالارتفاع والعرض الكامل.
 ///
-/// إن وُجدت صورة حقيقية مرخصة في الأصل المحلي [photoAsset] تحت
-/// `assets/reciters/` ظهرت هي، وإلا ظهر البورتريه المرسوم في
-/// الموضع والحجم نفسيهما. لا تقدَّم صورة مولّدة على أنها حقيقية،
-/// ووسم الوصول محايد لا يدّعي أياً منهما.
+/// إن وُجدت صورة حقيقية مرخصة موثقة المصدر في الأصل المحلي
+/// [photoAsset] تحت `assets/reciters/` ظهرت هي مقصوصة من
+/// أعلاها فلا يضيع الوجه، وإلا ظهر الظل الوقور الهادئ في
+/// الموضع والحجم نفسيهما. لا صورة بلا ترخيص موثق، ولا
+/// تقدَّم صورة مولّدة على أنها حقيقية، ووسم الوصول محايد
+/// لا يدّعي أياً منهما.
 class DrawnPortrait extends StatelessWidget {
   const DrawnPortrait({
     super.key,
@@ -36,6 +38,7 @@ class DrawnPortrait extends StatelessWidget {
           : Image.asset(
               asset,
               fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
               semanticLabel: 'بورتريه القارئ',
               // غياب الملف أو عدم إعلان المجلد في pubspec بعد يعيد
               // المرسوم بهدوء، فلا تنكسر البطاقة أبداً.

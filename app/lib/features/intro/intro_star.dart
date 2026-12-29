@@ -68,7 +68,7 @@ class IntroStarPainter extends CustomPainter {
 
   /// حلقة خارجية رقيقة جداً تظهر مع التذهيب إطاراً هادئاً للنجمة.
   void _paintOuterRing(Canvas canvas) {
-    final double alpha = 0.3 * _ease(progress, 0.82, 1);
+    final double alpha = 0.16 * _ease(progress, 0.82, 1);
     if (alpha <= 0.01) {
       return;
     }
@@ -96,7 +96,7 @@ class IntroStarPainter extends CustomPainter {
       math.pi * 2 * drawn,
       false,
       Paint()
-        ..color = AppColors.gold.withValues(alpha: 0.8 * settle)
+        ..color = AppColors.gold.withValues(alpha: 0.55 * settle)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
@@ -198,8 +198,8 @@ class IntroStarPainter extends CustomPainter {
           bounds.topRight,
           bounds.bottomLeft,
           <Color>[
-            AppColors.gold.withValues(alpha: 0.42 * alpha),
-            AppColors.goldDark.withValues(alpha: 0.2 * alpha),
+            AppColors.gold.withValues(alpha: 0.22 * alpha),
+            AppColors.goldDark.withValues(alpha: 0.10 * alpha),
           ],
         ),
     );
@@ -246,7 +246,7 @@ class IntroStarPainter extends CustomPainter {
           position,
           haloRadius,
           <Color>[
-            AppColors.gold.withValues(alpha: 0.3 * birth),
+            AppColors.gold.withValues(alpha: 0.15 * birth),
             AppColors.gold.withValues(alpha: 0),
           ],
         ),

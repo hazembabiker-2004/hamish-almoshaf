@@ -8,6 +8,8 @@
 /// اليدوي.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/audio/audio_platform.dart';
@@ -155,17 +157,103 @@ AudioException _exceptionFromPlatform(PlatformException error) {
   return AudioException(message, code: error.code);
 }
 
+/// ينفذ أمر قناة، ويعيد المحاولة إن غابت القناة الأصلية
+/// لحظة الإقلاع: قنواتنا تسجل بعد أول إطار واستقرار
+/// الواجهة (حماية إقلاع 0.1.5)، فأمر يصل قبل تسجيلها
+/// لم ينفذ أصلاً وإعادته آمنة، وبها يعمل ضغط التشغيل
+/// المبكر بدل خطأ «المحرك غير متاح». بعد مهلة التسجيل
+/// بزمن يعلن التعذر بصدق كما كان.
 Future<T> _guard<T>(Future<T> Function() action) async {
-  try {
-    return await action();
-  } on PlatformException catch (error) {
-    throw _exceptionFromPlatform(error);
-  } on MissingPluginException {
-    throw const AudioException(
-      'محرك الصوت غير متاح على هذا الجهاز.',
-      code: 'missing_plugin',
+  for (int attempt = 0;; attempt++) {
+    try {
+      return await action();
+    } on PlatformException catch (error) {
+      throw _exceptionFromPlatform(error);
+    } on MissingPluginException {
+      if (attempt >= 16) {
+        throw const AudioException(
+          'محرك الصوت غير متاح على هذا الجهاز.',
+          code: 'missing_plugin',
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+}
+
+/// بث أحداث قناة ينجو من سباق تسجيلها الأصلي المؤجل.
+///
+/// السبب الجذري لتعطل المشغل الداخلي وعدم اتساقه: خدمة
+/// المشغل الواحدة تنشأ مع أول إطار وتستمع لقناة الأحداث
+/// قبل أن يسجلها الأصلي (تسجيل مؤجل بعد الإقلاع)، فيفشل
+/// الاستماع الأول بـMissingPlugin ويموت البث صامتاً للأبد:
+/// الأوامر تصل بعدها فيعمل الصوت، لكن لا حالة ولا موضع
+/// ولا انتهاء يعود إلى Dart أبداً، فتبقى الشاشات عالقة
+/// في «جارٍ التجهيز» والتظليل واقفاً وزر التبديل معكوساً.
+///
+/// هنا يعاد الاستماع كل ربع ثانية حتى يقبل الأصلي
+/// الاستماع ويرسل حالته الجارية فوراً، فتتبنى الشاشات
+/// ما يعمل فعلاً. خطأ بعد أول حدث حقيقي يمرر كما هو،
+/// وغياب القناة الدائم (اختبار أو بناء بلا محرك) يصمت
+/// بعد مهلة التسجيل فلا خطأ يعرض للمستخدم.
+Stream<T> _resilientEvents<T>(
+  EventChannel channel,
+  T Function(Object? raw) map,
+) {
+  // ignore: close_sinks
+  late StreamController<T> controller;
+  StreamSubscription<Object?>? subscription;
+  Timer? retryTimer;
+  bool cancelled = false;
+  bool gotEvent = false;
+  int attempts = 0;
+
+  void subscribe() {
+    if (cancelled || gotEvent) {
+      return;
+    }
+    attempts++;
+    subscription = channel.receiveBroadcastStream().listen(
+      (Object? raw) {
+        gotEvent = true;
+        retryTimer?.cancel();
+        if (!controller.isClosed) {
+          controller.add(map(raw));
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (gotEvent) {
+          if (error is! MissingPluginException && !controller.isClosed) {
+            controller.addError(error, stackTrace);
+          }
+          return;
+        }
+        // لم يقبل الأصلي الاستماع بعد: أعد المحاولة بعد
+        // ربع ثانية، حتى نحو عشر ثوانٍ، ولو سكنت الواجهة.
+        unawaited(subscription?.cancel());
+        subscription = null;
+        if (cancelled || attempts >= 40) {
+          return;
+        }
+        retryTimer?.cancel();
+        retryTimer = Timer(const Duration(milliseconds: 250), subscribe);
+      },
     );
   }
+
+  // لا يغلق المتحكم من onCancel: إغلاقه هناك يدور مع
+  // إلغاء المستمع، وحياته مربوطة باستماعه وحده أصلاً.
+  controller = StreamController<T>(
+    onListen: subscribe,
+    onCancel: () {
+      cancelled = true;
+      retryTimer?.cancel();
+      // إلغاء الاستماع الأصلي لا ينتظر: إغلاق البث عند
+      // مستمعه لا يعلق على رد قناة قد لا يأتي.
+      unawaited(subscription?.cancel());
+    },
+  );
+  return controller.stream;
 }
 
 /// مشغل الخدمة الأمامية الأصلي عبر قناتي أوامر وأحداث،
@@ -185,16 +273,9 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Stream<EngineEvent> get events {
-    // غياب القناة الأصلية (اختبار أو بناء بلا محرك) ليس خطأ
-    // يعرض للمستخدم؛ التيار يصمت والتشغيل يعلن تعذره عند الطلب.
-    return _eventsChannel
-        .receiveBroadcastStream()
-        .map(_eventFromPlatform)
-        .handleError((Object error, StackTrace stackTrace) {
-      if (error is! MissingPluginException) {
-        Error.throwWithStackTrace(error, stackTrace);
-      }
-    });
+    // بث ينجو من سباق تسجيل القناة المؤجل بعد الإقلاع؛
+    // انظر _resilientEvents لسبب تعطل المشغل الذي يصلحه.
+    return _resilientEvents(_eventsChannel, _eventFromPlatform);
   }
 
   EngineEvent _eventFromPlatform(Object? raw) {
@@ -355,14 +436,8 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
 
   @override
   Stream<DownloadProgress> get progress {
-    return _eventsChannel
-        .receiveBroadcastStream()
-        .map(_progressFromPlatform)
-        .handleError((Object error, StackTrace stackTrace) {
-      if (error is! MissingPluginException) {
-        Error.throwWithStackTrace(error, stackTrace);
-      }
-    });
+    // السباق نفسه وقناة التنزيل تسجل مع قناة المشغل معاً.
+    return _resilientEvents(_eventsChannel, _progressFromPlatform);
   }
 
   DownloadProgress _progressFromPlatform(Object? raw) {

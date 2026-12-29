@@ -74,6 +74,113 @@ int wordIndexAt(List<String> words, double fraction) {
   return words.length - 1;
 }
 
+/// مسح التظليل داخل الآية عند كسر [fraction] من مدتها:
+/// الكلمة الجارية وكسر تقدمها هي وحدها 0..1، فيمسح
+/// التظليل الكلمة من أول حرفها إلى آخره بلا قفز كلمة
+/// كاملة دفعة واحدة، ويقف عند نهاية آخر كلمة تماماً مع
+/// نهاية الآية فلا يتجاوزها ولا يتأخر عنها.
+({int wordIndex, double wordFraction}) wordSweepAt(
+  List<String> words,
+  double fraction,
+) {
+  if (words.isEmpty) {
+    return (wordIndex: -1, wordFraction: 0);
+  }
+  final double clamped = fraction.clamp(0, 1).toDouble();
+  final List<(double, double)> spans = wordSpans(words);
+  for (int i = 0; i < spans.length; i++) {
+    final (double start, double end) = spans[i];
+    if (clamped < end || i == spans.length - 1) {
+      final double within =
+          end <= start ? 1 : ((clamped - start) / (end - start));
+      return (
+        wordIndex: i,
+        wordFraction: within.clamp(0, 1).toDouble(),
+      );
+    }
+  }
+  return (wordIndex: words.length - 1, wordFraction: 1);
+}
+
+/// حروف كلمة عناقيد: كل حرف أساسي بعلامات ضبطه ووقفه
+/// معه، فلا تنفصل علامة عن حرفها. به يعرف مسح التظليل
+/// حدود كل حرف داخل الكلمة فيبدأ من بداية الحرف وينتهي
+/// عند نهايته، والنص نفسه لا يمس ولا يعاد تشكيله.
+List<String> letterClusters(String word) {
+  final List<String> clusters = <String>[];
+  for (final int rune in word.runes) {
+    final bool mark = (rune >= 0x064B && rune <= 0x065F) ||
+        rune == 0x0670 ||
+        (rune >= 0x06D6 && rune <= 0x06ED) ||
+        rune == 0x0640;
+    if (mark && clusters.isNotEmpty) {
+      clusters[clusters.length - 1] += String.fromCharCode(rune);
+    } else {
+      clusters.add(String.fromCharCode(rune));
+    }
+  }
+  return clusters;
+}
+
+/// تقدم كل حرف في كلمة عند كسر [wordFraction] من مدتها:
+/// حروف اكتمل مسحها 1، وحرف جارٍ كسره بين صفر وواحد
+/// بمقدار ما نطق منه، وحروف لم تبلغ صفر. أوزان الحروف
+/// متساوية داخل الكلمة لأن توقيت الحرف لا يوجد موثقاً،
+/// فالمسح تقدير متناسب صادق داخل كلمة موقوتة الآية.
+List<double> letterSweep(String word, double wordFraction) {
+  final List<String> clusters = letterClusters(word);
+  if (clusters.isEmpty) {
+    return const <double>[];
+  }
+  final double clamped = wordFraction.clamp(0, 1).toDouble();
+  final double swept = clamped * clusters.length;
+  return <double>[
+    for (int i = 0; i < clusters.length; i++)
+      (swept - i).clamp(0, 1).toDouble(),
+  ];
+}
+
+/// تقدير الآية الجارية داخل سورة كاملة لمن لا توقيتات
+/// موثقة له: توزع مدة السورة على آياتها بوزن حروف كل
+/// آية [ayahWeights] توزيعاً متناسباً، فيعاد رقم الآية
+/// (فهرسها) وكسر تقدمها. تقدير صادق لا توقيت مصدر،
+/// يعرض على أنه تقريبي حيث يظهر رقماً للمستخدم.
+({int index, double ayahFraction}) estimateAyahAt(
+  List<int> ayahWeights,
+  double fraction,
+) {
+  if (ayahWeights.isEmpty) {
+    return (index: -1, ayahFraction: 0);
+  }
+  final int total = ayahWeights.fold<int>(0, (int sum, int w) => sum + w);
+  if (total <= 0) {
+    return (index: 0, ayahFraction: 0);
+  }
+  final double clamped = fraction.clamp(0, 1).toDouble();
+  int done = 0;
+  for (int i = 0; i < ayahWeights.length; i++) {
+    final double start = done / total;
+    done += ayahWeights[i];
+    final double end = done / total;
+    if (clamped < end || i == ayahWeights.length - 1) {
+      final double within =
+          end <= start ? 1 : ((clamped - start) / (end - start));
+      return (index: i, ayahFraction: within.clamp(0, 1).toDouble());
+    }
+  }
+  return (index: ayahWeights.length - 1, ayahFraction: 1);
+}
+
+/// وزن آية كاملة لتقدير موضعها داخل سورتها: مجموع أوزان
+/// كلماتها بوزن الحروف نفسه المستعمل داخل الآية.
+int ayahWeight(String text) {
+  int total = 0;
+  for (final String word in ayahWords(text)) {
+    total += wordWeight(word);
+  }
+  return total < 2 ? 2 : total;
+}
+
 /// كسر تقدم موضع داخل مدة، مقيداً 0..1، وصفر إن لم تعرف
 /// المدة بعد فلا تقدم مدّعى.
 double progressFraction(Duration position, Duration duration) {
@@ -98,6 +205,12 @@ class SmoothPosition {
   bool _playing = false;
   DateTime _reportedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// أعلى موضع عرض فعلاً في هذا المقطع: التقدير لا يرجع
+  /// للخلف أبداً أثناء التشغيل، فلا يرتد التظليل حرفاً
+  /// كلما وصل موضع مبلغ متأخر قليلاً عن المستكمل. نقل
+  /// صريح أو مقطع جديد (قفزة كبيرة) يعيد ضبطه وحده.
+  Duration _floor = Duration.zero;
+
   /// موضع جديد مبلغ من المشغل الفعلي.
   void report({
     required Duration position,
@@ -106,27 +219,46 @@ class SmoothPosition {
     required bool playing,
     DateTime? at,
   }) {
+    final bool jumped =
+        (position - _floor).abs() > const Duration(milliseconds: 1500) ||
+            duration != _duration ||
+            // رجوع الموضع المبلغ نفسه للخلف لا يحدث في نبض
+            // تشغيل طبيعي؛ هو نقل للخلف أو مقطع جديد بدأ من
+            // أوله (آية قصيرة بعد آية)، فيبدأ التظليل معه.
+            position < _reported - const Duration(milliseconds: 250);
     _reported = position;
     _duration = duration;
     _speed = speed <= 0 ? 1 : speed;
     _playing = playing;
     _reportedAt = at ?? DateTime.now();
+    if (!playing || jumped) {
+      // توقف القارئ يقف التظليل عند موضعه بالضبط، وقفزة
+      // النقل أو المقطع الجديد تبدأ من موضعها لا من قبله.
+      _floor = position;
+    }
   }
 
   /// الموضع المقدر الآن: المبلغ مضافاً إليه ما مضى بسرعة
-  /// التشغيل إن كان الصوت يعمل، مقيداً بحدود المقطع.
+  /// التشغيل إن كان الصوت يعمل، مقيداً بحدود المقطع،
+  /// ولا يرجع للخلف عن آخر موضع عرض في المقطع نفسه.
   Duration estimate({DateTime? at}) {
     if (!_playing) {
       return _clamped(_reported);
     }
     final Duration elapsed = (at ?? DateTime.now()).difference(_reportedAt);
-    if (elapsed <= Duration.zero) {
-      return _clamped(_reported);
+    Duration value = _reported;
+    if (elapsed > Duration.zero) {
+      final int cappedMs =
+          elapsed.inMilliseconds > 1000 ? 1000 : elapsed.inMilliseconds;
+      final int advancedMs = (cappedMs * _speed).round();
+      value = _reported + Duration(milliseconds: advancedMs);
     }
-    final int cappedMs =
-        elapsed.inMilliseconds > 1000 ? 1000 : elapsed.inMilliseconds;
-    final int advancedMs = (cappedMs * _speed).round();
-    return _clamped(_reported + Duration(milliseconds: advancedMs));
+    value = _clamped(value);
+    if (value < _floor) {
+      return _clamped(_floor);
+    }
+    _floor = value;
+    return value;
   }
 
   Duration _clamped(Duration value) {

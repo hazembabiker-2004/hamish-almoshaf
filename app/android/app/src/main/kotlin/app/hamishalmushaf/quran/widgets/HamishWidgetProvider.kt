@@ -69,7 +69,32 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        // كل تحديث، من أي مصدر، يعيد حساب البيانات أصلياً
+        // أولاً (مواقيت وذكر وورد ورمضان وقبلة وتلاوة) ثم
+        // يسلّح منبه الحدّ التالي والتحديث الدوري، فلا
+        // ترتبط الودجتات بفتح التطبيق أبداً. انظر
+        // HamishWidgetNativeData وWidgetUpdateScheduler
+        // وحدود أندرويد الموثقة فيهما.
+        val result = HamishWidgetNativeData.refresh(context)
         appWidgetIds.forEach { id -> update(context, appWidgetManager, id) }
+        WidgetUpdateScheduler.schedule(
+            context,
+            result.nextBoundaryEpochMillis,
+        )
+    }
+
+    override fun onEnabled(context: Context) {
+        // أول ودجت من هذا النوع على الشاشة: حساب ورسم
+        // وتسليح فوراً، ولو لم يفتح التطبيق قط.
+        WidgetUpdateScheduler.refreshAll(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        // آخر ودجت من هذا النوع حذف؛ إن لم يبق أي ودجت
+        // ألغيت المنبهات كلها فلا عمل في الخلفية أصلاً.
+        if (!WidgetUpdateScheduler.hasWidgets(context)) {
+            WidgetUpdateScheduler.cancel(context)
+        }
     }
 
     override fun onAppWidgetOptionsChanged(

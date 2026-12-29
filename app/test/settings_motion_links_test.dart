@@ -1,0 +1,200 @@
+/// روابط المطور المباشرة، وكسل أقسام الإعدادات الثقيلة حتى
+/// أول فتح، وحركة الهامش الهادئة الواحدة، وألوانه غير المشعة.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
+import 'package:hamish_almushaf/core/theme/app_theme.dart';
+import 'package:hamish_almushaf/features/settings/developer_links.dart';
+import 'package:hamish_almushaf/features/settings/settings_screen.dart';
+import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
+import 'package:hamish_almushaf/features/settings/widgets/focus_section.dart';
+import 'package:hamish_almushaf/features/settings/widgets/notifications_section.dart';
+import 'package:hamish_almushaf/features/settings/widgets/permissions_section.dart';
+import 'package:hamish_almushaf/features/settings/widgets/widgets_section.dart';
+
+import 'helpers/hamish_harness.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('روابط المطور المباشرة', () {
+    test('واتساب بصيغته الرسمية ووجهة wa.me المباشرة', () {
+      final DeveloperLink whatsapp = kDeveloperLinks.singleWhere(
+        (DeveloperLink link) => link.id == 'whatsapp',
+      );
+      expect(whatsapp.display,
+          '+249 925 385 818'); // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
+      expect(whatsapp.url,
+          'https://wa.me/249925385818'); // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
+    });
+
+    test('فيسبوك وإنستغرام والموقع وGitHub بوجهاتها المباشرة', () {
+      final Map<String, DeveloperLink> byId = <String, DeveloperLink>{
+        for (final DeveloperLink link in kDeveloperLinks) link.id: link,
+      };
+      expect(byId['facebook']!.display, 'Hazem Babiker Algiely');
+      expect(
+        byId['facebook']!.url,
+        'https://www.facebook.com/profile.php?id=100079613217318',
+      );
+      expect(byId['instagram']!.display, '@hazem_babiker_algiely');
+      expect(
+        byId['instagram']!.url,
+        'https://www.instagram.com/hazem_babiker_algiely/',
+      );
+      expect(byId['website']!.url, 'https://hazem-babiker.vercel.app');
+      expect(byId['github']!.url, 'https://github.com/hazembabiker-2004');
+      for (final DeveloperLink link in kDeveloperLinks) {
+        expect(
+          link.url.startsWith('https://') || link.url.startsWith('mailto:'),
+          isTrue,
+          reason: 'رابط ${link.id} بلا وجهة مباشرة آمنة',
+        );
+      }
+    });
+
+    test('الفتح يعبر القناة الأصلية بالرابط نفسه ويعيد نجاحه', () async {
+      const MethodChannel channel = MethodChannel(DeveloperLinksChannel.name);
+      final List<MethodCall> calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+      final DeveloperLink whatsapp = kDeveloperLinks.singleWhere(
+        (DeveloperLink link) => link.id == 'whatsapp',
+      );
+      expect(await openDeveloperLink(whatsapp), isTrue);
+      expect(calls.single.method, 'openUrl');
+      expect(
+        (calls.single.arguments as Map<Object?, Object?>)['url'],
+        'https://wa.me/249925385818', // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
+      );
+    });
+
+    testWidgets('عن المطور يعرض الأيقونات والرقم الرسمي مكتوباً',
+        (tester) async {
+      await pumpScreen(
+        tester,
+        const SingleChildScrollView(child: AboutCard()),
+        size: const Size(390, 2400),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('+249 925 385 818'), // secret_scan:allow رقم واتساب عام بأمر حازم
+          findsOneWidget); // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
+      expect(find.text('Hazem Babiker Algiely'), findsOneWidget);
+      expect(find.text('@hazem_babiker_algiely'), findsOneWidget);
+      expect(
+        find.byType(DeveloperLinkIconView),
+        findsNWidgets(kDeveloperLinks.length),
+      );
+      expectNoLayoutException(tester, 'روابط المطور');
+    });
+  });
+
+  group('أقسام الإعدادات كسولة حتى أول فتح', () {
+    testWidgets('لا قسم ثقيل يبنى عند فتح الإعدادات، والتركيز عند فتحه فقط',
+        (tester) async {
+      FocusSection.debugClearAppsCache();
+      const MethodChannel focusChannel =
+          MethodChannel('app.hamishalmushaf.quran/focus');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(focusChannel, (MethodCall call) async {
+        return switch (call.method) {
+          'getSessionStatus' => <String, Object?>{
+              'active': false,
+              'startedAtMillis': 0,
+              'endsAtMillis': 0,
+              'remainingMillis': 0,
+              'blockedPackages': <String>[],
+              'doNotDisturbApplied': false,
+              'sdkInt': 36,
+            },
+          'listLaunchableApps' => <Map<String, Object?>>[
+              <String, Object?>{
+                'packageName': 'com.example.social',
+                'label': 'تطبيق التواصل',
+                'category': 'social',
+                'isSystem': false,
+                'neverBlocked': false,
+                'neverBlockReason': null,
+              },
+            ],
+          _ => null,
+        };
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(focusChannel, null);
+        FocusSection.debugClearAppsCache();
+      });
+      await pumpScreen(tester, SettingsScreen(onBack: () {}));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // عناوين الأقسام حاضرة، ومحتواها الثقيل غير موجود أصلاً:
+      // لا قناة تركيز ولا أذونات ولا إشعارات ولا ودجتات قبل الفتح.
+      expect(find.text('التركيز وحجب التطبيقات'), findsOneWidget);
+      expect(find.byType(FocusSection), findsNothing);
+      expect(find.byType(PermissionsSection), findsNothing);
+      expect(find.byType(NotificationsSection), findsNothing);
+      expect(find.byType(WidgetsSection), findsNothing);
+
+      await tester.ensureVisible(find.text('التركيز وحجب التطبيقات'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('التركيز وحجب التطبيقات'));
+      await tester.pump();
+      expect(find.byType(FocusSection), findsOneWidget);
+      // حركة الفتح تستقر ثم القراءة المؤجلة تنتهي بصدق في
+      // بيئة بلا قناة أصلية: زر إعادة القراءة لا تعليق.
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('تطبيق التواصل'), findsOneWidget);
+      expectNoLayoutException(tester, 'فتح قسم التركيز');
+    });
+  });
+
+  group('حركة الهامش الهادئة وألوانه', () {
+    test('منحنى واحد هادئ بلا تجاوز في كل الفتح والإغلاق', () {
+      expect(HamishMotion.curve.transform(0), 0);
+      expect(HamishMotion.curve.transform(1), 1);
+      for (double t = 0; t <= 1; t += 0.05) {
+        final double value = HamishMotion.curve.transform(t);
+        expect(value, inInclusiveRange(0, 1));
+      }
+      final ThemeData theme = AppTheme.light;
+      expect(
+        theme.pageTransitionsTheme.builders[TargetPlatform.android],
+        isA<HamishPageTransitionsBuilder>(),
+      );
+      expect(
+        theme.expansionTileTheme.expansionAnimationStyle?.curve,
+        HamishMotion.curve,
+      );
+    });
+
+    test('الألوان المشعة خفضت تشبعها بهدوء مع بقاء التباين', () {
+      for (final Color color in <Color>[
+        AppColors.nightGold,
+        AppColors.nightMosque,
+        AppColors.nightClay,
+        HamishPalette.light.gold,
+        HamishPalette.light.clay,
+        HamishPalette.light.mist,
+      ]) {
+        expect(
+          HSLColor.fromColor(color).saturation,
+          lessThan(0.52),
+          reason: 'لون ما زال مشعاً: $color',
+        );
+      }
+    });
+  });
+}

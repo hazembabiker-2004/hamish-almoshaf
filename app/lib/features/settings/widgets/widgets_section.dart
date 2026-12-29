@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widget_appearance.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// قسم الـWidgets: سبع قصاصات هامش كما في النموذج المعتمد بمرجع
@@ -22,7 +24,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// عند إضافته. خطوة الإضافة صادقة بحدود أندرويد: لا وعد
 /// بعدّ ثوانٍ حيّ ولا بشاشة قفل، والإضافة الفعلية من مشغّل الهاتف.
 class WidgetsSection extends StatefulWidget {
-  const WidgetsSection({super.key});
+  const WidgetsSection({super.key, this.deferLoad = false});
+
+  /// تأجيل التحميل حتى تستقر حركة فتح القسم المطوي في
+  /// الإعدادات؛ بلا تأجيل عند عرض القسم وحده مباشرة.
+  final bool deferLoad;
 
   @override
   State<WidgetsSection> createState() => _WidgetsSectionState();
@@ -32,10 +38,23 @@ class _WidgetsSectionState extends State<WidgetsSection> {
   HomeWidgetAppearance _appearance = const HomeWidgetAppearance();
   String? _appearanceNote;
 
+  final DeferredSectionLoad _deferred = DeferredSectionLoad();
+
   @override
   void initState() {
     super.initState();
-    unawaited(_loadAppearance());
+    // قراءة مظهر الودجتات المحفوظ بعد استقرار حركة فتح القسم.
+    if (widget.deferLoad) {
+      _deferred.schedule(() => mounted, _loadAppearance);
+    } else {
+      unawaited(_loadAppearance());
+    }
+  }
+
+  @override
+  void dispose() {
+    _deferred.dispose();
+    super.dispose();
   }
 
   Future<void> _loadAppearance() async {
@@ -343,6 +362,8 @@ class _WidgetCardState extends State<_WidgetCard> {
         context: context,
         backgroundColor: AppColors.paper,
         isScrollControlled: true,
+        // صعود اللوح وتنزيله وإغلاقه بمنحنى الهامش الهادئ.
+        sheetAnimationStyle: HamishMotion.sheetStyle,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),

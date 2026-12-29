@@ -6,10 +6,11 @@ import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
-/// صفحة القارئ تفتح من الأسفل: دائرة صورته واسمه وسوره
-/// المتاحة فعلاً في مصدره، وتشغيل وتنزيل مربوطان ببوابة
-/// الصوت وحالة مشغلها الواحدة. من حقوقه بث فقط زر تنزيله
-/// معطّل وسببه مكتوب. كل من في الكتالوج له صوت يعمل.
+/// صفحة الشيخ تفتح من الأسفل: دائرة صورته واسمه، ورواياته
+/// كلها للاختيار إن تعددت، وسور الرواية المختارة المتاحة
+/// فعلاً في مصدرها، وتشغيل وتنزيل ومفضلة لكل رواية مربوطة
+/// ببوابة الصوت وحالة مشغلها الواحدة. من حقوقه بث فقط زر
+/// تنزيله معطّل وسببه مكتوب. كل من في الكتالوج له صوت يعمل.
 class ReciterSheet extends StatefulWidget {
   const ReciterSheet({
     super.key,
@@ -17,22 +18,51 @@ class ReciterSheet extends StatefulWidget {
     required this.audioGateway,
     this.favorite = false,
     this.onToggleFavorite,
+    this.mushafs,
+    this.isFavorite,
+    this.onToggleFavoriteFor,
   });
 
+  /// المصحف الممثّل للشيخ، وهو الرواية المختارة أولاً.
   final Reciter reciter;
+
+  /// مصاحف الشيخ كلها بترتيب الكتالوج؛ غيابها أو مصحف واحد
+  /// يعني رواية واحدة فلا يظهر اختيار.
+  final List<Reciter>? mushafs;
   final ReciterAudioGateway audioGateway;
+
+  /// مفضلة الرواية الواحدة عند غياب [isFavorite].
   final bool favorite;
   final VoidCallback? onToggleFavorite;
+
+  /// مفضلة كل رواية بعينها وتبديلها، فتبقى مفضلة المستخدم
+  /// المحفوظة لكل مصحف كما هي بعد توحيد الشيخ.
+  final bool Function(Reciter mushaf)? isFavorite;
+  final void Function(Reciter mushaf)? onToggleFavoriteFor;
 
   @override
   State<ReciterSheet> createState() => _ReciterSheetState();
 }
 
 class _ReciterSheetState extends State<ReciterSheet> {
+  late Reciter _selected = widget.reciter;
   late bool _favorite = widget.favorite;
 
-  Reciter get reciter => widget.reciter;
+  Reciter get reciter => _selected;
   ReciterAudioGateway get audioGateway => widget.audioGateway;
+
+  List<Reciter> get _mushafs => widget.mushafs ?? <Reciter>[widget.reciter];
+
+  bool get _isFavorite => widget.isFavorite?.call(_selected) ?? _favorite;
+
+  String? get _photoAsset {
+    for (final Reciter mushaf in _mushafs) {
+      if (mushaf.photoAsset != null) {
+        return mushaf.photoAsset;
+      }
+    }
+    return null;
+  }
 
   AudioTrackRequest _request(int surahNumber) =>
       AudioTrackRequest.forReciter(reciter, surahNumber);
@@ -51,8 +81,21 @@ class _ReciterSheetState extends State<ReciterSheet> {
   }
 
   void _toggleFavorite() {
-    setState(() => _favorite = !_favorite);
-    widget.onToggleFavorite?.call();
+    if (widget.onToggleFavoriteFor != null) {
+      // المفضلة بيد الشاشة الأم فتتحدث حلقة البطاقة معها،
+      // وإعادة البناء هنا تقرأ حالتها الجديدة للرواية.
+      widget.onToggleFavoriteFor!(_selected);
+      setState(() {});
+    } else {
+      setState(() => _favorite = !_favorite);
+      widget.onToggleFavorite?.call();
+    }
+  }
+
+  void _selectMushaf(Reciter mushaf) {
+    if (mushaf.id != _selected.id) {
+      setState(() => _selected = mushaf);
+    }
   }
 
   @override
@@ -90,8 +133,8 @@ class _ReciterSheetState extends State<ReciterSheet> {
                       colors: <Color>[AppColors.paperWarm, AppColors.mist],
                     ),
                     border: Border.all(
-                      color: _favorite ? AppColors.mosque : AppColors.gold,
-                      width: _favorite ? 3.2 : 2.4,
+                      color: _isFavorite ? AppColors.mosque : AppColors.gold,
+                      width: _isFavorite ? 3.2 : 2.4,
                     ),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
@@ -112,7 +155,7 @@ class _ReciterSheetState extends State<ReciterSheet> {
                     clipBehavior: Clip.antiAlias,
                     child: DrawnPortrait(
                       seed: reciter.portraitSeed,
-                      photoAsset: reciter.photoAsset,
+                      photoAsset: _photoAsset,
                       height: 166,
                     ),
                   ),
@@ -122,7 +165,7 @@ class _ReciterSheetState extends State<ReciterSheet> {
               Semantics(
                 header: true,
                 child: Text(
-                  reciter.name,
+                  widget.reciter.name,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Amiri',
@@ -143,15 +186,26 @@ class _ReciterSheetState extends State<ReciterSheet> {
                   color: AppColors.goldDark,
                 ),
               ),
-              if (widget.onToggleFavorite != null) ...[
+              if (_mushafs.length > 1) ...[
+                SectionTitle(title: 'رواياته (${_mushafs.length})'),
+                _RiwayaSelector(
+                  mushafs: _mushafs,
+                  selectedId: _selected.id,
+                  onSelect: _selectMushaf,
+                ),
+              ],
+              if (widget.onToggleFavorite != null ||
+                  widget.onToggleFavoriteFor != null) ...[
                 const SizedBox(height: 10),
                 Center(
                   child: Semantics(
                     button: true,
-                    selected: _favorite,
-                    label: _favorite
-                        ? 'إزالة ${reciter.name} من المفضلين'
-                        : 'جعل ${reciter.name} مفضلاً',
+                    selected: _isFavorite,
+                    label: _isFavorite
+                        ? 'إزالة رواية ${reciter.riwayaLabel} '
+                            'ل${widget.reciter.name} من المفضلين'
+                        : 'جعل رواية ${reciter.riwayaLabel} '
+                            'ل${widget.reciter.name} مفضلة',
                     onTap: _toggleFavorite,
                     child: ExcludeSemantics(
                       child: InkWell(
@@ -164,7 +218,7 @@ class _ReciterSheetState extends State<ReciterSheet> {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: _favorite
+                            color: _isFavorite
                                 ? AppColors.mist
                                 : AppColors.paperWarm,
                             border: Border.all(color: AppColors.goldDark),
@@ -176,13 +230,13 @@ class _ReciterSheetState extends State<ReciterSheet> {
                               HamishIconView(
                                 icon: HamishIcon.star,
                                 size: 28,
-                                color: _favorite
+                                color: _isFavorite
                                     ? AppColors.goldDark
                                     : AppColors.mosque,
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                _favorite ? 'مفضل' : 'فضّله',
+                                _isFavorite ? 'مفضل' : 'فضّله',
                                 style: TextStyle(
                                   fontFamily: 'IBMPlexSansArabic',
                                   fontSize: 15,
@@ -201,7 +255,7 @@ class _ReciterSheetState extends State<ReciterSheet> {
               const SizedBox(height: 6),
               Text(
                 '${reciter.completeMushaf ? 'مصحفه الكامل 114 سورة' : 'تلاواته المختارة ${reciter.playableSurahs.length} سورة'} '
-                'برواية ${reciter.riwaya}. مصدر التلاوة: '
+                'برواية ${reciter.riwayaLabel}. مصدر التلاوة: '
                 '${reciter.source.label}. ${reciter.rightsNote}',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -295,6 +349,89 @@ class _ReciterSheetState extends State<ReciterSheet> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// اختيار رواية الشيخ: شرائح هادئة بوسم كل رواية وعدد
+/// سورها، والمختارة بلون المسجد وعلامة صح. الضغط يبدل
+/// السور والتشغيل والتنزيل والمفضلة إلى تلك الرواية.
+class _RiwayaSelector extends StatelessWidget {
+  const _RiwayaSelector({
+    required this.mushafs,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final List<Reciter> mushafs;
+  final String selectedId;
+  final void Function(Reciter mushaf) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> labels = ReciterSheikh(mushafs: mushafs).riwayaLabels;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: <Widget>[
+        for (int i = 0; i < mushafs.length; i++) _chip(mushafs[i], labels[i]),
+      ],
+    );
+  }
+
+  Widget _chip(Reciter mushaf, String label) {
+    final bool selected = mushaf.id == selectedId;
+    final String surahs = mushaf.completeMushaf
+        ? 'مصحف كامل'
+        : '${mushaf.playableSurahs.length} سورة';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'رواية $label، $surahs',
+      onTap: () => onSelect(mushaf),
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: () => onSelect(mushaf),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mosque : AppColors.paperWarm,
+              border: Border.all(
+                color: selected ? AppColors.mosque : AppColors.goldDark,
+                width: selected ? 1.8 : 1.2,
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (selected) ...<Widget>[
+                  HamishIconView(
+                    icon: HamishIcon.check,
+                    size: 20,
+                    color: AppColors.paper,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    '$label · $surahs',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      height: 1.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.paper : AppColors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

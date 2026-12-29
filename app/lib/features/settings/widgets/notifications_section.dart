@@ -10,6 +10,7 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
+import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وذكر اليوم
@@ -27,6 +28,7 @@ class NotificationsSection extends StatefulWidget {
     this.service,
     this.citiesRepository,
     this.pushService,
+    this.deferLoad = false,
   });
 
   /// خدمة الإشعارات يمررها الهيكل؛ بلا تمرير تنشأ هنا.
@@ -37,6 +39,10 @@ class NotificationsSection extends StatefulWidget {
 
   /// مستودع المدن لقراءة اختيار المواقيت المحفوظ؛ يمرره الهيكل.
   final CitiesRepository? citiesRepository;
+
+  /// تأجيل التحميل حتى تستقر حركة فتح القسم المطوي في
+  /// الإعدادات؛ بلا تأجيل عند عرض القسم وحده مباشرة.
+  final bool deferLoad;
 
   @override
   State<NotificationsSection> createState() => _NotificationsSectionState();
@@ -59,15 +65,23 @@ class _NotificationsSectionState extends State<NotificationsSection>
   bool _busy = false;
   String? _note;
 
+  final DeferredSectionLoad _deferred = DeferredSectionLoad();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_load());
+    // تحميل الإعدادات والحالات بعد استقرار حركة فتح القسم.
+    if (widget.deferLoad) {
+      _deferred.schedule(() => mounted, _load);
+    } else {
+      unawaited(_load());
+    }
   }
 
   @override
   void dispose() {
+    _deferred.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

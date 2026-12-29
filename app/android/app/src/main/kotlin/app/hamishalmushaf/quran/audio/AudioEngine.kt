@@ -1079,7 +1079,10 @@ internal object AudioEngine {
         }
     }
 
-    private const val TICK_MS = 250L
+    // نبض موضع كل 100ms: متابعة الآية والكلمة في الشاشات
+    // تستكمل بين النبضات إطاراً بإطار، ونبض أقصر يجعل
+    // تصحيحها أقرب لصوت القارئ فلا يسبقه التظليل ولا يتأخر.
+    private const val TICK_MS = 100L
     private const val MIN_TICK_MS = 20L
     private const val MIN_SPEED = 0.5f
     private const val MAX_SPEED = 2f

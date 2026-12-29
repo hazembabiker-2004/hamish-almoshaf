@@ -15,12 +15,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum _ReciterFilter { all, learn, sudanese, general, favorites, complete }
 
 /// شاشة القراء على بنية أنصت: بحث عربي متسامح وشرائح خيارات،
-/// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، وقراء السودان العشرة
-/// العاملون أولاً، ثم قراء العالم الموثقون في فهرس mp3quran
+/// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، ومشايخ السودان
+/// العشرة أولاً، ثم مشايخ العالم الموثقون في فهرس mp3quran
 /// الرسمي المرخص (مضمّناً في التطبيق، ولا Quran.com).
-/// كل قارئ دائرة صورة واسمه تحتها فقط. الشبكة كسولة فلا تبنى
-/// مئات العناصر دفعة واحدة، والمفضلة محفوظة على الهاتف.
-/// شريط مشغل واحد ظاهر أسفل الشاشة يتبع حالة بوابة الصوت وحدها.
+/// كل شيخ مرة واحدة مهما تعددت رواياته: دائرة صورة واسمه
+/// تحتها فقط، ورواياته تختار من صفحته. الشبكة كسولة فلا
+/// تبنى مئات العناصر دفعة واحدة، والمفضلة محفوظة على
+/// الهاتف لكل رواية بعينها كما كانت.
 class RecitersScreen extends StatefulWidget {
   const RecitersScreen({
     super.key,
@@ -80,17 +81,25 @@ class _RecitersScreenState extends State<RecitersScreen> {
     }
   }
 
-  bool _matches(Reciter reciter) {
+  /// البحث يجد الشيخ باسمه أو بأي رواية من رواياته أو بلده،
+  /// فمن بحث «ورش» وجد مشايخها ولو لم تكن روايتهم الأولى.
+  bool _matches(ReciterSheikh sheikh) {
     final String query = normalizeArabicName(_query);
     if (query.isEmpty) {
       return true;
     }
-    return normalizeArabicName(reciter.name).contains(query) ||
-        normalizeArabicName(reciter.riwaya).contains(query) ||
-        normalizeArabicName(reciter.country).contains(query);
+    return normalizeArabicName(sheikh.name).contains(query) ||
+        sheikh.mushafs.any(
+          (Reciter mushaf) =>
+              normalizeArabicName(mushaf.riwaya).contains(query) ||
+              normalizeArabicName(mushaf.country).contains(query),
+        );
   }
 
-  void _openReciter(Reciter reciter) {
+  bool _isFavorite(ReciterSheikh sheikh) =>
+      sheikh.mushafs.any((Reciter mushaf) => _favorites.contains(mushaf.id));
+
+  void _openReciter(ReciterSheikh sheikh) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.paper,
@@ -99,10 +108,11 @@ class _RecitersScreenState extends State<RecitersScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => ReciterSheet(
-        reciter: reciter,
+        reciter: sheikh.representative,
+        mushafs: sheikh.mushafs,
         audioGateway: _gateway,
-        favorite: _favorites.contains(reciter.id),
-        onToggleFavorite: () => _toggleFavorite(reciter),
+        isFavorite: (Reciter mushaf) => _favorites.contains(mushaf.id),
+        onToggleFavoriteFor: _toggleFavorite,
       ),
     );
   }
@@ -133,15 +143,33 @@ class _RecitersScreenState extends State<RecitersScreen> {
         _favorites.add(reciter.id);
       }
     });
-    unawaited(() async {
-      try {
-        final SharedPreferences prefs = await SharedPreferences.getInstance()
-            .timeout(const Duration(milliseconds: 300));
-        await prefs.setStringList(_favoritesKey, _favorites.toList());
-      } on Object {
-        // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
+    unawaited(_saveFavorites());
+  }
+
+  /// ضغط مطول على دائرة الشيخ: إن كانت أي رواية له مفضلة
+  /// أزيلت رواياته كلها من المفضلة، وإلا فضّلت روايته
+  /// الأولى. مفضلة كل رواية من صفحته تبقى بعينها.
+  void _toggleSheikhFavorite(ReciterSheikh sheikh) {
+    setState(() {
+      if (_isFavorite(sheikh)) {
+        _favorites.removeAll(
+          sheikh.mushafs.map((Reciter mushaf) => mushaf.id),
+        );
+      } else {
+        _favorites.add(sheikh.representative.id);
       }
-    }());
+    });
+    unawaited(_saveFavorites());
+  }
+
+  Future<void> _saveFavorites() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(milliseconds: 300));
+      await prefs.setStringList(_favoritesKey, _favorites.toList());
+    } on Object {
+      // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
+    }
   }
 
   void _clearSearch() {
@@ -174,7 +202,23 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   /// شبكة كسولة: عنصر القارئ يبنى عند اقترابه من الشاشة فقط،
   /// فمئات قراء العالم لا يثقلون أول إطار.
-  Widget _gridSliver(List<Reciter> reciters) {
+  /// دائرة شيخ واحد واسمه فقط؛ المعلم يفتح لوح الآيات،
+  /// وغيره صفحته برواياته للاختيار.
+  Widget _card(ReciterSheikh sheikh) {
+    final Reciter representative = sheikh.representative;
+    final bool teacher = representative.group == ReciterGroup.teacher;
+    return ReciterCard(
+      reciter: representative,
+      mushafs: sheikh.mushafs,
+      favorite: _isFavorite(sheikh),
+      actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
+      onOpen: () =>
+          teacher ? _openTeacher(representative) : _openReciter(sheikh),
+      onToggleFavorite: () => _toggleSheikhFavorite(sheikh),
+    );
+  }
+
+  Widget _gridSliver(List<ReciterSheikh> reciters) {
     if (reciters.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(
@@ -231,21 +275,11 @@ class _RecitersScreenState extends State<RecitersScreen> {
               spacing: 14,
               runSpacing: 18,
               children: [
-                for (final Reciter reciter in reciters)
+                for (final ReciterSheikh sheikh in reciters)
                   SizedBox(
                     width: itemWidth,
                     height: _itemHeight(width, columns, textScale),
-                    child: ReciterCard(
-                      reciter: reciter,
-                      favorite: _favorites.contains(reciter.id),
-                      actionLabel: reciter.group == ReciterGroup.teacher
-                          ? 'تعلّم معه'
-                          : 'افتح صفحته',
-                      onOpen: () => reciter.group == ReciterGroup.teacher
-                          ? _openTeacher(reciter)
-                          : _openReciter(reciter),
-                      onToggleFavorite: () => _toggleFavorite(reciter),
-                    ),
+                    child: _card(sheikh),
                   ),
               ],
             );
@@ -266,20 +300,8 @@ class _RecitersScreenState extends State<RecitersScreen> {
             mainAxisExtent: _itemHeight(width, columns, textScale),
           ),
           itemCount: reciters.length,
-          itemBuilder: (BuildContext context, int index) {
-            final Reciter reciter = reciters[index];
-            return ReciterCard(
-              reciter: reciter,
-              favorite: _favorites.contains(reciter.id),
-              actionLabel: reciter.group == ReciterGroup.teacher
-                  ? 'تعلّم معه'
-                  : 'افتح صفحته',
-              onOpen: () => reciter.group == ReciterGroup.teacher
-                  ? _openTeacher(reciter)
-                  : _openReciter(reciter),
-              onToggleFavorite: () => _toggleFavorite(reciter),
-            );
-          },
+          itemBuilder: (BuildContext context, int index) =>
+              _card(reciters[index]),
         );
       },
     );
@@ -287,20 +309,24 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Reciter> teachers = kTeachers.where(_matches).toList();
-    final List<Reciter> sudanese = kSudaneseReciters.where(_matches).toList();
-    // kGeneralReciters تضم الأساسيين وعفيف وكتالوج العالم كله
-    // الموثق من mp3quran مضمّناً في التطبيق بلا شبكة.
-    final List<Reciter> general = kGeneralReciters.where(_matches).toList();
-    final List<Reciter> favorites = <Reciter>[
-      ...kTeachers,
-      ...kSudaneseReciters,
-      ...kGeneralReciters,
-    ].where((Reciter r) => _favorites.contains(r.id) && _matches(r)).toList();
-    final List<Reciter> complete = <Reciter>[
-      ...kSudaneseReciters,
-      ...kGeneralReciters,
-    ].where((Reciter r) => r.completeMushaf && _matches(r)).toList();
+    final List<ReciterSheikh> teachers = <ReciterSheikh>[
+      for (final Reciter teacher in kTeachers)
+        ReciterSheikh(mushafs: <Reciter>[teacher]),
+    ].where(_matches).toList();
+    final List<ReciterSheikh> sudanese =
+        kSudaneseSheikhs.where(_matches).toList();
+    // مشايخ العالم بلا تكرار: الأساسيون وعفيف وكتالوج العالم
+    // كله الموثق من mp3quran مضمّناً في التطبيق بلا شبكة،
+    // وكل شيخ مرة واحدة برواياته كلها في صفحته.
+    final List<ReciterSheikh> general =
+        kGeneralSheikhs.where(_matches).toList();
+    final List<ReciterSheikh> favorites = <ReciterSheikh>[
+      ...teachers,
+      ...kAllSheikhs,
+    ].where((ReciterSheikh s) => _isFavorite(s) && _matches(s)).toList();
+    final List<ReciterSheikh> complete = kAllSheikhs
+        .where((ReciterSheikh s) => s.hasCompleteMushaf && _matches(s))
+        .toList();
     final int totalShown = switch (_filter) {
       _ReciterFilter.learn => teachers.length,
       _ReciterFilter.sudanese => sudanese.length,
@@ -343,8 +369,9 @@ class _RecitersScreenState extends State<RecitersScreen> {
                           Semantics(
                             liveRegion: true,
                             child: Text(
-                              'السودان أولاً، ثم قراء العالم من mp3quran: '
-                              '${kSudaneseReciters.length + kGeneralReciters.length} مصحفاً.',
+                              'السودان أولاً، ثم العالم من mp3quran: '
+                              '${kAllSheikhs.length} قارئاً، '
+                              '${kAllReciters.length} مصحفاً.',
                               style: TextStyle(
                                 fontFamily: 'IBMPlexSansArabic',
                                 fontSize: 14,
@@ -525,13 +552,13 @@ class _RecitersScreenState extends State<RecitersScreen> {
   }
 
   List<Widget> _sectionSlivers({
-    required List<Reciter> teachers,
-    required List<Reciter> sudanese,
-    required List<Reciter> general,
-    required List<Reciter> favorites,
-    required List<Reciter> complete,
+    required List<ReciterSheikh> teachers,
+    required List<ReciterSheikh> sudanese,
+    required List<ReciterSheikh> general,
+    required List<ReciterSheikh> favorites,
+    required List<ReciterSheikh> complete,
   }) {
-    Widget section(String title, List<Reciter> reciters) {
+    Widget section(String title, List<ReciterSheikh> reciters) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverMainAxisGroup(

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// القيم مأخوذة من النموذج المعتمد `prototype/index.html`.
 ///
 /// الوضع الليلي ليس قلباً ميكانيكياً: ورق ليلي أخضر مسجدي عميق
-/// كقاعة مسجد بعد العشاء، وحبر عاجي دافئ، وذهب مضيء مقروء
+/// كقاعة مسجد بعد العشاء، وحبر عاجي دافئ، وذهب هادئ مقروء
 /// بتباين عالٍ (انظر [HamishPalette.dark] ونسب التباين الموثقة
 /// في `test/dark_mode_test.dart`).
 ///
@@ -77,27 +77,27 @@ abstract final class AppColors {
   /// تباينه على [nightPaper] نحو 13.9:1.
   static const Color nightInk = Color(0xFFF5ECD7);
 
-  /// حبر عاجي خافت: نصوص ثانوية ليلاً، تباينه نحو 10.2:1.
-  static const Color nightInkMuted = Color(0xFFDCCBA6);
+  /// حبر عاجي خافت: نصوص ثانوية ليلاً، تباينه نحو 9.8:1.
+  static const Color nightInkMuted = Color(0xFFD3C7AF);
 
-  /// ذهب ليلي مضيء: نصوص وأيقونات ذهبية مقروءة ليلاً،
-  /// تباينه على [nightPaper] نحو 10.1:1.
-  static const Color nightGold = Color(0xFFE6C87E);
+  /// ذهب ليلي هادئ: نصوص وأيقونات ذهبية مقروءة ليلاً،
+  /// تباينه على [nightPaper] نحو 9.2:1.
+  static const Color nightGold = Color(0xFFDCC9A6);
 
-  /// ذهب حدود ليلي: إطارات التذهيب والنجوم، تباينه نحو 6.8:1
+  /// ذهب حدود ليلي: إطارات التذهيب والنجوم، تباينه نحو 6.3:1
   /// فلا يذوب في الورق الليلي.
-  static const Color nightGoldBorder = Color(0xFFC9A24B);
+  static const Color nightGoldBorder = Color(0xFFB59E6B);
 
-  /// أخضر مسجدي مضيء: نصوص وأيقونات رئيسية على الورق الليلي،
+  /// أخضر مسجدي هادئ: نصوص وأيقونات رئيسية على الورق الليلي،
   /// تباينه نحو 9.2:1.
-  static const Color nightMosque = Color(0xFF8FD0AC);
+  static const Color nightMosque = Color(0xFFA7CAB7);
 
   /// أخضر زر ليلي: خلفية الأزرار الممتلئة، والنص العاجي
   /// فوقه بتباين نحو 6.7:1.
   static const Color nightMosqueButton = Color(0xFF1E5C3D);
 
-  /// طيني ليلي مضيء: تنبيهات مقروءة ليلاً، تباينه نحو 7.9:1.
-  static const Color nightClay = Color(0xFFEEA27E);
+  /// طيني ليلي هادئ: تنبيهات مقروءة ليلاً، تباينه نحو 8.1:1.
+  static const Color nightClay = Color(0xFFD9AD98);
 
   /// ضباب ليلي: حاويات خفيفة وفواصل هادئة على الورق الليلي.
   static const Color nightMist = Color(0xFF2A4A36);
@@ -304,18 +304,18 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     primary: Color(0xFF17573A),
     primaryButton: Color(0xFF17573A),
     onPrimaryButton: Color(0xFFFFFDF4),
-    gold: Color(0xFFB08A3C),
+    gold: Color(0xFFA18650),
     goldText: Color(0xFF7A5A1E),
-    clay: Color(0xFFA34A2A),
-    mist: Color(0xFFF0DFAE),
-    divider: Color(0xFFF0DFAE),
+    clay: Color(0xFF93543D),
+    mist: Color(0xFFE5DBBF),
+    divider: Color(0xFFE5DBBF),
     frameBorder: Color(0xFF17573A),
     snackBar: Color(0xFF0E3D28),
     onSnackBar: Color(0xFFFFFDF4),
   );
 
-  /// اللوحة الليلية: ورق ليلي أخضر عميق وحبر عاجي وذهب مضيء،
-  /// كل نص فيها فوق 6.7:1 على خلفيته (موثق بالاختبارات).
+  /// اللوحة الليلية: ورق ليلي أخضر عميق وحبر عاجي وذهب هادئ،
+  /// كل نص فيها فوق 6.3:1 على خلفيته (موثق بالاختبارات).
   static const HamishPalette dark = HamishPalette(
     scaffold: AppColors.nightScaffold,
     card: AppColors.nightCard,
@@ -357,7 +357,7 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
   /// «ضباب ذهبي» فاتحاً: خلفية البطاقة المشاركة ضباباً للشاشة
   /// ووجهها الداخلي بطاقة، وإطارها الأخضر العميق عنواناً وزراً.
   static const HamishPalette mistLight = HamishPalette(
-    scaffold: Color(0xFFF0DFAE),
+    scaffold: Color(0xFFE5DBBF),
     card: Color(0xFFFFF8E6),
     ink: Color(0xFF2B2118),
     inkMuted: Color(0xFF7A5A1E),
@@ -365,11 +365,11 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     primary: Color(0xFF17573A),
     primaryButton: Color(0xFF0E3D28),
     onPrimaryButton: Color(0xFFFFFDF4),
-    gold: Color(0xFFB08A3C),
+    gold: Color(0xFFA18650),
     goldText: Color(0xFF7A5A1E),
-    clay: Color(0xFF96401F),
-    mist: Color(0xFFE8CF8F),
-    divider: Color(0xFFD9BE7A),
+    clay: Color(0xFF8A4E36),
+    mist: Color(0xFFD8C89F),
+    divider: Color(0xFFC8B78B),
     frameBorder: Color(0xFF0E3D28),
     snackBar: Color(0xFF0E3D28),
     onSnackBar: Color(0xFFFFFDF4),
@@ -380,17 +380,17 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     scaffold: Color(0xFF211806),
     card: Color(0xFF2E210C),
     ink: Color(0xFFF5ECD7),
-    inkMuted: Color(0xFFE3CE9E),
-    heading: Color(0xFFE6C87E),
-    primary: Color(0xFFEBCB8B),
+    inkMuted: Color(0xFFD7C9AA),
+    heading: Color(0xFFDCC9A6),
+    primary: Color(0xFFDAC59C),
     primaryButton: Color(0xFF7A5A1E),
     onPrimaryButton: Color(0xFFFFFDF4),
-    gold: Color(0xFFC9A24B),
-    goldText: Color(0xFFE6C87E),
-    clay: Color(0xFFEEA27E),
+    gold: Color(0xFFB59E6B),
+    goldText: Color(0xFFDCC9A6),
+    clay: Color(0xFFD9AD98),
     mist: Color(0xFF453312),
     divider: Color(0xFF6B5322),
-    frameBorder: Color(0xFFC9A24B),
+    frameBorder: Color(0xFFB59E6B),
     snackBar: Color(0xFF453312),
     onSnackBar: Color(0xFFF5ECD7),
   );
@@ -406,11 +406,11 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     primary: Color(0xFF17573A),
     primaryButton: Color(0xFF0E3D28),
     onPrimaryButton: Color(0xFFFFFDF4),
-    gold: Color(0xFFB08A3C),
+    gold: Color(0xFFA18650),
     goldText: Color(0xFF7A5A1E),
-    clay: Color(0xFFA34A2A),
-    mist: Color(0xFFCFE3D2),
-    divider: Color(0xFFB9D2BC),
+    clay: Color(0xFF93543D),
+    mist: Color(0xFFD2E0D4),
+    divider: Color(0xFFBDCEBF),
     frameBorder: Color(0xFF17573A),
     snackBar: Color(0xFF0E3D28),
     onSnackBar: Color(0xFFFFFDF4),
@@ -423,17 +423,17 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     scaffold: Color(0xFF0E3D28),
     card: Color(0xFF17573A),
     ink: Color(0xFFFFFDF4),
-    inkMuted: Color(0xFFF0DFAE),
-    heading: Color(0xFFF0DFAE),
-    primary: Color(0xFFF0DFAE),
-    primaryButton: Color(0xFFF0DFAE),
+    inkMuted: Color(0xFFE5DBBF),
+    heading: Color(0xFFE5DBBF),
+    primary: Color(0xFFE5DBBF),
+    primaryButton: Color(0xFFE5DBBF),
     onPrimaryButton: Color(0xFF0E3D28),
-    gold: Color(0xFFB08A3C),
-    goldText: Color(0xFFF0DFAE),
-    clay: Color(0xFFF6C29B),
+    gold: Color(0xFFA18650),
+    goldText: Color(0xFFE5DBBF),
+    clay: Color(0xFFE6C4AB),
     mist: Color(0xFF1E5C3D),
     divider: Color(0xFF2A7A52),
-    frameBorder: Color(0xFFB08A3C),
+    frameBorder: Color(0xFFA18650),
     snackBar: Color(0xFF082A1B),
     onSnackBar: Color(0xFFFFFDF4),
   );
@@ -449,9 +449,9 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     primary: Color(0xFF3A2C1E),
     primaryButton: Color(0xFF2B2118),
     onPrimaryButton: Color(0xFFFFFDF4),
-    gold: Color(0xFFB08A3C),
+    gold: Color(0xFFA18650),
     goldText: Color(0xFF7A5A1E),
-    clay: Color(0xFFA34A2A),
+    clay: Color(0xFF93543D),
     mist: Color(0xFFEADFC6),
     divider: Color(0xFFD8C39A),
     frameBorder: Color(0xFF3A2C1E),
@@ -465,17 +465,17 @@ final class HamishPalette extends ThemeExtension<HamishPalette> {
     scaffold: Color(0xFF2B2118),
     card: Color(0xFF3A2C1E),
     ink: Color(0xFFFFFDF4),
-    inkMuted: Color(0xFFF0DFAE),
-    heading: Color(0xFFF0DFAE),
-    primary: Color(0xFFE6C87E),
-    primaryButton: Color(0xFFB08A3C),
+    inkMuted: Color(0xFFE5DBBF),
+    heading: Color(0xFFE5DBBF),
+    primary: Color(0xFFDCC9A6),
+    primaryButton: Color(0xFFA18650),
     onPrimaryButton: Color(0xFF2B2118),
-    gold: Color(0xFFB08A3C),
-    goldText: Color(0xFFF0DFAE),
-    clay: Color(0xFFEEA27E),
+    gold: Color(0xFFA18650),
+    goldText: Color(0xFFE5DBBF),
+    clay: Color(0xFFD9AD98),
     mist: Color(0xFF4A3826),
     divider: Color(0xFF6E5638),
-    frameBorder: Color(0xFFB08A3C),
+    frameBorder: Color(0xFFA18650),
     snackBar: Color(0xFF1D150E),
     onSnackBar: Color(0xFFFFFDF4),
   );

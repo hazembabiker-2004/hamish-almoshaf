@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 
 /// عائلات الخطوط المرخصة OFL المقصوصة عربياً في `assets/fonts`.
 abstract final class AppFonts {
@@ -64,7 +65,7 @@ abstract final class AppFonts {
 }
 
 /// ثيم «الهامش الحيّ» بوضعيه: فاتح على الورق العاجي، وليلي على
-/// ورق ليلي أخضر مسجدي عميق بحبر عاجي وذهب مضيء مقروء.
+/// ورق ليلي أخضر مسجدي عميق بحبر عاجي وذهب هادئ مقروء.
 /// Material عربي RTL، خط كبير مريح وأهداف لمس لا تقل عن 56
 /// لكل الأعمار، بلا تدرجات ولا ظلال مبالغ فيها، وبلا أيقونة
 /// اتصال أو مؤشر حالة شبكة في أي وضع.
@@ -130,8 +131,8 @@ abstract final class AppTheme {
   }
 
   /// الثيم الليلي الكامل: أخضر مسجد عميق وورق ليلي وذهب مقروء
-  /// بتباين عالٍ (النص الأساسي 13.9:1، الذهب 10.1:1، الأخضر
-  /// المضيء 9.2:1 على الورق الليلي؛ موثق في الاختبارات).
+  /// بتباين عالٍ (النص الأساسي 13.9:1، الذهب نحو 9.2:1، الأخضر
+  /// الهادئ نحو 9.2:1 على الورق الليلي؛ موثق في الاختبارات).
   static ThemeData get dark {
     final AppColorChoice choice = AppColors.choice;
     if (choice != AppColorChoice.paper) {
@@ -601,6 +602,19 @@ abstract final class AppTheme {
           ),
         ),
       ),
+      // كل فتح وإغلاق وتداخل بمنحنى الهامش الهادئ الواحد:
+      // صفحات تتلاشى وتصعد بخفة، وأقسام مطوية تنفتح وتنطوي
+      // بلا تسارع مزعج، على كل المنصات بلا استثناء.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: HamishPageTransitionsBuilder(),
+          TargetPlatform.iOS: HamishPageTransitionsBuilder(),
+          TargetPlatform.macOS: HamishPageTransitionsBuilder(),
+          TargetPlatform.windows: HamishPageTransitionsBuilder(),
+          TargetPlatform.linux: HamishPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: HamishPageTransitionsBuilder(),
+        },
+      ),
       expansionTileTheme: ExpansionTileThemeData(
         backgroundColor: palette.card,
         collapsedBackgroundColor: palette.card,
@@ -608,6 +622,7 @@ abstract final class AppTheme {
         collapsedIconColor: palette.primary,
         textColor: palette.ink,
         collapsedTextColor: palette.ink,
+        expansionAnimationStyle: HamishMotion.expansionStyle,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

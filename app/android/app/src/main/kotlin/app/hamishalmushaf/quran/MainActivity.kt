@@ -24,6 +24,7 @@ import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
 import app.hamishalmushaf.quran.notifications.NotificationsPlugin
+import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
 import app.hamishalmushaf.quran.push.PushChannelHandler
 import app.hamishalmushaf.quran.share.ShareAyahChannelHandler
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
@@ -90,6 +91,9 @@ class MainActivity : FlutterActivity() {
     private val backupHandler by lazy { BackupChannelHandler(this) }
     private val shareAyahHandler by lazy { ShareAyahChannelHandler(this) }
     private var notificationsPlugin: NotificationsPlugin? = null
+    private val preciseLocationHandler by lazy {
+        PreciseLocationChannelHandler(this)
+    }
     private var widgetsChannel: MethodChannel? = null
 
     /** قسم فتح التطبيق من نقر ودجت، يستهلكه Dart مرة واحدة. */
@@ -140,6 +144,36 @@ class MainActivity : FlutterActivity() {
             notificationsPlugin = NotificationsPlugin.register(messenger, this)
         }
         guarded { PushChannelHandler.register(messenger, this) }
+        guarded {
+            MethodChannel(messenger, PreciseLocationChannelHandler.CHANNEL)
+                .setMethodCallHandler(preciseLocationHandler)
+            EventChannel(messenger, PreciseLocationChannelHandler.HEADING_CHANNEL)
+                .setStreamHandler(preciseLocationHandler)
+        }
+        guarded {
+            // روابط عن المطور المباشرة: https وmailto المعلنة فقط.
+            MethodChannel(messenger, LINKS_CHANNEL)
+                .setMethodCallHandler { call, result ->
+                    if (call.method != "openUrl") {
+                        result.notImplemented()
+                    } else {
+                        val url = call.argument<String>("url") ?: ""
+                        val uri = Uri.parse(url)
+                        val allowed = uri.scheme == "https" ||
+                            uri.scheme == "mailto"
+                        result.success(
+                            allowed && try {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, uri),
+                                )
+                                true
+                            } catch (_: Throwable) {
+                                false
+                            },
+                        )
+                    }
+                }
+        }
         guarded {
             MethodChannel(messenger, PERMISSIONS_CHANNEL)
                 .setMethodCallHandler(PermissionsChannelHandler(this))
@@ -313,6 +347,9 @@ class MainActivity : FlutterActivity() {
         ) {
             return
         }
+        if (preciseLocationHandler.onPermissionResult(requestCode, grantResults)) {
+            return
+        }
         if (downloadHandler.onPermissionResult(requestCode, grantResults)) {
             return
         }
@@ -338,6 +375,7 @@ class MainActivity : FlutterActivity() {
         // المشغل لا يحرر هنا: تلاوة جارية تستمر في الخلفية
         // بخدمتها الأمامية وإشعار تحكمها بعد الخروج من
         // التطبيق، وتتوقف من الإشعار أو من داخل التطبيق.
+        preciseLocationHandler.dispose()
         downloadHandler.shutdown()
         super.onDestroy()
     }
@@ -351,6 +389,7 @@ class MainActivity : FlutterActivity() {
             "app.hamishalmushaf.quran/download_events"
         const val WIDGETS_CHANNEL = "app.hamishalmushaf.quran/widgets"
         const val PERMISSIONS_CHANNEL =
+        const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
             "app.hamishalmushaf.quran/permissions"
 
         /** مقدمو الودجتات السبعة لبث تحديثهم بعد كتابة بياناتهم. */
@@ -1007,6 +1046,7 @@ private class PermissionsChannelHandler(
         return mapOf(
             "publicStorage" to publicStorageStatus(),
             "orientationSensor" to orientationSensorStatus(),
+            "preciseLocation" to preciseLocationStatus(),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
     }
@@ -1095,6 +1135,28 @@ private class PermissionsChannelHandler(
         }
     }
 
+    private fun preciseLocationStatus(): Map<String, String> {
+        val fine = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarse = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        return when {
+            fine -> status(
+                "granted",
+                "الموقع الدقيق ممنوح الآن؛ يستعمل على هاتفك وحده " +
+                    "للقبلة والمواقيت عند ضغطك زر الموقع فقط.",
+            )
+            coarse -> status(
+                "granted",
+                "الموقع التقريبي وحده ممنوح الآن؛ للدقة الكاملة " +
+                    "اختر «دقيق» من صفحة التطبيق في الإعدادات.",
+            )
+            else -> status(
+                "denied",
+                "الموقع غير ممنوح الآن، ولا يطلب إلا بضغطك زر " +
+                    "«استخدم موقعي الدقيق»؛ مدينتك اليدوية بديل كامل.",
+            )
+        }
+    }
+
     /** صفحة التطبيق في إعدادات النظام، حيث تدار أذوناته. */
     private fun openAppSettings(): Boolean {
         return try {
@@ -1114,6 +1176,7 @@ private class PermissionsChannelHandler(
         val KNOWN_PERMISSIONS = setOf(
             "publicStorage",
             "orientationSensor",
+            "preciseLocation",
         )
     }
 }

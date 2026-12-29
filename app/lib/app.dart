@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hamish_almushaf/core/diagnostics/crash_log.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 import 'package:hamish_almushaf/features/shell/hamish_shell.dart';
@@ -67,7 +68,16 @@ class _HamishAppState extends State<HamishApp> {
       themeMode: _appearance.mode.themeMode,
       builder: (BuildContext context, Widget? child) {
         AppColors.night = Theme.of(context).brightness == Brightness.dark;
-        return child ?? const SizedBox.shrink();
+        // تبديل الفاتح/الليلي ولون التطبيق يذوب بهدوء بمنحنى
+        // الهامش، لا قلباً لونياً مفاجئاً على الشاشة كلها.
+        return AnimatedTheme(
+          data: Theme.of(context),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : HamishMotion.page,
+          curve: HamishMotion.curve,
+          child: child ?? const SizedBox.shrink(),
+        );
       },
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar')],

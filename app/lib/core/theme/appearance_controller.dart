@@ -28,7 +28,7 @@ enum AppearanceMode {
   /// شرح قصير تحت الاسم في قسم المظهر.
   String get descriptionAr => switch (this) {
         AppearanceMode.light => 'ورق المصحف العاجي وحبره كما هو دائماً',
-        AppearanceMode.dark => 'ورق ليلي أخضر عميق وحبر عاجي وذهب مضيء',
+        AppearanceMode.dark => 'ورق ليلي أخضر عميق وحبر عاجي وذهب هادئ',
         AppearanceMode.system => 'يتبع مظهر هاتفك ويتبدل معه وحده',
       };
 

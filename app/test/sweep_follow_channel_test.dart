@@ -1,0 +1,351 @@
+/// مسح التظليل داخل الكلمة والحرف، ونجاة قناة أحداث
+/// المشغل من سباق تسجيلها المؤجل بعد الإقلاع (سبب تعطل
+/// المشغل الداخلي وعدم اتساقه)، ومتابعة المصحف التلقائية
+/// لأي تلاوة جارية بتقدير متناسب صادق عند غياب التوقيتات.
+library;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/audio/audio_models.dart';
+import 'package:hamish_almushaf/core/audio/audio_platform.dart';
+import 'package:hamish_almushaf/core/audio/method_channel_audio_platform.dart';
+import 'package:hamish_almushaf/core/data/models.dart';
+import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
+import 'package:hamish_almushaf/features/mushaf/widgets/ayah_page.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
+import 'package:hamish_almushaf/features/reciters/live_follow.dart';
+
+import 'helpers/hamish_harness.dart';
+import 'mushaf/fake_repositories.dart';
+
+class _FakeGateway implements ReciterAudioGateway {
+  final ValueNotifier<AudioPlaybackState> _playback =
+      ValueNotifier<AudioPlaybackState>(const AudioPlaybackState.idle());
+  final ValueNotifier<Map<String, AudioDownloadState>> _downloads =
+      ValueNotifier<Map<String, AudioDownloadState>>(
+    const <String, AudioDownloadState>{},
+  );
+
+  void emit(AudioPlaybackState state) => _playback.value = state;
+
+  @override
+  ValueListenable<AudioPlaybackState> get playbackState => _playback;
+
+  @override
+  ValueListenable<Map<String, AudioDownloadState>> get downloadStates =>
+      _downloads;
+
+  @override
+  Future<void> play(AudioTrackRequest request) async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> resume() async {}
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> setSpeed(double speed) async {}
+
+  @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> next() async {}
+
+  @override
+  Future<void> previous() async {}
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async => null;
+
+  @override
+  Future<void> download(AudioTrackRequest request) async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  group('مسح التظليل حرفاً حرفاً', () {
+    test('الكلمة الجارية وكسرها من بداية الآية إلى نهايتها', () {
+      final List<String> words = ayahWords('إِيَّاكَ نَعْبُدُ وَإِيَّاكَ');
+      expect(wordSweepAt(words, 0), (wordIndex: 0, wordFraction: 0));
+      final ({int wordIndex, double wordFraction}) mid =
+          wordSweepAt(words, 0.5);
+      expect(mid.wordIndex, 1);
+      expect(mid.wordFraction, greaterThan(0));
+      expect(mid.wordFraction, lessThan(1));
+      expect(wordSweepAt(words, 1), (wordIndex: 2, wordFraction: 1));
+      expect(wordSweepAt(words, 2), (wordIndex: 2, wordFraction: 1));
+      // المسح متصل لا يقفز: كسر الكلمة يزيد بزيادة كسر الآية.
+      double previous = -1;
+      for (double f = 0; f <= 1; f += 0.01) {
+        final ({int wordIndex, double wordFraction}) sweep =
+            wordSweepAt(words, f);
+        final double absolute = sweep.wordIndex + sweep.wordFraction;
+        expect(absolute, greaterThanOrEqualTo(previous));
+        previous = absolute;
+      }
+    });
+
+    test('الحرف الجاري يمسح جزئياً لا يضاء كاملاً قبل نطقه', () {
+      final List<String> clusters = letterClusters('نَعْبُدُ');
+      expect(clusters, hasLength(4));
+      expect(letterSweep('نَعْبُدُ', 0), <double>[0, 0, 0, 0]);
+      final List<double> sweep = letterSweep('نَعْبُدُ', 0.375);
+      expect(sweep[0], 1);
+      expect(sweep[1], 0.5);
+      expect(sweep[2], 0);
+      expect(letterSweep('نَعْبُدُ', 1), <double>[1, 1, 1, 1]);
+    });
+
+    test('تقدير الآية داخل سورة بلا توقيتات متناسب بوزنها', () {
+      const List<int> weights = <int>[10, 30, 60];
+      expect(estimateAyahAt(weights, 0).index, 0);
+      expect(estimateAyahAt(weights, 0.2).index, 1);
+      expect(estimateAyahAt(weights, 0.2).ayahFraction, closeTo(0.33, 0.01));
+      expect(estimateAyahAt(weights, 1), (index: 2, ayahFraction: 1));
+    });
+
+    test('الموضع لا يرتد للخلف ويقف بوقوف القارئ وينقل بالنقل', () {
+      final SmoothPosition smooth = SmoothPosition();
+      final DateTime at = DateTime.utc(2026);
+      smooth.report(
+        position: const Duration(seconds: 2),
+        duration: const Duration(seconds: 10),
+        speed: 1,
+        playing: true,
+        at: at,
+      );
+      expect(
+        smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
+        const Duration(milliseconds: 2500),
+      );
+      // موضع مبلغ متأخر قليلاً لا يرد التظليل للخلف.
+      smooth.report(
+        position: const Duration(milliseconds: 2300),
+        duration: const Duration(seconds: 10),
+        speed: 1,
+        playing: true,
+        at: at.add(const Duration(milliseconds: 500)),
+      );
+      expect(
+        smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
+        const Duration(milliseconds: 2500),
+      );
+      // وقف القارئ: التظليل يقف عند موضعه بالضبط.
+      smooth.report(
+        position: const Duration(milliseconds: 2600),
+        duration: const Duration(seconds: 10),
+        speed: 1,
+        playing: false,
+        at: at.add(const Duration(seconds: 1)),
+      );
+      expect(
+        smooth.estimate(at: at.add(const Duration(seconds: 9))),
+        const Duration(milliseconds: 2600),
+      );
+      // نقل للخلف أو مقطع جديد: يبدأ من موضعه لا من قبله.
+      smooth.report(
+        position: Duration.zero,
+        duration: const Duration(seconds: 4),
+        speed: 1,
+        playing: true,
+        at: at.add(const Duration(seconds: 2)),
+      );
+      expect(
+        smooth.estimate(at: at.add(const Duration(seconds: 2))),
+        Duration.zero,
+      );
+    });
+  });
+
+  group('قناة المشغل وسباق تسجيلها المؤجل', () {
+    test('الأحداث تصل ولو استمع قبل تسجيل القناة الأصلية', () async {
+      const EventChannel eventsChannel = EventChannel('test/audio_events');
+      int listens = 0;
+      // أول استماع يفشل كما عند الإقلاع قبل تسجيل
+      // القنوات المؤجل، ثم يسجل الأصلي ويرسل حالته.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+        eventsChannel,
+        MockStreamHandler.inline(
+          onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
+            listens++;
+            if (listens == 1) {
+              sink.error(code: 'missing', message: 'not registered yet');
+              return;
+            }
+            sink.success(<String, Object?>{
+              'type': 'state',
+              'status': 'playing',
+              'positionMs': 3000,
+              'durationMs': 10000,
+              'speed': 1.0,
+              'hasNext': true,
+              'hasPrevious': false,
+              'queueIndex': 0,
+              'queueLength': 3,
+              'bufferedPositionMs': 5000,
+              'buffering': false,
+              'trackId': 'r:1',
+              'track': <String, Object?>{
+                'id': 'r:1',
+                'kind': 'remote',
+                'uri': 'https://example.invalid/001.mp3',
+                'title': 'الفاتحة',
+              },
+            });
+          },
+        ),
+      );
+      final MethodChannelAudioEnginePlatform platform =
+          MethodChannelAudioEnginePlatform(
+        methodChannel: const MethodChannel('test/audio'),
+        eventChannel: eventsChannel,
+      );
+      final EngineEvent received =
+          await platform.events.first.timeout(const Duration(seconds: 5));
+      expect(listens, greaterThan(1));
+      final EngineStateEvent event = received as EngineStateEvent;
+      expect(event.status, PlaybackStatus.playing);
+      expect(event.position, const Duration(seconds: 3));
+      expect(event.track?.id, 'r:1');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(eventsChannel, null);
+    });
+
+    test('أمر قبل تسجيل القناة يعاد فيعمل لا يخطئ', () async {
+      const MethodChannel methods = MethodChannel('test/audio_methods');
+      int calls = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methods, (MethodCall call) async {
+        calls++;
+        if (calls <= 2) {
+          throw MissingPluginException('not registered yet');
+        }
+        return null;
+      });
+      final MethodChannelAudioEnginePlatform platform =
+          MethodChannelAudioEnginePlatform(
+        methodChannel: methods,
+        eventChannel: const EventChannel('test/audio_events_2'),
+      );
+      await platform.play().timeout(const Duration(seconds: 5));
+      expect(calls, 3);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methods, null);
+    });
+  });
+
+  group('مسح الكلمة في صفحة المصحف ومتابعتها التلقائية', () {
+    testWidgets('تدرج المسح يقطع الكلمة بنسبة تقدمها ويتحرك بسلاسة',
+        (WidgetTester tester) async {
+      final ValueNotifier<double> fraction = ValueNotifier<double>(0.5);
+      await pumpScreen(
+        tester,
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AyahPage(
+              surah: fakeSurah(
+                  id: 1, nameAr: 'الفاتحة', ayahCount: 7, startAyahId: 1),
+              ayahs: <Ayah>[
+                fakeAyah(
+                  id: 2,
+                  surahId: 1,
+                  ayahNo: 2,
+                  textUthmani: 'ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ',
+                ),
+              ],
+              basmalaText: FakeQuranRepository.basmala,
+              selectedAyahId: 2,
+              bookmarkedAyahIds: const <int>{},
+              onSelectAyah: (_) {},
+              onTafsir: () {},
+              onWordByWord: () {},
+              onToggleBookmark: () {},
+              onShare: () {},
+              onListen: () {},
+              followAyahId: 2,
+              followFractionListenable: fraction,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(ShaderMask), findsOneWidget);
+      double stopOf() =>
+          tester.widget<SweepWord>(find.byType(SweepWord)).fraction;
+
+      final double first = stopOf();
+      expect(first, greaterThan(0));
+      expect(first, lessThan(1));
+      fraction.value = 0.52;
+      await tester.pump();
+      final double second = stopOf();
+      expect(second, greaterThan(first));
+      expect(second - first, lessThan(0.2));
+      fraction.dispose();
+    });
+
+    testWidgets('سورة كاملة لقارئ بلا توقيتات تتابع تلقائياً وتقف بوقوفه',
+        (WidgetTester tester) async {
+      final _FakeGateway gateway = _FakeGateway();
+      await pumpScreen(
+        tester,
+        MushafScreen(
+          repository: FakeQuranRepository(),
+          userRepository: FakeUserRepository(),
+          audioGateway: gateway,
+        ),
+      );
+      await tester.pump();
+      final bool loaded = await pumpUntil(
+        tester,
+        () => find.textContaining('الآية المختارة:').evaluate().isNotEmpty,
+      );
+      expect(loaded, isTrue);
+      const AudioTrackRequest request = AudioTrackRequest(
+        reciterId: 'some-reciter',
+        reciterName: 'قارئ',
+        surahNumber: 1,
+        surahName: 'الفاتحة',
+        audioUrl: 'https://example.invalid/001.mp3',
+      );
+      gateway.emit(
+        const AudioPlaybackState(
+          status: AudioPlaybackStatus.playing,
+          request: request,
+          position: Duration(seconds: 5),
+          duration: Duration(seconds: 10),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+          find.textContaining('تُتلى الآن', findRichText: true), findsWidgets);
+      expect(find.byType(ShaderMask), findsOneWidget);
+      double stopOf() =>
+          tester.widget<SweepWord>(find.byType(SweepWord)).fraction;
+
+      // وقف القارئ: المسح يقف حيث وقف ولا يجري وحده.
+      gateway.emit(
+        const AudioPlaybackState(
+          status: AudioPlaybackStatus.paused,
+          request: request,
+          position: Duration(seconds: 5),
+          duration: Duration(seconds: 10),
+        ),
+      );
+      await tester.pump();
+      final double pausedStop = stopOf();
+      await tester.pump(const Duration(seconds: 2));
+      expect(stopOf(), pausedStop);
+    });
+  });
+}

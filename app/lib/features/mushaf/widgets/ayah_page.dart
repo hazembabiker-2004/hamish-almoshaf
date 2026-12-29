@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
@@ -16,9 +17,11 @@ import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 /// تحتاج مساحة تظهر من الأسفل بأنيميشن إسلامي سلس (انظر
 /// ayah_feature_sheet.dart) فلا تتكدس الألواح على الصفحة.
 ///
-/// متابعة التلاوة الحية: الآية الجارية تظلَّل وكلمتها الحالية
-/// تضاء بسلاسة مع موضع الصوت حيث تتوفر توقيتات المشايخ
-/// الثلاثة، والصفحة تمرر إليها بهدوء كلما تقدمت آية.
+/// متابعة التلاوة الحية: الآية الجارية تظلَّل ويمسح
+/// التظليل كلمتها الحالية من أول حرفها إلى آخره مسحاً
+/// متدرجاً يقطع الحرف نفسه بنسبة ما نطق منه، متزامناً
+/// مع موضع الصوت إطاراً بإطار، ويقف حيث يقف القارئ.
+/// الصفحة تمرر إلى الآية الجارية بهدوء كلما تقدمت.
 /// البسملة المدمجة في الآية الأولى تعرض عنواناً بفصل عرض
 /// فقط (انظر splitBasmalaForDisplay)، والفاتحة بسملتها
 /// آيتها الأولى فتبقى آية مرقمة كما هي.
@@ -39,6 +42,7 @@ class AyahPage extends StatefulWidget {
     this.followAyahId,
     this.followWordIndex = -1,
     this.followFraction = 0,
+    this.followFractionListenable,
     this.isListening = false,
   });
 
@@ -69,6 +73,12 @@ class AyahPage extends StatefulWidget {
   /// كسر تقدم الآية الجارية 0..1 لشريط تقدمها الرفيع.
   final double followFraction;
 
+  /// كسر تقدم الآية الجارية حياً إطاراً بإطار أثناء
+  /// التشغيل: به يتحرك مسح التظليل داخل الكلمة والحرف
+  /// بسلاسة كاملة، ويعاد بناء سطر الآية الجارية وحده
+  /// لا الصفحة كلها. غيابه يستعمل [followFraction].
+  final ValueListenable<double>? followFractionListenable;
+
   /// هل المتابعة جارية الآن (تشغيل أو توقف مؤقت)؟
   final bool isListening;
 
@@ -89,6 +99,34 @@ class _AyahPageState extends State<AyahPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // فتح المصحف والتلاوة جارية: مرر إلى آيتها من أول
+    // إطار فلا يبحث المستخدم عن موضع القارئ بنفسه.
+    if (widget.followAyahId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToFollow(widget.followAyahId!);
+      });
+    }
+  }
+
+  void _scrollToFollow(int follow) {
+    final BuildContext? ayahContext = _ayahKeys[follow]?.currentContext;
+    if (ayahContext != null && mounted) {
+      unawaited(
+        Scrollable.ensureVisible(
+          ayahContext,
+          alignment: 0.25,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 650),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
   void didUpdateWidget(AyahPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final int? follow = widget.followAyahId;
@@ -96,19 +134,7 @@ class _AyahPageState extends State<AyahPage> {
       // تمرير هادئ إلى الآية الجارية كلما تقدمت التلاوة،
       // فلا تضيع العين بين الآيات ولا يقفز النص قفزاً.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final BuildContext? ayahContext = _ayahKeys[follow]?.currentContext;
-        if (ayahContext != null && mounted) {
-          unawaited(
-            Scrollable.ensureVisible(
-              ayahContext,
-              alignment: 0.25,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 650),
-              curve: Curves.easeOutCubic,
-            ),
-          );
-        }
+        _scrollToFollow(follow);
       });
     }
   }
@@ -283,6 +309,8 @@ class _AyahPageState extends State<AyahPage> {
           following: following,
           followWordIndex: following ? widget.followWordIndex : -1,
           followFraction: following ? widget.followFraction : 0,
+          followFractionListenable:
+              following ? widget.followFractionListenable : null,
           onTap: () => widget.onSelectAyah(ayah),
         ),
       ],
@@ -291,8 +319,9 @@ class _AyahPageState extends State<AyahPage> {
 }
 
 /// سطر آية واحد: نصها العثماني حرفياً، وتظليل اختيارها
-/// ينتقل بسلاسة، وإن كانت تُتلى الآن أضيئت كلمتها الحالية
-/// ومرّ ما قبلها بلون مذهب هادئ وشريط تقدمها الرفيع تحتها.
+/// ينتقل بسلاسة، وإن كانت تُتلى الآن مسح التظليل كلمتها
+/// الجارية من أول حرفها إلى آخره متدرجاً يقطع الحرف
+/// نفسه، وما قبلها بلون مذهب هادئ، وشريط تقدمها تحتها.
 class _AyahLine extends StatelessWidget {
   const _AyahLine({
     required this.text,
@@ -303,6 +332,7 @@ class _AyahLine extends StatelessWidget {
     required this.following,
     required this.followWordIndex,
     required this.followFraction,
+    required this.followFractionListenable,
     required this.onTap,
   });
 
@@ -314,32 +344,133 @@ class _AyahLine extends StatelessWidget {
   final bool following;
   final int followWordIndex;
   final double followFraction;
+  final ValueListenable<double>? followFractionListenable;
   final VoidCallback onTap;
 
-  List<TextSpan> _wordSpans() {
+  /// كلمات الآية بمسحها عند كسر [fraction] من مدتها:
+  /// ما نطق مذهب، والجارية يمسحها التظليل داخلها حرفاً
+  /// حرفاً، وما لم يبلغ بحبره. وزن الخط واحد للكل فلا
+  /// يعاد تشكيل السطر ولا يقفز النص مع كل كلمة.
+  List<InlineSpan> _wordSpans(double fraction) {
     final List<String> words = ayahWords(text);
-    return <TextSpan>[
-      for (int i = 0; i < words.length; i++)
-        TextSpan(
-          text: i == words.length - 1 ? words[i] : '${words[i]} ',
-          style: TextStyle(
-            backgroundColor:
-                i == followWordIndex ? AppColors.mist : Colors.transparent,
-            color: i == followWordIndex
-                ? AppColors.mosqueDark
-                : i < followWordIndex
-                    ? AppColors.goldDark
-                    : AppColors.ink,
-            fontWeight:
-                i == followWordIndex ? FontWeight.w700 : FontWeight.w400,
+    final ({int wordIndex, double wordFraction}) sweep =
+        wordSweepAt(words, fraction);
+    final List<InlineSpan> spans = <InlineSpan>[];
+    for (int i = 0; i < words.length; i++) {
+      final bool last = i == words.length - 1;
+      if (i == sweep.wordIndex) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: SweepWord(
+              word: words[i],
+              fraction: sweep.wordFraction,
+            ),
+          ),
+        );
+        if (!last) {
+          spans.add(const TextSpan(text: ' '));
+        }
+      } else {
+        spans.add(
+          TextSpan(
+            text: last ? words[i] : '${words[i]} ',
+            style: TextStyle(
+              color: i < sweep.wordIndex ? AppColors.goldDark : AppColors.ink,
+            ),
+          ),
+        );
+      }
+    }
+    return spans;
+  }
+
+  Widget _content(double fraction) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RichText(
+          textDirection: TextDirection.rtl,
+          text: TextSpan(
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 27,
+              height: 1.9,
+              color: AppColors.ink,
+            ),
+            children: [
+              if (following) ..._wordSpans(fraction) else TextSpan(text: text),
+              TextSpan(
+                text: '  \uFD3F$number\uFD3E',
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 20,
+                  color: AppColors.goldDark,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (following)
+                TextSpan(
+                  text: '  تُتلى الآن',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosque,
+                  ),
+                ),
+              if (isSajdah)
+                TextSpan(
+                  text: '  موضع سجدة',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosque,
+                  ),
+                ),
+              if (bookmarked)
+                TextSpan(
+                  text: '  عليها علامة',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosque,
+                  ),
+                ),
+              if (selected && !following)
+                TextSpan(
+                  text: '  مختارة',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosque,
+                  ),
+                ),
+            ],
           ),
         ),
-    ];
+        if (following) ...[
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: fraction.clamp(0, 1).toDouble(),
+            minHeight: 3,
+            backgroundColor: AppColors.paperWarm,
+            valueColor: AlwaysStoppedAnimation<Color>(AppColors.mosque),
+          ),
+        ],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final ValueListenable<double>? listenable =
+        following ? followFractionListenable : null;
     return Semantics(
       button: true,
       selected: selected,
@@ -369,95 +500,73 @@ class _AyahLine extends StatelessWidget {
               width: following ? 1.6 : 1.2,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              RichText(
-                textDirection: TextDirection.rtl,
-                text: TextSpan(
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 27,
-                    height: 1.9,
-                    color: AppColors.ink,
-                  ),
-                  children: [
-                    if (following) ..._wordSpans() else TextSpan(text: text),
-                    TextSpan(
-                      text: '  ﴿$number﴾',
-                      style: TextStyle(
-                        fontFamily: 'Amiri',
-                        fontSize: 20,
-                        color: AppColors.goldDark,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (following)
-                      TextSpan(
-                        text: '  تُتلى الآن',
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.mosque,
-                        ),
-                      ),
-                    if (isSajdah)
-                      TextSpan(
-                        text: '  موضع سجدة',
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.mosque,
-                        ),
-                      ),
-                    if (bookmarked)
-                      TextSpan(
-                        text: '  عليها علامة',
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.mosque,
-                        ),
-                      ),
-                    if (selected && !following)
-                      TextSpan(
-                        text: '  مختارة',
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.mosque,
-                        ),
-                      ),
-                  ],
+          // سطر الآية الجارية وحده يعاد بناؤه كل إطار من
+          // كسر تقدمها الحي، فالمسح سلس كاملاً بلا إعادة
+          // بناء الصفحة وآياتها كلها ستين مرة في الثانية.
+          child: listenable == null
+              ? _content(followFraction)
+              : ValueListenableBuilder<double>(
+                  valueListenable: listenable,
+                  builder: (BuildContext context, double fraction, _) =>
+                      _content(fraction),
                 ),
-              ),
-              if (following) ...[
-                const SizedBox(height: 6),
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: followFraction.clamp(0, 1)),
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  curve: Curves.linear,
-                  builder: (BuildContext context, double value, _) {
-                    return LinearProgressIndicator(
-                      value: value,
-                      minHeight: 3,
-                      backgroundColor: AppColors.paperWarm,
-                      valueColor:
-                          AlwaysStoppedAnimation<Color>(AppColors.mosque),
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
         ),
       ),
+    );
+  }
+}
+
+/// كلمة جارية يمسحها التظليل من أولها إلى آخرها: خلفية
+/// وحبر يتدرجان من اليمين (بداية الكلمة العربية) بنسبة
+/// ما نطق منها، فيقطع حد المسح الحرف الجاري نفسه ولا
+/// يضاء حرف كامل قبل نطقه ولا يتأخر عنه. الكلمة تبقى
+/// نصاً واحداً مشكلاً كما هو، فلا تنكسر حروفها المتصلة.
+class SweepWord extends StatelessWidget {
+  const SweepWord({super.key, required this.word, required this.fraction});
+
+  final String word;
+
+  /// كسر ما نطق من الكلمة 0..1.
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final double swept = fraction.clamp(0, 1).toDouble();
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              gradient: LinearGradient(
+                begin: Alignment.centerRight,
+                end: Alignment.centerLeft,
+                colors: <Color>[AppColors.mist, Colors.transparent],
+                stops: <double>[swept, swept],
+              ),
+            ),
+          ),
+        ),
+        ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (Rect bounds) => LinearGradient(
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+            colors: <Color>[AppColors.mosqueDark, AppColors.ink],
+            stops: <double>[swept, swept],
+          ).createShader(bounds),
+          child: Text(
+            word,
+            textDirection: TextDirection.rtl,
+            style: const TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 27,
+              height: 1.9,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
