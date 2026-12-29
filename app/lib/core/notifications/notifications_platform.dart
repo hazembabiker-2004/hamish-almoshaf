@@ -159,6 +159,7 @@ final class MethodChannelNotificationsPlatform
         section: _asString(map['section']),
         listenSection: _asString(map['listenSection']),
         snoozeMinutes: _asInt(map['snoozeMinutes']),
+        snoozed: map['snoozed'] == true,
       ));
     }
     return List<ScheduledNotificationItem>.unmodifiable(items);
