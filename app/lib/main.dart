@@ -18,8 +18,15 @@ import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 /// محروسة بمهلة وبديل فلا ينهار الإقلاع بسبب أي منها.
 void main() {
   final CrashLog crashLog = CrashLog.shared;
-  final PreviousCrash? previousCrash = crashLog.readPreviousCrash();
-  crashLog.markStage(StartupStage.mainStarted);
+  // 0.1.5: لا قراءة ملف قبل runApp تستطيع قتل الإقلاع؛ كل
+  // سجل الانهيار محروس وبديله فارغ.
+  PreviousCrash? previousCrash;
+  try {
+    previousCrash = crashLog.readPreviousCrash();
+    crashLog.markStage(StartupStage.mainStarted);
+  } on Object catch (_) {
+    previousCrash = null;
+  }
 
   FlutterError.onError = (FlutterErrorDetails details) {
     crashLog.recordError('واجهة', details.exception);
