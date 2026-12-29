@@ -1,25 +1,28 @@
 /// كتالوج القراء الحقيقي في الواجهة، بالروابط المتحقق منها فعلياً
 /// في `RECITERS_CATALOG.md` (بحث وكيل المحتوى والتراخيص 2026-12-28،
-/// وتوسيع كتالوج العالم 2026-12-29): كل رابط هنا فُحص بطلب HTTP
-/// حقيقي على عينة سور، ولا رابط مخمّن. كتالوج العالم [kWorldReciters]
-/// هو كل مصاحف فهرس mp3quran API v3 العربي (248 قارئاً، 315 مصحفاً)
-/// عدا الاثني عشر مصحفاً الأساسياً المثبتة في قسمي السودان
-/// والأساسيين، فلا تكرار؛ 303 مصاحف إضافية منها 215 كاملة و88
-/// مختارات بسورها المعدودة من الفهرس نفسه، وفُحصت أول سورة وآخر
-/// سورة متاحة في كل مصحف منها (606 روابط، كلها 200 audio/mpeg
-/// بتاريخ 2026-12-29). بلد قراء العالم غير مذكور في فهرس المصدر
-/// فلا يخترع؛ يوسم صراحة «غير موثق في فهرس المصدر».
+/// وتوسيع كتالوج العالم 2026-12-29): لا رابط مخمّن. فُحصت
+/// مصاحف الكتالوج الـ326 كلها بتاريخ 2026-12-29 بطلبات Range
+/// خفيفة محدودة التوازي على أول سورة وآخر سورة متاحة في كل
+/// مصحف قابل للتشغيل: 644 رابطاً ردّت كلها 206 audio/mpeg.
+/// الأربعة التي لم يكن لها رابط تشغيل أصلاً حذفت نهائياً، فبقي
+/// 322 مصحفاً يعمل: 10 سودانية و312 عامة. كتالوج العالم
+/// [kWorldReciters] هو كل مصاحف فهرس mp3quran API v3 العربي
+/// (248 قارئاً، 315 مصحفاً) عدا الاثني عشر مصحفاً الأساسياً
+/// المثبتة في قسمي السودان والأساسيين، فلا تكرار؛ 303 مصاحف
+/// إضافية منها 215 كاملة و88 مختارات بسورها المعدودة من الفهرس
+/// نفسه. بلد قراء العالم غير مذكور في فهرس المصدر فلا يخترع؛
+/// يوسم صراحة «غير موثق في فهرس المصدر».
 ///
 /// - mp3quran CDN: `cdn.mp3quran.net/audio/<slug>/r<N>/<surah:003>.mp3`
 ///   وسياسته المنشورة تجيز لأي مطور استعمال أي مادة أو رابط منه.
 /// - Islamic Network: `cdn.islamic.network/quran/audio-surah/128/
 ///   <edition>/<surah>.mp3` لمن ثبت له ملف سورة-سورة عنده فقط؛
 ///   الباقون عنده آية-آية فقط وطلب السورة لهم يرد 403 موثقاً.
-/// - archive.org وAssabile وIslamWeb: روابطها تعمل، لكن عناصرها
-///   بلا ترخيص منشور؛ بث فقط وبوابة إذن قبل أي تنزيل إلى التخزين
+/// - archive.org وIslamWeb: روابطها تعمل، لكن عناصرها بلا
+///   ترخيص منشور؛ بث فقط وبوابة إذن قبل أي تنزيل إلى التخزين
 ///   العام، وزر التنزيل معطّل بسبب مكتوب.
-/// - من لا مصدر قابل للبرمجة وجد له يبقى بوسم «قيد الجمع» بلا
-///   رابط وبلا أزرار تشغيل، ولا يُخترع له رابط أبداً.
+/// - من لا رابط تشغيل مثبت له لا يدخل الكتالوج أصلاً، فلا قارئ
+///   بلا صوت ولا أزرار ميتة.
 /// - مشايخ آية بآية يبثّون كل آية حياً مقطعاً من ملف السورة
 ///   الكامل على archive.org بتوقيتات إصدار مشروعهم المرخص
 ///   v1.0، عقدها في ayah_mirror.dart؛ وتنزيل الآية المفردة
@@ -37,9 +40,7 @@ enum ReciterAudioSource {
   islamicNetwork('Islamic Network'),
   archiveOrg('archive.org'),
   islamWeb('IslamWeb'),
-  assabile('Assabile'),
-  ayahByAyahProject('مشروع تلاوات سودانية آية بآية'),
-  collecting('قيد الجمع');
+  ayahByAyahProject('مشروع تلاوات سودانية آية بآية');
 
   const ReciterAudioSource(this.label);
 
@@ -71,7 +72,7 @@ enum ReciterUrlPattern {
   /// `<surah:003> - <اسم السورة>.mp3` بجدول [kArchiveSurahFileNames].
   archiveArabicNames,
 
-  /// لا رابط مباشر: قيد الجمع، أو مصحف بلا قالب صرف (كامل البيلي).
+  /// لا رابط سورة مباشر: مشايخ آية بآية يبثّون مقاطع حية.
   none,
 }
 
@@ -95,7 +96,6 @@ class Reciter {
     this.ayahTeacher,
     this.explicitSurahUrls,
     this.needsReferer = false,
-    this.collecting = false,
     ReciterUrlPattern pattern = ReciterUrlPattern.none,
   }) : _pattern = pattern;
 
@@ -107,7 +107,7 @@ class Reciter {
   /// بلد القارئ؛ عفيف محمد تاج تحت إثيوبيا لا السودان.
   final String country;
 
-  /// سطر تعريفي قصير تحت الاسم في البطاقة.
+  /// سطر تعريفي قصير يظهر في صفحة القارئ.
   final String note;
 
   /// الرواية كما وثّقت في الكتالوج، و«غير مثبتة بعد» إن لم تثبت.
@@ -133,10 +133,11 @@ class Reciter {
   final String rightsNote;
 
   /// السور المتاحة فعلاً للتشغيل بترتيب المصحف، و`null` يعني
-  /// المصحف كله 114. القائمة الفارغة تعني لا تشغيل بعد.
+  /// المصحف كله 114. القائمة الفارغة لمشايخ آية بآية وحدهم.
   final List<int>? availableSurahs;
 
-  /// قاعدة رابط صوت السورة المتحقق منها، أو `null` بلا رابط.
+  /// قاعدة رابط صوت السورة المتحقق منها، أو `null` لمشايخ
+  /// آية بآية الذين يبثّون مقاطع حية لا ملفات سور مباشرة.
   final String? audioBaseUrl;
 
   /// شيخ آية بآية إن كان من الثلاثة، فتبثّ كل آية من آياته
@@ -151,9 +152,6 @@ class Reciter {
   /// مصدره يحمي الربط الساخن: يجب إرسال ترويسة Referer من
   /// IslamWeb وإلا ردّ صفحة HTML لا صوتاً (فحص فعلي في الكتالوج).
   final bool needsReferer;
-
-  /// بوسم «قيد الجمع»: لا مصدر قابل للبرمجة وجد بعد.
-  final bool collecting;
 
   final ReciterUrlPattern _pattern;
 
@@ -277,7 +275,7 @@ Reciter _w(
     name: name,
     group: ReciterGroup.general,
     country: 'غير موثق في فهرس المصدر',
-    // الملاحظة قصيرة للبطاقة؛ الرواية كاملة في riwaya ولوح القارئ.
+    // الملاحظة قصيرة لصفحة القارئ؛ الرواية كاملة في riwaya.
     note: surahs == null
         ? 'مصحف كامل 114 سورة'
         : 'تلاوات مختارة ${surahs.length} سورة',
@@ -315,30 +313,6 @@ Reciter _archive({
     availableSurahs: availableSurahs,
     audioBaseUrl: 'https://archive.org/download/$identifier/',
     pattern: pattern,
-  );
-}
-
-Reciter _collecting({
-  required String id,
-  required String name,
-  required int seed,
-  required String gatheringNote,
-}) {
-  return Reciter(
-    id: id,
-    name: name,
-    group: ReciterGroup.sudanese,
-    country: 'السودان',
-    note: 'تلاوات مختارة — قيد الجمع · السودان',
-    riwaya: 'غير مثبتة من مصدر صوتي بعد',
-    portraitSeed: seed,
-    photoAsset: null,
-    source: ReciterAudioSource.collecting,
-    completeMushaf: false,
-    downloadRights: ReciterDownloadRights.streamOnly,
-    rightsNote: gatheringNote,
-    availableSurahs: const <int>[],
-    collecting: true,
   );
 }
 
@@ -385,10 +359,9 @@ final List<Reciter> kTeachers = [
     ),
 ];
 
-/// قراء السودان الأربعة عشر أولاً بترتيب الكتالوج المعتمد:
-/// تسعة بمصحف كامل قابل للتشغيل، واثنان بمختارات موسومة (وضاح
-/// وهمام)، وكامل البيلي كامل عند Assabile بلا قالب صرف، وثلاثة
-/// بوسم «قيد الجمع» بلا رابط ولا أزرار تشغيل كاذبة.
+/// قراء السودان العشرة العاملون أولاً بترتيب الكتالوج المعتمد:
+/// ثمانية بمصحف كامل قابل للتشغيل، واثنان بمختارات موسومة
+/// (وضاح وهمام). لا قارئ بلا رابط تشغيل في القائمة.
 final List<Reciter> kSudaneseReciters = [
   _mp3Quran(
     id: 'nourin-mohamed-siddig',
@@ -437,13 +410,6 @@ final List<Reciter> kSudaneseReciters = [
     seed: 5,
     identifier: 'z_201904zzzzzzzzzzzzzzz15',
   ),
-  _collecting(
-    id: 'siddig-ahmed-hamdoun',
-    name: 'صديق أحمد حمدون',
-    seed: 6,
-    gatheringNote: 'تلاواته قيد الجمع من أرشيف الإذاعة السودانية وورثته؛ '
-        'لا رابط تشغيل حتى يثبت مصدر مرخص، فلا أزرار كاذبة.',
-  ),
   _mp3Quran(
     id: 'mohamed-abdul-karim',
     name: 'محمد عبد الكريم',
@@ -488,30 +454,6 @@ final List<Reciter> kSudaneseReciters = [
     identifier: 'z250926_1526xxxs',
     pattern: ReciterUrlPattern.archiveArabicNames,
   ),
-  _collecting(
-    id: 'mohamed-nour-alislam',
-    name: 'محمد نور الإسلام',
-    seed: 10,
-    gatheringNote: 'تلاواته قيد الجمع من القارئ مباشرة أو الجهة الناشرة '
-        'لتلاواته؛ لا رابط تشغيل حتى يثبت مصدر مرخص.',
-  ),
-  const Reciter(
-    id: 'kamel-albaili',
-    name: 'كامل البيلي',
-    group: ReciterGroup.sudanese,
-    country: 'السودان',
-    note: 'مصحف كامل 114 سورة · السودان',
-    riwaya: 'حفص عن عاصم وورش عن نافع، مرتل',
-    portraitSeed: 11,
-    photoAsset: null,
-    source: ReciterAudioSource.assabile,
-    completeMushaf: true,
-    downloadRights: ReciterDownloadRights.streamOnly,
-    rightsNote: 'مصحفاه الكاملان عند Assabile، لكن روابط ملفاته تحمل '
-        'معرّفات مسار فليست قالب سورة صرفاً؛ التشغيل ينتظر جمع '
-        'روابط صفحاته وتثبيتها وإذن النشر، فلا زر كاذب الآن.',
-    availableSurahs: <int>[],
-  ),
   _archive(
     id: 'abdul-halim-hussein',
     name: 'عبد الحليم حسين',
@@ -535,13 +477,6 @@ final List<Reciter> kSudaneseReciters = [
       33, 35, 36, 39, 41, 43, 50, 51, 52, 55, 56, 59, 61, 62, //
       63, 66, 67, 69, 71, 72, 73, 75, 76, 78, 79, 89, 91, 93,
     ],
-  ),
-  _collecting(
-    id: 'ahmed-nour-alislam',
-    name: 'أحمد نور الإسلام',
-    seed: 14,
-    gatheringNote: 'تلاواته قيد الجمع من مؤسسة نقاء أو القارئ؛ لا رابط '
-        'تشغيل حتى يثبت مصدر مرخص.',
   ),
 ];
 
