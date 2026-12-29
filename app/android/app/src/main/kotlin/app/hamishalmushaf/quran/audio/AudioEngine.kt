@@ -36,9 +36,12 @@ import java.io.FileInputStream
  * الثلاثة: يقفز لبداية الآية داخل ملف السورة الكامل قبل أي
  * صوت ويقف عند نهايتها. القفز في ملف سورة ضخم على archive.org
  * كان يعلق أحياناً بلا اكتمال فيبقى التحميل أبداً؛ هنا قفز
- * لأقرب إطار متزامن ومهلة تعيد القفز مرة ثم تبدأ إن بلغ
+ * لأقرب موضع دقيق ومهلة تعيد القفز مرة ثم تبدأ إن بلغ
  * الموضع بداية الآية أو تخطئ بصدق، وإعادة تحميل واحدة عند
- * خطأ أو مهلة تجهيز، فلا تعليق صامت أبداً.
+ * خطأ أو مهلة تجهيز، فلا تعليق صامت أبداً. آية بعد آية من
+ * الملف نفسه لا تعيد تجهيزه؛ المشغل الجاهز يقفز وحده
+ * لبداية المقطع الجديد فتتصل المتابعة. الإيقاف الكامل
+ * يغلق المشغل وإشعاره وجلسته معاً في كل مكان.
  */
 internal object AudioEngine {
 
@@ -132,8 +135,13 @@ internal object AudioEngine {
     private var speed = 1f
     private var resumeOnFocusGain = false
     private var tickerRunning = false
-    private var seekingToClipStart = false
+    private var seeking = false
+    private var seekTargetMs = 0
     private var seekRetried = false
+    private var buffering = false
+    private var loadedSourceKey: String? = null
+    private var pendingSeekMs: Int? = null
+    private var lastServiceRefreshAtMillis = 0L
     private var loadAttempt = 0
     private var generation = 0
     private var bufferedPercent = 0
@@ -178,6 +186,9 @@ internal object AudioEngine {
 
     val currentSpeed: Float
         get() = speed
+
+    val isBuffering: Boolean
+        get() = buffering && status == STATUS_PLAYING
 
     val queueIndexValue: Int
         get() = queueIndex
@@ -275,7 +286,9 @@ internal object AudioEngine {
         queueIndex = restored.index
         speed = restored.speed
         pendingRestorePositionMs = restored.relativePositionMs
-        loadCurrent(autoplay = false)
+        // الاستعادة وحدها لا تبدأ خدمة أمامية ولا إشعاراً؛
+        // يظهران عند ضغط التشغيل وحده، والحالة تصل الشاشات.
+        loadCurrent(autoplay = false, startService = false)
         return true
     }
 
@@ -345,6 +358,7 @@ internal object AudioEngine {
         }
         queue = rebuilt
         queueIndex = newIndex
+        sendState(status)
         notifyState()
     }
 
@@ -357,13 +371,25 @@ internal object AudioEngine {
             return true
         }
         if (status == STATUS_COMPLETED) {
-            seekAbsolute(currentTrack?.clipStartMs ?: 0)
+            // إعادة من أول المقطع: ينتظر اكتمال القفز قبل أي
+            // صوت، فلا يسمع آخر الآية لحظة ولا تنهيها النبضة
+            // فوراً لأن موضعها ما زال عند نهايتها.
+            pendingPlay = true
+            status = STATUS_LOADING
+            beginSeek(currentTrack?.clipStartMs ?: 0)
+            sendState(STATUS_LOADING)
+            notifyState()
+            return true
         }
-        if (prepared && !seekingToClipStart) {
+        if (prepared && !seeking) {
             startInternal()
         } else {
             pendingPlay = true
             status = STATUS_LOADING
+            if (!prepared) {
+                mainHandler.removeCallbacks(prepareWatchdog)
+                mainHandler.postDelayed(prepareWatchdog, PREPARE_TIMEOUT_MS)
+            }
             sendState(STATUS_LOADING)
             notifyState()
         }
@@ -375,34 +401,34 @@ internal object AudioEngine {
         pauseInternal()
     }
 
-    /** إيقاف وعودة لأول المقطع، يبقى معروفاً للشاشة والإشعار. */
+    /**
+     * إيقاف كامل يغلق المشغل في كل مكان معاً: الشاشات وإشعار
+     * التحكم وشاشة القفل والجلسة المحفوظة والودجت، فلا يبقى
+     * مشغل ظاهر في الإشعار ومخفي في التطبيق ولا العكس.
+     */
     fun stop() {
-        resumeOnFocusGain = false
-        pendingPlay = false
-        stopTicker()
-        val mediaPlayer = player
-        if (mediaPlayer != null && prepared) {
-            try {
-                if (mediaPlayer.isPlaying) mediaPlayer.pause()
-                mediaPlayer.seekTo(currentTrack?.clipStartMs ?: 0)
-            } catch (_: IllegalStateException) {
-                // يعاد تحميله عند التشغيل التالي.
-            }
-        }
-        status = STATUS_IDLE
-        sendState(STATUS_IDLE)
-        notifyState()
+        closeInternal()
     }
 
-    /** إغلاق من الإشعار: إيقاف وإخلاء القائمة وإنهاء الخدمة. */
+    /** إغلاق من الإشعار أو جلسة الوسائط: الإيقاف الكامل نفسه. */
     fun close() {
-        stop()
+        closeInternal()
+    }
+
+    private fun closeInternal() {
+        resumeOnFocusGain = false
+        pendingPlay = false
+        pendingSeekMs = null
+        pendingRestorePositionMs = null
+        buffering = false
+        stopTicker()
         appContext?.let {
             AudioSessionStore.clear(it)
             WidgetPlayerBridge.clear(it)
         }
         queue = emptyList()
         queueIndex = -1
+        loadedSourceKey = null
         releasePlayer()
         status = STATUS_IDLE
         sendState(STATUS_IDLE)
@@ -410,22 +436,66 @@ internal object AudioEngine {
     }
 
     fun seekAbsolute(positionMs: Int) {
-        val track = currentTrack
+        val track = currentTrack ?: return
         var target = positionMs.coerceAtLeast(0)
-        if (track != null && track.hasClip) {
+        if (track.hasClip) {
             target = target.coerceIn(track.clipStartMs ?: 0, track.clipEndMs ?: target)
+        }
+        if (status == STATUS_COMPLETED || status == STATUS_IDLE) {
+            status = STATUS_PAUSED
         }
         val mediaPlayer = player
         if (mediaPlayer != null && prepared) {
-            try {
-                mediaPlayer.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST_SYNC)
-            } catch (_: IllegalStateException) {
-                // يرسل الموضع الحالي بدلاً منه.
-            }
+            beginSeek(target)
+        } else {
+            // نقل أثناء التحميل لا يضيع: يطبق فور جاهزية الملف
+            // بدل بداية المقطع، وموضعه هو المبلغ حتى يطبق.
+            pendingSeekMs = target
         }
-        sendState(if (status == STATUS_IDLE) STATUS_PAUSED else status)
+        sendState(status)
         notifyState()
         persistSession(force = true)
+    }
+
+    /**
+     * قفز داخل الملف الحالي ينتظر اكتماله قبل بدء معلق،
+     * بمهلة تعيده مرة ثم تحسم بصدق. مقطع آية يقفز لأقرب
+     * موضع دقيق لا إطار متزامن بعيد، فلا تبدأ الآية من
+     * آخر سابقتها ولا يفوت أولها ويسبق التظليل أو يتأخر.
+     */
+    private fun beginSeek(targetMs: Int) {
+        val mediaPlayer = player ?: return
+        seeking = true
+        seekTargetMs = targetMs
+        seekRetried = false
+        try {
+            val mode = if (currentTrack?.hasClip == true) {
+                MediaPlayer.SEEK_CLOSEST
+            } else {
+                MediaPlayer.SEEK_CLOSEST_SYNC
+            }
+            mediaPlayer.seekTo(targetMs.toLong(), mode)
+            mainHandler.removeCallbacks(seekWatchdog)
+            mainHandler.postDelayed(seekWatchdog, SEEK_TIMEOUT_MS)
+        } catch (_: IllegalStateException) {
+            seeking = false
+            finishSeek()
+        }
+    }
+
+    /** اكتمل القفز أو حسم: بدء معلق، أو بقاء حالة الصوت كما هي. */
+    private fun finishSeek() {
+        if (pendingPlay) {
+            pendingPlay = false
+            startInternal()
+        } else if (status == STATUS_PLAYING) {
+            sendState(STATUS_PLAYING)
+            notifyState()
+        } else {
+            status = STATUS_PAUSED
+            sendState(STATUS_PAUSED)
+            notifyState()
+        }
     }
 
     /** نقل بموضع داخل المقطع وحده، كما في جلسة الوسائط. */
@@ -449,6 +519,9 @@ internal object AudioEngine {
         if (mediaPlayer != null && prepared) {
             applySpeed(mediaPlayer)
         }
+        // سرعة من شاشة القفل أو السماعة تصل الشاشات أيضاً،
+        // فلا تختلف سرعة معروضة عن سرعة مسموعة.
+        sendState(status)
         notifyState()
     }
 
@@ -504,12 +577,55 @@ internal object AudioEngine {
         }
     }
 
-    private fun loadCurrent(autoplay: Boolean) {
+    private fun sourceKey(track: Track): String =
+        track.kind + "|" + track.uri + "|" +
+            track.headers.entries.sortedBy { it.key }
+                .joinToString("&") { it.key + "=" + it.value }
+
+    private fun loadCurrent(
+        autoplay: Boolean,
+        startService: Boolean = autoplay,
+    ) {
         val track = currentTrack ?: return
-        ensureService()
+        if (startService) ensureService()
         generation += 1
         loadAttempt = 0
         pendingPlay = autoplay
+        pendingSeekMs = null
+        buffering = false
+        // الملف نفسه جاهز أصلاً (آية بعد آية من سورة واحدة،
+        // أو تكرار آية، أو سابق وتالٍ داخلها): يقفز المشغل
+        // نفسه لبداية المقطع الجديد بلا إعادة تجهيز ملف سورة
+        // ضخم من أوله عند كل آية، وهو ما كان يقطع المتابعة
+        // ويعلقها في تحميل وقفز جديدين عند كل انتقال.
+        val mediaPlayer = player
+        if (mediaPlayer != null && prepared &&
+            status != STATUS_ERROR &&
+            loadedSourceKey == sourceKey(track)
+        ) {
+            stopTicker()
+            if (!autoplay) {
+                try {
+                    if (mediaPlayer.isPlaying) mediaPlayer.pause()
+                } catch (_: IllegalStateException) {
+                    // القفز والبدء المعلق يحسمان الحالة بعدها.
+                }
+            }
+            applySpeed(mediaPlayer)
+            val restoreMs = pendingRestorePositionMs
+            pendingRestorePositionMs = null
+            val targetMs = when {
+                restoreMs != null && restoreMs > 0 ->
+                    (track.clipStartMs ?: 0) + restoreMs
+                track.hasClip -> track.clipStartMs ?: 0
+                else -> 0
+            }
+            status = STATUS_LOADING
+            beginSeek(targetMs)
+            sendState(STATUS_LOADING)
+            notifyState()
+            return
+        }
         startLoad(track, generation)
     }
 
@@ -517,8 +633,10 @@ internal object AudioEngine {
         val context = appContext ?: return
         releasePlayer()
         prepared = false
-        seekingToClipStart = false
+        seeking = false
         seekRetried = false
+        buffering = false
+        loadedSourceKey = sourceKey(track)
         durationMs = 0
         bufferedPercent = 0
         status = STATUS_LOADING
@@ -543,19 +661,12 @@ internal object AudioEngine {
                 }
             }
             mediaPlayer.setOnSeekCompleteListener { seeked ->
-                if (player !== seeked || !seekingToClipStart) {
+                if (player !== seeked || !seeking) {
                     return@setOnSeekCompleteListener
                 }
-                seekingToClipStart = false
+                seeking = false
                 mainHandler.removeCallbacks(seekWatchdog)
-                if (pendingPlay) {
-                    pendingPlay = false
-                    startInternal()
-                } else if (status != STATUS_PLAYING) {
-                    status = STATUS_PAUSED
-                    sendState(STATUS_PAUSED)
-                    notifyState()
-                }
+                finishSeek()
             }
             mediaPlayer.setOnBufferingUpdateListener { _, percent ->
                 if (player === mediaPlayer) {
@@ -568,27 +679,24 @@ internal object AudioEngine {
                 prepared = true
                 durationMs = ready.duration.coerceAtLeast(0)
                 applySpeed(ready)
+                val current = currentTrack ?: track
                 val restoreMs = pendingRestorePositionMs
                 pendingRestorePositionMs = null
+                val pendingSeek = pendingSeekMs
+                pendingSeekMs = null
                 val startMs = when {
+                    pendingSeek != null -> pendingSeek
                     restoreMs != null && restoreMs > 0 ->
-                        (track.clipStartMs ?: 0) + restoreMs
-                    track.hasClip -> track.clipStartMs
+                        (current.clipStartMs ?: 0) + restoreMs
+                    current.hasClip -> current.clipStartMs
                     else -> null
                 }
                 if (startMs != null && startMs > 0) {
                     // القفز لبداية الآية قبل أي صوت، والبدء
                     // ينتظر اكتماله فلا يسمع ما قبل الآية لحظة.
-                    seekingToClipStart = true
-                    try {
-                        ready.seekTo(startMs.toLong(), MediaPlayer.SEEK_CLOSEST_SYNC)
-                        mainHandler.postDelayed(seekWatchdog, SEEK_TIMEOUT_MS)
-                    } catch (_: IllegalStateException) {
-                        seekingToClipStart = false
-                        beginAfterSeek()
-                    }
+                    beginSeek(startMs)
                 } else {
-                    beginAfterSeek()
+                    finishSeek()
                 }
             }
             mediaPlayer.setOnCompletionListener { done ->
@@ -597,7 +705,7 @@ internal object AudioEngine {
             }
             mediaPlayer.setOnErrorListener { failed, _, _ ->
                 if (player === failed) {
-                    onLoadError(track, loadGeneration)
+                    onLoadError(currentTrack ?: track, generation)
                 }
                 true
             }
@@ -605,13 +713,21 @@ internal object AudioEngine {
                 if (player === infoPlayer) {
                     when (what) {
                         MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
+                            // الحالة تبقى تشغيلاً ونية المستخدم
+                            // كما هي؛ علم التجهيز وحده يوقف
+                            // استكمال الموضع والمتابعة حتى تعود
+                            // البيانات، فلا يسبق التظليل الصوت.
+                            buffering = true
                             if (status == STATUS_PLAYING) {
-                                sendState(STATUS_LOADING)
+                                sendState(STATUS_PLAYING)
+                                notifyState()
                             }
                         }
                         MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
+                            buffering = false
                             if (status == STATUS_PLAYING) {
                                 sendState(STATUS_PLAYING)
+                                notifyState()
                             }
                         }
                     }
@@ -628,44 +744,47 @@ internal object AudioEngine {
         }
     }
 
-    private fun beginAfterSeek() {
-        if (pendingPlay) {
-            pendingPlay = false
-            startInternal()
-        } else {
-            status = STATUS_PAUSED
-            sendState(STATUS_PAUSED)
-            notifyState()
-        }
-    }
-
     /**
      * مهلة قفز بداية الآية: قفز معلق في ملف سورة ضخم لا يترك
      * التحميل أبداً؛ يعاد القفز مرة، ثم يبدأ إن بلغ الموضع
      * بداية الآية فعلاً، وإلا خطأ صادق يعيد المستخدم المحاولة.
      */
     private val seekWatchdog: Runnable = Runnable {
-        if (!seekingToClipStart) return@Runnable
+        if (!seeking) return@Runnable
         val track = currentTrack ?: return@Runnable
-        val startMs = track.clipStartMs ?: 0
+        val targetMs = seekTargetMs
         if (!seekRetried) {
             seekRetried = true
             try {
-                player?.seekTo(startMs.toLong(), MediaPlayer.SEEK_CLOSEST_SYNC)
+                val mode = if (track.hasClip) {
+                    MediaPlayer.SEEK_CLOSEST
+                } else {
+                    MediaPlayer.SEEK_CLOSEST_SYNC
+                }
+                player?.seekTo(targetMs.toLong(), mode)
                 mainHandler.postDelayed(seekWatchdog, SEEK_TIMEOUT_MS)
                 return@Runnable
             } catch (_: IllegalStateException) {
                 // يسقط إلى فحص الموضع تحت.
             }
         }
-        seekingToClipStart = false
-        if (currentPositionMs() >= startMs - SEEK_TOLERANCE_MS) {
-            beginAfterSeek()
+        seeking = false
+        val reached = targetMs == 0 ||
+            rawPositionMs() >= targetMs - SEEK_TOLERANCE_MS
+        if (reached || status != STATUS_LOADING) {
+            // قفز مستخدم أثناء تشغيل أو إيقاف لا يخطئ المقطع
+            // كله إن تأخر؛ تبقى حالته كما هي بموضعه الفعلي.
+            finishSeek()
         } else {
             status = STATUS_ERROR
             pendingPlay = false
+            buffering = false
             eventSink?.success(
-                mapOf("type" to "error", "code" to "playback_failed"),
+                mapOf(
+                    "type" to "error",
+                    "code" to "playback_failed",
+                    "trackId" to track.id,
+                ),
             )
             notifyState()
         }
@@ -703,14 +822,22 @@ internal object AudioEngine {
         }
         status = STATUS_ERROR
         pendingPlay = false
+        buffering = false
+        seeking = false
+        prepared = false
         eventSink?.success(
-            mapOf("type" to "error", "code" to "playback_failed"),
+            mapOf(
+                "type" to "error",
+                "code" to "playback_failed",
+                "trackId" to track.id,
+            ),
         )
         notifyState()
     }
 
     private fun onTrackCompleted() {
         stopTicker()
+        buffering = false
         val track = currentTrack
         if (hasNext) {
             // انتقال الأصلي وحده: يعمل في الخلفية ولو أغلق
@@ -736,11 +863,16 @@ internal object AudioEngine {
         val endMs = track.clipEndMs ?: return
         stopTicker()
         pendingPlay = false
+        buffering = false
+        seeking = false
         val mediaPlayer = player
         if (mediaPlayer != null && prepared) {
             try {
                 if (mediaPlayer.isPlaying) mediaPlayer.pause()
-                mediaPlayer.seekTo(track.clipStartMs ?: 0)
+                mediaPlayer.seekTo(
+                    (track.clipStartMs ?: 0).toLong(),
+                    MediaPlayer.SEEK_CLOSEST,
+                )
             } catch (_: IllegalStateException) {
                 // خدمة Dart تقفز للبداية عند الاستئناف على أي حال.
             }
@@ -769,16 +901,21 @@ internal object AudioEngine {
             }
             val track = currentTrack
             val endMs = track?.clipEndMs
-            if (track != null && track.hasClip && endMs != null &&
-                currentPositionMs() >= endMs
+            if (!seeking && track != null && track.hasClip &&
+                endMs != null && rawPositionMs() >= endMs
             ) {
                 completeClip()
                 return
             }
-            // إشعار التحكم لا يبنى كل نبضة؛ النظام يستكمل
-            // موضعه من حالة الجلسة وسرعتها، ويحدث عند تغير
-            // الحالة أو المقطع أو النقل وحده.
             sendState(STATUS_PLAYING)
+            // إشعار التحكم وشاشة القفل يحدثان كل ثانية بموضع
+            // المشغل نفسه فلا يجمد وقتهما عند بدء التشغيل؛
+            // الصورة مخزنة فلا كلفة إعادة بنائهما كل نبضة.
+            val now = System.currentTimeMillis()
+            if (now - lastServiceRefreshAtMillis >= SERVICE_REFRESH_MS) {
+                lastServiceRefreshAtMillis = now
+                stateListener?.invoke()
+            }
             persistSession()
             mainHandler.postDelayed(this, nextTickMs())
         }
@@ -788,7 +925,7 @@ internal object AudioEngine {
         val track = currentTrack
         val endMs = track?.clipEndMs
         if (track == null || !track.hasClip || endMs == null) return TICK_MS
-        val remainingMs = endMs - currentPositionMs()
+        val remainingMs = endMs - rawPositionMs()
         if (remainingMs <= 0) return MIN_TICK_MS
         return (remainingMs / speed).toLong().coerceIn(MIN_TICK_MS, TICK_MS)
     }
@@ -811,8 +948,13 @@ internal object AudioEngine {
             mediaPlayer.start()
         } catch (_: IllegalStateException) {
             status = STATUS_ERROR
+            buffering = false
             eventSink?.success(
-                mapOf("type" to "error", "code" to "playback_failed"),
+                mapOf(
+                    "type" to "error",
+                    "code" to "playback_failed",
+                    "trackId" to currentTrack?.id,
+                ),
             )
             notifyState()
             return
@@ -825,6 +967,7 @@ internal object AudioEngine {
 
     private fun pauseInternal() {
         pendingPlay = false
+        buffering = false
         stopTicker()
         val mediaPlayer = player
         if (mediaPlayer != null && prepared) {
@@ -833,9 +976,11 @@ internal object AudioEngine {
             } catch (_: IllegalStateException) {
                 // حالة انتقالية؛ الحالة المرسلة تكفي.
             }
-            if (status == STATUS_PLAYING || status == STATUS_LOADING) {
-                status = STATUS_PAUSED
-            }
+        }
+        // إيقاف أثناء التجهيز أو القفز يظهر موقوفاً فوراً في كل
+        // الشاشات والإشعار، والتجهيز يكمل خلفه بلا بدء صوت.
+        if (status == STATUS_PLAYING || status == STATUS_LOADING) {
+            status = STATUS_PAUSED
             sendState(status)
             notifyState()
         }
@@ -854,7 +999,8 @@ internal object AudioEngine {
         }
     }
 
-    private fun currentPositionMs(): Int {
+    /** موضع المشغل الفعلي داخل الملف، بلا هدف قفز معلق. */
+    private fun rawPositionMs(): Int {
         val mediaPlayer = player ?: return 0
         if (!prepared) return 0
         return try {
@@ -863,6 +1009,14 @@ internal object AudioEngine {
             0
         }
     }
+
+    /**
+     * الموضع المبلغ للشاشات والجلسة: هدف نقل معلق أثناء
+     * التحميل أو القفز، وإلا موضع المشغل الفعلي؛ فلا ترجع
+     * الواجهة لصفر بعد نقل طلبته هي.
+     */
+    private fun currentPositionMs(): Int =
+        pendingSeekMs ?: if (seeking) seekTargetMs else rawPositionMs()
 
     private fun sendState(stateStatus: String) {
         val track = currentTrack
@@ -877,6 +1031,8 @@ internal object AudioEngine {
                 "bufferedPositionMs" to
                     ((track?.clipStartMs ?: 0) + relativeBufferedPositionMs),
                 "speed" to speed.toDouble(),
+                "buffering" to (buffering &&
+                    stateStatus == STATUS_PLAYING),
                 "hasNext" to hasNext,
                 "hasPrevious" to hasPrevious,
                 "queueIndex" to queueIndex,
@@ -908,7 +1064,8 @@ internal object AudioEngine {
         stopTicker()
         mainHandler.removeCallbacks(prepareWatchdog)
         mainHandler.removeCallbacks(seekWatchdog)
-        seekingToClipStart = false
+        seeking = false
+        buffering = false
         prepared = false
         val mediaPlayer = player
         player = null
@@ -933,4 +1090,5 @@ internal object AudioEngine {
     private const val RETRY_DELAY_MS = 800L
     private const val PERSIST_INTERVAL_MS = 5_000L
     private const val SEEK_STEP_MS = 10_000
+    private const val SERVICE_REFRESH_MS = 1_000L
 }
