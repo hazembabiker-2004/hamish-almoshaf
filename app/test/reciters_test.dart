@@ -13,6 +13,7 @@ import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/reciter_card.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -112,18 +113,20 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 
 void main() {
   group('كتالوج القراء', () {
-    test('قراء السودان أربعة عشر أولاً وبترتيب القائمة المعتمدة', () {
-      expect(kSudaneseReciters, hasLength(14));
+    test('قراء السودان العشرة العاملون أولاً وبترتيب القائمة المعتمدة', () {
+      expect(kSudaneseReciters, hasLength(10));
       expect(kSudaneseReciters.first.name, 'نورين محمد صديق');
-      expect(kSudaneseReciters.last.name, 'أحمد نور الإسلام');
+      expect(kSudaneseReciters.last.name, 'همام تاج السر');
       expect(
         kSudaneseReciters.every((r) => r.country == 'السودان'),
         isTrue,
       );
       expect(
         kSudaneseReciters.map((r) => r.id).toSet(),
-        hasLength(14),
+        hasLength(10),
       );
+      expect(kAllReciters, hasLength(322));
+      expect(kAllReciters.every((r) => r.hasPlayableAudio), isTrue);
     });
 
     test('الأساسيون ثمانية وعفيف محمد تاج تحت إثيوبيا لا السودان', () {
@@ -200,7 +203,7 @@ void main() {
       expect(kTeachers.first.surahAudioUrl(1), isNull);
     });
 
-    test('المختارات موسومة بعددها الفعلي وقيد الجمع بلا رابط', () {
+    test('المختارات موسومة بعددها الفعلي ومن لا صوت له محذوف', () {
       final hammam = reciterById('hammam-taj-alsir')!;
       expect(hammam.playableSurahs, hasLength(58));
       expect(hammam.completeMushaf, isFalse);
@@ -213,22 +216,16 @@ void main() {
       final waddah = reciterById('waddah-khidir-hussein')!;
       expect(waddah.playableSurahs, <int>[37, 45, 53, 70, 77, 88]);
       expect(waddah.needsReferer, isTrue);
-      // ثلاثة قيد الجمع وكامل البيلي: لا تشغيل ولا رابط مخترع.
+      // الأربعة الذين لم يكن لهم رابط تشغيل حذفوا نهائياً
+      // من الكتالوج، فلا قارئ بلا صوت ولا زر ميت.
       for (final id in <String>[
         'siddig-ahmed-hamdoun',
         'mohamed-nour-alislam',
+        'kamel-albaili',
         'ahmed-nour-alislam',
       ]) {
-        final reciter = reciterById(id)!;
-        expect(reciter.collecting, isTrue, reason: id);
-        expect(reciter.hasPlayableAudio, isFalse, reason: id);
-        expect(reciter.surahAudioUrl(1), isNull, reason: id);
-        expect(reciter.note, contains('قيد الجمع'), reason: id);
+        expect(reciterById(id), isNull, reason: id);
       }
-      final kamel = reciterById('kamel-albaili')!;
-      expect(kamel.completeMushaf, isTrue);
-      expect(kamel.hasPlayableAudio, isFalse);
-      expect(kamel.source, ReciterAudioSource.assabile);
     });
 
     test('حقوق التنزيل لكل قارئ: mp3quran مسموح وغيره بث فقط', () {
@@ -333,7 +330,36 @@ void main() {
       await tester.enterText(find.byType(TextField), 'عفيف');
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('عفيف محمد تاج'), findsOneWidget);
-      expect(find.textContaining('إثيوبيا'), findsWidgets);
+      expect(find.textContaining('إثيوبيا'), findsNothing);
+    });
+
+    testWidgets('كل قارئ دائرة صورة واسم فقط بلا مربع ولا نصوص زائدة',
+        (tester) async {
+      await pumpScreen(
+        tester,
+        RecitersScreen(audioGateway: _FakeAudioGateway()),
+      );
+      await settleLoading(tester);
+
+      final Finder firstCard = find.byType(ReciterCard).first;
+      final Reciter first = kSudaneseReciters.first;
+      expect(
+        find.descendant(of: firstCard, matching: find.byType(Text)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: firstCard, matching: find.text(first.name)),
+        findsOneWidget,
+      );
+      expect(find.text(first.note), findsNothing);
+      expect(find.text(first.riwaya), findsNothing);
+      expect(find.text('افتح صفحته'), findsNothing);
+      expect(find.text('فضّله'), findsNothing);
+      expect(
+        find.descendant(of: firstCard, matching: find.text('مصحف كامل')),
+        findsNothing,
+      );
+      expectNoLayoutException(tester, 'دائرة واسم فقط');
     });
 
     testWidgets('فلتر تعلّم التلاوة يعرض المشايخ الثلاثة وحدهم',
@@ -352,7 +378,7 @@ void main() {
         expect(find.text(teacher.name), findsWidgets,
             reason: 'الشيخ المعلم ${teacher.name} غائب عن فلتره');
       }
-      expect(find.text('تعلّم معه'), findsNWidgets(3));
+      expect(find.bySemanticsLabel(RegExp('تعلّم معه:')), findsNWidgets(3));
       expect(find.text('نورين محمد صديق'), findsNothing);
       expectNoLayoutException(tester, 'فلتر المعلمين');
     });
@@ -373,7 +399,7 @@ void main() {
       );
       await settleLoading(tester);
 
-      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await _tapVisible(tester, find.byType(ReciterCard).first);
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('سورة الفاتحة'), findsOneWidget);
       expect(find.textContaining('نموذج'), findsNothing);
@@ -453,7 +479,7 @@ void main() {
       expect(find.text('عبد الحليم حسين'), findsOneWidget);
       expect(find.text('نورين محمد صديق'), findsNothing);
 
-      await _tapVisible(tester, find.text('تعلّم معه').first);
+      await _tapVisible(tester, find.byType(ReciterCard).first);
       // تحميل البذرة الحقيقية عمل ملفات فعلي خارج الزمن الوهمي.
       for (int attempt = 0;
           attempt < 50 && find.textContaining('6236 آية').evaluate().isEmpty;
@@ -515,7 +541,7 @@ void main() {
       await pumpScreen(tester, const RecitersScreen());
       await settleLoading(tester);
 
-      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await _tapVisible(tester, find.byType(ReciterCard).first);
       await tester.pump(const Duration(milliseconds: 600));
       await _tapVisible(tester, find.bySemanticsLabel('تشغيل سورة الفاتحة'));
       // رسائل قناة المنصة حقيقية لا تحركها ساعة الاختبار الوهمية.
@@ -531,7 +557,7 @@ void main() {
       expect(find.textContaining('يُشغَّل الآن'), findsNothing);
     });
 
-    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب وقيد الجمع بلا أزرار',
+    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب والمحذوف لا يظهر',
         (tester) async {
       final gateway = _FakeAudioGateway();
       await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
@@ -539,7 +565,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'صالح أحمد');
       await tester.pump(const Duration(milliseconds: 300));
-      await _tapVisible(tester, find.text('افتح صفحته').first);
+      await _tapVisible(tester, find.byType(ReciterCard).first);
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.textContaining('بث فقط الآن'), findsWidgets);
       expect(find.text('بث فقط'), findsWidgets);
@@ -554,11 +580,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.enterText(find.byType(TextField), 'حمدون');
       await tester.pump(const Duration(milliseconds: 300));
-      await _tapVisible(tester, find.text('افتح صفحته').first);
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(find.textContaining('قيد الجمع'), findsWidgets);
-      expect(find.bySemanticsLabel(RegExp('تشغيل سورة')), findsNothing);
-      expectNoLayoutException(tester, 'قيد الجمع');
+      expect(find.byType(ReciterCard), findsNothing);
+      expect(find.textContaining('صديق أحمد حمدون'), findsNothing);
+      expectNoLayoutException(tester, 'المحذوف لا يظهر');
     });
   });
 }
