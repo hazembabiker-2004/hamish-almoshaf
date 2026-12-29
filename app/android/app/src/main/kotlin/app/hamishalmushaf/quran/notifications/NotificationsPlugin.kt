@@ -59,6 +59,7 @@ class NotificationsPlugin private constructor(
                         "section" to item.section,
                         "listenSection" to item.listenSection,
                         "snoozeMinutes" to item.snoozeMinutes,
+                        "snoozed" to item.snoozed,
                     )
                 },
             )
@@ -218,8 +219,9 @@ class NotificationsPlugin private constructor(
 
     private fun cancelChannel(call: MethodCall, result: MethodChannel.Result) {
         val channel = call.argument<String>("channel")
-        if (channel == null || channel !in NotificationChannels.ALL) {
-            result.error("bad_args", "قناة غير معروفة: $channel", null)
+            ?.let { NotificationChannels.normalize(it) }
+        if (channel == null) {
+            result.error("bad_args", "قناة غير معروفة", null)
             return
         }
         result.success(NotificationScheduler.cancelChannel(context, channel))
@@ -229,13 +231,10 @@ class NotificationsPlugin private constructor(
     private fun showNow(call: MethodCall, result: MethodChannel.Result) {
         val id = call.argument<Number>("id")?.toInt()
         val channel = call.argument<String>("channel")
+            ?.let { NotificationChannels.normalize(it) }
         val title = call.argument<String>("title")
         val body = call.argument<String>("body") ?: ""
-        if (id == null ||
-            channel == null ||
-            channel !in NotificationChannels.ALL ||
-            title.isNullOrBlank()
-        ) {
+        if (id == null || channel == null || title.isNullOrBlank()) {
             result.error("bad_args", "showNow ناقص الحقول", null)
             return
         }
