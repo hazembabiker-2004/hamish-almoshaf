@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import app.hamishalmushaf.quran.appicon.AppIconChannelHandler
 import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
@@ -128,6 +129,10 @@ class MainActivity : FlutterActivity() {
                 .setStreamHandler(downloadHandler)
         }
         guarded {
+            MethodChannel(messenger, AppIconChannelHandler.CHANNEL)
+                .setMethodCallHandler(AppIconChannelHandler(this))
+        }
+        guarded {
             MethodChannel(messenger, FocusChannelHandler.CHANNEL)
                 .setMethodCallHandler(FocusChannelHandler(this))
         }
@@ -213,9 +218,23 @@ class MainActivity : FlutterActivity() {
             result.error("bad_args", "writeWidgetData يحتاج خريطة values", null)
             return
         }
-        val editor = HamishWidgetData.prefs(this).edit()
+        val prefs = HamishWidgetData.prefs(this)
+        val editor = prefs.edit()
+        val playerOwnsRecitation =
+            prefs.getString("recitation_playback_status", null) in
+                setOf("playing", "loading", "paused")
+        val sameDhikrDay =
+            values["dhikr_day_key"] != null &&
+                values["dhikr_day_key"] == prefs.getString("dhikr_day_key", null) &&
+                values["dhikr_text"] == prefs.getString("dhikr_text", null)
         for ((rawKey, value) in values) {
             val key = rawKey as? String ?: continue
+            // المشغل الخلفي مصدر ودجت التلاوة أثناء وجود جلسة،
+            // وعدّ الذكر من الودجت لا يصفّر بفتح التطبيق في فترته.
+            if (playerOwnsRecitation && key.startsWith("recitation_")) continue
+            if (sameDhikrDay && key in setOf("dhikr_count", "dhikr_count_label")) {
+                continue
+            }
             when (value) {
                 null -> editor.remove(key)
                 is String -> if (value.isBlank()) {

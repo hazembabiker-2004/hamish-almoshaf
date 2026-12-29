@@ -36,6 +36,10 @@
             android:text="@string/widget_dhikr_name"
             android:textColor="#17573A"
             android:textSize="16sp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeStepGranularity="1sp"
             android:textStyle="bold" />
 
         <TextView
@@ -63,6 +67,10 @@
             android:maxLines="3"
             android:textColor="#0E3D28"
             android:textSize="20sp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeStepGranularity="1sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/widget_secondary"
@@ -79,5 +87,13 @@
             android:id="@+id/widget_action"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:visibility="gone" />
+            android:background="@drawable/widget_button"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:text="سبّح"
+            android:textColor="#FFFDF4"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 </LinearLayout>

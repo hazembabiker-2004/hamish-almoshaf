@@ -27,6 +27,7 @@ import 'package:hamish_almushaf/features/ramadan/ramadan_widget_data.dart'
     show collectRamadanWidgetValues;
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
 import 'package:hamish_almushaf/features/wird/wird_screen.dart';
@@ -277,6 +278,24 @@ class _HamishShellState extends State<HamishShell> {
       _closeAllOverlays();
       _entryTokens[1]++;
     });
+  }
+
+  /// فتح المصحف عند سورة المقطع الجاري وآيته من لوح
+  /// المشغل، بمرجع السورة والآية من بيانات المصحف.
+  void _openMushafAtSurahAyah(int surahNumber, int? ayahNumber) {
+    unawaited(() async {
+      try {
+        final Ayah ayah =
+            await _quranRepository.ayahByRef(surahNumber, ayahNumber ?? 1);
+        if (mounted) {
+          _openMushafAtAyah(ayah.id);
+        }
+      } on Object {
+        if (mounted) {
+          _selectDoor(1);
+        }
+      }
+    }());
   }
 
   Future<void> _resolveIntro() async {
@@ -582,10 +601,25 @@ class _HamishShellState extends State<HamishShell> {
               ),
           ],
         ),
-        bottomNavigationBar: BottomDoors(
-          // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
-          selectedIndex: _anyOverlay ? -1 : _index,
-          onSelect: _selectDoor,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // مشغل واحد في كل الشاشات: فوق الأبواب الخمسة
+            // وفوق الإعدادات والورد وكل شاشة فوقها، يظهر
+            // بصعود سلس عند التشغيل ويختفي عند الخمول،
+            // فلا يكسر باباً ولا يزحم صفحة. لا يظهر أثناء
+            // الإنترو حتى لا ينافسه.
+            if (_introDone)
+              GlobalPlayerBar(
+                gateway: _reciterAudioGateway,
+                onOpenMushaf: _openMushafAtSurahAyah,
+              ),
+            BottomDoors(
+              // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
+              selectedIndex: _anyOverlay ? -1 : _index,
+              onSelect: _selectDoor,
+            ),
+          ],
         ),
       ),
     );
@@ -652,6 +686,7 @@ class _HamishShellState extends State<HamishShell> {
         MushafScreen(
           repository: _quranRepository,
           userRepository: _userRepository,
+          audioGateway: _reciterAudioGateway,
           initialAyahId: _mushafAyahId,
           initialAyahToken: _mushafAyahToken,
         ),

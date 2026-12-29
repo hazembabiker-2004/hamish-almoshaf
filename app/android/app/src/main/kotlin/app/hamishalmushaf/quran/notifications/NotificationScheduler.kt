@@ -1,6 +1,7 @@
 package app.hamishalmushaf.quran.notifications
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -57,23 +58,41 @@ object NotificationScheduler {
         return exact
     }
 
-    /** يلغي منبه معرف واحد ويحذفه من المخزن. */
+    /**
+     * يلغي منبه معرف واحد ويحذفه من المخزن، ويحذف نسخته
+     * المعروضة من درج الإشعارات إن كانت ظهرت أصلاً.
+     */
     fun cancel(context: Context, id: Int) {
         cancelAlarm(context, id)
+        dismissDisplayed(context, id)
         NotificationStore.remove(context, id)
+    }
+
+    /** حذف إشعار معروض من الدرج بمعرفه، بلا مساس بجدولته. */
+    fun dismissDisplayed(context: Context, id: Int) {
+        val manager = context.getSystemService(
+            Context.NOTIFICATION_SERVICE,
+        ) as NotificationManager
+        manager.cancel(id)
     }
 
     /** يلغي كل منبهات قناة واحدة؛ يعيد عدد الملغى. */
     fun cancelChannel(context: Context, channelId: String): Int {
         val removed = NotificationStore.removeChannel(context, channelId)
-        removed.forEach { cancelAlarm(context, it.id) }
+        removed.forEach {
+            cancelAlarm(context, it.id)
+            dismissDisplayed(context, it.id)
+        }
         return removed.size
     }
 
     /** يلغي كل المنبهات ويفرغ المخزن؛ يعيد عدد الملغى. */
     fun cancelAll(context: Context): Int {
         val removed = NotificationStore.clear(context)
-        removed.forEach { cancelAlarm(context, it.id) }
+        removed.forEach {
+            cancelAlarm(context, it.id)
+            dismissDisplayed(context, it.id)
+        }
         return removed.size
     }
 

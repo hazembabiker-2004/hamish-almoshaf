@@ -14,6 +14,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
+import android.os.Bundle
 import android.os.SystemClock
 import app.hamishalmushaf.quran.R
 
@@ -63,6 +64,8 @@ internal class AudioPlaybackService : Service() {
             }
             ACTION_NEXT -> AudioEngine.next()
             ACTION_PREVIOUS -> AudioEngine.previous()
+            ACTION_REWIND -> AudioEngine.rewind()
+            ACTION_FAST_FORWARD -> AudioEngine.fastForward()
             ACTION_CLOSE -> {
                 AudioEngine.close()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -71,8 +74,10 @@ internal class AudioPlaybackService : Service() {
             }
         }
         if (AudioEngine.currentTrack == null) {
-            // أعيد إحياء الخدمة بلا مقطع بعد قتل العملية:
-            // لا صوت ولا حالة تدعى، تنتهي بهدوء.
+            AudioEngine.restoreIfNeeded()
+        }
+        if (AudioEngine.currentTrack == null) {
+            // لا جلسة محفوظة أصلاً: لا صوت ولا حالة تدعى.
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -127,6 +132,18 @@ internal class AudioPlaybackService : Service() {
         override fun onSeekTo(pos: Long) {
             AudioEngine.seekRelative(pos.toInt().coerceAtLeast(0))
         }
+
+        override fun onRewind() {
+            AudioEngine.rewind()
+        }
+
+        override fun onFastForward() {
+            AudioEngine.fastForward()
+        }
+
+        override fun onSetPlaybackSpeed(speed: Float) {
+            AudioEngine.setSpeed(speed)
+        }
     }
 
     private fun startForegroundWith(notification: Notification) {
@@ -147,18 +164,54 @@ internal class AudioPlaybackService : Service() {
         val notification = buildNotification()
         startForegroundWith(notification)
         val session = mediaSession ?: return
+        val artwork = ReciterArtwork.bitmap(this, track)
+        val surahLabel = surahLabel(track)
+        val ayahLabel = track.ayahNumber?.let { "الآية $it" }
+        val displayTitle = listOfNotNull(surahLabel, ayahLabel)
+            .joinToString(" · ")
         session.setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, track.title)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, displayTitle)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, displayTitle)
+                .putString(
+                    MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE,
+                    track.reciterName ?: "هامش المصحف",
+                )
+                .putString(
+                    MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION,
+                    listOfNotNull(
+                        track.reciterName,
+                        surahLabel,
+                        ayahLabel,
+                        "هامش المصحف",
+                    ).joinToString(" · "),
+                )
                 .putString(
                     MediaMetadata.METADATA_KEY_ARTIST,
                     track.reciterName ?: "هامش المصحف",
                 )
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, "هامش المصحف")
+                .putString(
+                    MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
+                    track.reciterName ?: "هامش المصحف",
+                )
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, surahLabel)
+                .putString(MediaMetadata.METADATA_KEY_GENRE, "تلاوة قرآنية")
                 .putLong(
                     MediaMetadata.METADATA_KEY_DURATION,
                     AudioEngine.relativeDurationMs.toLong(),
                 )
+                .putLong(
+                    MediaMetadata.METADATA_KEY_TRACK_NUMBER,
+                    (track.surahNumber ?: (AudioEngine.queueIndexValue + 1))
+                        .toLong(),
+                )
+                .putLong(
+                    MediaMetadata.METADATA_KEY_NUM_TRACKS,
+                    AudioEngine.queueLength.toLong(),
+                )
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork)
+                .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, artwork)
                 .build(),
         )
         val state = when (AudioEngine.currentStatus) {
@@ -175,7 +228,10 @@ internal class AudioPlaybackService : Service() {
             PlaybackState.ACTION_SKIP_TO_NEXT or
             PlaybackState.ACTION_SKIP_TO_PREVIOUS or
             PlaybackState.ACTION_STOP or
-            PlaybackState.ACTION_SEEK_TO
+            PlaybackState.ACTION_SEEK_TO or
+            PlaybackState.ACTION_REWIND or
+            PlaybackState.ACTION_FAST_FORWARD or
+            PlaybackState.ACTION_SET_PLAYBACK_SPEED
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setState(
@@ -189,6 +245,22 @@ internal class AudioPlaybackService : Service() {
                     SystemClock.elapsedRealtime(),
                 )
                 .setActions(actions)
+                .setBufferedPosition(
+                    AudioEngine.relativeBufferedPositionMs.toLong(),
+                )
+                .setActiveQueueItemId(AudioEngine.queueIndexValue.toLong())
+                .setExtras(
+                    Bundle().apply {
+                        putString("reciterName", track.reciterName)
+                        putString("reciterId", track.reciterId)
+                        putString("surahName", track.surahName)
+                        putInt("surahNumber", track.surahNumber ?: 0)
+                        putInt("ayahNumber", track.ayahNumber ?: 0)
+                        putFloat("speed", AudioEngine.currentSpeed)
+                        putBoolean("hasNext", AudioEngine.hasNext)
+                        putBoolean("hasPrevious", AudioEngine.hasPrevious)
+                    },
+                )
                 .build(),
         )
     }
@@ -197,9 +269,16 @@ internal class AudioPlaybackService : Service() {
         val track = AudioEngine.currentTrack
         val playing = AudioEngine.currentStatus == AudioEngine.STATUS_PLAYING ||
             AudioEngine.currentStatus == AudioEngine.STATUS_LOADING
-        val title = track?.title?.takeIf { it.isNotBlank() } ?: "هامش المصحف"
+        val title = track?.let {
+            listOfNotNull(
+                surahLabel(it),
+                it.ayahNumber?.let { ayah -> "الآية $ayah" },
+            ).joinToString(" · ")
+        }?.takeIf { it.isNotBlank() } ?: "هامش المصحف"
         val text = track?.reciterName?.takeIf { it.isNotBlank() }
             ?: "تلاوة من هامش المصحف"
+        val duration = AudioEngine.relativeDurationMs
+        val position = AudioEngine.relativePositionMs
         val style = Notification.MediaStyle()
             .setShowActionsInCompactView(0, 1, 2)
         mediaSession?.sessionToken?.let { style.setMediaSession(it) }
@@ -207,7 +286,19 @@ internal class AudioPlaybackService : Service() {
             .setSmallIcon(R.drawable.ic_stat_hamish)
             .setContentTitle(title)
             .setContentText(text)
-            .setSubText("هامش المصحف")
+            .setSubText(
+                "هامش المصحف · ${timeLabel(position)} / " +
+                    timeLabel(duration),
+            )
+            .setLargeIcon(track?.let { ReciterArtwork.bitmap(this, it) })
+            .setColor(0xFF17573A.toInt())
+            .setColorized(true)
+            .setProgress(
+                duration.coerceAtLeast(0),
+                position.coerceIn(0, duration.coerceAtLeast(0)),
+                AudioEngine.currentStatus == AudioEngine.STATUS_LOADING ||
+                    duration <= 0,
+            )
             .setContentIntent(openAppIntent(this))
             .setDeleteIntent(serviceIntent(ACTION_CLOSE, REQUEST_CLOSE))
             .setOngoing(playing)
@@ -227,6 +318,25 @@ internal class AudioPlaybackService : Service() {
             .addAction(action(R.drawable.ic_audio_next, "التالي", ACTION_NEXT, REQUEST_NEXT))
             .addAction(action(R.drawable.ic_audio_close, "إغلاق", ACTION_CLOSE, REQUEST_CLOSE))
             .build()
+    }
+
+    private fun surahLabel(track: AudioEngine.Track): String = when {
+        !track.surahName.isNullOrBlank() -> "سورة ${track.surahName}"
+        track.surahNumber != null -> "السورة ${track.surahNumber}"
+        track.title.isNotBlank() -> track.title
+        else -> "هامش المصحف"
+    }
+
+    private fun timeLabel(millis: Int): String {
+        val totalSeconds = (millis / 1_000).coerceAtLeast(0)
+        val hours = totalSeconds / 3_600
+        val minutes = (totalSeconds % 3_600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(minutes, seconds)
+        }
     }
 
     private fun action(
@@ -263,6 +373,9 @@ internal class AudioPlaybackService : Service() {
         const val ACTION_NEXT = "app.hamishalmushaf.quran.audio.NEXT"
         const val ACTION_PREVIOUS = "app.hamishalmushaf.quran.audio.PREVIOUS"
         const val ACTION_CLOSE = "app.hamishalmushaf.quran.audio.CLOSE"
+        const val ACTION_REWIND = "app.hamishalmushaf.quran.audio.REWIND"
+        const val ACTION_FAST_FORWARD =
+            "app.hamishalmushaf.quran.audio.FAST_FORWARD"
 
         private const val REQUEST_TOGGLE = 48161
         private const val REQUEST_NEXT = 48162

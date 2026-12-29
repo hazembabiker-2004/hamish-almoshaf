@@ -6,10 +6,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 
 /**
- * بدء جلسة التركيز وإنهاؤها: الحفظ، منبه الانتهاء الدقيق،
+ * بدء التزام الحجب وانتهاؤه بوقته وحده: الحفظ، منبه الانتهاء،
  * عدم الإزعاج الاختياري، وإطلاق الخدمة الأمامية أو إيقافها.
+ * لا إنهاء مبكر ولا تقصير ولا استبدال بجلسة أخرى أثناء السريان،
+ * من الواجهة أو من أي واجهة برمجية داخل التطبيق.
  *
  * رفع الحظر عند انتهاء الوقت لا يعتمد على بقاء واجهة التطبيق:
  * منبه دقيق (أو تقريبي إن رفض إذنه) يوقظ مستقبل الانتهاء،
@@ -23,6 +26,9 @@ internal object FocusSessionManager {
     const val MIN_MINUTES = 5
     const val MAX_MINUTES = 480
 
+    /** الجاهزة مع الموجودة: ٥ و١٥ و٣٠ و٤٥ وساعة وأكثر لساعتين فأعلى. */
+    val PRESET_MINUTES = listOf(5, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480)
+
     sealed class StartResult {
         data class Started(val session: FocusStore.Session) : StartResult()
         data class Rejected(val code: String, val message: String) : StartResult()
@@ -33,7 +39,20 @@ internal object FocusSessionManager {
         minutes: Int,
         requestedPackages: List<String>,
         enableDoNotDisturb: Boolean,
+        commitUntilEnd: Boolean = true,
     ): StartResult {
+        if (!commitUntilEnd) {
+            return StartResult.Rejected(
+                "SESSION_LOCKED_UNTIL_END",
+                "بدء الحجب التزام حتى ينتهي وقته، ولا يوجد إيقاف مبكر",
+            )
+        }
+        if (FocusStore.loadActive(context) != null) {
+            return StartResult.Rejected(
+                "SESSION_ALREADY_ACTIVE",
+                "الحجب يعمل الآن ولا يستبدل ولا يقصّر حتى ينتهي وقته",
+            )
+        }
         if (minutes !in MIN_MINUTES..MAX_MINUTES) {
             return StartResult.Rejected(
                 "INVALID_DURATION",
@@ -72,9 +91,14 @@ internal object FocusSessionManager {
             previousFilter = applied.second
         }
 
+        val durationMillis = minutes * 60_000L
         val session = FocusStore.Session(
             startedAtMillis = now,
-            endsAtMillis = now + minutes * 60_000L,
+            endsAtMillis = now + durationMillis,
+            endsElapsedRealtimeMillis =
+                SystemClock.elapsedRealtime() + durationMillis,
+            bootCount = FocusStore.bootCount(context),
+            durationMinutes = minutes,
             blockedPackages = blocked,
             doNotDisturbApplied = dndApplied,
             previousInterruptionFilter = previousFilter,
@@ -86,24 +110,24 @@ internal object FocusSessionManager {
     }
 
     /**
-     * إنهاء مبكر من داخل التطبيق بيد المستخدم. شاشة الحظر نفسها
-     * لا تعرض زر إنهاء احتكاكاً مقصوداً، لكن لا قفل مطلقاً:
-     * الإعدادات وإيقاف التطبيق قسراً متاحان دائماً من النظام.
+     * طلب إيقاف من أي عميل قديم: يرفض أثناء السريان ولا يغير
+     * الجلسة أو منبهها أو خدمتها. يعيد true إن رفض لأنه مقفل.
+     * لا وعد هنا بتجاوز إعدادات نظام الهاتف نفسها.
      */
-    fun stopEarly(context: Context) {
-        finish(context, notify = false)
-    }
+    fun rejectEarlyStop(context: Context): Boolean =
+        FocusStore.loadActive(context) != null
 
-    /** انتهى الوقت: رفع الحظر فوراً وإشعار محلي. */
+    /** انتهى الوقت فعلاً: رفع الحظر فوراً وإشعار محلي. */
     fun onTimeExpired(context: Context) {
         val session = FocusStore.load(context) ?: return
-        if (session.endsAtMillis > System.currentTimeMillis()) {
-            // منبه مبكر بعد تغيير ساعة الجهاز؛ يعاد جدولة الحقيقي.
-            scheduleEndAlarm(context, session.endsAtMillis)
+        if (session.isActive(context)) {
+            // منبه مبكر أو تغيير ساعة: يعاد جدولة النهاية الفعلية
+            // ولا يرفع الحجب قبل انقضاء المدة.
+            scheduleEndAlarm(context, session.effectiveEndsAtMillis(context))
             FocusService.start(context)
             return
         }
-        finish(context, notify = true)
+        finishAfterExpiry(context, notify = true)
     }
 
     /**
@@ -113,22 +137,23 @@ internal object FocusSessionManager {
      */
     fun resumeIfNeeded(context: Context) {
         val session = FocusStore.load(context) ?: return
-        val now = System.currentTimeMillis()
-        if (session.isActiveAt(now)) {
-            scheduleEndAlarm(context, session.endsAtMillis)
+        if (session.isActive(context)) {
+            scheduleEndAlarm(context, session.effectiveEndsAtMillis(context))
             FocusService.start(context)
         } else {
-            finish(context, notify = true)
+            finishAfterExpiry(context, notify = true)
         }
     }
 
-    private fun finish(context: Context, notify: Boolean) {
+    /** لا ينادى إلا بعد ثبوت انقضاء المدة في مسارات الانتهاء. */
+    private fun finishAfterExpiry(context: Context, notify: Boolean) {
         val session = FocusStore.load(context)
+        if (session?.isActive(context) == true) return
         cancelEndAlarm(context)
         if (session?.doNotDisturbApplied == true) {
             restoreDoNotDisturb(context, session.previousInterruptionFilter)
         }
-        FocusStore.clear(context)
+        FocusStore.clearAfterExpiry(context)
         FocusNotifications.cancelShieldFallback(context)
         // شاشة الحظر إن كانت ظاهرة تنسحب فوراً بهذا البث،
         // وتتحقق بنفسها كل ثانية احتياطاً إن فاتها البث.
@@ -242,14 +267,18 @@ internal object FocusSessionManager {
 
     /** حالة الجلسة كما تعود إلى Dart في عقد القناة. */
     fun statusMap(context: Context): Map<String, Any?> {
-        val now = System.currentTimeMillis()
         val session = FocusStore.load(context)
-        val active = session?.isActiveAt(now) == true
+        val active = session?.isActive(context) == true
         return mapOf(
             "active" to active,
             "startedAtMillis" to (session?.startedAtMillis ?: 0L),
-            "endsAtMillis" to (session?.endsAtMillis ?: 0L),
-            "remainingMillis" to (session?.remainingMillis(now) ?: 0L),
+            "endsAtMillis" to
+                (session?.effectiveEndsAtMillis(context) ?: 0L),
+            "remainingMillis" to (session?.remainingMillis(context) ?: 0L),
+            "durationMinutes" to (session?.durationMinutes ?: 0),
+            "presetMinutes" to PRESET_MINUTES,
+            "canStopEarly" to false,
+            "lockedUntilEnd" to active,
             "blockedPackages" to (session?.blockedPackages?.toList() ?: emptyList()),
             "doNotDisturbApplied" to (session?.doNotDisturbApplied ?: false),
             "sdkInt" to Build.VERSION.SDK_INT,

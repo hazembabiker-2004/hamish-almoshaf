@@ -1,24 +1,32 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
-
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_card.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/reciter_sheet.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/teacher_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-enum _ReciterFilter { all, learn, sudanese, general }
+enum _ReciterFilter { all, learn, sudanese, general, favorites, complete }
 
-/// شاشة القراء: بحث وشرائح خيارات، «تعلّم التلاوة» بارز يظهر المشايخ
-/// الثلاثة فقط، وقراء السودان الأربعة عشر أولاً ثم الأساسيون الثمانية
-/// وعفيف محمد تاج تحت إثيوبيا. شريط مشغل واحد ظاهر أسفل الشاشة يتبع
-/// حالة بوابة الصوت وحدها.
+/// شاشة القراء على بنية أنصت: بحث عربي متسامح وشرائح خيارات،
+/// «تعلّم التلاوة» بارز بالمشايخ الثلاثة، وقراء السودان الأربعة
+/// عشر أولاً، ثم قراء العالم كلهم الموثقين في فهرس mp3quran
+/// الرسمي المرخص (مضمّناً في التطبيق، ولا Quran.com).
+/// كل قارئ صورة دائرية متقدمة واسمه تحتها. الشبكة كسولة فلا
+/// تبنى مئات البطاقات دفعة واحدة، والمفضلة محفوظة على الهاتف.
+/// شريط مشغل واحد ظاهر أسفل الشاشة يتبع حالة بوابة الصوت وحدها.
 class RecitersScreen extends StatefulWidget {
-  const RecitersScreen({super.key, this.audioGateway, this.repository});
+  const RecitersScreen({
+    super.key,
+    this.audioGateway,
+    this.repository,
+  });
 
   /// بوابة الصوت؛ يمررها الهيكل محوّلاً حقيقياً إلى محرك الصوت،
   /// وغيابها ينشئ المحوّل الحقيقي نفسه هنا.
@@ -34,6 +42,8 @@ class RecitersScreen extends StatefulWidget {
 }
 
 class _RecitersScreenState extends State<RecitersScreen> {
+  static const String _favoritesKey = 'hamish_reciter_favorites';
+
   _ReciterFilter _filter = _ReciterFilter.all;
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
@@ -46,6 +56,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
     super.initState();
     _gateway =
         widget.audioGateway ?? (_ownedGateway = CoreReciterAudioGateway());
+    unawaited(_loadFavorites());
   }
 
   @override
@@ -55,8 +66,29 @@ class _RecitersScreenState extends State<RecitersScreen> {
     super.dispose();
   }
 
-  bool _matches(Reciter reciter) =>
-      _query.isEmpty || reciter.name.contains(_query.trim());
+  Future<void> _loadFavorites() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(milliseconds: 300));
+      final List<String> saved =
+          prefs.getStringList(_favoritesKey) ?? const <String>[];
+      if (mounted && saved.isNotEmpty) {
+        setState(() => _favorites.addAll(saved));
+      }
+    } on Object {
+      // بلا مفضلة محفوظة نبدأ فارغين بصدق.
+    }
+  }
+
+  bool _matches(Reciter reciter) {
+    final String query = normalizeArabicName(_query);
+    if (query.isEmpty) {
+      return true;
+    }
+    return normalizeArabicName(reciter.name).contains(query) ||
+        normalizeArabicName(reciter.riwaya).contains(query) ||
+        normalizeArabicName(reciter.country).contains(query);
+  }
 
   void _openReciter(Reciter reciter) {
     showModalBottomSheet<void>(
@@ -94,51 +126,139 @@ class _RecitersScreenState extends State<RecitersScreen> {
         _favorites.add(reciter.id);
       }
     });
+    unawaited(() async {
+      try {
+        final SharedPreferences prefs = await SharedPreferences.getInstance()
+            .timeout(const Duration(milliseconds: 300));
+        await prefs.setStringList(_favoritesKey, _favorites.toList());
+      } on Object {
+        // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
+      }
+    }());
   }
 
-  Widget _grid(List<Reciter> reciters, {required bool teacher}) {
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
+  /// شبكة كسولة: البطاقة تبنى عند اقترابها من الشاشة فقط،
+  /// فمئات قراء العالم لا يثقلون أول إطار.
+  Widget _gridSliver(List<Reciter> reciters, {required bool teacher}) {
     if (reciters.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        child: Text(
-          'لا قارئ بهذا الاسم في القائمة، جرّب كلمة أقصر.',
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: 15,
-            color: AppColors.goldDark,
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _filter == _ReciterFilter.favorites && _query.trim().isEmpty
+                    ? 'لا مفضلين بعد؛ اضغط «فضّله» على أي قارئ فيظهر هنا.'
+                    : 'لا قارئ بهذا الاسم في القائمة، جرّب كلمة أقصر.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.goldDark,
+                ),
+              ),
+              if (_query.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton(
+                    onPressed: _clearSearch,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.mosqueDark,
+                      side: BorderSide(color: AppColors.goldDark, width: 1.4),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('امسح البحث وأظهر كل القراء'),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       );
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 1024
+    // القوائم الصغيرة (المشايخ الثلاثة ونتائج بحث ضيقة) تبنى
+    // كاملة فلا يختفي آخرها خلف كسل الشبكة؛ والكبيرة كسولة.
+    if (reciters.length <= 6) {
+      return SliverToBoxAdapter(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double width = constraints.maxWidth;
+            final int columns = width >= 1024
+                ? 4
+                : width >= 700
+                    ? 3
+                    : width >= 340
+                        ? 2
+                        : 1;
+            final double cardWidth = (width - 16 * (columns - 1)) / columns;
+            final double textScale = MediaQuery.textScalerOf(context).scale(1);
+            return Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                for (final Reciter reciter in reciters)
+                  SizedBox(
+                    width: cardWidth,
+                    height: 415 + (textScale - 1).clamp(0, 1) * 270,
+                    child: ReciterCard(
+                      reciter: reciter,
+                      favorite: _favorites.contains(reciter.id),
+                      actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
+                      onOpen: () => teacher
+                          ? _openTeacher(reciter)
+                          : _openReciter(reciter),
+                      onToggleFavorite: () => _toggleFavorite(reciter),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+    return SliverLayoutBuilder(
+      builder: (BuildContext context, constraints) {
+        final double width = constraints.crossAxisExtent;
+        final int columns = width >= 1024
             ? 4
-            : constraints.maxWidth >= 700
+            : width >= 700
                 ? 3
-                : constraints.maxWidth >= 340
+                : width >= 340
                     ? 2
                     : 1;
-        const gap = 16.0;
-        final cardWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final reciter in reciters)
-              SizedBox(
-                width: cardWidth,
-                child: ReciterCard(
-                  reciter: reciter,
-                  favorite: _favorites.contains(reciter.id),
-                  actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
-                  onOpen: () =>
-                      teacher ? _openTeacher(reciter) : _openReciter(reciter),
-                  onToggleFavorite: () => _toggleFavorite(reciter),
-                ),
-              ),
-          ],
+        final double textScale = MediaQuery.textScalerOf(context).scale(1);
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
+            // ارتفاع يكفي الدائرة والاسم والرواية والزرين، ويكبر
+            // مع خط النظام فلا يقص شيء.
+            mainAxisExtent: 415 + (textScale - 1).clamp(0, 1) * 270,
+          ),
+          itemCount: reciters.length,
+          itemBuilder: (BuildContext context, int index) {
+            final Reciter reciter = reciters[index];
+            return ReciterCard(
+              reciter: reciter,
+              favorite: _favorites.contains(reciter.id),
+              actionLabel: teacher ? 'تعلّم معه' : 'افتح صفحته',
+              onOpen: () =>
+                  teacher ? _openTeacher(reciter) : _openReciter(reciter),
+              onToggleFavorite: () => _toggleFavorite(reciter),
+            );
+          },
         );
       },
     );
@@ -146,338 +266,346 @@ class _RecitersScreenState extends State<RecitersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final teachers = kTeachers.where(_matches).toList();
-    final sudanese = kSudaneseReciters.where(_matches).toList();
-    final general = kGeneralReciters.where(_matches).toList();
+    final List<Reciter> teachers = kTeachers.where(_matches).toList();
+    final List<Reciter> sudanese = kSudaneseReciters.where(_matches).toList();
+    // kGeneralReciters تضم الأساسيين وعفيف وكتالوج العالم كله
+    // الموثق من mp3quran مضمّناً في التطبيق بلا شبكة.
+    final List<Reciter> general = kGeneralReciters.where(_matches).toList();
+    final List<Reciter> favorites = <Reciter>[
+      ...kTeachers,
+      ...kSudaneseReciters,
+      ...kGeneralReciters,
+    ].where((Reciter r) => _favorites.contains(r.id) && _matches(r)).toList();
+    final List<Reciter> complete = <Reciter>[
+      ...kSudaneseReciters,
+      ...kGeneralReciters,
+    ].where((Reciter r) => r.completeMushaf && _matches(r)).toList();
+    final int totalShown = switch (_filter) {
+      _ReciterFilter.learn => teachers.length,
+      _ReciterFilter.sudanese => sudanese.length,
+      _ReciterFilter.general => general.length,
+      _ReciterFilter.favorites => favorites.length,
+      _ReciterFilter.complete => complete.length,
+      _ReciterFilter.all => sudanese.length + general.length,
+    };
 
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1180),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'القراء',
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'قراء السودان الأربعة عشر في المقدمة دائماً، '
-                      'ثم الأساسيون الثمانية وعفيف محمد تاج من إثيوبيا.',
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 14,
-                        height: 1.6,
-                        color: AppColors.goldDark,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: _searchController,
-                      onChanged: (value) => setState(() => _query = value),
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        color: AppColors.ink,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'بحث في القراء',
-                        hintText: 'ابحث باسم القارئ',
-                        hintStyle: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          color: AppColors.goldDark,
-                        ),
-                        prefixIcon: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: HamishIconView(
-                            icon: HamishIcon.search,
-                            size: 24,
-                            color: AppColors.mosque,
-                          ),
-                        ),
-                        filled: true,
-                        fillColor: AppColors.paperWarm,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: AppColors.gold),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: AppColors.gold),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide:
-                              BorderSide(color: AppColors.mosque, width: 2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: OutlinedButton(
-                        onPressed: _query.trim().isEmpty
-                            ? null
-                            : () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.mosqueDark,
-                          side: BorderSide(
-                            color: AppColors.goldDark,
-                            width: 1.4,
-                          ),
-                          textStyle: const TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        child: const Text('امسح بحث القراء'),
-                      ),
-                    ),
-                    if (_query.trim().isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          'وجدنا ${teachers.length + sudanese.length + general.length} '
-                          'قارئاً بهذا البحث.',
-                          style: TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.goldDark,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        _FilterChip(
-                          label: 'الكل',
-                          selected: _filter == _ReciterFilter.all,
-                          prominent: false,
-                          onTap: () =>
-                              setState(() => _filter = _ReciterFilter.all),
-                        ),
-                        _FilterChip(
-                          label: 'تعلّم التلاوة',
-                          selected: _filter == _ReciterFilter.learn,
-                          prominent: true,
-                          onTap: () =>
-                              setState(() => _filter = _ReciterFilter.learn),
-                        ),
-                        _FilterChip(
-                          label: 'قراء السودان',
-                          selected: _filter == _ReciterFilter.sudanese,
-                          prominent: false,
-                          onTap: () =>
-                              setState(() => _filter = _ReciterFilter.sudanese),
-                        ),
-                        _FilterChip(
-                          label: 'قراء عامون',
-                          selected: _filter == _ReciterFilter.general,
-                          prominent: false,
-                          onTap: () =>
-                              setState(() => _filter = _ReciterFilter.general),
-                        ),
-                      ],
-                    ),
-                    if (_filter == _ReciterFilter.learn) ...[
-                      const SectionTitle(
-                        title: 'تعلّم التلاوة آية آية',
-                        subtitle:
-                            'المشايخ الثلاثة فقط، مصحف كل واحد كامل 114 سورة مقطعاً آية آية. '
-                            'اختر شيخاً فتظهر الآيات من الأسفل.',
-                      ),
-                      _grid(teachers, teacher: true),
-                    ],
-                    if (_filter == _ReciterFilter.all ||
-                        _filter == _ReciterFilter.sudanese) ...[
-                      const SectionTitle(
-                        title: 'قراء السودان',
-                        subtitle:
-                            'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
-                      ),
-                      _grid(sudanese, teacher: false),
-                    ],
-                    if (_filter == _ReciterFilter.all ||
-                        _filter == _ReciterFilter.general) ...[
-                      const SectionTitle(
-                        title: 'قراء عامون',
-                        subtitle:
-                            'الأساسيون الثمانية، وعفيف محمد تاج من إثيوبيا.',
-                      ),
-                      _grid(general, teacher: false),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        _PlayerBar(gateway: _gateway),
-      ],
-    );
-  }
-}
-
-/// شريط المشغل الواحد الظاهر: ما يُشغَّل الآن وحالته وأزراره،
-/// يختفي عند الخمول التام ولا حالة له غير حالة البوابة.
-class _PlayerBar extends StatelessWidget {
-  const _PlayerBar({required this.gateway});
-
-  final ReciterAudioGateway gateway;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<AudioPlaybackState>(
-      valueListenable: gateway.playbackState,
-      builder: (context, state, _) {
-        final request = state.request;
-        if (request == null || state.status == AudioPlaybackStatus.idle) {
-          return const SizedBox.shrink();
-        }
-        final statusText = switch (state.status) {
-          AudioPlaybackStatus.playing => 'يُشغَّل الآن',
-          AudioPlaybackStatus.paused => 'متوقف مؤقتاً',
-          AudioPlaybackStatus.loading => 'جارٍ التجهيز',
-          AudioPlaybackStatus.unavailable ||
-          AudioPlaybackStatus.error =>
-            state.message ?? 'تعذر التشغيل الآن',
-          AudioPlaybackStatus.idle => '',
-        };
-        return Container(
-          decoration: BoxDecoration(
-            color: AppColors.paperWarm,
-            border: Border(
-              top: BorderSide(color: AppColors.gold, width: 1.4),
-            ),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      request.label,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    Text(
-                      statusText,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.goldDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (state.isPlaying || state.isPaused) ...[
-                Semantics(
-                  button: true,
-                  label: state.isPlaying
-                      ? 'إيقاف التشغيل مؤقتاً'
-                      : 'استئناف التشغيل',
-                  onTap: state.isPlaying ? gateway.pause : gateway.resume,
-                  child: ExcludeSemantics(
-                    child: InkWell(
-                      key: const ValueKey<String>('player-toggle'),
-                      onTap: state.isPlaying ? gateway.pause : gateway.resume,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minWidth: 96,
-                          minHeight: 56,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.goldDark),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            HamishIconView(
-                              icon: state.isPlaying
-                                  ? HamishIcon.pause
-                                  : HamishIcon.play,
-                              size: 26,
-                              color: AppColors.mosque,
+          child: CustomScrollView(
+            // ذاكرة بناء أوسع قليلاً فتظهر أول نتائج البحث
+            // فوراً رغم رأس الشاشة وشرائحها، بلا بناء الكل.
+            cacheExtent: 1600,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              'القراء',
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
                             ),
-                            Text(
-                              state.isPlaying ? 'إيقاف مؤقت' : 'استئناف',
+                          ),
+                          const SizedBox(height: 4),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              'السودان أولاً، ثم قراء العالم من mp3quran: '
+                              '${kSudaneseReciters.length + kGeneralReciters.length} مصحفاً.',
                               style: TextStyle(
                                 fontFamily: 'IBMPlexSansArabic',
                                 fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.mosqueDark,
+                                height: 1.6,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.goldDark,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 16,
+                              color: AppColors.ink,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'بحث في القراء',
+                              hintText: 'ابحث باسم القارئ أو روايته أو بلده',
+                              hintStyle: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                color: AppColors.goldDark,
+                              ),
+                              prefixIcon: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: HamishIconView(
+                                  icon: HamishIcon.search,
+                                  size: 24,
+                                  color: AppColors.mosque,
+                                ),
+                              ),
+                              suffixIcon: _query.trim().isEmpty
+                                  ? null
+                                  : Semantics(
+                                      button: true,
+                                      label: 'امسح بحث القراء',
+                                      onTap: _clearSearch,
+                                      child: ExcludeSemantics(
+                                        child: InkWell(
+                                          onTap: _clearSearch,
+                                          customBorder: const CircleBorder(),
+                                          child: SizedBox(
+                                            width: 56,
+                                            height: 56,
+                                            child: Center(
+                                              child: Text(
+                                                'مسح',
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      'IBMPlexSansArabic',
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.mosque,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              filled: true,
+                              fillColor: AppColors.paperWarm,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: AppColors.gold),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(color: AppColors.gold),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(
+                                    color: AppColors.mosque, width: 2),
+                              ),
+                            ),
+                          ),
+                          if (_query.trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                'وجدنا $totalShown قارئاً بهذا البحث.',
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.goldDark,
+                                ),
                               ),
                             ),
                           ],
-                        ),
+                          const SizedBox(height: 14),
+                          // سكة شرائح أفقية واحدة على بنية أنصت،
+                          // فلا تأكل الخيارات الشاشة قبل البطاقات.
+                          SizedBox(
+                            height: 64,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _FilterChip(
+                                    label: 'الكل',
+                                    selected: _filter == _ReciterFilter.all,
+                                    prominent: false,
+                                    onTap: () => setState(
+                                        () => _filter = _ReciterFilter.all),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _FilterChip(
+                                    label: 'تعلّم التلاوة',
+                                    selected: _filter == _ReciterFilter.learn,
+                                    prominent: true,
+                                    onTap: () => setState(
+                                        () => _filter = _ReciterFilter.learn),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _FilterChip(
+                                    label: 'قراء السودان',
+                                    selected:
+                                        _filter == _ReciterFilter.sudanese,
+                                    prominent: false,
+                                    onTap: () => setState(() =>
+                                        _filter = _ReciterFilter.sudanese),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _FilterChip(
+                                    label: 'قراء العالم',
+                                    selected: _filter == _ReciterFilter.general,
+                                    prominent: false,
+                                    onTap: () => setState(
+                                        () => _filter = _ReciterFilter.general),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _FilterChip(
+                                    label: 'المفضلون',
+                                    selected:
+                                        _filter == _ReciterFilter.favorites,
+                                    prominent: false,
+                                    onTap: () => setState(() =>
+                                        _filter = _ReciterFilter.favorites),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _FilterChip(
+                                    label: 'مصحف كامل',
+                                    selected:
+                                        _filter == _ReciterFilter.complete,
+                                    prominent: false,
+                                    onTap: () => setState(() =>
+                                        _filter = _ReciterFilter.complete),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-              ],
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: OutlinedButton(
-                  onPressed: gateway.stop,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.mosque,
-                    side: BorderSide(
-                      color: AppColors.mosque,
-                      width: 1.4,
-                    ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  child: const Text('إيقاف'),
-                ),
               ),
+              ..._sectionSlivers(
+                teachers: teachers,
+                sudanese: sudanese,
+                general: general,
+                favorites: favorites,
+                complete: complete,
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 28)),
             ],
           ),
-        );
-      },
+        ),
+      ],
     );
+  }
+
+  List<Widget> _sectionSlivers({
+    required List<Reciter> teachers,
+    required List<Reciter> sudanese,
+    required List<Reciter> general,
+    required List<Reciter> favorites,
+    required List<Reciter> complete,
+  }) {
+    Widget section(String title, String subtitle, List<Reciter> reciters,
+        {required bool teacher}) {
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: SectionTitle(title: title, subtitle: subtitle),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            _gridSliver(reciters, teacher: teacher),
+          ],
+        ),
+      );
+    }
+
+    return switch (_filter) {
+      _ReciterFilter.learn => [
+          section(
+            'تعلّم التلاوة آية آية',
+            'المشايخ الثلاثة فقط، مصحف كل واحد كامل 114 سورة مقطعاً آية آية. '
+                'اختر شيخاً فتظهر الآيات من الأسفل.',
+            teachers,
+            teacher: true,
+          ),
+        ],
+      _ReciterFilter.sudanese => [
+          section(
+            'قراء السودان',
+            'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
+            sudanese,
+            teacher: false,
+          ),
+        ],
+      _ReciterFilter.general => [
+          section(
+            'قراء العالم',
+            'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
+            general,
+            teacher: false,
+          ),
+        ],
+      _ReciterFilter.favorites => [
+          section(
+            'المفضلون',
+            'من فضّلتهم بنجمتك، محفوظون على هاتفك.',
+            favorites,
+            teacher: false,
+          ),
+        ],
+      _ReciterFilter.complete => [
+          section(
+            'مصحف كامل',
+            'من وثّق لهم مصدرهم مصحفاً كاملاً 114 سورة.',
+            complete,
+            teacher: false,
+          ),
+        ],
+      // عند البحث يخفى القسم الخالي فلا يدفع النتائج أسفل
+      // الشبكة الكسولة بعيداً عن الشاشة.
+      _ReciterFilter.all => [
+          if (sudanese.isNotEmpty || _query.trim().isEmpty)
+            section(
+              'قراء السودان',
+              'أربعة عشر قارئاً في المقدمة كما يليق بأهل البلد.',
+              sudanese,
+              teacher: false,
+            ),
+          if (general.isNotEmpty || _query.trim().isEmpty)
+            section(
+              'قراء العالم',
+              'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
+              general,
+              teacher: false,
+            ),
+          if (sudanese.isEmpty && general.isEmpty && _query.trim().isNotEmpty)
+            section(
+              'قراء العالم',
+              'كل الموثقين في كتالوج mp3quran المرخص، بصورة دائرية واسم كل قارئ وروايته.',
+              general,
+              teacher: false,
+            ),
+        ],
+    };
   }
 }
 
@@ -511,57 +639,80 @@ class _FilterChip extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
-          child: Container(
-            constraints: BoxConstraints(
-              minHeight: 56,
-              minWidth: prominent ? 168 : 104,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: background,
-              border: Border.all(
-                color: prominent ? AppColors.goldDark : AppColors.gold,
-                width: prominent ? 2 : 1.2,
+          child: IntrinsicWidth(
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: 56,
+                minWidth: prominent ? 168 : 104,
               ),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (prominent) ...[
-                  HamishIconView(
-                    icon: HamishIcon.reciter,
-                    size: 24,
-                    color: selected ? AppColors.paper : AppColors.mosque,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (selected) ...[
-                  HamishIconView(
-                    icon: HamishIcon.check,
-                    size: 20,
-                    color: foreground,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: prominent ? 18 : 16,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(
+                color: background,
+                border: Border.all(
+                  color: prominent ? AppColors.goldDark : AppColors.gold,
+                  width: prominent ? 2 : 1.2,
+                ),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (prominent) ...[
+                    HamishIconView(
+                      icon: HamishIcon.reciter,
+                      size: 24,
+                      color: selected ? AppColors.paper : AppColors.mosque,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  if (selected) ...[
+                    HamishIconView(
+                      icon: HamishIcon.check,
+                      size: 20,
                       color: foreground,
                     ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: prominent ? 18 : 16,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: foreground,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// تطبيع اسم عربي للبحث المتسامح: بلا تشكيل ولا همزات مميزة،
+/// وة/ه وي/ى سواء، فلا يضيع قارئ لاختلاف كتابة.
+String normalizeArabicName(String value) {
+  final StringBuffer out = StringBuffer();
+  for (final int rune in value.runes) {
+    if (rune >= 0x064B && rune <= 0x0652 || rune == 0x0670 || rune == 0x0640) {
+      continue;
+    }
+    out.writeCharCode(switch (rune) {
+      0x0622 || 0x0623 || 0x0625 || 0x0671 => 0x0627,
+      0x0629 => 0x0647,
+      0x0649 => 0x064A,
+      0x0624 => 0x0648,
+      0x0626 => 0x064A,
+      _ => rune,
+    });
+  }
+  return out.toString().trim().replaceAll(RegExp(r'\s+'), ' ');
 }

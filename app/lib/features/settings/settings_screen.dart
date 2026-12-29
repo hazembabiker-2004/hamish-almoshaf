@@ -18,11 +18,12 @@ import 'package:hamish_almushaf/features/settings/widgets/notifications_section.
 import 'package:hamish_almushaf/features/settings/widgets/permissions_section.dart';
 import 'package:hamish_almushaf/features/settings/widgets/widgets_section.dart';
 
-/// شاشة الإعدادات: عن التطبيق والمطور، المصادر بنسبة Tanzil
-/// وإشعارها، الأذونات المشروحة، الإشعارات المحلية، الـWidgets،
-/// وضع التركيز الصارم، وزر رجوع مكتوب، وفهرس أقسام مكتوب أعلى
-/// الصفحة يقفز لكل قسم، ومداخل النسخ الاحتياطي والأسماء
-/// والتقويم إن مررها الهيكل.
+/// شاشة الإعدادات: الأذونات المشروحة، الإشعارات المحلية،
+/// الـWidgets، وضع التركيز الصارم، المظهر ولون التطبيق، ثم
+/// «عن التطبيق» وفيه وحده تفاصيل التطبيق ومصادره وحقوقه وعن
+/// مطوره، وزر رجوع مكتوب، وفهرس أقسام مكتوب أعلى الصفحة
+/// يقفز لكل قسم، ومداخل النسخ الاحتياطي والأسماء والتقويم
+/// إن مررها الهيكل.
 /// المستودع يمرر من الهيكل لقراءة meta المصادر؛ بلا تمرير تعرض
 /// صفحة المصادر النسبة الموثقة في TANZIL_SLICE.md §2.
 class SettingsScreen extends StatefulWidget {
@@ -66,7 +67,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _aboutKey = GlobalKey();
   final GlobalKey _entriesKey = GlobalKey();
-  final GlobalKey _sourcesKey = GlobalKey();
+  final GlobalKey _appearanceKey = GlobalKey();
   final GlobalKey _permissionsKey = GlobalKey();
   final GlobalKey _notificationsKey = GlobalKey();
   final GlobalKey _widgetsKey = GlobalKey();
@@ -293,9 +294,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: عن التطبيق، '
-                'والمصادر، والأذونات المشروحة، والإشعارات، وودجتات '
-                'شاشتك، والتركيز.',
+                'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: '
+                'الأذونات المشروحة، والإشعارات، وودجتات شاشتك، '
+                'والتركيز، والمظهر ولون التطبيق، وعن التطبيق '
+                'ومصادره وحقوقه ومطوره.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
@@ -323,11 +325,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 runSpacing: 8,
                 children: [
                   if (_hasEntries) _indexButton('أبواب أخرى', _entriesKey),
-                  _indexButton('المصادر', _sourcesKey),
                   _indexButton('الأذونات', _permissionsKey),
                   _indexButton('الإشعارات', _notificationsKey),
                   _indexButton('الودجتات', _widgetsKey),
                   _indexButton('التركيز', _focusKey),
+                  _indexButton('المظهر ولون التطبيق', _appearanceKey),
                   _indexButton('عن التطبيق والمطور', _aboutKey),
                 ],
               ),
@@ -363,17 +365,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
               ],
               KeyedSubtree(
-                key: _sourcesKey,
-                child: const SectionTitle(title: 'المصادر'),
-              ),
-              _entryCard(
-                icon: HamishIcon.mushaf,
-                title: 'المصادر',
-                description: 'نص المصحف وبيانات بنيته: مشروع Tanzil، '
-                    'النسبة والترخيص وإشعار الحقوق كاملاً.',
-                onTap: () => _openSources(context),
-              ),
-              KeyedSubtree(
                 key: _permissionsKey,
                 child: PermissionsSection(gateway: widget.permissionsGateway),
               ),
@@ -398,8 +389,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: FocusSection(),
                 ),
               ),
-              const AppearanceSection(),
-              KeyedSubtree(key: _aboutKey, child: const AboutCard()),
+              KeyedSubtree(
+                key: _appearanceKey,
+                child: const AppearanceSection(),
+              ),
+              KeyedSubtree(
+                key: _aboutKey,
+                child: AboutCard(onOpenSources: () => _openSources(context)),
+              ),
               const SizedBox(height: 22),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),

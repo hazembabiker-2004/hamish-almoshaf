@@ -1,21 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/basmala.dart';
-import 'package:hamish_almushaf/features/mushaf/mushaf_data.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 
-/// صفحة مصحف بهامش حيّ: آيات السورة بالنص العثماني الحرفي من بيانات
-/// Tanzil كما هو دون أي تغيير، تظليل الآية المختارة مع كلمة مكتوبة،
-/// وشريط آية مختارة أعلى الصفحة بأدوات مكتوبة ظاهرة في متناول اليد
-/// دائماً (تفسير، كلمة كلمة، علامة، مشاركة) وتنقل آية آية، كما يبقي
-/// مرجع أنصت أدوات القارئ والمشغل حول الصفحة لا مدفونة آخرها،
-/// بهوية هامش المصحف الأصلية دون نسخ.
-/// البسملة المدمجة في الآية الأولى تعرض عنواناً بفصل عرض فقط
-/// (انظر splitBasmalaForDisplay)، والفاتحة بسملتها آيتها الأولى فتبقى
-/// آية مرقمة كما هي.
-class AyahPage extends StatelessWidget {
+/// صفحة مصحف بهامش حيّ: آيات السورة بالنص العثماني الحرفي من
+/// بيانات Tanzil كما هو دون أي تغيير، والآية المختارة
+/// ومميزاتها أسفل الصفحة لا أعلاها، فتقرأ الصفحة أولاً ثم
+/// تجد أدوات آيتك تحتها بلا زحمة: السابق والتالي، استمع
+/// وتابع مع شيخ، تفسير، كلمة كلمة، علامة، مشاركة. كل ميزة
+/// تحتاج مساحة تظهر من الأسفل بأنيميشن إسلامي سلس (انظر
+/// ayah_feature_sheet.dart) فلا تتكدس الألواح على الصفحة.
+///
+/// متابعة التلاوة الحية: الآية الجارية تظلَّل وكلمتها الحالية
+/// تضاء بسلاسة مع موضع الصوت حيث تتوفر توقيتات المشايخ
+/// الثلاثة، والصفحة تمرر إليها بهدوء كلما تقدمت آية.
+/// البسملة المدمجة في الآية الأولى تعرض عنواناً بفصل عرض
+/// فقط (انظر splitBasmalaForDisplay)، والفاتحة بسملتها
+/// آيتها الأولى فتبقى آية مرقمة كما هي.
+class AyahPage extends StatefulWidget {
   const AyahPage({
     super.key,
     required this.surah,
@@ -23,12 +30,16 @@ class AyahPage extends StatelessWidget {
     required this.basmalaText,
     required this.selectedAyahId,
     required this.bookmarkedAyahIds,
-    required this.showWordByWord,
     required this.onSelectAyah,
     required this.onTafsir,
-    required this.onToggleWordByWord,
+    required this.onWordByWord,
     required this.onToggleBookmark,
     required this.onShare,
+    required this.onListen,
+    this.followAyahId,
+    this.followWordIndex = -1,
+    this.followFraction = 0,
+    this.isListening = false,
   });
 
   final Surah surah;
@@ -38,28 +49,76 @@ class AyahPage extends StatelessWidget {
   final String basmalaText;
   final int selectedAyahId;
   final Set<int> bookmarkedAyahIds;
-  final bool showWordByWord;
   final ValueChanged<Ayah> onSelectAyah;
   final VoidCallback onTafsir;
-  final VoidCallback onToggleWordByWord;
+  final VoidCallback onWordByWord;
   final VoidCallback onToggleBookmark;
   final VoidCallback onShare;
 
+  /// فتح لوح الاستماع والمتابعة من الأسفل لاختيار الشيخ،
+  /// أو إيقاف المتابعة إن كانت جارية (يقرره المصحف).
+  final VoidCallback onListen;
+
+  /// آية التلاوة الجارية الآن في هذه السورة إن وجدت، تظلَّل
+  /// وتضاء كلمتها ويمرر إليها؛ `null` بلا متابعة جارية.
+  final int? followAyahId;
+
+  /// كلمة الآية الجارية الحالية، و-1 بلا كلمة مضاءة بعد.
+  final int followWordIndex;
+
+  /// كسر تقدم الآية الجارية 0..1 لشريط تقدمها الرفيع.
+  final double followFraction;
+
+  /// هل المتابعة جارية الآن (تشغيل أو توقف مؤقت)؟
+  final bool isListening;
+
+  @override
+  State<AyahPage> createState() => _AyahPageState();
+}
+
+class _AyahPageState extends State<AyahPage> {
+  final Map<int, GlobalKey> _ayahKeys = <int, GlobalKey>{};
+
   Ayah? get _selected {
-    for (final ayah in ayahs) {
-      if (ayah.id == selectedAyahId) return ayah;
+    for (final Ayah ayah in widget.ayahs) {
+      if (ayah.id == widget.selectedAyahId) {
+        return ayah;
+      }
     }
-    return ayahs.isEmpty ? null : ayahs.first;
+    return widget.ayahs.isEmpty ? null : widget.ayahs.first;
+  }
+
+  @override
+  void didUpdateWidget(AyahPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final int? follow = widget.followAyahId;
+    if (follow != null && follow != oldWidget.followAyahId) {
+      // تمرير هادئ إلى الآية الجارية كلما تقدمت التلاوة،
+      // فلا تضيع العين بين الآيات ولا يقفز النص قفزاً.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final BuildContext? ayahContext = _ayahKeys[follow]?.currentContext;
+        if (ayahContext != null && mounted) {
+          unawaited(
+            Scrollable.ensureVisible(
+              ayahContext,
+              alignment: 0.25,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 650),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        }
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final selected = _selected;
-    final bookmarked =
-        selected != null && bookmarkedAyahIds.contains(selected.id);
-    if (ayahs.isEmpty || selected == null) {
+    final Ayah? selected = _selected;
+    if (widget.ayahs.isEmpty || selected == null) {
       return MarginFrame(
-        marginLabel: 'سورة ${surah.nameAr}',
+        marginLabel: 'سورة ${widget.surah.nameAr}',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -89,37 +148,20 @@ class AyahPage extends StatelessWidget {
         ),
       );
     }
-    final int selectedIndex = ayahs.indexWhere((a) => a.id == selected.id);
+    final bool bookmarked = widget.bookmarkedAyahIds.contains(selected.id);
+    final int selectedIndex =
+        widget.ayahs.indexWhere((Ayah a) => a.id == selected.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SelectedAyahBar(
-          surah: surah,
-          selected: selected,
-          bookmarked: bookmarked,
-          showWordByWord: showWordByWord,
-          hasPrevious: selectedIndex > 0,
-          hasNext: selectedIndex >= 0 && selectedIndex < ayahs.length - 1,
-          onPrevious: selectedIndex > 0
-              ? () => onSelectAyah(ayahs[selectedIndex - 1])
-              : null,
-          onNext: selectedIndex >= 0 && selectedIndex < ayahs.length - 1
-              ? () => onSelectAyah(ayahs[selectedIndex + 1])
-              : null,
-          onTafsir: onTafsir,
-          onToggleWordByWord: onToggleWordByWord,
-          onToggleBookmark: onToggleBookmark,
-          onShare: onShare,
-        ),
-        const SizedBox(height: 14),
         MarginFrame(
-          marginLabel: 'سورة ${surah.nameAr}',
+          marginLabel: 'سورة ${widget.surah.nameAr}',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Text(
-                  'سورة ${surah.nameAr}',
+                  'سورة ${widget.surah.nameAr}',
                   style: TextStyle(
                     fontFamily: 'Amiri',
                     fontSize: 30,
@@ -130,8 +172,8 @@ class AyahPage extends StatelessWidget {
               ),
               Center(
                 child: Text(
-                  '${surah.ayahCount} آية · '
-                  '${revelationLabel(surah.revelationType)}'
+                  '${widget.surah.ayahCount} آية · '
+                  '${revelationLabel(widget.surah.revelationType)}'
                   ' · صفحة ${selected.page} · الجزء ${selected.juz}',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -144,10 +186,10 @@ class AyahPage extends StatelessWidget {
               const SizedBox(height: 10),
               Container(height: 1, color: AppColors.gold),
               const SizedBox(height: 14),
-              for (final ayah in ayahs) _ayahLine(ayah),
+              for (final Ayah ayah in widget.ayahs) _ayahLine(ayah),
               const SizedBox(height: 8),
               Text(
-                'اضغط أي آية لاختيارها، فتتحرك أدواتها معك في الشريط أعلاه.',
+                'اضغط أي آية لاختيارها، فتجدها ومميزاتها أسفل الصفحة.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -158,20 +200,63 @@ class AyahPage extends StatelessWidget {
             ],
           ),
         ),
-        if (showWordByWord) ...[
-          const SizedBox(height: 14),
-          _WordByWordPanel(surah: surah, selected: selected),
-        ],
+        const SizedBox(height: 14),
+        // الآية المختارة ومميزاتها أسفل الصفحة، تتبدل
+        // بتلاشٍ وصعود خفيفين كلما اخترت آية أخرى أو
+        // تقدمت المتابعة، فلا زحمة فوق النص أبداً.
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 420),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (Widget child, Animation<double> animation) {
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.06),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
+          child: _SelectedAyahFeatures(
+            key: ValueKey<int>(selected.id),
+            surah: widget.surah,
+            selected: selected,
+            bookmarked: bookmarked,
+            isListening: widget.isListening,
+            hasPrevious: selectedIndex > 0,
+            hasNext:
+                selectedIndex >= 0 && selectedIndex < widget.ayahs.length - 1,
+            onPrevious: selectedIndex > 0
+                ? () => widget.onSelectAyah(widget.ayahs[selectedIndex - 1])
+                : null,
+            onNext:
+                selectedIndex >= 0 && selectedIndex < widget.ayahs.length - 1
+                    ? () => widget.onSelectAyah(widget.ayahs[selectedIndex + 1])
+                    : null,
+            onListen: widget.onListen,
+            onTafsir: widget.onTafsir,
+            onWordByWord: widget.onWordByWord,
+            onToggleBookmark: widget.onToggleBookmark,
+            onShare: widget.onShare,
+          ),
+        ),
       ],
     );
   }
 
   Widget _ayahLine(Ayah ayah) {
-    final isFirst = ayah.ayahNo == 1 && surah.id != 1;
-    final split = isFirst
-        ? splitBasmalaForDisplay(ayah.textUthmani, basmalaText)
+    final bool isFirst = ayah.ayahNo == 1 && widget.surah.id != 1;
+    final ({String? heading, String rest}) split = isFirst
+        ? splitBasmalaForDisplay(ayah.textUthmani, widget.basmalaText)
         : (heading: null, rest: ayah.textUthmani);
+    final bool following = ayah.id == widget.followAyahId;
     return Column(
+      key: _ayahKeys.putIfAbsent(ayah.id, () => GlobalKey()),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (split.heading != null)
@@ -192,16 +277,22 @@ class AyahPage extends StatelessWidget {
         _AyahLine(
           text: split.rest,
           number: ayah.ayahNo,
-          selected: ayah.id == selectedAyahId,
-          bookmarked: bookmarkedAyahIds.contains(ayah.id),
+          selected: ayah.id == widget.selectedAyahId,
+          bookmarked: widget.bookmarkedAyahIds.contains(ayah.id),
           isSajdah: ayah.sajdahType != null,
-          onTap: () => onSelectAyah(ayah),
+          following: following,
+          followWordIndex: following ? widget.followWordIndex : -1,
+          followFraction: following ? widget.followFraction : 0,
+          onTap: () => widget.onSelectAyah(ayah),
         ),
       ],
     );
   }
 }
 
+/// سطر آية واحد: نصها العثماني حرفياً، وتظليل اختيارها
+/// ينتقل بسلاسة، وإن كانت تُتلى الآن أضيئت كلمتها الحالية
+/// ومرّ ما قبلها بلون مذهب هادئ وشريط تقدمها الرفيع تحتها.
 class _AyahLine extends StatelessWidget {
   const _AyahLine({
     required this.text,
@@ -209,6 +300,9 @@ class _AyahLine extends StatelessWidget {
     required this.selected,
     required this.bookmarked,
     required this.isSajdah,
+    required this.following,
+    required this.followWordIndex,
+    required this.followFraction,
     required this.onTap,
   });
 
@@ -217,83 +311,150 @@ class _AyahLine extends StatelessWidget {
   final bool selected;
   final bool bookmarked;
   final bool isSajdah;
+  final bool following;
+  final int followWordIndex;
+  final double followFraction;
   final VoidCallback onTap;
+
+  List<TextSpan> _wordSpans() {
+    final List<String> words = ayahWords(text);
+    return <TextSpan>[
+      for (int i = 0; i < words.length; i++)
+        TextSpan(
+          text: i == words.length - 1 ? words[i] : '${words[i]} ',
+          style: TextStyle(
+            backgroundColor:
+                i == followWordIndex ? AppColors.mist : Colors.transparent,
+            color: i == followWordIndex
+                ? AppColors.mosqueDark
+                : i < followWordIndex
+                    ? AppColors.goldDark
+                    : AppColors.ink,
+            fontWeight:
+                i == followWordIndex ? FontWeight.w700 : FontWeight.w400,
+          ),
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
       selected: selected,
       label: 'الآية $number${selected ? '، مختارة' : ''}'
+          '${following ? '، تُتلى الآن' : ''}'
           '${bookmarked ? '، عليها علامة' : ''}'
           '${isSajdah ? '، موضع سجدة' : ''}',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
-        child: Container(
+        child: AnimatedContainer(
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           margin: const EdgeInsets.only(bottom: 6),
           decoration: BoxDecoration(
-            color: selected ? AppColors.mist : Colors.transparent,
+            color: following || selected ? AppColors.mist : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: selected ? AppColors.goldDark : Colors.transparent,
-              width: 1.2,
+              color: following
+                  ? AppColors.mosque
+                  : selected
+                      ? AppColors.goldDark
+                      : Colors.transparent,
+              width: following ? 1.6 : 1.2,
             ),
           ),
-          child: RichText(
-            textDirection: TextDirection.rtl,
-            text: TextSpan(
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 27,
-                height: 1.9,
-                color: AppColors.ink,
-              ),
-              children: [
-                TextSpan(text: text),
-                TextSpan(
-                  text: '  ﴿$number﴾',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              RichText(
+                textDirection: TextDirection.rtl,
+                text: TextSpan(
                   style: TextStyle(
                     fontFamily: 'Amiri',
-                    fontSize: 20,
-                    color: AppColors.goldDark,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 27,
+                    height: 1.9,
+                    color: AppColors.ink,
                   ),
+                  children: [
+                    if (following) ..._wordSpans() else TextSpan(text: text),
+                    TextSpan(
+                      text: '  ﴿$number﴾',
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 20,
+                        color: AppColors.goldDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (following)
+                      TextSpan(
+                        text: '  تُتلى الآن',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    if (isSajdah)
+                      TextSpan(
+                        text: '  موضع سجدة',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    if (bookmarked)
+                      TextSpan(
+                        text: '  عليها علامة',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    if (selected && !following)
+                      TextSpan(
+                        text: '  مختارة',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                  ],
                 ),
-                if (isSajdah)
-                  TextSpan(
-                    text: '  موضع سجدة',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mosque,
-                    ),
-                  ),
-                if (bookmarked)
-                  TextSpan(
-                    text: '  عليها علامة',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mosque,
-                    ),
-                  ),
-                if (selected)
-                  TextSpan(
-                    text: '  مختارة',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mosque,
-                    ),
-                  ),
+              ),
+              if (following) ...[
+                const SizedBox(height: 6),
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: followFraction.clamp(0, 1)),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.linear,
+                  builder: (BuildContext context, double value, _) {
+                    return LinearProgressIndicator(
+                      value: value,
+                      minHeight: 3,
+                      backgroundColor: AppColors.paperWarm,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(AppColors.mosque),
+                    );
+                  },
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -390,112 +551,23 @@ class _ToolButton extends StatelessWidget {
   }
 }
 
-class _WordByWordPanel extends StatelessWidget {
-  const _WordByWordPanel({required this.surah, required this.selected});
-
-  final Surah surah;
-  final Ayah selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.paperWarm,
-        border: Border.all(color: AppColors.gold),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'كلمة كلمة — الآية ${selected.ayahNo} '
-                  'من سورة ${surah.nameAr}',
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-              const SampleTag(),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'المعاني المعروضة نموذج لآية البسملة حتى تدخل بيانات '
-            'كلمة كلمة لكل آية، فلا تنسب لآيتك المختارة بعد.',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 14,
-              height: 1.6,
-              fontWeight: FontWeight.w600,
-              color: AppColors.goldDark,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final (word, meaning) in kWordByWordSample)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.paper,
-                    border: Border.all(color: AppColors.gold),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        word,
-                        style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: 22,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                      Text(
-                        meaning,
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.goldDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// شريط الآية المختارة أعلى الصفحة: موضعها مكتوب دائماً، وأدواتها
-/// وتنقلها آية آية في متناول اليد دون تمرير إلى آخر السورة،
-/// وحدّا أول السورة وآخرها مكتوبان لا صامتان.
-class _SelectedAyahBar extends StatelessWidget {
-  const _SelectedAyahBar({
+/// الآية المختارة ومميزاتها أسفل الصفحة: نصها وموضعها
+/// مكتوبان، وأدواتها كلها تحتها، وحدّا أول السورة وآخرها
+/// مكتوبان لا صامتان.
+class _SelectedAyahFeatures extends StatelessWidget {
+  const _SelectedAyahFeatures({
+    super.key,
     required this.surah,
     required this.selected,
     required this.bookmarked,
-    required this.showWordByWord,
+    required this.isListening,
     required this.hasPrevious,
     required this.hasNext,
     required this.onPrevious,
     required this.onNext,
+    required this.onListen,
     required this.onTafsir,
-    required this.onToggleWordByWord,
+    required this.onWordByWord,
     required this.onToggleBookmark,
     required this.onShare,
   });
@@ -503,13 +575,14 @@ class _SelectedAyahBar extends StatelessWidget {
   final Surah surah;
   final Ayah selected;
   final bool bookmarked;
-  final bool showWordByWord;
+  final bool isListening;
   final bool hasPrevious;
   final bool hasNext;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
+  final VoidCallback onListen;
   final VoidCallback onTafsir;
-  final VoidCallback onToggleWordByWord;
+  final VoidCallback onWordByWord;
   final VoidCallback onToggleBookmark;
   final VoidCallback onShare;
 
@@ -541,9 +614,20 @@ class _SelectedAyahBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          Text(
+            selected.textUthmani,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 25,
+              height: 1.9,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 12),
           LayoutBuilder(
-            builder: (context, constraints) {
+            builder: (BuildContext context, BoxConstraints constraints) {
               // ثلاثة أزرار في الصف على الهاتف وزرّان على الشاشة
               // الصغيرة، فلا يتكدس الشريط طولاً ولا يبعد النص.
               final int columns = constraints.maxWidth < 300 ? 2 : 3;
@@ -551,12 +635,13 @@ class _SelectedAyahBar extends StatelessWidget {
                   (constraints.maxWidth - 10 * (columns - 1)) / columns;
               Widget sized(Widget child) =>
                   SizedBox(width: toolWidth, child: child);
+              final bool compact = toolWidth < 110;
               return Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
+                    compact: compact,
                     label: 'الآية السابقة',
                     icon: HamishIcon.chevron,
                     active: false,
@@ -564,35 +649,42 @@ class _SelectedAyahBar extends StatelessWidget {
                     flipIcon: true,
                   )),
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
+                    compact: compact,
                     label: 'الآية التالية',
                     icon: HamishIcon.chevron,
                     active: false,
                     onTap: onNext,
                   )),
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
+                    compact: compact,
+                    label: isListening ? 'إيقاف المتابعة' : 'استمع وتابع',
+                    icon: isListening ? HamishIcon.pause : HamishIcon.play,
+                    active: isListening,
+                    onTap: onListen,
+                  )),
+                  sized(_ToolButton(
+                    compact: compact,
                     label: 'تفسير',
                     icon: HamishIcon.mushaf,
                     active: false,
                     onTap: onTafsir,
                   )),
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
-                    label: showWordByWord ? 'إخفاء كلمة كلمة' : 'كلمة كلمة',
+                    compact: compact,
+                    label: 'كلمة كلمة',
                     icon: HamishIcon.star,
-                    active: showWordByWord,
-                    onTap: onToggleWordByWord,
+                    active: false,
+                    onTap: onWordByWord,
                   )),
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
+                    compact: compact,
                     label: bookmarked ? 'العلامة محفوظة' : 'علامة',
                     icon: HamishIcon.bookmark,
                     active: bookmarked,
                     onTap: onToggleBookmark,
                   )),
                   sized(_ToolButton(
-                    compact: toolWidth < 110,
+                    compact: compact,
                     label: 'مشاركة',
                     icon: HamishIcon.lantern,
                     active: false,

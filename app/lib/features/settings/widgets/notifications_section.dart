@@ -12,7 +12,8 @@ import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وورد ورمضان
+/// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وذكر اليوم
+/// وورد وآية اليوم ورمضان
 /// (قبل الإفطار وعنده وقبل الإمساك وعنده) وأوقاتها ودقائق
 /// التذكير قبلها، تستعمل [NotificationsService]
 /// باختيار المواقيت المحفوظ نفسه. إذن الإشعارات يطلب عند تفعيل
@@ -266,6 +267,26 @@ class _NotificationsSectionState extends State<NotificationsSection>
     await _reloadStatus();
   }
 
+  /// تجربة فورية لذكر اليوم أو آية اليوم بمحتواهما الحقيقي.
+  Future<void> _showDailyTest({required bool dhikr}) async {
+    bool shown = false;
+    try {
+      shown =
+          dhikr ? await _service.showDhikrNow() : await _service.showAyahNow();
+    } on Object {
+      shown = false;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _note = shown
+          ? 'أرسلنا إشعار تجربة ${dhikr ? 'ذكر اليوم' : 'آية اليوم'} الآن.'
+          : 'لم يعرض النظام إشعار التجربة؛ إذن الإشعارات غير ممنوح بعد.';
+    });
+    await _reloadStatus();
+  }
+
   String _timeLabel(DayTime time) {
     final String hour = time.hour.toString().padLeft(2, '0');
     final String minute = time.minute.toString().padLeft(2, '0');
@@ -281,8 +302,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
         const SectionTitle(
           title: 'الإشعارات',
           subtitle: 'تنبيهات محلية على هاتفك وحده لمواقيتك وأذكارك '
-              'ووردك وإفطار رمضان وإمساكه، ولا يطلب إذنها إلا عند '
-              'تفعيلك لها.',
+              'وذكر يومك ووردك وآية يومك وإفطار رمضان وإمساكه، '
+              'ولا يطلب إذنها إلا عند تفعيلك لها.',
         ),
         MarginFrame(
           marginLabel: 'الإشعارات',
@@ -398,6 +419,33 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       _testButton(NotificationCategory.adhkar),
                     ],
                     _categoryRow(
+                      icon: HamishIcon.tasbih,
+                      title: 'ذكر اليوم',
+                      explanation: 'ذكر كامل من حصن المسلم بمصدره '
+                          'وعدد تكراره يصلك كل يوم في وقت تختاره، '
+                          'مستقلاً عن أذكار الصباح والمساء.',
+                      enabled: settings.dailyDhikrEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(dailyDhikrEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.dailyDhikrEnabled) ...<Widget>[
+                      _timeRow(
+                        label: 'وقت ذكر اليوم',
+                        time: settings.dailyDhikrTime,
+                        onTap: _busy
+                            ? null
+                            : () => unawaited(_pickTime(
+                                  settings.dailyDhikrTime,
+                                  (DayTime picked) => settings.copyWith(
+                                    dailyDhikrTime: picked,
+                                  ),
+                                )),
+                      ),
+                      _dailyTestButton(dhikr: true),
+                    ],
+                    _categoryRow(
                       icon: HamishIcon.bookmark,
                       title: 'الورد اليومي',
                       explanation: 'تذكير لطيف بوردك اليومي في وقت '
@@ -421,6 +469,33 @@ class _NotificationsSectionState extends State<NotificationsSection>
                                 )),
                       ),
                       _testButton(NotificationCategory.wird),
+                    ],
+                    _categoryRow(
+                      icon: HamishIcon.mushaf,
+                      title: 'آية اليوم',
+                      explanation: 'آية كاملة من المصحف بسورةها '
+                          'ورقمها تصلك كل يوم في وقت تختاره، '
+                          'مستقلة عن تذكير الورد اليومي.',
+                      enabled: settings.dailyAyahEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(dailyAyahEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.dailyAyahEnabled) ...<Widget>[
+                      _timeRow(
+                        label: 'وقت آية اليوم',
+                        time: settings.dailyAyahTime,
+                        onTap: _busy
+                            ? null
+                            : () => unawaited(_pickTime(
+                                  settings.dailyAyahTime,
+                                  (DayTime picked) => settings.copyWith(
+                                    dailyAyahTime: picked,
+                                  ),
+                                )),
+                      ),
+                      _dailyTestButton(dhikr: false),
                     ],
                     _categoryRow(
                       icon: HamishIcon.lantern,
@@ -824,6 +899,29 @@ class _NotificationsSectionState extends State<NotificationsSection>
             ),
           ),
           child: Text('تجربة تنبيه ${category.nameAr}'),
+        ),
+      ),
+    );
+  }
+
+  Widget _dailyTestButton({required bool dhikr}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed:
+              _busy ? null : () => unawaited(_showDailyTest(dhikr: dhikr)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(56, 56),
+            foregroundColor: AppColors.mosque,
+            textStyle: const TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          child: Text('تجربة تنبيه ${dhikr ? 'ذكر اليوم' : 'آية اليوم'}'),
         ),
       ),
     );

@@ -11,6 +11,7 @@ import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
+import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
@@ -69,9 +70,24 @@ class _TeacherSheetState extends State<TeacherSheet> {
   bool _hidden = false;
   bool _playing = false;
   String? _gatewayMessage;
-  int _wordIndex = -1;
   final Set<String> _mastered = <String>{};
-  Timer? _timer;
+
+  /// موضع الصوت المستكمل بسلاسة بين تحديثات المشغل، منه
+  /// كلمة الآية الجارية، ونبض خفيف أثناء التشغيل وحده.
+  final SmoothPosition _smooth = SmoothPosition();
+  Timer? _ticker;
+
+  /// كلمة الآية الجارية من موضع الصوت الفعلي داخل مدتها،
+  /// و-1 بلا تشغيل لهذه الآية.
+  int get _wordIndex {
+    final state = widget.audioGateway.playbackState.value;
+    if (!state.isCurrent(_currentRequest) ||
+        state.duration <= Duration.zero ||
+        (!state.isPlaying && !state.isPaused)) {
+      return -1;
+    }
+    return wordIndexAt(_words, _smooth.fraction());
+  }
 
   Surah? get _surah {
     for (final Surah surah in _surahs) {
@@ -250,44 +266,62 @@ class _TeacherSheetState extends State<TeacherSheet> {
     return 'سورة $surahId';
   }
 
-  /// التظليل كلمة كلمة يتبع حالة المشغل الواحدة، فلا يتحرك بلا صوت
-  /// ولا يبقى مشتغلاً إذا أُوقف من موضع آخر.
+  /// التظليل كلمة كلمة يتبع موضع الصوت الفعلي في حالة
+  /// المشغل الواحدة مستكملاً بسلاسة، فلا يتحرك بلا صوت
+  /// ولا يسبقه ولا يبقى مشتغلاً إذا أُوقف من موضع آخر.
+  /// الآية تكتمل كاملة: لا تكرار ولا وقوف ولا انتقال إلا
+  /// عند اكتمالها الفعلي في المشغل، وتغيير السرعة أو
+  /// التكرار أو الإخفاء أثناءها لا يقطعها أبداً.
   void _onPlaybackChanged() {
     if (!mounted) {
       return;
     }
     final state = widget.audioGateway.playbackState.value;
     final mine = state.isCurrent(_currentRequest);
+    if (mine) {
+      _smooth.report(
+        position: state.position,
+        duration: state.duration,
+        speed: state.speed,
+        playing: state.isPlaying,
+      );
+    }
+    if (mine && state.isPlaying && _ticker == null) {
+      _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    } else if (!state.isPlaying) {
+      _ticker?.cancel();
+      _ticker = null;
+    }
     if (mine && state.completed && _playing) {
-      // انتهاء الصوت الفعلي يقود التكرار، لا مؤقت الكلمات:
-      // يعيد الآية حتى يكتمل هدف الترديد ثم يقف عند نهايتها.
-      _timer?.cancel();
-      _timer = null;
+      // انتهاء الآية كاملة يقود التكرار وحده: يعيدها حتى
+      // يكتمل هدف الترديد ثم يقف عند نهايتها بلا قطع.
       if (_repeatDone + 1 < _repeatTarget) {
         setState(() {
           _repeatDone++;
           _playing = false;
-          _wordIndex = -1;
         });
         unawaited(widget.audioGateway.play(_currentRequest));
       } else {
         setState(() {
           _repeatDone = _repeatTarget;
           _playing = false;
-          _wordIndex = -1;
         });
       }
       return;
     }
     if (mine && state.isPlaying && !_playing) {
-      _startHighlight();
-    } else if ((!mine || !state.isPlaying) && _playing) {
-      _timer?.cancel();
-      _timer = null;
       setState(() {
-        _playing = false;
-        _wordIndex = -1;
+        _playing = true;
+        _gatewayMessage = null;
       });
+    } else if ((!mine || !state.isPlaying) && _playing) {
+      setState(() => _playing = false);
+    } else if (mine) {
+      setState(() {});
     }
     final message = mine &&
             (state.status == AudioPlaybackStatus.unavailable ||
@@ -299,42 +333,33 @@ class _TeacherSheetState extends State<TeacherSheet> {
     }
   }
 
-  /// سرعة المشغل الفعلية لكل زر سرعة، وتظليل الكلمات يتبعها
-  /// بنسبة عكسية فلا يسبق الصوت ولا يتأخر عنه كثيراً.
+  /// سرعة المشغل الفعلية لكل زر سرعة، وتظليل الكلمات يتبع
+  /// موضع الصوت نفسه فتتبع السرعة تلقائياً بلا مؤقت موازٍ.
   double get _speedValue => switch (_speed) {
         'بطيئة' => 0.7,
         'عادية' => 1.7,
         _ => 1,
       };
 
-  Duration get _wordStep => switch (_speed) {
-        'بطيئة' => const Duration(milliseconds: 1100),
-        'عادية' => const Duration(milliseconds: 450),
-        _ => const Duration(milliseconds: 750),
-      };
-
   @override
   void dispose() {
     widget.audioGateway.playbackState.removeListener(_onPlaybackChanged);
-    _timer?.cancel();
+    _ticker?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   void _stopPlayback() {
-    _timer?.cancel();
-    _timer = null;
+    _ticker?.cancel();
+    _ticker = null;
     final state = widget.audioGateway.playbackState.value;
     if (state.request?.reciterId == widget.teacher.id &&
         state.status != AudioPlaybackStatus.idle) {
       unawaited(widget.audioGateway.stop());
     }
     if (mounted) {
-      setState(() {
-        _playing = false;
-        _wordIndex = -1;
-      });
+      setState(() => _playing = false);
     }
   }
 
@@ -343,6 +368,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
       return;
     }
     final state = widget.audioGateway.playbackState.value;
+    if (state.isCurrent(_currentRequest) &&
+        state.status == AudioPlaybackStatus.loading) {
+      // الآية تجهز؛ ضغطة ثانية لا تعيد تحميلها ولا تقطعها.
+      return;
+    }
     if (_playing || (state.isCurrent(_currentRequest) && state.isPlaying)) {
       unawaited(widget.audioGateway.pause());
       return;
@@ -361,28 +391,6 @@ class _TeacherSheetState extends State<TeacherSheet> {
       await widget.audioGateway.setSpeed(_speedValue);
       await widget.audioGateway.play(_currentRequest);
     }());
-  }
-
-  void _startHighlight({bool restartWord = true}) {
-    setState(() {
-      _playing = true;
-      if (restartWord) {
-        _wordIndex = 0;
-      }
-      _gatewayMessage = null;
-    });
-    _timer?.cancel();
-    _timer = Timer.periodic(_wordStep, (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      // التظليل يقف عند آخر كلمة منتظراً انتهاء الصوت
-      // الفعلي؛ التكرار والوقوف من حالة المشغل وحدها.
-      if (_wordIndex < _words.length - 1) {
-        setState(() => _wordIndex++);
-      }
-    });
   }
 
   void _goToAyah(int index) {
@@ -537,7 +545,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
                                           : null,
                                       color: i == _wordIndex
                                           ? AppColors.mosqueDark
-                                          : AppColors.ink,
+                                          : _wordIndex >= 0 && i < _wordIndex
+                                              ? AppColors.goldDark
+                                              : AppColors.ink,
                                       fontWeight: i == _wordIndex
                                           ? FontWeight.w700
                                           : FontWeight.w400,
@@ -556,12 +566,33 @@ class _TeacherSheetState extends State<TeacherSheet> {
                             ),
                           ),
               ),
+              if (_wordIndex >= 0) ...[
+                const SizedBox(height: 10),
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: _smooth.fraction()),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 160),
+                  curve: Curves.linear,
+                  builder: (BuildContext context, double value, _) {
+                    return LinearProgressIndicator(
+                      value: value,
+                      minHeight: 4,
+                      backgroundColor: AppColors.mist,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(AppColors.mosque),
+                    );
+                  },
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 'تقدم الدرس: سورة ${_surah?.nameAr ?? _surahNumber}، '
                 'الآية ${_ayahIndex + 1} من $_ayahCount، '
                 'التكرار $_repeatDone من $_repeatTarget، '
-                'أتقنت ${_mastered.length} آية في هذا الدرس.',
+                'أتقنت ${_mastered.length} آية في هذا الدرس. '
+                'الآية تكتمل كاملة ثم تتكرر، لا تقطع ولا توقف '
+                'قبل تمامها.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -675,12 +706,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       selected: _speed == speed,
                       onTap: () {
                         setState(() => _speed = speed);
+                        // تغيير السرعة أثناء الآية لا يقطعها
+                        // ولا يعيدها؛ يطبق على موضعها الجاري.
                         unawaited(
                           widget.audioGateway.setSpeed(_speedValue),
                         );
-                        if (_playing) {
-                          _startHighlight(restartWord: false);
-                        }
                       },
                     ),
                 ],

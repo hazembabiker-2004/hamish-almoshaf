@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import app.hamishalmushaf.quran.widgets.WidgetPlayerBridge
 import io.flutter.plugin.common.EventChannel
 import java.io.File
 import java.io.FileInputStream
@@ -55,7 +56,10 @@ internal object AudioEngine {
         val uri: String,
         val title: String,
         val reciterName: String?,
+        val reciterId: String?,
+        val reciterPhotoAsset: String?,
         val surahNumber: Int?,
+        val surahName: String?,
         val ayahNumber: Int?,
         val headers: Map<String, String>,
         val clipStartMs: Int?,
@@ -71,7 +75,10 @@ internal object AudioEngine {
             "uri" to uri,
             "title" to title,
             "reciterName" to reciterName,
+            "reciterId" to reciterId,
+            "reciterPhotoAsset" to reciterPhotoAsset,
             "surahNumber" to surahNumber,
+            "surahName" to surahName,
             "ayahNumber" to ayahNumber,
             "headers" to headers,
             "clipStartMs" to clipStartMs,
@@ -97,7 +104,10 @@ internal object AudioEngine {
                     uri = uri,
                     title = raw["title"] as? String ?: "",
                     reciterName = raw["reciterName"] as? String,
+                    reciterId = raw["reciterId"] as? String,
+                    reciterPhotoAsset = raw["reciterPhotoAsset"] as? String,
                     surahNumber = (raw["surahNumber"] as? Number)?.toInt(),
+                    surahName = raw["surahName"] as? String,
                     ayahNumber = (raw["ayahNumber"] as? Number)?.toInt(),
                     headers = headers,
                     clipStartMs = if (validClip) start else null,
@@ -126,6 +136,10 @@ internal object AudioEngine {
     private var seekRetried = false
     private var loadAttempt = 0
     private var generation = 0
+    private var bufferedPercent = 0
+    private var pendingRestorePositionMs: Int? = null
+    private var lastPersistedAtMillis = 0L
+    private var restoredFromStore = false
 
     private var queue: List<Track> = emptyList()
     private var queueIndex = -1
@@ -164,6 +178,17 @@ internal object AudioEngine {
 
     val currentSpeed: Float
         get() = speed
+
+    val queueIndexValue: Int
+        get() = queueIndex
+
+    val queueLength: Int
+        get() = queue.size
+
+    /** موضع التحميل داخل المقطع وحده، من نسبة MediaPlayer. */
+    val relativeBufferedPositionMs: Int
+        get() = (relativeDurationMs.toLong() * bufferedPercent / 100L)
+            .toInt().coerceIn(0, relativeDurationMs)
 
     private val audioManager: AudioManager?
         get() = appContext?.getSystemService(Context.AUDIO_SERVICE)
@@ -213,6 +238,7 @@ internal object AudioEngine {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        restoreIfNeeded()
         if (!noisyRegistered) {
             try {
                 appContext?.registerReceiver(
@@ -231,6 +257,42 @@ internal object AudioEngine {
         if (sink != null) {
             sendState(status)
         }
+    }
+
+    /**
+     * استعادة آخر تلاوة بعد موت العملية، موقوفة عند موضعها،
+     * ليعمل الودجت وشاشة القفل بلا فتح الواجهة. لا صوت يبدأ
+     * وحده أبداً؛ التشغيل بضغط المستخدم وحده.
+     */
+    fun restoreIfNeeded(): Boolean {
+        if (currentTrack != null || restoredFromStore) {
+            return currentTrack != null
+        }
+        val context = appContext ?: return false
+        val restored = AudioSessionStore.load(context) ?: return false
+        restoredFromStore = true
+        queue = restored.queue
+        queueIndex = restored.index
+        speed = restored.speed
+        pendingRestorePositionMs = restored.relativePositionMs
+        loadCurrent(autoplay = false)
+        return true
+    }
+
+    private fun persistSession(force: Boolean = false) {
+        val context = appContext ?: return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPersistedAtMillis < PERSIST_INTERVAL_MS) return
+        if (currentTrack == null) return
+        lastPersistedAtMillis = now
+        AudioSessionStore.save(
+            context,
+            queue,
+            queueIndex,
+            relativePositionMs,
+            speed,
+        )
+        appContext?.let { WidgetPlayerBridge.publish(it) }
     }
 
     private fun audioAttributes(): AudioAttributes =
@@ -335,6 +397,10 @@ internal object AudioEngine {
     /** إغلاق من الإشعار: إيقاف وإخلاء القائمة وإنهاء الخدمة. */
     fun close() {
         stop()
+        appContext?.let {
+            AudioSessionStore.clear(it)
+            WidgetPlayerBridge.clear(it)
+        }
         queue = emptyList()
         queueIndex = -1
         releasePlayer()
@@ -359,11 +425,22 @@ internal object AudioEngine {
         }
         sendState(if (status == STATUS_IDLE) STATUS_PAUSED else status)
         notifyState()
+        persistSession(force = true)
     }
 
     /** نقل بموضع داخل المقطع وحده، كما في جلسة الوسائط. */
     fun seekRelative(positionMs: Int) {
         seekAbsolute((currentTrack?.clipStartMs ?: 0) + positionMs)
+    }
+
+    fun rewind() {
+        seekRelative((relativePositionMs - SEEK_STEP_MS).coerceAtLeast(0))
+    }
+
+    fun fastForward() {
+        val duration = relativeDurationMs
+        val target = relativePositionMs + SEEK_STEP_MS
+        seekRelative(if (duration > 0) target.coerceAtMost(duration) else target)
     }
 
     fun setSpeed(requested: Float) {
@@ -443,6 +520,7 @@ internal object AudioEngine {
         seekingToClipStart = false
         seekRetried = false
         durationMs = 0
+        bufferedPercent = 0
         status = STATUS_LOADING
         val mediaPlayer = MediaPlayer()
         player = mediaPlayer
@@ -479,14 +557,26 @@ internal object AudioEngine {
                     notifyState()
                 }
             }
+            mediaPlayer.setOnBufferingUpdateListener { _, percent ->
+                if (player === mediaPlayer) {
+                    bufferedPercent = percent.coerceIn(0, 100)
+                }
+            }
             mediaPlayer.setOnPreparedListener { ready ->
                 if (player !== ready) return@setOnPreparedListener
                 mainHandler.removeCallbacks(prepareWatchdog)
                 prepared = true
                 durationMs = ready.duration.coerceAtLeast(0)
                 applySpeed(ready)
-                val startMs = track.clipStartMs
-                if (track.hasClip && startMs != null && startMs > 0) {
+                val restoreMs = pendingRestorePositionMs
+                pendingRestorePositionMs = null
+                val startMs = when {
+                    restoreMs != null && restoreMs > 0 ->
+                        (track.clipStartMs ?: 0) + restoreMs
+                    track.hasClip -> track.clipStartMs
+                    else -> null
+                }
+                if (startMs != null && startMs > 0) {
                     // القفز لبداية الآية قبل أي صوت، والبدء
                     // ينتظر اكتماله فلا يسمع ما قبل الآية لحظة.
                     seekingToClipStart = true
@@ -689,6 +779,7 @@ internal object AudioEngine {
             // موضعه من حالة الجلسة وسرعتها، ويحدث عند تغير
             // الحالة أو المقطع أو النقل وحده.
             sendState(STATUS_PLAYING)
+            persistSession()
             mainHandler.postDelayed(this, nextTickMs())
         }
     }
@@ -781,6 +872,15 @@ internal object AudioEngine {
                 "status" to stateStatus,
                 "positionMs" to currentPositionMs(),
                 "durationMs" to durationMs,
+                "relativePositionMs" to relativePositionMs,
+                "relativeDurationMs" to relativeDurationMs,
+                "bufferedPositionMs" to
+                    ((track?.clipStartMs ?: 0) + relativeBufferedPositionMs),
+                "speed" to speed.toDouble(),
+                "hasNext" to hasNext,
+                "hasPrevious" to hasPrevious,
+                "queueIndex" to queueIndex,
+                "queueLength" to queue.size,
                 "trackId" to track?.id,
                 "track" to track?.toMap(),
             ),
@@ -789,6 +889,7 @@ internal object AudioEngine {
 
     private fun notifyState() {
         stateListener?.invoke()
+        persistSession(force = true)
     }
 
     private fun startTicker() {
@@ -830,4 +931,6 @@ internal object AudioEngine {
     private const val SEEK_TOLERANCE_MS = 1_500
     private const val PREPARE_TIMEOUT_MS = 45_000L
     private const val RETRY_DELAY_MS = 800L
+    private const val PERSIST_INTERVAL_MS = 5_000L
+    private const val SEEK_STEP_MS = 10_000
 }

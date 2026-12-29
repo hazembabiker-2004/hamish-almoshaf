@@ -72,84 +72,155 @@ abstract final class AppFonts {
 /// الوضعان يبنيان من قالب واحد ([_build]) بلوحتين مختلفتين حتى
 /// لا يختلف مقاس أو شكل بينهما، وكل ويدجت يقرأ الثيم أو
 /// [HamishPalette] ينقلب فوراً مع اختيار المستخدم.
+///
+/// لون التطبيق ([AppColors.choice] من ألوان مشاركة الآية)
+/// يبدل لوحة الوضعين معاً: «ورق المصحف» بقيم النموذج المعتمد
+/// حرفياً، والبقية بلوحاتها المشتقة من بطاقة المشاركة، فلا
+/// يحتاج جذر التطبيق أي ربط إضافي غير إعادة بنائه عند إعلام
+/// متحكم المظهر.
 abstract final class AppTheme {
-  /// الثيم الفاتح: قيم النموذج المعتمد نفسها بلا تغيير.
-  static ThemeData get light => _build(
-        palette: HamishPalette.light,
-        scheme: ColorScheme.light(
-          primary: AppColors.mosque,
-          onPrimary: AppColors.paper,
-          primaryContainer: AppColors.mist,
-          onPrimaryContainer: AppColors.mosqueDark,
-          secondary: AppColors.goldDark,
-          onSecondary: AppColors.paper,
-          secondaryContainer: AppColors.paperWarm,
-          onSecondaryContainer: AppColors.ink,
-          tertiary: AppColors.clay,
-          onTertiary: AppColors.paper,
-          tertiaryContainer: AppColors.mist,
-          onTertiaryContainer: AppColors.clay,
-          surface: AppColors.paper,
-          onSurface: AppColors.ink,
-          onSurfaceVariant: AppColors.goldDark,
-          surfaceDim: AppColors.paperWarm,
-          surfaceBright: AppColors.paper,
-          surfaceContainerLowest: AppColors.paper,
-          surfaceContainerLow: AppColors.paperWarm,
-          surfaceContainer: AppColors.paperWarm,
-          surfaceContainerHigh: AppColors.mist,
-          surfaceContainerHighest: AppColors.mist,
-          outline: AppColors.gold,
-          outlineVariant: AppColors.gold,
-          inverseSurface: AppColors.mosqueDark,
-          onInverseSurface: AppColors.paper,
-          inversePrimary: AppColors.mist,
-          error: AppColors.clay,
-          onError: AppColors.paper,
-          errorContainer: AppColors.mist,
-          onErrorContainer: AppColors.clay,
-        ),
+  /// الثيم الفاتح بلون التطبيق المختار؛ «ورق المصحف» هو قيم
+  /// النموذج المعتمد نفسها بلا تغيير.
+  static ThemeData get light {
+    final AppColorChoice choice = AppColors.choice;
+    if (choice != AppColorChoice.paper) {
+      final HamishPalette palette =
+          HamishPalette.forChoice(choice, night: false);
+      return _build(
+        palette: palette,
+        scheme: _schemeFromPalette(palette, Brightness.light),
       );
+    }
+    return _build(
+      palette: HamishPalette.light,
+      scheme: ColorScheme.light(
+        primary: HamishPalette.light.primary,
+        onPrimary: HamishPalette.light.card,
+        primaryContainer: HamishPalette.light.mist,
+        onPrimaryContainer: HamishPalette.light.heading,
+        secondary: HamishPalette.light.goldText,
+        onSecondary: HamishPalette.light.card,
+        secondaryContainer: HamishPalette.light.scaffold,
+        onSecondaryContainer: HamishPalette.light.ink,
+        tertiary: HamishPalette.light.clay,
+        onTertiary: HamishPalette.light.card,
+        tertiaryContainer: HamishPalette.light.mist,
+        onTertiaryContainer: HamishPalette.light.clay,
+        surface: HamishPalette.light.card,
+        onSurface: HamishPalette.light.ink,
+        onSurfaceVariant: HamishPalette.light.goldText,
+        surfaceDim: HamishPalette.light.scaffold,
+        surfaceBright: HamishPalette.light.card,
+        surfaceContainerLowest: HamishPalette.light.card,
+        surfaceContainerLow: HamishPalette.light.scaffold,
+        surfaceContainer: HamishPalette.light.scaffold,
+        surfaceContainerHigh: HamishPalette.light.mist,
+        surfaceContainerHighest: HamishPalette.light.mist,
+        outline: HamishPalette.light.gold,
+        outlineVariant: HamishPalette.light.gold,
+        inverseSurface: HamishPalette.light.heading,
+        onInverseSurface: HamishPalette.light.card,
+        inversePrimary: HamishPalette.light.mist,
+        error: HamishPalette.light.clay,
+        onError: HamishPalette.light.card,
+        errorContainer: HamishPalette.light.mist,
+        onErrorContainer: HamishPalette.light.clay,
+      ),
+    );
+  }
 
   /// الثيم الليلي الكامل: أخضر مسجد عميق وورق ليلي وذهب مقروء
   /// بتباين عالٍ (النص الأساسي 13.9:1، الذهب 10.1:1، الأخضر
   /// المضيء 9.2:1 على الورق الليلي؛ موثق في الاختبارات).
-  static ThemeData get dark => _build(
-        palette: HamishPalette.dark,
-        scheme: ColorScheme.dark(
-          primary: AppColors.nightMosque,
-          onPrimary: const Color(0xFF062015),
-          primaryContainer: const Color(0xFF1B4330),
-          onPrimaryContainer: AppColors.nightInk,
-          secondary: AppColors.nightGold,
-          onSecondary: const Color(0xFF2A1E05),
-          secondaryContainer: const Color(0xFF3A2E12),
-          onSecondaryContainer: AppColors.nightGold,
-          tertiary: AppColors.nightClay,
-          onTertiary: const Color(0xFF33160A),
-          tertiaryContainer: const Color(0xFF4A2413),
-          onTertiaryContainer: const Color(0xFFF3C4A8),
-          surface: AppColors.nightPaper,
-          onSurface: AppColors.nightInk,
-          onSurfaceVariant: AppColors.nightInkMuted,
-          surfaceDim: AppColors.nightScaffold,
-          surfaceBright: AppColors.nightHighest,
-          surfaceContainerLowest: const Color(0xFF05120C),
-          surfaceContainerLow: AppColors.nightPaper,
-          surfaceContainer: AppColors.nightCard,
-          surfaceContainerHigh: AppColors.nightHigh,
-          surfaceContainerHighest: AppColors.nightHighest,
-          outline: AppColors.nightGoldBorder,
-          outlineVariant: AppColors.nightOutlineVariant,
-          inverseSurface: AppColors.nightInk,
-          onInverseSurface: const Color(0xFF14231A),
-          inversePrimary: AppColors.mosque,
-          error: const Color(0xFFF2B8A0),
-          onError: const Color(0xFF3A1408),
-          errorContainer: const Color(0xFF5A2413),
-          onErrorContainer: const Color(0xFFF6D3C2),
-        ),
+  static ThemeData get dark {
+    final AppColorChoice choice = AppColors.choice;
+    if (choice != AppColorChoice.paper) {
+      final HamishPalette palette =
+          HamishPalette.forChoice(choice, night: true);
+      return _build(
+        palette: palette,
+        scheme: _schemeFromPalette(palette, Brightness.dark),
       );
+    }
+    return _build(
+      palette: HamishPalette.dark,
+      scheme: ColorScheme.dark(
+        primary: AppColors.nightMosque,
+        onPrimary: const Color(0xFF062015),
+        primaryContainer: const Color(0xFF1B4330),
+        onPrimaryContainer: AppColors.nightInk,
+        secondary: AppColors.nightGold,
+        onSecondary: const Color(0xFF2A1E05),
+        secondaryContainer: const Color(0xFF3A2E12),
+        onSecondaryContainer: AppColors.nightGold,
+        tertiary: AppColors.nightClay,
+        onTertiary: const Color(0xFF33160A),
+        tertiaryContainer: const Color(0xFF4A2413),
+        onTertiaryContainer: const Color(0xFFF3C4A8),
+        surface: AppColors.nightPaper,
+        onSurface: AppColors.nightInk,
+        onSurfaceVariant: AppColors.nightInkMuted,
+        surfaceDim: AppColors.nightScaffold,
+        surfaceBright: AppColors.nightHighest,
+        surfaceContainerLowest: const Color(0xFF05120C),
+        surfaceContainerLow: AppColors.nightPaper,
+        surfaceContainer: AppColors.nightCard,
+        surfaceContainerHigh: AppColors.nightHigh,
+        surfaceContainerHighest: AppColors.nightHighest,
+        outline: AppColors.nightGoldBorder,
+        outlineVariant: AppColors.nightOutlineVariant,
+        inverseSurface: AppColors.nightInk,
+        onInverseSurface: const Color(0xFF14231A),
+        inversePrimary: AppColors.mosque,
+        error: const Color(0xFFF2B8A0),
+        onError: const Color(0xFF3A1408),
+        errorContainer: const Color(0xFF5A2413),
+        onErrorContainer: const Color(0xFFF6D3C2),
+      ),
+    );
+  }
+
+  /// مخطط Material مشتق من لوحة لون مختار غير «ورق المصحف»:
+  /// كل دور من اللوحة نفسها حتى لا يتسرب لون من هوية أخرى.
+  static ColorScheme _schemeFromPalette(
+    HamishPalette palette,
+    Brightness brightness,
+  ) {
+    return ColorScheme(
+      brightness: brightness,
+      primary: palette.primary,
+      onPrimary: palette.card,
+      primaryContainer: palette.mist,
+      onPrimaryContainer: palette.heading,
+      secondary: palette.goldText,
+      onSecondary: palette.card,
+      secondaryContainer: palette.mist,
+      onSecondaryContainer: palette.ink,
+      tertiary: palette.clay,
+      onTertiary: palette.card,
+      tertiaryContainer: palette.mist,
+      onTertiaryContainer: palette.clay,
+      surface: palette.card,
+      onSurface: palette.ink,
+      onSurfaceVariant: palette.inkMuted,
+      surfaceDim: palette.scaffold,
+      surfaceBright: palette.card,
+      surfaceContainerLowest: palette.scaffold,
+      surfaceContainerLow: palette.scaffold,
+      surfaceContainer: palette.card,
+      surfaceContainerHigh: palette.mist,
+      surfaceContainerHighest: palette.mist,
+      outline: palette.gold,
+      outlineVariant: palette.divider,
+      inverseSurface: palette.snackBar,
+      onInverseSurface: palette.onSnackBar,
+      inversePrimary: palette.mist,
+      error: palette.clay,
+      onError: palette.card,
+      errorContainer: palette.mist,
+      onErrorContainer: palette.clay,
+    );
+  }
 
   static ThemeData _build({
     required HamishPalette palette,
@@ -433,7 +504,9 @@ abstract final class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: night ? AppColors.nightPaper : palette.scaffold,
+        backgroundColor: night && AppColors.choice == AppColorChoice.paper
+            ? AppColors.nightPaper
+            : palette.scaffold,
         surfaceTintColor: Colors.transparent,
         indicatorColor: palette.mist,
         elevation: 0,

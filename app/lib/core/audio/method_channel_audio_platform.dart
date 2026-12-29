@@ -89,7 +89,10 @@ Map<String, Object?> _trackToMap(AudioTrack track) {
     'uri': track.uri,
     'title': track.title,
     'reciterName': track.reciterName,
+    'reciterId': track.reciterId,
+    'reciterPhotoAsset': track.reciterPhotoAsset,
     'surahNumber': track.surahNumber,
+    'surahName': track.surahName,
     'ayahNumber': track.ayahNumber,
     'headers': track.headers,
     'clipStartMs': track.clipStart?.inMilliseconds,
@@ -117,8 +120,13 @@ AudioTrack? _trackFromMap(Object? raw) {
     kind: _kindFromName(_asString(map['kind'])),
     reciterName:
         map['reciterName'] is String ? map['reciterName']! as String : null,
+    reciterId: map['reciterId'] is String ? map['reciterId']! as String : null,
+    reciterPhotoAsset: map['reciterPhotoAsset'] is String
+        ? map['reciterPhotoAsset']! as String
+        : null,
     surahNumber:
         map['surahNumber'] is num ? (map['surahNumber']! as num).toInt() : null,
+    surahName: map['surahName'] is String ? map['surahName']! as String : null,
     ayahNumber:
         map['ayahNumber'] is num ? (map['ayahNumber']! as num).toInt() : null,
     headers: headersRaw is Map<Object?, Object?>
@@ -177,7 +185,16 @@ final class MethodChannelAudioEnginePlatform
 
   @override
   Stream<EngineEvent> get events {
-    return _eventsChannel.receiveBroadcastStream().map(_eventFromPlatform);
+    // غياب القناة الأصلية (اختبار أو بناء بلا محرك) ليس خطأ
+    // يعرض للمستخدم؛ التيار يصمت والتشغيل يعلن تعذره عند الطلب.
+    return _eventsChannel
+        .receiveBroadcastStream()
+        .map(_eventFromPlatform)
+        .handleError((Object error, StackTrace stackTrace) {
+      if (error is! MissingPluginException) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    });
   }
 
   EngineEvent _eventFromPlatform(Object? raw) {
@@ -207,6 +224,13 @@ final class MethodChannelAudioEnginePlatform
               ? null
               : _asString(map['trackId']),
           track: _trackFromMap(map['track']),
+          speed: map['speed'] is num ? (map['speed']! as num).toDouble() : 1,
+          hasNext: map['hasNext'] == true,
+          hasPrevious: map['hasPrevious'] == true,
+          queueIndex: map['queueIndex'] is num ? _asInt(map['queueIndex']) : -1,
+          queueLength: _asInt(map['queueLength']),
+          bufferedPosition:
+              Duration(milliseconds: _asInt(map['bufferedPositionMs'])),
         ),
     };
   }
@@ -327,7 +351,14 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
 
   @override
   Stream<DownloadProgress> get progress {
-    return _eventsChannel.receiveBroadcastStream().map(_progressFromPlatform);
+    return _eventsChannel
+        .receiveBroadcastStream()
+        .map(_progressFromPlatform)
+        .handleError((Object error, StackTrace stackTrace) {
+      if (error is! MissingPluginException) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    });
   }
 
   DownloadProgress _progressFromPlatform(Object? raw) {

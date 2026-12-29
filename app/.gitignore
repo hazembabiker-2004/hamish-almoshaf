@@ -5,6 +5,7 @@
 !.env.example
 key.properties
 **/key.properties
+!**/key.properties.example
 *.keystore
 *.jks
 *.p12

@@ -30,6 +30,8 @@ class AudioTrackRequest {
     this.downloadBlockReason,
     this.needsReferer = false,
     this.ayahTeacher,
+    this.photoAsset,
+    this.portraitSeed = 0,
   });
 
   /// طلب سورة لقارئ من الكتالوج، برابطه وحقوقه كما وثّقت.
@@ -43,6 +45,8 @@ class AudioTrackRequest {
       downloadAllowed: reciter.downloadAllowed,
       downloadBlockReason: reciter.downloadAllowed ? null : reciter.rightsNote,
       needsReferer: reciter.needsReferer,
+      photoAsset: reciter.photoAsset,
+      portraitSeed: reciter.portraitSeed,
     );
   }
 
@@ -79,6 +83,8 @@ class AudioTrackRequest {
       downloadAllowed: false,
       downloadBlockReason: AyahMirrorAttribution.ayahDownloadBlockReason,
       ayahTeacher: ayahTeacher,
+      photoAsset: teacher.photoAsset,
+      portraitSeed: teacher.portraitSeed,
     );
   }
 
@@ -111,6 +117,16 @@ class AudioTrackRequest {
   /// شيخ آية بآية صاحب الطلب إن كان طلب آية حية، به تجلب
   /// البوابة توقيتاته وتبني مقطع الآية؛ `null` لطلب سورة.
   final AyahTeacher? ayahTeacher;
+
+  /// صورة القارئ الحقيقية المرخصة المحلية إن وجدت، تعرض في
+  /// شريط المشغل ولوحه وتسلم للأصلي عملاً فنياً لإشعار
+  /// التحكم وشاشة القفل والودجت؛ `null` يعني البورتريه
+  /// المرسوم داخل التطبيق وأيقونة التطبيق خارجه، فلا صورة
+  /// مولدة تقدم على أنها الشيخ.
+  final String? photoAsset;
+
+  /// بذرة البورتريه المرسوم عند غياب الصورة المرخصة.
+  final int portraitSeed;
 
   /// مفتاح ثابت يميز هذا الطلب في حالة المشغل وحالات التنزيل.
   String get key => ayahNumber == null
@@ -159,13 +175,23 @@ class AudioPlaybackState {
     this.request,
     this.message,
     this.completed = false,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+    this.speed = 1,
+    this.hasNext = false,
+    this.hasPrevious = false,
   });
 
   const AudioPlaybackState.idle()
       : status = AudioPlaybackStatus.idle,
         request = null,
         message = null,
-        completed = false;
+        completed = false,
+        position = Duration.zero,
+        duration = Duration.zero,
+        speed = 1,
+        hasNext = false,
+        hasPrevious = false;
 
   final AudioPlaybackStatus status;
 
@@ -178,6 +204,30 @@ class AudioPlaybackState {
   /// انتهى المقطع فعلاً ووصل المشغل لنهايته؛ به يقود لوح
   /// تعلّم التلاوة تكرار الآية، لا بمؤقت كلمات تقديري.
   final bool completed;
+
+  /// موضع التشغيل داخل المقطع الحالي: داخل الآية وحدها
+  /// لمقطع آية حي، وداخل ملف السورة لتشغيل سورة كاملة.
+  /// به تتابع الواجهة الكلمة والآية ويتحرك شريط التقدم.
+  final Duration position;
+
+  /// مدة المقطع الحالي، وصفر حتى تعرف من المشغل.
+  final Duration duration;
+
+  /// سرعة التشغيل الحالية.
+  final double speed;
+
+  /// هل يعرف المشغل مقطعاً تالياً أو سابقاً لزرّي التحكم؟
+  final bool hasNext;
+  final bool hasPrevious;
+
+  /// كسر التقدم 0..1، وصفر إن لم تعرف المدة بعد.
+  double get progress {
+    if (duration <= Duration.zero) {
+      return 0;
+    }
+    final double value = position.inMilliseconds / duration.inMilliseconds;
+    return value.clamp(0, 1).toDouble();
+  }
 
   bool get isPlaying => status == AudioPlaybackStatus.playing;
   bool get isPaused => status == AudioPlaybackStatus.paused;
@@ -386,6 +436,21 @@ abstract interface class ReciterAudioGateway {
   /// تعلّم التلاوة وتبقى للمقاطع التالية حتى تغيّر.
   Future<void> setSpeed(double speed);
 
+  /// نقل موضع التشغيل داخل المقطع الحالي (الآية أو السورة).
+  Future<void> seek(Duration position);
+
+  /// المقطع التالي المعروف عند المشغل: سورة تالية لقارئ،
+  /// ولا تالي لآية درس حتى لا يقطع الترديد.
+  Future<void> next();
+
+  /// المقطع السابق: آية سابقة في الدرس أو سورة سابقة.
+  Future<void> previous();
+
+  /// توقيتات آية بآية لشيخ من الثلاثة متحققاً منها، لمتابعة
+  /// الآية الجارية داخل سورة كاملة؛ `null` إن تعذر جلبها
+  /// فلا متابعة مدّعاة بلا توقيتات.
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher);
+
   /// تنزيل سورة الطلب إلى تخزين الهاتف العام إن سمحت حقوقها.
   /// طلب الآية الحية يعطّل بصدق وسببه في حالة التنزيل.
   Future<void> download(AudioTrackRequest request);
@@ -417,9 +482,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
   })  : _injectedPlayer = player,
         _injectedDownloads = downloads,
         _timings = timings ?? AyahTimingsRepository() {
-    if (player != null) {
-      _listenToPlayer(player);
-    }
+    // استماع دائم للمشغل الواحد من الإنشاء: شريط المشغل في
+    // كل الشاشات والمصحف يريان ما بدأ من أي باب أو من
+    // إشعار التحكم، لا ما بدأ من هذه البوابة وحدها.
+    _listenToPlayer(_player);
   }
 
   final AudioPlayerService? _injectedPlayer;
@@ -460,10 +526,12 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       }
       return;
     }
-    final AudioTrackRequest? request = _requestsByKey[track.id];
+    final AudioTrackRequest? request =
+        _requestsByKey[track.id] ?? _requestFromTrack(track);
     if (request == null) {
       return;
     }
+    _requestsByKey[track.id] = request;
     _playback.value = AudioPlaybackState(
       status: switch (snapshot.status) {
         PlaybackStatus.loading => AudioPlaybackStatus.loading,
@@ -478,7 +546,46 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       request: request,
       message: snapshot.errorMessage,
       completed: snapshot.status == PlaybackStatus.completed,
+      position: snapshot.position,
+      duration: snapshot.duration,
+      speed: snapshot.speed,
+      hasNext: snapshot.hasNext,
+      hasPrevious: snapshot.hasPrevious,
     );
+  }
+
+  /// طلب مقطع بدأ من بوابة أخرى أو من إشعار التحكم: يبنى
+  /// من مفتاح المقطع وبياناته وكتالوج القراء، فتظهر صورته
+  /// وسورته وآيته في كل الشاشات ولو لم تبدأه هذه البوابة.
+  AudioTrackRequest? _requestFromTrack(AudioTrack track) {
+    final List<String> parts = track.id.split(':');
+    if (parts.length < 2) {
+      return null;
+    }
+    final int? surah = int.tryParse(parts[1]);
+    final int? ayah = parts.length > 2 ? int.tryParse(parts[2]) : null;
+    if (surah == null || surah < 1 || surah > 114) {
+      return null;
+    }
+    final Reciter? reciter = reciterById(parts[0]);
+    if (reciter == null) {
+      return AudioTrackRequest(
+        reciterId: parts[0],
+        reciterName: track.reciterName ?? 'تلاوة',
+        surahNumber: surah,
+        surahName: kSurahNames[surah - 1],
+        ayahNumber: ayah,
+        audioUrl: track.uri,
+      );
+    }
+    if (ayah != null && reciter.ayahTeacher != null) {
+      try {
+        return AudioTrackRequest.forTeacherAyah(reciter, surah, ayah);
+      } on ArgumentError {
+        return null;
+      }
+    }
+    return AudioTrackRequest.forReciter(reciter, surah);
   }
 
   void _setDownload(String key, AudioDownloadState state) {
@@ -496,6 +603,9 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       reciterName: request.reciterName,
       surahNumber: request.surahNumber,
       ayahNumber: request.ayahNumber,
+      reciterId: request.reciterId,
+      reciterPhotoAsset: request.photoAsset,
+      surahName: request.surahName,
       headers: request.needsReferer
           ? const <String, String>{
               'Referer': 'https://audio.islamweb.net/',
@@ -516,6 +626,9 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       ayahNumber: request.ayahNumber,
       clipStart: segment.start,
       clipEnd: segment.end,
+      reciterId: request.reciterId,
+      reciterPhotoAsset: request.photoAsset,
+      surahName: request.surahName,
     );
   }
 
@@ -537,7 +650,11 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
             id: request.key,
             title: request.trackTitle,
             reciterName: request.reciterName,
+            reciterId: request.reciterId,
+            reciterPhotoAsset: request.photoAsset,
             surahNumber: request.surahNumber,
+            surahName: request.surahName,
+            ayahNumber: request.ayahNumber,
           );
         }
       } on Object {
@@ -737,6 +854,42 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       await _player.setSpeed(speed);
     } on Object catch (error) {
       _reportError(error);
+    }
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    try {
+      await _player.seek(position);
+    } on Object catch (error) {
+      _reportError(error);
+    }
+  }
+
+  @override
+  Future<void> next() async {
+    try {
+      await _player.next();
+    } on Object catch (error) {
+      _reportError(error);
+    }
+  }
+
+  @override
+  Future<void> previous() async {
+    try {
+      await _player.previous();
+    } on Object catch (error) {
+      _reportError(error);
+    }
+  }
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async {
+    try {
+      return await _timings.load(teacher);
+    } on Object {
+      return null;
     }
   }
 

@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ورد وحضور: مقاسات معتمدة ٢×٢ و٤×٢ و٤×٤ قابلة للتحجيم أفقياً وعمودياً.
-     الافتراضي عند الإضافة ٤×٢ (targetCell). تحديث دوري ٣٠ دقيقة وهو
-     الحد الأدنى الذي يسمح به أندرويد؛ لا عدّ ثوانٍ حيّ ولا شاشة قفل
-     (widgetCategory=home_screen فقط). المقاسات تقريبية بحسب المشغّل. -->
+<!-- كل الأحجام التي يسمح بها المشغّل، بلا حد أقصى مثبت؛ الإعداد عند الإضافة يختار الأسلوب واللون. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="app.hamishalmushaf.quran.widgets.HamishWidgetConfigureActivity"
     android:description="@string/widget_wird_description"
     android:initialLayout="@layout/widget_wird_medium"
-    android:maxResizeHeight="250dp"
-    android:maxResizeWidth="250dp"
-    android:minHeight="110dp"
-    android:minResizeHeight="110dp"
-    android:minResizeWidth="110dp"
-    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minWidth="40dp"
     android:previewLayout="@layout/widget_wird_medium"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

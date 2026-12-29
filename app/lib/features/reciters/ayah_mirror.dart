@@ -389,7 +389,7 @@ class AyahSegment {
 /// موجودة بصيغتها. أي خلل يرمي [FormatException] فلا يبث مقطع
 /// من توقيتات ناقصة أو لشيخ آخر أو لعنصر آخر.
 class AyahTimings {
-  AyahTimings._(this.teacher, this._segments);
+  AyahTimings._(this.teacher, this._segments, this._bySurah);
 
   /// يحلل نص JSON توقيتات [teacher] ويتحقق منه كاملاً.
   factory AyahTimings.parse(AyahTeacher teacher, String jsonText) {
@@ -428,6 +428,7 @@ class AyahTimings {
       throw const FormatException('سور التوقيتات ليست 114');
     }
     final Map<String, AyahSegment> segments = <String, AyahSegment>{};
+    final Map<int, List<AyahSegment>> bySurah = <int, List<AyahSegment>>{};
     int ayahCount = 0;
     int basmalaCount = 0;
     for (int surah = 1; surah <= 114; surah++) {
@@ -474,7 +475,7 @@ class AyahTimings {
           throw FormatException('توقيت $surah:$ayah يرجع للخلف');
         }
         previousEnd = end;
-        segments['$surah:$ayah'] = AyahSegment(
+        final AyahSegment segment = AyahSegment(
           teacher: teacher,
           surahNumber: surah,
           ayahNumber: ayah,
@@ -482,6 +483,8 @@ class AyahTimings {
           start: start,
           end: end,
         );
+        segments['$surah:$ayah'] = segment;
+        (bySurah[surah] ??= <AyahSegment>[]).add(segment);
       }
 
       if (basmala != null) {
@@ -503,13 +506,14 @@ class AyahTimings {
         'والمطلوب 6236 و112',
       );
     }
-    return AyahTimings._(teacher, segments);
+    return AyahTimings._(teacher, segments, bySurah);
   }
 
   /// الشيخ صاحب التوقيتات.
   final AyahTeacher teacher;
 
   final Map<String, AyahSegment> _segments;
+  final Map<int, List<AyahSegment>> _bySurah;
 
   /// عدد السور المتحقق منها: 114 دائماً بعد نجاح التحليل.
   int get surahCount => 114;
@@ -530,6 +534,43 @@ class AyahTimings {
       throw StateError('لا مقطع $surahNumber:$ayahNumber في التوقيتات');
     }
     return found;
+  }
+
+  /// الآية الجارية عند [position] داخل ملف سورة كاملة يبثّ
+  /// كله (لا مقطع آية): آخر مقطع بدأ قبل الموضع أو عنده،
+  /// والبسملة برقم 0 قبل الآية الأولى حيث توجد. قبل أول
+  /// مقطع يعيد أول مقطع، وبعد آخر آية يعيدها هي، فتتابع
+  /// الواجهة آية حقيقية دائماً ما دام الصوت من ملف الشيخ.
+  /// يرمي [ArgumentError] لسورة غير موجودة.
+  AyahSegment ayahAt(int surahNumber, Duration position) {
+    if (surahNumber < 1 || surahNumber > 114) {
+      throw ArgumentError.value(
+        surahNumber,
+        'surahNumber',
+        'رقم السورة بين 1 و114',
+      );
+    }
+    final List<AyahSegment> segments = _bySurah[surahNumber]!;
+    AyahSegment current = segments.first;
+    for (final AyahSegment segment in segments) {
+      if (position < segment.start) {
+        break;
+      }
+      current = segment;
+    }
+    return current;
+  }
+
+  /// كل مقاطع سورة بترتيبها، البسملة أولاً حيث توجد.
+  List<AyahSegment> segmentsOf(int surahNumber) {
+    if (surahNumber < 1 || surahNumber > 114) {
+      throw ArgumentError.value(
+        surahNumber,
+        'surahNumber',
+        'رقم السورة بين 1 و114',
+      );
+    }
+    return List<AyahSegment>.unmodifiable(_bySurah[surahNumber]!);
   }
 }
 

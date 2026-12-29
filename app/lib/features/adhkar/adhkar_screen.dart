@@ -9,10 +9,12 @@ import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_counter.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// شاشة الأذكار مربوطة بالمستودع الحقيقي: بطل ذكر الوقت، شرائح
-/// الفئات الست، بطاقات أذكار حقيقية بتكرارها ومصدرها ودرجتها مكتوبة
-/// وعدّاد لكل ذكر، وسبحة كاملة بعدّاد يعمل وأهداف وتصفير آمن.
-/// التصميم المعتمد كما هو، والبيانات من أصل محلي على الهاتف.
+/// شاشة الأذكار على بنية أنصت بهوية هامش المصحف: ذكر الوقت بطلاً
+/// أول ما يرى، شرائح فئات بعدّ أذكارها، ملخص تقدم الفئة وزر
+/// للذكر التالي غير المتم، بطاقات بعدّاد وشريط تقدم ومصدر ودرجة
+/// مكتوبين، وسبحة كاملة بعدّاد يعمل وأهداف وتصفير آمن. البيانات
+/// حقيقية من أصل محلي على الهاتف، والعدّ محفوظ في الجلسة متزامناً
+/// بين البطاقة والسبحة.
 class AdhkarScreen extends StatefulWidget {
   const AdhkarScreen({super.key, this.repository, this.onOpenNamesDuas});
 
@@ -186,6 +188,103 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     setState(() => _cardCounts[current.id] = count);
   }
 
+  /// ملخص تقدم الفئة المعروضة وزر الذكر التالي غير المتم،
+  /// فيعرف المستخدم أين وصل دون عدّ البطاقات بنفسه.
+  Widget _categoryProgress(List<Dhikr> items, Dhikr? tasbihDhikr) {
+    final int doneItems = items.where((Dhikr item) {
+      final int target = item.repeat < 1 ? 1 : item.repeat;
+      return (_cardCounts[item.id] ?? 0) >= target;
+    }).length;
+    final double progress = items.isEmpty ? 0 : doneItems / items.length;
+    Dhikr? next;
+    for (final Dhikr item in items) {
+      final int target = item.repeat < 1 ? 1 : item.repeat;
+      if ((_cardCounts[item.id] ?? 0) < target) {
+        next = item;
+        break;
+      }
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.paperWarm,
+        border: Border.all(color: AppColors.gold),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                'تقدم ${adhkarCategoryLabel(_category)}',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+              Text(
+                'أتممت $doneItems من ${items.length}',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.goldDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            label: 'أتممت $doneItems من ${items.length} في هذه الفئة',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 12,
+                backgroundColor: AppColors.mist,
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.mosque),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: FilledButton.icon(
+              onPressed: next == null ? null : () => _sendToTasbih(next!),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.mosque,
+                foregroundColor: AppColors.paper,
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: HamishIconView(
+                icon: next == null ? HamishIcon.check : HamishIcon.tasbih,
+                size: 24,
+                color: AppColors.paper,
+              ),
+              label: Text(
+                next == null
+                    ? 'أتممت أذكار هذه الفئة، تقبّل الله'
+                    : 'الذكر التالي في السبحة',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading || _failed) {
@@ -254,13 +353,15 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           children: [
             for (final category in kAdhkarCategoryOrder)
               _CategoryChip(
-                label: adhkarCategoryLabel(category),
+                label:
+                    '${adhkarCategoryLabel(category)} · ${_byCategory[category]?.length ?? 0}',
                 selected: _category == category,
                 onTap: () => setState(() => _category = category),
               ),
           ],
         ),
         const SizedBox(height: 16),
+        if (items.isNotEmpty) _categoryProgress(items, tasbihDhikr),
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -844,6 +945,18 @@ class _DhikrCard extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: AppColors.goldDark,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (count / target).clamp(0.0, 1.0),
+              minHeight: 10,
+              backgroundColor: AppColors.mist,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                done ? AppColors.goldDark : AppColors.mosque,
+              ),
             ),
           ),
           const SizedBox(height: 12),

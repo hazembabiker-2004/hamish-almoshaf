@@ -1,11 +1,15 @@
 /// القراء و«تعلّم التلاوة» بالمشايخ الثلاثة، والإعدادات وحدها.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/app_version.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
+import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
 
 import 'helpers/hamish_harness.dart';
 
@@ -76,6 +80,31 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 200));
       expect(wentBack, isTrue, reason: 'زر الرجوع لم يستدعِ onBack');
+    });
+
+    test('إصدار عن التطبيق موحد مع pubspec حرفياً', () {
+      final String pubspec = File('pubspec.yaml').readAsStringSync();
+      final RegExpMatch? match =
+          RegExp(r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)', multiLine: true)
+              .firstMatch(pubspec);
+      expect(match, isNotNull, reason: 'سطر version غائب من pubspec');
+      expect(match!.group(1), kAppVersion,
+          reason: 'المعروض في عن التطبيق يفترق عن إصدار الحزمة');
+      expect(kAppVersion, '0.2.0');
+      expect(match.group(2), '10');
+    });
+
+    testWidgets('عن التطبيق يعرض الإصدار والمصادر وعن المطور', (tester) async {
+      await pumpScreen(
+        tester,
+        const SingleChildScrollView(child: AboutCard()),
+      );
+      await settleLoading(tester);
+      expect(find.text('الإصدار $kAppVersion'), findsOneWidget);
+      expect(find.text('المصادر والحقوق'), findsWidgets);
+      expect(find.text('عن المطور'), findsOneWidget);
+      expect(find.text('حازم بابكر'), findsOneWidget);
+      expectNoLayoutException(tester, 'عن التطبيق');
     });
 
     testWidgets('لا وضع مبسط ولا إعادة إنترو ولا حالة اتصال', (tester) async {

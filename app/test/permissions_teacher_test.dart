@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/teacher_sheet.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
@@ -70,6 +71,18 @@ final class _FakeAudioGateway implements ReciterAudioGateway {
   Future<void> setSpeed(double speed) async {
     speeds.add(speed);
   }
+
+  @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> next() async {}
+
+  @override
+  Future<void> previous() async {}
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async => null;
 
   @override
   Future<void> download(AudioTrackRequest request) async {}

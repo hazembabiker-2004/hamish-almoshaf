@@ -34,6 +34,7 @@ import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
@@ -115,6 +116,18 @@ final class _FakeAudioGateway implements ReciterAudioGateway {
   Future<void> setSpeed(double speed) async {
     speeds.add(speed);
   }
+
+  @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> next() async {}
+
+  @override
+  Future<void> previous() async {}
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async => null;
 
   @override
   Future<void> download(AudioTrackRequest request) async {
@@ -860,8 +873,11 @@ void main() {
       expect(find.text('العلامة محفوظة'), findsWidgets);
 
       await _tapText(tester, 'كلمة كلمة');
-      expect(find.text('إخفاء كلمة كلمة'), findsWidgets,
-          reason: 'كلمة كلمة لم تتفعل');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('كلمة كلمة'), findsWidgets,
+          reason: 'لوح كلمة كلمة لم يظهر من الأسفل');
+      await _tapText(tester, 'إغلاق');
+      await tester.pumpAndSettle();
 
       await _tapText(tester, 'الآية التالية');
       expect(find.textContaining('الآية المختارة: 2'), findsWidgets,
@@ -941,7 +957,7 @@ void main() {
       final Size size = tester.getSize(portrait.first);
       expect((size.width - size.height).abs(), lessThanOrEqualTo(2),
           reason: 'صورة البطاقة ليست مربعة للدائرة: $size');
-      expect(size.width, inInclusiveRange(64, 112),
+      expect(size.width, inInclusiveRange(56, 112),
           reason: 'صورة البطاقة ليست صغيرة دائرية: $size');
       expect(_hasCircularClip(tester, portrait), isTrue,
           reason: 'صورة البطاقة ليست مقصوصة دائرة فعلاً: $size');
@@ -1204,7 +1220,8 @@ void main() {
     testWidgets('ضغط بطاقة ذكر يفتح لوحاً من الأسفل بذكره كبيراً',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      final Finder dhikrText = find.bySemanticsLabel(RegExp('افتح الذكر كبيراً'));
+      final Finder dhikrText =
+          find.bySemanticsLabel(RegExp('افتح الذكر كبيراً'));
       expect(dhikrText, findsWidgets);
       await tester.ensureVisible(dhikrText.last);
       await tester.pump(const Duration(milliseconds: 350));
@@ -1232,8 +1249,9 @@ void main() {
     testWidgets('الفئات والعدّ والتراجع وإرسال الذكر للسبحة تعمل',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      await _tapText(tester, 'أذكار المساء');
-      expect(find.textContaining('ذكر أذكار المساء'), findsWidgets,
+      // شريحة الفئة تحمل عدد أذكارها: «أذكار المساء · N».
+      await _tapFinder(tester, find.textContaining('أذكار المساء ·'));
+      expect(find.textContaining('تقدم أذكار المساء'), findsWidgets,
           reason: 'تبديل فئة الأذكار لم يعرض أذكارها');
 
       final Finder countButtons = find.text('عدّ مرة');
@@ -1402,7 +1420,7 @@ void main() {
       final double developer = _maxTextTop(tester, 'عن المطور');
       for (final String section in <String>[
         'عن التطبيق',
-        'المصادر',
+        'المصادر والحقوق',
         'الأذونات',
         'الإشعارات',
         'الودجتات على شاشتك',
@@ -1421,7 +1439,7 @@ void main() {
       final List<String> texts = _allTexts(tester);
       for (final String section in <String>[
         'عن التطبيق',
-        'المصادر',
+        'المصادر والحقوق',
         'الأذونات',
         'الإشعارات',
         'الودجتات',

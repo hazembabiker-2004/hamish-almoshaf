@@ -82,8 +82,19 @@ final class _FakePlatform implements NotificationsPlatform {
     );
   }
 
+  final List<int> cancelledIds = <int>[];
+  final List<ScheduledNotificationItem> shownNow =
+      <ScheduledNotificationItem>[];
+
   @override
-  Future<int> cancel(List<int> ids) async => ids.length;
+  Future<int> cancel(List<int> ids) async {
+    cancelledIds.addAll(ids);
+    final int before = scheduledItems.length;
+    scheduledItems.removeWhere(
+      (ScheduledNotificationItem item) => ids.contains(item.id),
+    );
+    return before - scheduledItems.length;
+  }
 
   @override
   Future<int> cancelCategory(NotificationCategory category) async {
@@ -107,7 +118,10 @@ final class _FakePlatform implements NotificationsPlatform {
       List<ScheduledNotificationItem>.unmodifiable(scheduledItems);
 
   @override
-  Future<bool> showNow(ScheduledNotificationItem item) async => granted;
+  Future<bool> showNow(ScheduledNotificationItem item) async {
+    shownNow.add(item);
+    return granted;
+  }
 }
 
 void main() {
@@ -243,6 +257,54 @@ void main() {
       expect(fajr.body, contains('أذكار بعد الصلاة'));
       expect(fajr.subText, contains('٥:٠٠ صباحاً'));
       expect(fajr.section, 'prayer');
+    });
+
+    test('ذكر وآية إضافيان بوقتيهما ومعرفيهما الثابتين', () {
+      final List<ScheduledNotificationItem> plan = NotificationPlanner.plan(
+        settings: const NotificationSettings(
+          dailyDhikrEnabled: true,
+          dailyAyahEnabled: true,
+        ),
+        now: now,
+        dhikrForSlot: (DateTime day, String slot) => (
+          text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+          source: 'رواه مسلم',
+          repeat: 100,
+        ),
+        ayahForDay: (DateTime day) => (
+          text: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
+          surahNameAr: 'الرعد',
+          ayahNo: 28,
+        ),
+        horizonDays: 1,
+      );
+      expect(plan, hasLength(2));
+      final ScheduledNotificationItem ayah = plan.first;
+      expect(ayah.title, 'آية اليوم');
+      expect(ayah.triggerAt, DateTime(2026, 12, 28, 7, 0));
+      expect(ayah.body, contains('تَطْمَئِنُّ الْقُلُوبُ'));
+      final ScheduledNotificationItem dhikr = plan.last;
+      expect(dhikr.title, 'ذكر اليوم');
+      expect(dhikr.triggerAt, DateTime(2026, 12, 28, 10, 0));
+      expect(dhikr.body, contains('سُبْحَانَ اللَّهِ'));
+      expect(dhikr.id, isNot(ayah.id));
+    });
+
+    test('عقد القناة RTL أولاً وباسم التطبيق أول البيانات', () {
+      final ScheduledNotificationItem item = ScheduledNotificationItem(
+        id: 1,
+        category: NotificationCategory.prayer,
+        title: 'حان وقت صلاة الفجر',
+        body: 'دخل وقت صلاة الفجر الساعة ٥:٠٠ صباحاً',
+        triggerAt: now,
+        subText: 'صلاة الفجر · ٥:٠٠ صباحاً · الخرطوم',
+      );
+      final Map<String, Object?> map = item.toChannelMap();
+      expect(map['appName'], 'هامش المصحف');
+      expect(map['rtl'], isTrue);
+      expect(map['title'], startsWith('\u200F'));
+      expect(map['body'], startsWith('\u200F'));
+      expect(map['subText'], startsWith('\u200Fهامش المصحف · '));
     });
 
     test('إعادة التخطيط تولد المعرفات نفسها فتستبدل لا تضاعف', () {
@@ -464,6 +526,45 @@ void main() {
         await service.loadSettings(),
         const NotificationSettings(),
       );
+    });
+
+    test('المزامنة تحذف المجدول القديم الذي خرج من الخطة', () async {
+      await service.applySettings(
+        const NotificationSettings(adhkarEnabled: true, wirdEnabled: true),
+        city: _khartoum,
+      );
+      expect(platform.scheduledItems, isNotEmpty);
+      // بقية مجدولة من إعداد سابق لا مكان لها في الخطة الجديدة.
+      platform.scheduledItems.add(ScheduledNotificationItem(
+        id: 999999,
+        category: NotificationCategory.adhkar,
+        title: 'قديم',
+        body: 'بقية إعداد سابق',
+        triggerAt: DateTime(2026, 12, 29, 20, 0),
+      ));
+      await service.applySettings(
+        const NotificationSettings(adhkarEnabled: true),
+        city: _khartoum,
+      );
+      expect(
+        platform.scheduledItems.every(
+          (ScheduledNotificationItem item) =>
+              item.category == NotificationCategory.adhkar,
+        ),
+        isTrue,
+      );
+      expect(platform.cancelledIds, contains(999999));
+    });
+
+    test('ذكر وآية فورياً بمعرف ثابت يعدل المعروض', () async {
+      platform.granted = true;
+      expect(await service.showDhikrNow(), isTrue);
+      expect(await service.showAyahNow(), isTrue);
+      expect(platform.shownNow, hasLength(2));
+      expect(platform.shownNow.first.title, 'ذكر اليوم');
+      expect(platform.shownNow.first.id, 910001);
+      expect(platform.shownNow.last.title, 'آية اليوم');
+      expect(platform.shownNow.last.id, 910002);
     });
 
     test('غياب إذن الدقة يظهر في الحصيلة ولا يخفى', () async {

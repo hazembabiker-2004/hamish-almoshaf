@@ -4,4 +4,5 @@
 library;
 
 export 'package:hamish_almushaf/core/home_widgets/app_section.dart';
+export 'package:hamish_almushaf/core/home_widgets/home_widget_appearance.dart';
 export 'package:hamish_almushaf/core/home_widgets/home_widget_data_service.dart';

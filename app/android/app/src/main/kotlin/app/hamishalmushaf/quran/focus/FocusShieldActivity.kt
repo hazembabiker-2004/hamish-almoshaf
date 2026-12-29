@@ -121,7 +121,7 @@ internal class FocusShieldActivity : Activity() {
     private fun refresh(): Boolean {
         val session = FocusStore.load(this)
         val now = System.currentTimeMillis()
-        if (session == null || !session.isActiveAt(now)) {
+        if (session == null || !session.isActive(this)) {
             if (session != null) {
                 FocusSessionManager.onTimeExpired(this)
             }
@@ -133,7 +133,7 @@ internal class FocusShieldActivity : Activity() {
             finish()
             return false
         }
-        val remainingSeconds = (session.remainingMillis(now) + 999L) / 1_000L
+        val remainingSeconds = (session.remainingMillis(this) + 999L) / 1_000L
         val hours = remainingSeconds / 3_600L
         val minutes = (remainingSeconds % 3_600L) / 60L
         val seconds = remainingSeconds % 60L
@@ -200,7 +200,8 @@ internal class FocusShieldActivity : Activity() {
         card.addView(spacer(20))
         card.addView(
             text(
-                "المكالمات والمنبهات ومواقيت الصلاة تعمل كالعادة",
+                "لا إيقاف مبكراً حتى ينتهي الوقت. المكالمات والطوارئ " +
+                    "والمنبهات ومواقيت الصلاة تعمل كالعادة",
                 14f, GOLD_DARK, plexBold,
             ),
         )

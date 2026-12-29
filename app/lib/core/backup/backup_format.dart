@@ -740,6 +740,10 @@ abstract final class BackupFormat {
         'morningAdhkarTime',
         'eveningAdhkarTime',
         'wirdTime',
+        'dailyDhikrEnabled',
+        'dailyDhikrTime',
+        'dailyAyahEnabled',
+        'dailyAyahTime',
       },
       'إعدادات الإشعارات',
     );
@@ -755,11 +759,20 @@ abstract final class BackupFormat {
         );
       }
     }
-    if (json.containsKey('ramadanEnabled') && json['ramadanEnabled'] is! bool) {
-      throw const BackupException(
-        'إعداد إشعار في النسخة غير سليم، لم يتغير شيء على هاتفك.',
-        code: 'invalid_notification_flag',
-      );
+    // مفاتيح أضيفت لاحقاً (رمضان وذكر اليوم وآية اليوم):
+    // غيابها في نسخة قديمة مقبول ويرجع لافتراضيها المغلق،
+    // وحضورها بغير bool مرفوض كغيره.
+    for (final String key in const <String>[
+      'ramadanEnabled',
+      'dailyDhikrEnabled',
+      'dailyAyahEnabled',
+    ]) {
+      if (json.containsKey(key) && json[key] is! bool) {
+        throw const BackupException(
+          'إعداد إشعار في النسخة غير سليم، لم يتغير شيء على هاتفك.',
+          code: 'invalid_notification_flag',
+        );
+      }
     }
     _intIn(json['prayerReminderMinutesBefore'], 0, 60, 'تذكير الصلاة');
     if (json.containsKey('iftarMinutesBefore')) {
@@ -771,6 +784,12 @@ abstract final class BackupFormat {
     _dayTimeOf(json['morningAdhkarTime']);
     _dayTimeOf(json['eveningAdhkarTime']);
     _dayTimeOf(json['wirdTime']);
+    if (json.containsKey('dailyDhikrTime')) {
+      _dayTimeOf(json['dailyDhikrTime']);
+    }
+    if (json.containsKey('dailyAyahTime')) {
+      _dayTimeOf(json['dailyAyahTime']);
+    }
     return NotificationSettings.fromJson(json);
   }
 

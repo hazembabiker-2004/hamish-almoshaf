@@ -59,6 +59,9 @@ abstract final class FocusFlow {
       return 'مدة التركيز بين ${FocusStartRequest.minMinutes} '
           'و${FocusStartRequest.maxMinutes} دقيقة';
     }
+    if (!request.commitUntilEnd) {
+      return 'بدء الحجب التزام حتى ينتهي وقته، ولا يوجد إيقاف مبكر';
+    }
     if (FocusNeverBlock.filterBlockable(request.blockedPackages).isEmpty) {
       return 'اختر تطبيقاً واحداً على الأقل يجوز حظره؛ '
           'المكالمات والطوارئ والمنبهات والمواقيت لا تحظر أبداً';
@@ -130,10 +133,14 @@ final class FocusController {
         request.minutes < FocusStartRequest.minMinutes ||
                 request.minutes > FocusStartRequest.maxMinutes
             ? 'INVALID_DURATION'
-            : 'NO_BLOCKED_APPS',
+            : !request.commitUntilEnd
+                ? 'SESSION_LOCKED_UNTIL_END'
+                : 'NO_BLOCKED_APPS',
         problem,
       );
     }
+    // منع الاستبدال أو التقصير حكم الأصلي عند البدء نفسه،
+    // فيرفض SESSION_ALREADY_ACTIVE ولو تجاوز عميل هذا المتحكم.
     final status = await _platform.permissionStatus();
     if (!FocusFlow.canStart(status, skipped: _skipped)) {
       throw const FocusException(
@@ -144,7 +151,19 @@ final class FocusController {
     return _platform.startSession(request);
   }
 
-  Future<FocusSessionStatus> stop() => _platform.stopSession();
+  /// لا إيقاف مبكراً من الواجهة أو من مطور يستعمل هذا المتحكم:
+  /// جلسة سارية ترفض هنا قبل أي منصة، ولا جلسة تعيد الخاملة.
+  Future<FocusSessionStatus> stop() async {
+    final current = await _platform.sessionStatus();
+    if (current.active) {
+      throw const FocusException(
+        'SESSION_LOCKED_UNTIL_END',
+        'الحجب مستمر حتى ينتهي وقته، والمكالمات والطوارئ '
+            'والمنبهات ومواقيت الصلاة تعمل كالعادة',
+      );
+    }
+    return current;
+  }
 
   Future<FocusSessionStatus> status() => _platform.sessionStatus();
 }

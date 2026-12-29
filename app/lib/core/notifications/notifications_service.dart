@@ -204,6 +204,65 @@ final class NotificationsService {
     return _platform.showNow(item);
   }
 
+  /// إشعار ذكر فوري الآن بمحتوى حقيقي من حصن المسلم، بمعرف
+  /// ثابت واحد: إعادته تعدّل المعروض نفسه ولا تكدّس نسخاً.
+  /// false بصدق إن كان إذن الإشعارات مرفوضاً.
+  Future<bool> showDhikrNow() async {
+    final DateTime now = _clock();
+    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
+        await _richContent(now);
+    final ({String text, String source, int repeat})? dhikr =
+        rich.dhikr(now, 'dailyDhikr');
+    return _platform.showNow(ScheduledNotificationItem(
+      id: 910001,
+      category: NotificationCategory.adhkar,
+      title: 'ذكر اليوم',
+      body: dhikr == null
+          ? 'ذكر من حصن المسلم يرافق نهارك'
+          : 'ذكر اليوم\n${dhikr.text}',
+      triggerAt: now,
+      subText: dhikr == null
+          ? 'حصن المسلم'
+          : '${dhikr.source}'
+              '${dhikr.repeat > 1 ? ' · يكرر ${dhikr.repeat} مرات' : ''}',
+      section: 'adhkar',
+      listenSection: 'adhkar',
+      snoozeMinutes: 15,
+    ));
+  }
+
+  /// إشعار آية فوري الآن بآية كاملة من المصحف بسورةها ورقمها،
+  /// بمعرف ثابت واحد يعدّل المعروض عند الإعادة.
+  Future<bool> showAyahNow() async {
+    final DateTime now = _clock();
+    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
+        await _richContent(now);
+    final ({String text, String surahNameAr, int ayahNo})? ayah =
+        rich.ayah(now);
+    return _platform.showNow(ScheduledNotificationItem(
+      id: 910002,
+      category: NotificationCategory.wird,
+      title: 'آية اليوم',
+      body: ayah == null
+          ? 'آية من كتاب الله ترافق صباحك'
+          : '${ayah.text} ﴿سورة ${ayah.surahNameAr}، '
+              'الآية ${ayah.ayahNo}﴾',
+      triggerAt: now,
+      subText: ayah == null
+          ? 'المصحف'
+          : 'سورة ${ayah.surahNameAr} · الآية ${ayah.ayahNo}',
+      section: 'mushaf',
+      listenSection: 'reciters',
+      snoozeMinutes: 15,
+    ));
+  }
+
+  /// حذف إشعار مجدول بمعرفه فوراً؛ يعيد عدد الملغى.
+  Future<int> cancelNotification(int id) => _platform.cancel(<int>[id]);
+
+  /// حذف كل الإشعارات المجدولة فوراً؛ يعيد عدد الملغى.
+  Future<int> cancelAllNotifications() => _platform.cancelAll();
+
   /// محتوى الإشعار الغني الحقيقي: ذكر كامل من حصن المسلم
   /// يتناوب كل يوم، وآية كاملة من المصحف بسورةها ورقمها.
   /// أي تعذر في التحميل يعيد منتقيات فارغة فيستعمل المخطط
@@ -230,7 +289,7 @@ final class NotificationsService {
         for (final Surah surah in surahs) surah.id: surah.nameAr,
       };
       for (int offset = 0;
-          offset < NotificationPlanner.defaultHorizonDays;
+          offset <= NotificationPlanner.defaultHorizonDays;
           offset++) {
         final DateTime day =
             DateTime(now.year, now.month, now.day).add(Duration(days: offset));
@@ -268,6 +327,11 @@ final class NotificationsService {
       dhikr: (DateTime day, String slot) => switch (slot) {
             'morning' => pick(morning, day, 0),
             'evening' => pick(evening, day, 7),
+            'dailyDhikr' => pick(
+                afterPrayer.isEmpty ? morning : afterPrayer,
+                day,
+                13,
+              ),
             _ => pick(
                 afterPrayer,
                 day,
@@ -311,6 +375,20 @@ final class NotificationsService {
       ramadanDayForDay: ramadanDayForDay(manualTrial: ramadanManualTrial),
       cityNameAr: city.nameAr,
     );
+    // مزامنة فورية: كل مجدول قديم لم يعد في الخطة الجديدة
+    // (فئة أغلقت، وقت تغير، أفق تقدم) يحذف الآن، وما بقي
+    // بمعرفه نفسه يستبدل نصه ووقته عند الجدولة فلا تكرار
+    // ولا بقايا من إعداد سابق.
+    final Set<int> planIds = <int>{
+      for (final ScheduledNotificationItem item in plan) item.id,
+    };
+    final List<int> staleIds = <int>[
+      for (final ScheduledNotificationItem old in await _platform.scheduled())
+        if (!planIds.contains(old.id)) old.id,
+    ];
+    if (staleIds.isNotEmpty) {
+      await _platform.cancel(staleIds);
+    }
     final ScheduleResult result = await _platform.schedule(plan);
     return NotificationsApplyResult(
       settings: settings,

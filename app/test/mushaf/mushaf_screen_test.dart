@@ -70,9 +70,10 @@ void main() {
       await tester.pump();
       // البسملة عنوان عرض، وباقي الآية الأولى برقمها.
       expect(find.text(FakeQuranRepository.basmala), findsOneWidget);
+      // في الصفحة وفي بطاقة الآية ومميزاتها أسفلها.
       expect(
         find.textContaining('قُلْ هُوَ ٱللَّهُ أَحَدٌ', findRichText: true),
-        findsOneWidget,
+        findsWidgets,
       );
       expect(find.textContaining('صفحة 604'), findsWidgets);
     });
@@ -197,8 +198,17 @@ void main() {
         SettingsScreen(onBack: () {}, repository: FakeQuranRepository()),
       );
       await tester.pump();
-      await tester.ensureVisible(find.text('المصادر').last);
-      await tester.tap(find.text('المصادر').last);
+      // المصادر داخل «عن التطبيق» آخر الإعدادات: يقفز إليه
+      // الفهرس ثم يمرر إلى مدخل المصادر والحقوق الكامل.
+      await tester.tap(find.text('عن التطبيق والمطور').first);
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.scrollUntilVisible(
+        find.text('المصادر والحقوق والتفاصيل'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('المصادر والحقوق والتفاصيل'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('مشروع Tanzil'), findsWidgets);

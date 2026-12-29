@@ -28,6 +28,42 @@ enum FocusPermission {
   boot,
 }
 
+/// مدد الحجب الجاهزة: الموجودة سابقاً (١٥ و٣٠ و٤٥ وساعة)
+/// مع ٥ دقائق وساعتين ومدد أطول حتى ٨ ساعات. أي مدة صحيحة
+/// بين الحدين تقبل أيضاً، فالقائمة اختصار لا قيد إضافي.
+abstract final class FocusDurations {
+  static const List<int> presetMinutes = <int>[
+    5,
+    15,
+    30,
+    45,
+    60,
+    90,
+    120,
+    180,
+    240,
+    360,
+    480,
+  ];
+
+  /// اسم المدة بالعربية كما يعرض على زر اختيارها.
+  static String labelAr(int minutes) => switch (minutes) {
+        5 => '٥ دقائق',
+        15 => '١٥ دقيقة',
+        30 => '٣٠ دقيقة',
+        45 => '٤٥ دقيقة',
+        60 => 'ساعة',
+        90 => 'ساعة ونصف',
+        120 => 'ساعتان',
+        180 => '٣ ساعات',
+        240 => '٤ ساعات',
+        360 => '٦ ساعات',
+        480 => '٨ ساعات',
+        _ when minutes % 60 == 0 => '${minutes ~/ 60} ساعات',
+        _ => '$minutes دقيقة',
+      };
+}
+
 /// شرح كل إذن كما يعرض قبل طلبه، ومعرّفه في عقد القناة.
 extension FocusPermissionInfo on FocusPermission {
   /// المعرّف الثابت في MethodChannel، يطابق FocusPermissions.kt.
@@ -168,6 +204,8 @@ final class FocusSessionStatus {
     required this.remainingMillis,
     required this.blockedPackages,
     required this.doNotDisturbApplied,
+    this.durationMinutes = 0,
+    this.canStopEarly = false,
   });
 
   factory FocusSessionStatus.fromMap(Map<Object?, Object?> map) {
@@ -181,6 +219,10 @@ final class FocusSessionStatus {
           ? <String>[for (final item in blocked) item.toString()]
           : const <String>[],
       doNotDisturbApplied: map['doNotDisturbApplied'] == true,
+      durationMinutes: (map['durationMinutes'] as num?)?.toInt() ?? 0,
+      // لا يصدق أي مصدر يدعي إمكان الإنهاء المبكر أثناء جلسة
+      // سارية: الالتزام ينتهي بوقته وحده داخل التطبيق.
+      canStopEarly: false,
     );
   }
 
@@ -200,17 +242,30 @@ final class FocusSessionStatus {
   final List<String> blockedPackages;
   final bool doNotDisturbApplied;
 
+  /// مدة الالتزام الأصلية بالدقائق، وصفر إن لم تعرف.
+  final int durationMinutes;
+
+  /// دائماً false أثناء جلسة سارية: لا زر ولا واجهة برمجية
+  /// داخل التطبيق تنهي الحجب قبل وقته، ولا يستبدل بجلسة أقصر.
+  final bool canStopEarly;
+
+  bool get lockedUntilEnd => active && !canStopEarly;
+
   DateTime? get endsAt => endsAtMillis == 0
       ? null
       : DateTime.fromMillisecondsSinceEpoch(endsAtMillis);
 }
 
-/// طلب بدء جلسة، يتحقق منه قبل عبوره إلى الأصلي وبعده أيضاً.
+/// طلب بدء جلسة والتزام لا يوقف مبكراً من داخل التطبيق ولا
+/// من واجهته البرمجية حتى ينتهي وقته. هذا لا يعد بقفل يتجاوز
+/// إعدادات نظام الهاتف نفسها؛ المكالمات والطوارئ والمنبهات
+/// ومواقيت الصلاة خارج الحجب دائماً.
 final class FocusStartRequest {
   const FocusStartRequest({
     required this.minutes,
     required this.blockedPackages,
     this.enableDoNotDisturb = true,
+    this.commitUntilEnd = true,
   });
 
   static const int minMinutes = 5;
@@ -219,6 +274,10 @@ final class FocusStartRequest {
   final int minutes;
   final List<String> blockedPackages;
   final bool enableDoNotDisturb;
+
+  /// ثابت عملياً: البدء التزام حتى النهاية. يرسل للأصلي صراحة
+  /// حتى يرفض أي عميل قديم يطلب جلسة قابلة للإيقاف المبكر.
+  final bool commitUntilEnd;
 }
 
 /// حزم معروفة لا تحظر أبداً، مرآة أولى لحارس الأصلي الذي يبقى

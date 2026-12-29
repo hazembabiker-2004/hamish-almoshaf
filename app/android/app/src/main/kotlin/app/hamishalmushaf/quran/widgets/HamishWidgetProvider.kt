@@ -14,33 +14,31 @@ import android.view.View
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 
-/** مقاسات داوم الثلاثة المعتمدة لكل ودجت، قابلة للتحجيم بينها. */
+/** كثافة المحتوى بحسب المساحة الفعلية، لا مقاس ودجت ثابت. */
 enum class HamishWidgetSize { SMALL, MEDIUM, LARGE }
 
-/** أسطر قصاصة واحدة بمقاس واحد؛ الفارغ يُخفى ولا يُخترع. */
+/** أسطر قصاصة واحدة؛ الفارغ يُخفى ولا يُخترع. */
 data class HamishWidgetLines(
     val primary: String,
     val secondary: String = "",
     val tertiary: String = "",
     val footer: String = "",
+    val actionLabel: String = "",
 )
 
 /**
- * أساس الودجتات السبعة: هوية الهامش الحي (أخضر/ذهبي/عاجي) وRTL في
- * التخطيطات، ونقر يفتح التطبيق بقسم الودجت عبر
- * [HamishWidgetData.EXTRA_SECTION]، وتحديث دوري ثلاثين دقيقة كما
- * في ملفات `widget_*_info.xml` بلا عدّ ثوانٍ حيّ ولا شاشة قفل.
+ * أساس الودجتات السبعة: كل الأحجام التي يسمح بها المشغّل، من
+ * خلية صغيرة إلى مساحة واسعة، بلا حد أقصى مثبت في تعريف
+ * الودجت. Android 12+ يختار كثافة المحتوى من خريطة [SizeF]
+ * واسعة، وقبلها تقرأ خيارات الحجم الفعلية عند كل تحجيم.
  *
- * المقاسات: ٢×٢ و٤×٢ و٤×٤. من Android 12 يختار النظام التخطيط
- * المناسب لحجم الخلية فعلياً عبر خريطة [SizeF]؛ وقبلها يُعرض
- * تخطيط ٤×٢ قابلاً للتحجيم. المقاسات تقريبية بحسب المشغّل.
+ * المظهر لكل ودجت وحده من شاشة إعداده (Liquid زجاجي وغيره
+ * ولون تمييز)، والنقر العام يفتح باب الودجت، أما أفعال الذكر
+ * والتلاوة فتعمل من الودجت نفسه بلا فتح واجهة التطبيق.
  */
 abstract class HamishWidgetProvider : AppWidgetProvider() {
 
-    /** قيمة `hamish_section`: prayer/mushaf/adhkar/reciters/ayah/qibla/ramadan. */
     protected abstract val section: String
-
-    /** رمز طلب PendingIntent فريد لكل ودجت حتى لا تتداخل النقرات. */
     protected abstract val requestCode: Int
 
     protected abstract fun layoutFor(size: HamishWidgetSize): Int
@@ -50,6 +48,21 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         prefs: SharedPreferences,
         size: HamishWidgetSize,
     ): HamishWidgetLines
+
+    /** ربط خاص، كصورة الشيخ وتقدم المشغل وأزرار تحكمه. */
+    protected open fun bindExtra(
+        context: Context,
+        prefs: SharedPreferences,
+        views: RemoteViews,
+        size: HamishWidgetSize,
+        appWidgetId: Int,
+    ) = Unit
+
+    /** فعل الزر الرئيسي؛ الافتراضي فتح باب الودجت. */
+    protected open fun actionPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+    ): PendingIntent = openAppPendingIntent(context)
 
     override fun onUpdate(
         context: Context,
@@ -68,6 +81,11 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         update(context, appWidgetManager, appWidgetId)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        HamishWidgetAppearance.clear(context, appWidgetIds)
+        super.onDeleted(context, appWidgetIds)
+    }
+
     private fun update(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -75,15 +93,55 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
     ) {
         val prefs = HamishWidgetData.prefs(context)
         val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // نقاط كثافة لا مقاسات ملزمة: النظام يختار أقربها
+            // لمساحة الخلية الفعلية مهما كبرت أو صغرت.
             RemoteViews(
                 mapOf(
-                    SizeF(110f, 110f) to remoteViews(context, prefs, HamishWidgetSize.SMALL),
-                    SizeF(250f, 110f) to remoteViews(context, prefs, HamishWidgetSize.MEDIUM),
-                    SizeF(250f, 250f) to remoteViews(context, prefs, HamishWidgetSize.LARGE),
+                    SizeF(40f, 40f) to remoteViews(
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                    ),
+                    SizeF(110f, 40f) to remoteViews(
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                    ),
+                    SizeF(40f, 110f) to remoteViews(
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                    ),
+                    SizeF(110f, 110f) to remoteViews(
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                    ),
+                    SizeF(180f, 110f) to remoteViews(
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                    ),
+                    SizeF(250f, 110f) to remoteViews(
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                    ),
+                    SizeF(110f, 250f) to remoteViews(
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                    ),
+                    SizeF(250f, 180f) to remoteViews(
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                    ),
+                    SizeF(250f, 250f) to remoteViews(
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                    ),
+                    SizeF(360f, 250f) to remoteViews(
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                    ),
+                    SizeF(360f, 360f) to remoteViews(
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                    ),
                 ),
             )
         } else {
-            remoteViews(context, prefs, HamishWidgetSize.MEDIUM)
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+            val size = when {
+                width >= 220 && height >= 170 -> HamishWidgetSize.LARGE
+                width >= 160 || height >= 160 -> HamishWidgetSize.MEDIUM
+                else -> HamishWidgetSize.SMALL
+            }
+            remoteViews(context, prefs, size, appWidgetId)
         }
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
@@ -92,6 +150,7 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         context: Context,
         prefs: SharedPreferences,
         size: HamishWidgetSize,
+        appWidgetId: Int,
     ): RemoteViews {
         val lines = lines(context, prefs, size)
         return RemoteViews(context.packageName, layoutFor(size)).apply {
@@ -103,25 +162,41 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             if (size == HamishWidgetSize.LARGE) {
                 bindOptional(R.id.widget_footer, lines.footer)
             }
-            val openApp = openAppPendingIntent(context)
-            setOnClickPendingIntent(R.id.widget_root, openApp)
-            // زر التلاوة/الورد يفتح قسمه في التطبيق أيضاً؛ لا تشغيل
-            // ولا إتمام صامت من الودجت بلا خدمة أصلية لذلك.
-            setOnClickPendingIntent(R.id.widget_action, openApp)
+            if (lines.actionLabel.isNotBlank()) {
+                setTextViewText(R.id.widget_action, lines.actionLabel)
+                setViewVisibility(R.id.widget_action, View.VISIBLE)
+            }
+            setOnClickPendingIntent(
+                R.id.widget_root,
+                openAppPendingIntent(context),
+            )
+            setOnClickPendingIntent(
+                R.id.widget_action,
+                actionPendingIntent(context, appWidgetId),
+            )
+            HamishWidgetAppearance.apply(
+                this,
+                HamishWidgetAppearance.choice(prefs, appWidgetId),
+            )
+            bindExtra(context, prefs, this, size, appWidgetId)
         }
     }
 
-    private fun RemoteViews.bindOptional(viewId: Int, value: String) {
+    protected fun RemoteViews.bindOptional(viewId: Int, value: String) {
         setTextViewText(viewId, value)
         setViewVisibility(viewId, if (value.isBlank()) View.GONE else View.VISIBLE)
     }
 
-    private fun openAppPendingIntent(context: Context): PendingIntent {
-        val intent = Intent().apply {
-            setClassName(context, "app.hamishalmushaf.quran.MainActivity")
+    protected fun openAppPendingIntent(context: Context): PendingIntent {
+        val intent = (
+            context.packageManager
+                .getLaunchIntentForPackage(context.packageName)
+                ?: Intent().setClassName(
+                    context,
+                    "app.hamishalmushaf.quran.MainActivity",
+                )
+            ).apply {
             action = Intent.ACTION_VIEW
-            // البيانات الفريدة تمنع دمج PendingIntent بين الودجتات؛
-            // فالمقارنة تتجاهل الإضافات وحدها.
             data = Uri.parse("hamish://widget/$section")
             putExtra(HamishWidgetData.EXTRA_SECTION, section)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -136,10 +211,29 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         )
     }
 
+    /** بث فعل داخلي لهذا الودجت وحده، يعمل بلا فتح التطبيق. */
+    protected fun broadcastPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+        action: String,
+        requestOffset: Int,
+    ): PendingIntent {
+        val intent = Intent(context, javaClass).apply {
+            this.action = action
+            data = Uri.parse("hamish://widget-action/$section/$appWidgetId/$action")
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode * 100 + requestOffset,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     protected fun openAppLine(context: Context): String =
         context.getString(R.string.widget_open_app)
 
-    /** دعوة صادقة عند غياب البيانات بدل أي محتوى نموذجي مزيف. */
     protected fun fallback(context: Context, title: String): HamishWidgetLines =
         HamishWidgetLines(primary = title, secondary = openAppLine(context))
 }

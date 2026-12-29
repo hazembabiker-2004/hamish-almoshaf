@@ -88,13 +88,21 @@ internal object FocusNotifications {
                 .coerceAtLeast(0L)
         return Notification.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(smallIcon(context))
-            .setContentTitle("وضع التركيز الصارم يعمل")
+            .setContentTitle("الحجب يعمل حتى ينتهي وقته")
             .setContentText(
-                "بقي نحو $remainingMinutes دقيقة، والتطبيقات المختارة محظورة",
+                "بقي نحو $remainingMinutes دقيقة، ولا إيقاف مبكراً من التطبيق",
+            )
+            .setStyle(
+                Notification.BigTextStyle().bigText(
+                    "بقي نحو $remainingMinutes دقيقة. المكالمات والطوارئ " +
+                        "والمنبهات ومواقيت الصلاة تعمل كالعادة.",
+                ),
             )
             .setContentIntent(openAppIntent(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
     }

@@ -1,8 +1,17 @@
 package app.hamishalmushaf.quran.widgets
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
+import app.hamishalmushaf.quran.audio.AudioEngine
+import app.hamishalmushaf.quran.audio.AudioPlaybackService
+import app.hamishalmushaf.quran.audio.ReciterArtwork
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.join
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.labelled
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
@@ -37,7 +46,8 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
             text(prefs, "prayer_next_time"),
         )
         if (next.isBlank()) return fallback(context, "مواقيت الصلاة")
-        val remaining = text(prefs, "prayer_next_remaining_label")
+        val remaining = dynamicPrayerRemaining(prefs)
+            .ifBlank { text(prefs, "prayer_next_remaining_label") }
         return when (size) {
             HamishWidgetSize.SMALL -> HamishWidgetLines(
                 primary = next,
@@ -69,6 +79,20 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
                 ),
             )
         }
+    }
+}
+
+private fun dynamicPrayerRemaining(prefs: SharedPreferences): String {
+    val at = prefs.getLong("prayer_next_at_epoch_millis", 0L)
+    if (at <= 0L) return ""
+    val minutes = ((at - System.currentTimeMillis()) / 60_000L).toInt()
+    return when {
+        minutes < 0 -> ""
+        minutes == 0 -> "متبقٍّ أقل من دقيقة"
+        minutes < 60 -> "متبقٍّ ${arabicDigits(minutes)} دقيقة"
+        minutes % 60 == 0 -> "متبقٍّ ${arabicDigits(minutes / 60)} ساعة"
+        else -> "متبقٍّ ${arabicDigits(minutes / 60)} ساعة و" +
+            "${arabicDigits(minutes % 60)} دقيقة"
     }
 }
 
@@ -135,11 +159,18 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
     ): HamishWidgetLines {
         val dhikr = text(prefs, "dhikr_text")
         if (dhikr.isBlank()) return fallback(context, "ذكر اليوم")
-        val count = text(prefs, "dhikr_count_label").ifBlank {
-            if (prefs.contains("dhikr_count")) {
-                prefs.getInt("dhikr_count", 0).toString()
-            } else {
-                ""
+        val count = if (
+            prefs.getString("dhikr_count_day_key", null) !=
+            prefs.getString("dhikr_day_key", null)
+        ) {
+            "٠"
+        } else {
+            text(prefs, "dhikr_count_label").ifBlank {
+                if (prefs.contains("dhikr_count")) {
+                    arabicDigits(prefs.getInt("dhikr_count", 0))
+                } else {
+                    ""
+                }
             }
         }
         val goal = text(prefs, "dhikr_goal_label").ifBlank {
@@ -154,19 +185,66 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
             HamishWidgetSize.SMALL -> HamishWidgetLines(
                 primary = dhikr,
                 secondary = progress.ifBlank { openAppLine(context) },
+                actionLabel = "سبّح",
             )
             HamishWidgetSize.MEDIUM -> HamishWidgetLines(
                 primary = dhikr,
                 secondary = progress,
                 tertiary = text(prefs, "dhikr_period_label"),
+                actionLabel = "سبّح",
             )
             HamishWidgetSize.LARGE -> HamishWidgetLines(
                 primary = dhikr,
                 secondary = progress,
                 tertiary = text(prefs, "dhikr_period_text"),
                 footer = text(prefs, "dhikr_period_label"),
+                actionLabel = "سبّح",
             )
         }
+    }
+
+    override fun actionPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+    ): PendingIntent = broadcastPendingIntent(
+        context,
+        appWidgetId,
+        ACTION_INCREMENT,
+        1,
+    )
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action != ACTION_INCREMENT) return
+        val prefs = HamishWidgetData.prefs(context)
+        val goal = prefs.getInt("dhikr_goal", 0)
+        val current = if (
+            prefs.getString("dhikr_count_day_key", null) ==
+            prefs.getString("dhikr_day_key", null)
+        ) {
+            prefs.getInt("dhikr_count", 0)
+        } else {
+            0
+        }
+        val next = if (goal > 0 && current >= goal) 1 else current + 1
+        prefs.edit()
+            .putInt("dhikr_count", next)
+            .putString("dhikr_count_label", arabicDigits(next))
+            .putString(
+                "dhikr_count_day_key",
+                prefs.getString("dhikr_day_key", null),
+            )
+            .apply()
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(
+            android.content.ComponentName(context, DhikrWidgetProvider::class.java),
+        )
+        onUpdate(context, manager, ids)
+    }
+
+    private companion object {
+        const val ACTION_INCREMENT =
+            "app.hamishalmushaf.quran.widgets.DHIKR_INCREMENT"
     }
 }
 
@@ -187,24 +265,146 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         size: HamishWidgetSize,
     ): HamishWidgetLines {
         val surah = text(prefs, "recitation_surah_label")
-        if (surah.isBlank()) return fallback(context, "تلاوة سريعة")
+        if (surah.isBlank()) {
+            return HamishWidgetLines(
+                primary = "تلاوة سريعة",
+                secondary = openAppLine(context),
+                actionLabel = "افتح القراء",
+            )
+        }
         val reciter = text(prefs, "recitation_reciter_label")
+        val ayah = text(prefs, "recitation_ayah_label")
+        val progress = text(prefs, "recitation_progress_label")
+        val status = text(prefs, "recitation_status_label")
+        val playing = text(prefs, "recitation_playback_status") ==
+            AudioEngine.STATUS_PLAYING ||
+            text(prefs, "recitation_playback_status") ==
+            AudioEngine.STATUS_LOADING
+        val action = if (playing) "إيقاف مؤقت" else "تشغيل"
         return when (size) {
             HamishWidgetSize.SMALL -> HamishWidgetLines(
-                primary = surah,
-                secondary = reciter,
+                primary = join(surah, ayah),
+                secondary = join(reciter, progress),
+                actionLabel = action,
             )
             HamishWidgetSize.MEDIUM -> HamishWidgetLines(
-                primary = surah,
+                primary = join(surah, ayah),
                 secondary = reciter,
-                tertiary = text(prefs, "recitation_status_label"),
+                tertiary = join(status, progress),
+                actionLabel = action,
             )
             HamishWidgetSize.LARGE -> HamishWidgetLines(
-                primary = text(prefs, "recitation_favorites_label")
-                    .ifBlank { surah },
+                primary = join(surah, ayah),
                 secondary = reciter,
-                tertiary = text(prefs, "recitation_last_label"),
-                footer = text(prefs, "recitation_status_label"),
+                tertiary = join(status, progress),
+                footer = text(prefs, "recitation_favorites_label")
+                    .ifBlank { text(prefs, "recitation_last_label") },
+                actionLabel = action,
+            )
+        }
+    }
+
+    override fun bindExtra(
+        context: Context,
+        prefs: SharedPreferences,
+        views: RemoteViews,
+        size: HamishWidgetSize,
+        appWidgetId: Int,
+    ) {
+        val track = AudioEngine.currentTrack
+        views.setViewVisibility(R.id.widget_action, View.GONE)
+        views.setImageViewBitmap(
+            R.id.widget_reciter_photo,
+            ReciterArtwork.bitmap(context, track),
+        )
+        views.setContentDescription(
+            R.id.widget_reciter_photo,
+            text(prefs, "recitation_reciter_label")
+                .ifBlank { "صورة الشيخ" },
+        )
+        val duration = prefs.getInt("recitation_duration_ms", 0)
+        val position = prefs.getInt("recitation_position_ms", 0)
+        views.setProgressBar(
+            R.id.widget_progress,
+            duration.coerceAtLeast(1),
+            position.coerceIn(0, duration.coerceAtLeast(1)),
+            duration <= 0 &&
+                text(prefs, "recitation_playback_status") ==
+                AudioEngine.STATUS_LOADING,
+        )
+        views.setViewVisibility(
+            R.id.widget_progress,
+            if (duration > 0 || position > 0) View.VISIBLE else View.GONE,
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_previous,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_PREVIOUS,
+                2,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_next,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_NEXT,
+                3,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_play_pause,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_TOGGLE,
+                1,
+            ),
+        )
+        val playing = text(prefs, "recitation_playback_status") ==
+            AudioEngine.STATUS_PLAYING ||
+            text(prefs, "recitation_playback_status") ==
+            AudioEngine.STATUS_LOADING
+        views.setImageViewResource(
+            R.id.widget_play_pause,
+            if (playing) R.drawable.ic_audio_pause else R.drawable.ic_audio_play,
+        )
+        views.setContentDescription(
+            R.id.widget_play_pause,
+            if (playing) "إيقاف مؤقت" else "تشغيل",
+        )
+    }
+
+    override fun actionPendingIntent(
+        context: Context,
+        appWidgetId: Int,
+    ): PendingIntent = servicePendingIntent(
+        context,
+        AudioPlaybackService.ACTION_TOGGLE,
+        1,
+    )
+
+    private fun servicePendingIntent(
+        context: Context,
+        action: String,
+        requestOffset: Int,
+    ): PendingIntent {
+        val intent = Intent(context, AudioPlaybackService::class.java)
+            .setAction(action)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(
+                context,
+                requestCode * 100 + requestOffset,
+                intent,
+                flags,
+            )
+        } else {
+            PendingIntent.getService(
+                context,
+                requestCode * 100 + requestOffset,
+                intent,
+                flags,
             )
         }
     }

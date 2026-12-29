@@ -7,12 +7,15 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 
-/// صفحة المصادر: نسبة نص المصحف وبيانات بنيته إلى مشروع Tanzil
-/// وإشعارا حقوقه كاملين، كما يشترط ترخيصه (TANZIL_SLICE.md §2)،
-/// ثم مصادر تلاوات القراء وحقوق تنزيلها ونسبة صورهم المرخصة
-/// السبع كما وثّقت في RECITERS_CATALOG.md. نصوص Tanzil تأتي من
-/// meta داخل قاعدة المصحف نفسها؛ وإن لم تمرر المستودع بعد تعرض
-/// النسبة الجاهزة الموثقة في §2 حرفياً.
+/// صفحة «المصادر والحقوق والتفاصيل»، تفتح من قسم «عن
+/// التطبيق» في الإعدادات وحده: نسبة نص المصحف وبيانات بنيته
+/// إلى مشروع Tanzil وإشعارا حقوقه كاملين كما يشترط ترخيصه
+/// (TANZIL_SLICE.md §2)، ومصادر تلاوات القراء وحقوق تنزيلها
+/// ونسبة صورهم المرخصة السبع كما وثّقت في RECITERS_CATALOG.md،
+/// والأذكار والأسماء والأدعية، والخطوط وتراخيصها، والمدن
+/// والمواقيت والتقويم، وحقوق التطبيق وبيانات المستخدم. نصوص
+/// Tanzil تأتي من meta داخل قاعدة المصحف نفسها؛ وإن لم تمرر
+/// المستودع بعد تعرض النسبة الجاهزة الموثقة في §2 حرفياً.
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, required this.onBack, this.repository});
 
@@ -126,7 +129,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        'المصادر',
+                        'المصادر والحقوق',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 26,
@@ -140,7 +143,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
               const SizedBox(height: 18),
               MarginFrame(
-                marginLabel: 'المصادر',
+                marginLabel: 'المصادر والحقوق',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -228,6 +231,67 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 value: 'يجهز عبر خادم التطبيق الخاص من مصدره '
                     'المرخص وبنسبته الصحيحة، ولا تفسير مضمن '
                     'في التطبيق الآن.',
+              ),
+              const SectionTitle(title: 'الأذكار والأسماء والأدعية'),
+              const _SourceRow(
+                label: 'حصن المسلم',
+                value: 'أذكار الصباح والمساء والصلاة والمناسبات '
+                    'من «حصن المسلم من أذكار الكتاب والسنة» '
+                    'للشيخ سعيد بن علي بن وهف القحطاني رحمه '
+                    'الله، منسوبة إليه، ودرجة الذكر تذكر حيث '
+                    'ثبتت بيقين وإلا اكتفي بنسبة الذكر إلى الكتاب.',
+              ),
+              const _SourceRow(
+                label: 'أسماء الله الحسنى والأدعية والرقية',
+                value: 'الأسماء التسعة والتسعون بشرحها والأدعية '
+                    'المأثورة والرقية الشرعية من مصادرها '
+                    'الموثقة، وكل نص منسوب إلى مصدره داخل '
+                    'التطبيق، ولا نص بلا مصدر.',
+              ),
+              const SectionTitle(title: 'الخطوط'),
+              const _SourceRow(
+                label: 'أميري وIBM Plex Sans Arabic وعارف رقعة',
+                value: 'خط المصحف والعناوين أميري، وخط الواجهة '
+                    'IBM Plex Sans Arabic، واسم التطبيق بخط '
+                    'عارف رقعة، وكلها بترخيص SIL Open Font '
+                    'License 1.1، ونصوص تراخيصها محفوظة داخل '
+                    'التطبيق مع الخطوط.',
+              ),
+              const SectionTitle(title: 'المدن والمواقيت والتقويم'),
+              const _SourceRow(
+                label: 'المدن والإحداثيات',
+                value: 'إحداثيات المدن من قاعدة GeoNames '
+                    'المفتوحة بترخيص CC BY 4.0 مع ذكر المصدر، '
+                    'وفارق التوقيت عن UTC هو القياسي دون '
+                    'توقيت صيفي.',
+              ),
+              const _SourceRow(
+                label: 'مواقيت الصلاة والقبلة',
+                value: 'حساب فلكي محلي داخل جهازك بخوارزميات '
+                    'معروفة وطرق حساب تختارها، واتجاه القبلة '
+                    'يحسب من إحداثيات مدينتك، فلا تؤخذ '
+                    'المواقيت من موقع ولا ترسل مدينتك لأحد.',
+              ),
+              const _SourceRow(
+                label: 'التقويم الهجري والمناسبات',
+                value: 'تاريخ هجري حسابي يحسب محلياً داخل '
+                    'جهازك، مع إمكان تعديل يوم واحد لاختلاف '
+                    'الرؤية، وقائمة مناسبات ثابتة معروفة.',
+              ),
+              const SectionTitle(title: 'حقوق التطبيق وبياناتك'),
+              const _SourceRow(
+                label: 'التطبيق نفسه',
+                value: '«هامش المصحف» مجاني كلياً: بلا اشتراك '
+                    'وبلا إعلانات وبلا مزايا مدفوعة. حقوق كل '
+                    'محتوى فيه لأصحابه كما في هذه الصفحة، '
+                    'وأي طلب حذف من صاحب حق ينفذ ويسجل.',
+              ),
+              const _SourceRow(
+                label: 'بياناتك',
+                value: 'علاماتك ووردك وموضعك وإعداداتك محفوظة '
+                    'على جهازك، والتلاوات التي تنزلها تحفظ في '
+                    'تخزين هاتفك العام بمجلد باسم التطبيق '
+                    'وتبقى بعد حذفه إن شئت.',
               ),
               const SectionTitle(title: 'صور القراء المرخصة'),
               Padding(

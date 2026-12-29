@@ -47,8 +47,16 @@ internal class FocusChannelHandler(
             "startSession" -> startSession(call, result)
 
             "stopSession" -> {
-                FocusSessionManager.stopEarly(activity)
-                result.success(FocusSessionManager.statusMap(activity))
+                if (FocusSessionManager.rejectEarlyStop(activity)) {
+                    result.error(
+                        "SESSION_LOCKED_UNTIL_END",
+                        "الحجب مستمر حتى ينتهي وقته، والمكالمات والطوارئ " +
+                            "والمنبهات ومواقيت الصلاة تعمل كالعادة",
+                        FocusSessionManager.statusMap(activity),
+                    )
+                } else {
+                    result.success(FocusSessionManager.statusMap(activity))
+                }
             }
 
             "getSessionStatus" -> {
@@ -70,6 +78,7 @@ internal class FocusChannelHandler(
         val minutes = call.argument<Int>("minutes")
         val blocked = call.argument<List<String>>("blockedPackages")
         val enableDnd = call.argument<Boolean>("enableDoNotDisturb") ?: true
+        val commitUntilEnd = call.argument<Boolean>("commitUntilEnd") ?: true
         if (minutes == null || blocked == null) {
             result.error(
                 "INVALID_ARGUMENT",
@@ -79,7 +88,7 @@ internal class FocusChannelHandler(
             return
         }
         when (val outcome = FocusSessionManager.start(
-            activity, minutes, blocked, enableDnd,
+            activity, minutes, blocked, enableDnd, commitUntilEnd,
         )) {
             is FocusSessionManager.StartResult.Started ->
                 result.success(FocusSessionManager.statusMap(activity))

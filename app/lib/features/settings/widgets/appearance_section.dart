@@ -5,11 +5,13 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 
-/// قسم «المظهر» في الإعدادات: فاتح على ورق المصحف العاجي، أو
-/// ليلي على ورق ليلي أخضر مسجدي عميق بحبر عاجي وذهب مضيء، أو
-/// حسب نظام الهاتف. الاختيار ينقلب على التطبيق والمصحف فوراً
-/// ويحفظ محلياً على الجهاز فقط، بلا حساب وبلا أيقونة اتصال
-/// وبلا وضع مبسط: راحة كل الأعمار هي الافتراض الوحيد.
+/// قسم «المظهر» في الإعدادات: فاتح أو ليلي أو حسب نظام
+/// الهاتف، ولون التطبيق كله من ألوان بطاقة مشاركة الآية
+/// الأربعة (ورق المصحف، ضباب ذهبي، أخضر مسجدي، حبر ليلي)
+/// تتبعه أيقونة الهاتف حيث يدعم المشغّل الأيقونات البديلة.
+/// الاختياران ينقلبان على التطبيق والمصحف فوراً ويحفظان
+/// محلياً على الجهاز فقط، بلا حساب وبلا أيقونة اتصال وبلا
+/// وضع مبسط: راحة كل الأعمار هي الافتراض الوحيد.
 ///
 /// الربط للمنسّق: ضع `const AppearanceSection()` في قائمة
 /// أقسام `settings_screen.dart` حيث يناسب، ولا شيء آخر؛ القسم
@@ -64,7 +66,7 @@ class AppearanceSection extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'ورق المصحف نهاراً وورقه الليلي بعد العشاء، '
+                      'فاتح وليلي، ولون التطبيق كله من ألوان مشاركة الآية، '
                       'واختيارك يحفظ على جهازك ويبقى كما تركته.',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
@@ -95,6 +97,7 @@ class AppearanceSection extends StatelessWidget {
                   for (final AppearanceMode mode in AppearanceMode.values)
                     _AppearanceOption(
                       mode: mode,
+                      choice: appearance.colorChoice,
                       selected: appearance.mode == mode,
                       palette: c,
                       onTap: () => unawaited(appearance.setMode(mode)),
@@ -119,6 +122,75 @@ class AppearanceSection extends StatelessWidget {
             },
           ),
         ),
+        const SizedBox(height: 14),
+        _MarginFrame(
+          palette: c,
+          label: 'لون التطبيق',
+          child: ListenableBuilder(
+            listenable: appearance,
+            builder: (BuildContext context, Widget? child) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'لون التطبيق',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'ألوان بطاقة مشاركة الآية نفسها، للشاشات كلها '
+                    'والمصحف، وتتبعها أيقونة الهاتف حيث يدعم '
+                    'مشغّلك الأيقونات البديلة.',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      height: 1.6,
+                      color: c.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final AppColorChoice choice in AppColorChoice.values)
+                    _ColorOption(
+                      choice: choice,
+                      selected: appearance.colorChoice == choice,
+                      palette: c,
+                      onTap: () => unawaited(appearance.setColorChoice(choice)),
+                    ),
+                  const SizedBox(height: 4),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'لون التطبيق الآن: '
+                      '${appearance.colorChoice.labelAr}. '
+                      '${switch (appearance.iconApplied) {
+                        true => 'وبدّل النظام أيقونة الهاتف معه، '
+                            'وقد يتأخر ظهورها في بعض المشغّلات.',
+                        false => 'أيقونة الهاتف لم تتغير على هذا '
+                            'الجهاز بعد، ولون التطبيق تغير كاملاً.',
+                        null => 'تتغير الشاشات فوراً عند الاختيار.',
+                      }}',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        height: 1.65,
+                        color: c.goldText,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
   }
@@ -127,10 +199,17 @@ class AppearanceSection extends StatelessWidget {
 /// إطار الهامش الحيّ بألوان الثيم: حدّ مزدوج وشريط جانبي
 /// باسم «المظهر»، ينقلب فاتحاً وليلياً مع بقية التطبيق.
 class _MarginFrame extends StatelessWidget {
-  const _MarginFrame({required this.palette, required this.child});
+  const _MarginFrame({
+    required this.palette,
+    required this.child,
+    this.label = 'المظهر',
+  });
 
   final HamishPalette palette;
   final Widget child;
+
+  /// اسم الشريط الجانبي العمودي.
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -198,12 +277,16 @@ class _MarginFrame extends StatelessWidget {
 class _AppearanceOption extends StatelessWidget {
   const _AppearanceOption({
     required this.mode,
+    required this.choice,
     required this.selected,
     required this.palette,
     required this.onTap,
   });
 
   final AppearanceMode mode;
+
+  /// لون التطبيق الحالي، لمعاينة الفاتح والليلي به.
+  final AppColorChoice choice;
   final bool selected;
   final HamishPalette palette;
   final VoidCallback onTap;
@@ -236,7 +319,7 @@ class _AppearanceOption extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  _AppearancePreview(mode: mode),
+                  _AppearancePreview(mode: mode, choice: choice),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -304,9 +387,10 @@ class _AppearanceOption extends StatelessWidget {
 /// معاينة مصغرة: ورق وحبر ونجمة ذهبية؛ «حسب النظام» نصفها
 /// فاتح ونصفها ليلي حتى يفهم بلا شرح طويل.
 class _AppearancePreview extends StatelessWidget {
-  const _AppearancePreview({required this.mode});
+  const _AppearancePreview({required this.mode, required this.choice});
 
   final AppearanceMode mode;
+  final AppColorChoice choice;
 
   @override
   Widget build(BuildContext context) {
@@ -319,35 +403,24 @@ class _AppearancePreview extends StatelessWidget {
         border: Border.all(color: AppColors.gold, width: 1.2),
       ),
       child: switch (mode) {
-        AppearanceMode.light => _PreviewHalf(
-            paper: AppColors.paperWarm,
-            ink: AppColors.ink,
-            gold: AppColors.goldDark,
-          ),
-        AppearanceMode.dark => const _PreviewHalf(
-            paper: AppColors.nightPaper,
-            ink: AppColors.nightInk,
-            gold: AppColors.nightGold,
-          ),
+        AppearanceMode.light => _half(night: false),
+        AppearanceMode.dark => _half(night: true),
         AppearanceMode.system => Row(
             children: <Widget>[
-              Expanded(
-                child: _PreviewHalf(
-                  paper: AppColors.paperWarm,
-                  ink: AppColors.ink,
-                  gold: AppColors.goldDark,
-                ),
-              ),
-              const Expanded(
-                child: const _PreviewHalf(
-                  paper: AppColors.nightPaper,
-                  ink: AppColors.nightInk,
-                  gold: AppColors.nightGold,
-                ),
-              ),
+              Expanded(child: _half(night: false)),
+              Expanded(child: _half(night: true)),
             ],
           ),
       },
+    );
+  }
+
+  _PreviewHalf _half({required bool night}) {
+    final HamishPalette palette = HamishPalette.forChoice(choice, night: night);
+    return _PreviewHalf(
+      paper: palette.scaffold,
+      ink: palette.ink,
+      gold: palette.goldText,
     );
   }
 }
@@ -400,6 +473,151 @@ class _PreviewHalf extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// خيار لون تطبيق واحد: معاينة بألوان بطاقة مشاركة الآية
+/// نفسها (خلفية ووجه وإطار ونجمة)، واسمه وشرحه مكتوبين دائماً
+/// لا لون وحده، وهدف لمس مريح لكل الأعمار.
+class _ColorOption extends StatelessWidget {
+  const _ColorOption({
+    required this.choice,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final AppColorChoice choice;
+  final bool selected;
+  final HamishPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final HamishPalette c = palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: 'لون التطبيق ${choice.labelAr}، ${choice.descriptionAr}'
+            '${selected ? '، مختار الآن' : ''}',
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 72),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: selected ? c.mist : c.card,
+                border: Border.all(
+                  color: selected ? c.frameBorder : c.gold,
+                  width: selected ? 1.8 : 1.2,
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: <Widget>[
+                  _ColorPreview(choice: choice),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          choice.labelAr,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: c.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          choice.descriptionAr,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            height: 1.55,
+                            color: c.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (selected)
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: c.primaryButton,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.gold, width: 1.2),
+                      ),
+                      child: Center(
+                        child: HamishIconView(
+                          icon: HamishIcon.check,
+                          size: 20,
+                          color: c.onPrimaryButton,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.gold, width: 1.4),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// معاينة مصغرة لبطاقة المشاركة بهذا اللون: خلفيتها وإطارها
+/// ووجهها الداخلي ونجمتها، كما سيراها في صورة الآية.
+class _ColorPreview extends StatelessWidget {
+  const _ColorPreview({required this.choice});
+
+  final AppColorChoice choice;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 62,
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: choice.shareBackground,
+        border: Border.all(color: choice.shareFrame, width: 1.6),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: choice.shareInner,
+          border: Border.all(color: choice.shareFrame, width: 0.8),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Center(
+          child: HamishIconView(
+            icon: HamishIcon.star,
+            size: 22,
+            color: choice.shareStar,
+          ),
+        ),
       ),
     );
   }
