@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
@@ -16,6 +17,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/surah_index.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/word_by_word_sheet.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/share_ayah/share_ayah.dart';
@@ -63,7 +65,7 @@ class MushafScreen extends StatefulWidget {
 enum _PanelTab { surahs, search }
 
 class _MushafScreenState extends State<MushafScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool _loading = true;
   bool _failed = false;
   List<Surah> _surahs = const [];
@@ -82,7 +84,28 @@ class _MushafScreenState extends State<MushafScreen>
   int _followGeneration = 0;
   String? _followRequestKey;
   final SmoothPosition _smooth = SmoothPosition();
-  Timer? _followTicker;
+
+  /// نبض إطاري أثناء التشغيل وحده: يحدّث كسر تقدم الآية
+  /// الجارية كل إطار فيمسح التظليل داخل الكلمة والحرف
+  /// بسلاسة كاملة متزامناً مع القارئ، ويقف وقوفه تماماً
+  /// عند الإيقاف أو التجهيز فلا يسبق الصوت ولا يتأخر.
+  late final Ticker _followTicker = createTicker(_onFollowTick);
+  final ValueNotifier<double> _followFractionNotifier =
+      ValueNotifier<double>(0);
+
+  /// هدف المتابعة التلقائية لأي تلاوة جارية في السورة
+  /// المفتوحة، لا جلسة شيخ المصحف وحدها: آية جارية
+  /// وحدّا مقطعها داخل موضع المقطع، من توقيتات المصدر
+  /// إن وجدت أو تقدير متناسب بوزن الآيات إن لم توجد.
+  int? _autoFollowAyahId;
+  Duration _autoSegmentStart = Duration.zero;
+  Duration _autoSegmentEnd = Duration.zero;
+  bool _autoFollowing = false;
+  int? _autoFollowSurah;
+  AyahTimings? _timings;
+  AyahTeacher? _timingsTeacher;
+  int? _weightsSurahId;
+  List<int> _ayahWeights = const <int>[];
   _PanelTab _panelTab = _PanelTab.surahs;
   String? _restoredNote;
   Timer? _saveDebounce;
@@ -151,7 +174,8 @@ class _MushafScreenState extends State<MushafScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _gateway?.playbackState.removeListener(_onPlaybackChanged);
-    _followTicker?.cancel();
+    _followTicker.dispose();
+    _followFractionNotifier.dispose();
     _ownedGateway?.dispose();
     _saveDebounce?.cancel();
     _saveLastPositionNow();
@@ -309,22 +333,17 @@ class _MushafScreenState extends State<MushafScreen>
       speed: state.speed,
       playing: state.isPlaying && !state.buffering,
     );
-    if (state.isPlaying &&
-        !state.buffering &&
-        _isFollowing &&
-        _followTicker == null) {
-      _followTicker = Timer.periodic(
-        const Duration(milliseconds: 100),
-        (_) {
-          if (mounted) {
-            setState(() {});
-          }
-        },
-      );
-    } else if (!state.isPlaying || state.buffering) {
-      _followTicker?.cancel();
-      _followTicker = null;
+    // النبض الإطاري يعمل ما دام الصوت يعمل فعلاً، ويقف
+    // لحظة يقف القارئ أو تجهز بياناته، فالتظليل لا يجري
+    // وحده أبداً ولا يتجمد والصوت يعمل.
+    if (state.isPlaying && !state.buffering) {
+      if (!_followTicker.isActive) {
+        _followTicker.start();
+      }
+    } else if (_followTicker.isActive) {
+      _followTicker.stop();
     }
+    _updateAutoFollow(state);
     if (!_isFollowing) {
       return;
     }
@@ -337,7 +356,8 @@ class _MushafScreenState extends State<MushafScreen>
       return;
     }
     if (request.reciterId != _followTeacherId || request.ayahNumber == null) {
-      // تلاوة أخرى من باب آخر: المتابعة تنتهي والصوت يبقى.
+      // تلاوة أخرى من باب آخر: جلسة الشيخ تنتهي والصوت
+      // يبقى، ومتابعته التلقائية في المصحف تستمر معه.
       setState(() {
         _followTeacherId = null;
         _followRequestKey = null;
@@ -351,17 +371,167 @@ class _MushafScreenState extends State<MushafScreen>
       return;
     }
     _followRequestKey = request.key;
-    // مزامنة المختارة مع الجارية إن كانت في السورة المفتوحة.
-    if (_surah?.id == request.surahNumber) {
-      for (final Ayah ayah in _ayahs) {
-        if (ayah.ayahNo == request.ayahNumber && ayah.id != _selectedAyahId) {
-          setState(() => _selectedAyahId = ayah.id);
-          _scheduleSaveLastPosition();
-          break;
+    setState(() {});
+  }
+
+  /// نبض كل إطار: كسر تقدم الآية الجارية من موضع الصوت
+  /// المستكمل بين تحديثات المشغل، فيمسح التظليل الكلمة
+  /// والحرف بسلاسة كاملة. سطر الآية وحده يعاد بناؤه.
+  void _onFollowTick(Duration _) {
+    if (!mounted) {
+      return;
+    }
+    _followFractionNotifier.value = _currentFollowFraction();
+    // آية التوقيتات أو التقدير قد تتقدم بين تحديثي مشغل؛
+    // فحصها هنا يجعل الانتقال والتمرير في لحظته لا بعدها.
+    final AudioPlaybackState? state = _gateway?.playbackState.value;
+    if (state != null && state.isPlaying && !_isFollowing) {
+      _updateAutoFollow(state, fromTick: true);
+    }
+  }
+
+  double _currentFollowFraction() {
+    final Duration span = _autoSegmentEnd - _autoSegmentStart;
+    if (span <= Duration.zero) {
+      return 0;
+    }
+    final Duration inside = _smooth.estimate() - _autoSegmentStart;
+    return progressFraction(inside, span);
+  }
+
+  /// متابعة تلقائية لأي تلاوة جارية: إن كانت في السورة
+  /// المفتوحة حددت آيتها الجارية وحدّا مقطعها فتظلَّل
+  /// وتمسح كلماتها وتمرر الصفحة إليها وتصير المختارة؛
+  /// وإن انتقلت لسورة أخرى وكانت المتابعة جارية فتحت
+  /// سورتها الجديدة فلا تنقطع المتابعة عند حد سورة.
+  /// آية مقطع حي حدّاها مدته، وسورة شيخ من الثلاثة
+  /// بتوقيتات مصدره، وغيرهما بتقدير متناسب بوزن الآيات.
+  void _updateAutoFollow(AudioPlaybackState state, {bool fromTick = false}) {
+    final AudioTrackRequest? request = state.request;
+    if (request == null ||
+        state.status == AudioPlaybackStatus.idle ||
+        state.status == AudioPlaybackStatus.error ||
+        state.status == AudioPlaybackStatus.unavailable) {
+      if (_autoFollowing) {
+        setState(() {
+          _autoFollowing = false;
+          _autoFollowAyahId = null;
+        });
+      }
+      return;
+    }
+    if (_surah?.id != request.surahNumber) {
+      if (_autoFollowing &&
+          state.isPlaying &&
+          !fromTick &&
+          request.surahNumber != _autoFollowSurah) {
+        // كانت المتابعة جارية وانتقل القارئ لسورة أخرى:
+        // افتحها وتابع فيها، فالمتابعة لا تنقطع بحد سورة.
+        for (final Surah item in _surahs) {
+          if (item.id == request.surahNumber) {
+            unawaited(_openSurah(item));
+            break;
+          }
+        }
+      }
+      if (_autoFollowing && request.surahNumber == _autoFollowSurah) {
+        // المستخدم نفسه تنقل لسورة أخرى أثناء التشغيل:
+        // لا تصارعه المتابعة، وتعود وحدها إن رجع لسورة
+        // القارئ فوجدتها ما زالت تُتلى.
+        _autoFollowing = false;
+        _autoFollowAyahId = null;
+      }
+      return;
+    }
+    int? ayahNumber = request.ayahNumber;
+    Duration segmentStart = Duration.zero;
+    Duration segmentEnd = state.duration;
+    if (ayahNumber == null) {
+      final AyahTeacher? teacher = AyahTeacher.byReciterId(request.reciterId);
+      if (teacher != null && teacher != _timingsTeacher) {
+        _timingsTeacher = teacher;
+        _timings = null;
+        unawaited(
+          _gateway!.ayahTimings(teacher).then((AyahTimings? timings) {
+            if (mounted && _timingsTeacher == teacher) {
+              _timings = timings;
+              final AudioPlaybackState? current = _gateway?.playbackState.value;
+              if (current != null) {
+                _updateAutoFollow(current);
+              }
+            }
+          }),
+        );
+      }
+      final AyahTimings? timings = teacher == null ? null : _timings;
+      if (timings != null && _timingsTeacher == teacher) {
+        final AyahSegment segment =
+            timings.ayahAt(request.surahNumber, _smooth.estimate());
+        ayahNumber = segment.ayahNumber == 0 ? 1 : segment.ayahNumber;
+        segmentStart = segment.start;
+        segmentEnd = segment.end;
+      } else if (state.duration > Duration.zero && _ayahs.isNotEmpty) {
+        // لا توقيتات موثقة لهذا القارئ بعد أو أصلاً:
+        // تقدير متناسب بوزن حروف الآيات، يتحرك مع الصوت
+        // الفعلي ويقف بوقوفه، ولا يدّعى توقيت مصدر.
+        if (_weightsSurahId != _surah!.id) {
+          _weightsSurahId = _surah!.id;
+          _ayahWeights = <int>[
+            for (final Ayah ayah in _ayahs) ayahWeight(ayah.textUthmani),
+          ];
+        }
+        final ({int index, double ayahFraction}) estimate =
+            estimateAyahAt(_ayahWeights, _smooth.fraction());
+        if (estimate.index >= 0 && estimate.index < _ayahs.length) {
+          ayahNumber = _ayahs[estimate.index].ayahNo;
+          final int total =
+              _ayahWeights.fold<int>(0, (int sum, int w) => sum + w);
+          int done = 0;
+          for (int i = 0; i < estimate.index; i++) {
+            done += _ayahWeights[i];
+          }
+          segmentStart = Duration(
+            milliseconds:
+                (state.duration.inMilliseconds * done / total).round(),
+          );
+          segmentEnd = Duration(
+            milliseconds: (state.duration.inMilliseconds *
+                    (done + _ayahWeights[estimate.index]) /
+                    total)
+                .round(),
+          );
         }
       }
     }
-    setState(() {});
+    if (ayahNumber == null) {
+      return;
+    }
+    Ayah? ayah;
+    for (final Ayah item in _ayahs) {
+      if (item.ayahNo == ayahNumber) {
+        ayah = item;
+        break;
+      }
+    }
+    if (ayah == null) {
+      return;
+    }
+    _autoSegmentStart = segmentStart;
+    _autoSegmentEnd = segmentEnd;
+    _followFractionNotifier.value = _currentFollowFraction();
+    if (!_autoFollowing || _autoFollowAyahId != ayah.id) {
+      setState(() {
+        _autoFollowing = true;
+        _autoFollowSurah = request.surahNumber;
+        _autoFollowAyahId = ayah!.id;
+        // المختارة هي الجارية ما دامت المتابعة جارية،
+        // فأدواتها أسفل الصفحة لآية القارئ نفسها.
+        if (_selectedAyahId != ayah.id) {
+          _selectedAyahId = ayah.id;
+          _scheduleSaveLastPosition();
+        }
+      });
+    }
   }
 
   /// تقديم المتابعة بعد اكتمال آية كاملة: التي بعدها في
@@ -447,8 +617,9 @@ class _MushafScreenState extends State<MushafScreen>
       _followRequestKey = null;
       _followGeneration++;
     });
-    _followTicker?.cancel();
-    _followTicker = null;
+    if (_followTicker.isActive) {
+      _followTicker.stop();
+    }
     unawaited(_ensureGateway().stop());
   }
 
@@ -497,34 +668,16 @@ class _MushafScreenState extends State<MushafScreen>
     );
   }
 
-  /// آية المتابعة الجارية في السورة المفتوحة وكلمتها
-  /// وكسر تقدمها، من حالة المشغل وموضعه المستكمل.
-  ({int? ayahId, int wordIndex, double fraction}) get _followView {
-    final AudioPlaybackState? state = _gateway?.playbackState.value;
-    final AudioTrackRequest? request = state?.request;
-    if (!_isFollowing ||
-        state == null ||
-        request == null ||
-        request.ayahNumber == null ||
-        _surah?.id != request.surahNumber) {
-      return (ayahId: null, wordIndex: -1, fraction: 0);
+  /// آية المتابعة الجارية في السورة المفتوحة وكسر
+  /// تقدمها الآن، من هدف المتابعة التلقائية وموضع
+  /// الصوت المستكمل إطاراً بإطار.
+  ({int? ayahId, double fraction}) get _followView {
+    if (!_autoFollowing || _autoFollowAyahId == null) {
+      return (ayahId: null, fraction: 0);
     }
-    Ayah? ayah;
-    for (final Ayah item in _ayahs) {
-      if (item.ayahNo == request.ayahNumber) {
-        ayah = item;
-        break;
-      }
-    }
-    if (ayah == null) {
-      return (ayahId: null, wordIndex: -1, fraction: 0);
-    }
-    final double fraction =
-        state.duration > Duration.zero ? _smooth.fraction() : state.progress;
     return (
-      ayahId: ayah.id,
-      wordIndex: wordIndexAt(ayahWords(ayah.textUthmani), fraction),
-      fraction: fraction,
+      ayahId: _autoFollowAyahId,
+      fraction: _currentFollowFraction(),
     );
   }
 
@@ -791,8 +944,8 @@ class _MushafScreenState extends State<MushafScreen>
           onShare: _share,
           onListen: _onListen,
           followAyahId: _followView.ayahId,
-          followWordIndex: _followView.wordIndex,
           followFraction: _followView.fraction,
+          followFractionListenable: _followFractionNotifier,
           isListening: _isFollowing,
         ),
       ],

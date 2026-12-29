@@ -61,6 +61,13 @@ internal object WidgetPlayerBridge {
                 "recitation_last_label",
                 HamishWidgetData.join(surahLabel, ayahLabel),
             )
+            // لحظة هذا النشر: بها يتقدم موضع الودجت المعروض
+            // وحده بين نشرات المشغل إن كانت التلاوة تعمل
+            // (HamishWidgetNativeData)، فلا يجمد تقدمها.
+            .putLong(
+                "recitation_updated_at_epoch_millis",
+                System.currentTimeMillis(),
+            )
             .apply()
         broadcast(context)
     }
@@ -70,6 +77,10 @@ internal object WidgetPlayerBridge {
             .putString("recitation_status_label", "افتح القراء للاستماع")
             .putString("recitation_playback_status", AudioEngine.STATUS_IDLE)
             .putInt("recitation_position_ms", 0)
+            .putLong(
+                "recitation_updated_at_epoch_millis",
+                System.currentTimeMillis(),
+            )
             .apply()
         broadcast(context)
     }

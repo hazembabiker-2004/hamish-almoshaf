@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 
-/// بورتريه قارئ مرسوم بالكامل بـ[CustomPainter] داخل قوس محراب.
-///
-/// وجه عام وقور بتنويعات ألوان وغطاء رأس يحددها [seed]، وليس وجهاً
-/// مولّداً منسوباً إلى قارئ حقيقي. الصور الحقيقية المرخّصة تأتي في
-/// الإصدار، ويوضح ذلك [ReciterPortraitNote] أينما عُرضت البورتريهات.
+/// بورتريه شيخ بلا صورة: ظل وقور هادئ داخل قوس محراب،
+/// مرسوم بالكامل بـ[CustomPainter] بلا ملامح وجه وبلا ادعاء
+/// شبه بشخص بعينه. تنويعة اللون وغطاء الرأس من [seed] وحده،
+/// فيثبت شكل الشيخ في كل موضع ولا يتغير بين الشاشات.
+/// الصورة الحقيقية المرخصة وحدها تسبقه حيث وجدت.
 class ReciterPortrait extends StatelessWidget {
   const ReciterPortrait({super.key, this.seed = 0, this.semanticLabel});
 
@@ -50,112 +50,99 @@ class ReciterPortraitNote extends StatelessWidget {
   }
 }
 
-enum _Headwear { turban, cap, ghutra, coloredTurban }
+enum _Headwear { turban, cap, ghutra }
 
 class _Palette {
   const _Palette({
-    required this.background,
+    required this.top,
+    required this.bottom,
     required this.arch,
-    required this.skin,
-    required this.skinShade,
+    required this.silhouette,
     required this.garment,
     required this.trim,
     required this.headwear,
-    required this.headColor,
-    required this.beard,
-    required this.glasses,
   });
 
-  final Color background;
+  /// تدرج الخلفية من الأعلى إلى الأسفل، ألوان ورقية هادئة.
+  final Color top;
+  final Color bottom;
+
+  /// لون قوس المحراب وزخرفته الخفيفة.
   final Color arch;
-  final Color skin;
-  final Color skinShade;
+
+  /// لون الظل: رأس وغطاء بلون عميق واحد بلا تفاصيل.
+  final Color silhouette;
+
+  /// لون الثوب أسفل الظل.
   final Color garment;
+
+  /// خيط ذهبي رفيع على الياقة وحافة الغطاء.
   final Color trim;
   final _Headwear headwear;
-  final Color headColor;
-  final Color beard;
-  final bool glasses;
 }
 
-/// تنويعات النموذج المعتمد نفسها، بلا أي ملامح منسوبة لشخص بعينه.
+/// تنويعات هادئة من هوية التطبيق: مسجد وذهب ورمل وطين،
+/// بلا ألوان صارخة وبلا ملامح منسوبة لشخص بعينه.
 const List<_Palette> _palettes = <_Palette>[
   _Palette(
-    background: Color(0xFFEFE3C2),
+    top: Color(0xFFF6EDD4),
+    bottom: Color(0xFFEAD9AE),
     arch: Color(0xFF17573A),
-    skin: Color(0xFF8A5A3B),
-    skinShade: Color(0xFF74482C),
-    garment: Color(0xFFFFFDF4),
+    silhouette: Color(0xFF14452F),
+    garment: Color(0xFF1E5C3F),
     trim: Color(0xFFB08A3C),
     headwear: _Headwear.turban,
-    headColor: Color(0xFFFFFDF4),
-    beard: Color(0xFF2B2118),
-    glasses: false,
   ),
   _Palette(
-    background: Color(0xFFE7D9B8),
+    top: Color(0xFFF3E8C8),
+    bottom: Color(0xFFE2CFA0),
     arch: Color(0xFF7A5A1E),
-    skin: Color(0xFF6E452A),
-    skinShade: Color(0xFF5C3820),
-    garment: Color(0xFF17573A),
-    trim: Color(0xFFF0DFAE),
+    silhouette: Color(0xFF4A3826),
+    garment: Color(0xFF5C4630),
+    trim: Color(0xFFD9B96A),
     headwear: _Headwear.cap,
-    headColor: Color(0xFF0E3D28),
-    beard: Color(0xFF1E1710),
-    glasses: true,
   ),
   _Palette(
-    background: Color(0xFFF3E8C8),
-    arch: Color(0xFFA34A2A),
-    skin: Color(0xFF9C6B45),
-    skinShade: Color(0xFF845631),
-    garment: Color(0xFFF7F0DF),
-    trim: Color(0xFF17573A),
-    headwear: _Headwear.coloredTurban,
-    headColor: Color(0xFFB08A3C),
-    beard: Color(0xFF3A2A1A),
-    glasses: false,
-  ),
-  _Palette(
-    background: Color(0xFFEFE3C2),
-    arch: Color(0xFF0E3D28),
-    skin: Color(0xFFC08A5E),
-    skinShade: Color(0xFFA87448),
-    garment: Color(0xFFFFFDF4),
-    trim: Color(0xFF7A5A1E),
+    top: Color(0xFFEAF0E2),
+    bottom: Color(0xFFD3DFC4),
+    arch: Color(0xFF2E5E46),
+    silhouette: Color(0xFF0E3D28),
+    garment: Color(0xFF17573A),
+    trim: Color(0xFFC9A24B),
     headwear: _Headwear.ghutra,
-    headColor: Color(0xFFFFFDF4),
-    beard: Color(0xFF241A10),
-    glasses: false,
   ),
   _Palette(
-    background: Color(0xFFE7D9B8),
-    arch: Color(0xFF17573A),
-    skin: Color(0xFFB57F52),
-    skinShade: Color(0xFF9A6A40),
-    garment: Color(0xFF2B2118),
+    top: Color(0xFFF7E9D2),
+    bottom: Color(0xFFEBD3AC),
+    arch: Color(0xFFA34A2A),
+    silhouette: Color(0xFF5E3520),
+    garment: Color(0xFF7A4A2E),
+    trim: Color(0xFFE0BE78),
+    headwear: _Headwear.turban,
+  ),
+  _Palette(
+    top: Color(0xFFEDE6D6),
+    bottom: Color(0xFFDCCBA6),
+    arch: Color(0xFF3E4A3A),
+    silhouette: Color(0xFF2B332A),
+    garment: Color(0xFF3E4A3A),
     trim: Color(0xFFB08A3C),
     headwear: _Headwear.cap,
-    headColor: Color(0xFF7A5A1E),
-    beard: Color(0xFF4A3826),
-    glasses: true,
   ),
   _Palette(
-    background: Color(0xFFF3E8C8),
-    arch: Color(0xFF7A5A1E),
-    skin: Color(0xFFA87448),
-    skinShade: Color(0xFF8F5E36),
-    garment: Color(0xFF0E3D28),
+    top: Color(0xFFF6EDD4),
+    bottom: Color(0xFFE7D9B8),
+    arch: Color(0xFF17573A),
+    silhouette: Color(0xFF6B4A2A),
+    garment: Color(0xFF8A6136),
     trim: Color(0xFFF0DFAE),
-    headwear: _Headwear.coloredTurban,
-    headColor: Color(0xFFFFFDF4),
-    beard: Color(0xFF2B2118),
-    glasses: false,
+    headwear: _Headwear.ghutra,
   ),
 ];
 
-/// يرسم في فضاء تصميم 200×250 كما في النموذج المعتمد، ويُقاس ليملأ
-/// المساحة المعطاة مع قصّ الفائض (slice) حتى تبقى الصورة بارزة.
+/// يرسم في فضاء تصميم 200×250 ويُقاس ليملأ المساحة المعطاة
+/// مع قص الفائض، فيبقى الظل بارزاً في الدائرة الصغيرة
+/// والكبيرة على السواء.
 class _ReciterPortraitPainter extends CustomPainter {
   const _ReciterPortraitPainter(this.seed);
 
@@ -175,11 +162,7 @@ class _ReciterPortraitPainter extends CustomPainter {
 
     _paintBackdrop(canvas, p);
     _paintGarment(canvas, p);
-    _paintFace(canvas, p);
-    _paintHeadwear(canvas, p);
-    if (p.glasses) {
-      _paintGlasses(canvas);
-    }
+    _paintSilhouette(canvas, p);
     canvas.restore();
   }
 
@@ -196,9 +179,9 @@ class _ReciterPortraitPainter extends CustomPainter {
   Path _arch(double inset, double top) {
     return Path()
       ..moveTo(inset, 250)
-      ..lineTo(inset, top + 68)
-      ..cubicTo(inset, top + 24, 62, top + 6, 100, top)
-      ..cubicTo(138, top + 6, 200 - inset, top + 24, 200 - inset, top + 68)
+      ..lineTo(inset, top + 72)
+      ..cubicTo(inset, top + 26, 60, top + 6, 100, top)
+      ..cubicTo(140, top + 6, 200 - inset, top + 26, 200 - inset, top + 72)
       ..lineTo(200 - inset, 250)
       ..close();
   }
@@ -211,199 +194,131 @@ class _ReciterPortraitPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[
-            Color.lerp(p.background, Colors.white, 0.35)!,
-            p.background,
-          ],
+          colors: <Color>[p.top, p.bottom],
         ).createShader(bounds),
     );
-    canvas.drawPath(_arch(28, 14), _fill(p.arch, 0.16));
-    canvas.drawPath(_arch(40, 29), _stroke(p.arch, 2.5, 0.45));
-    for (final Offset dot in const <Offset>[
-      Offset(24, 42),
-      Offset(176, 42),
-      Offset(24, 120),
-      Offset(176, 120),
-    ]) {
-      canvas.drawCircle(dot, 3, _fill(p.arch, 0.35));
-    }
-  }
-
-  void _paintGarment(Canvas canvas, _Palette p) {
-    final Path shoulders = Path()
-      ..moveTo(16, 250)
-      ..cubicTo(22, 204, 54, 186, 100, 186)
-      ..cubicTo(146, 186, 178, 204, 184, 250)
-      ..close();
-    canvas.drawPath(shoulders, _fill(p.garment));
-    final Path collar = Path()
-      ..moveTo(80, 190)
-      ..lineTo(100, 226)
-      ..lineTo(120, 190)
-      ..lineTo(109, 186)
-      ..lineTo(100, 208)
-      ..lineTo(91, 186)
-      ..close();
-    canvas.drawPath(collar, _fill(p.trim));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(87, 152, 26, 38),
-        const Radius.circular(9),
-      ),
-      _fill(p.skinShade),
+    // هالة ضوء ناعمة خلف الرأس، وقوسا محراب رفيعان.
+    canvas.drawCircle(
+      const Offset(100, 104),
+      66,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.55),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(
+          Rect.fromCircle(center: const Offset(100, 104), radius: 66),
+        ),
     );
+    canvas.drawPath(_arch(24, 12), _fill(p.arch, 0.10));
+    canvas.drawPath(_arch(24, 12), _stroke(p.arch, 2, 0.38));
+    canvas.drawPath(_arch(36, 26), _stroke(p.arch, 1.4, 0.30));
+    // نجمة ثمانية صغيرة في قمة القوس، زخرفة واحدة هادئة.
+    _paintStar(canvas, const Offset(100, 34), 8, p.trim, 0.75);
   }
 
-  void _paintFace(Canvas canvas, _Palette p) {
-    canvas.drawCircle(const Offset(57, 116), 9, _fill(p.skin));
-    canvas.drawCircle(const Offset(143, 116), 9, _fill(p.skin));
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(100, 110), width: 86, height: 108),
-      _fill(p.skin),
-    );
-    final Path beard = Path()
-      ..moveTo(59, 104)
-      ..cubicTo(56, 156, 74, 192, 100, 194)
-      ..cubicTo(126, 192, 144, 156, 141, 104)
-      ..cubicTo(134, 142, 121, 156, 100, 156)
-      ..cubicTo(79, 156, 66, 142, 59, 104)
-      ..close();
-    canvas.drawPath(beard, _fill(p.beard));
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(100, 150), width: 34, height: 20),
-      _fill(p.skin),
-    );
-    final Path moustache = Path()
-      ..moveTo(86, 143)
-      ..cubicTo(93, 138, 107, 138, 114, 143)
-      ..cubicTo(108, 150, 92, 150, 86, 143)
-      ..close();
-    canvas.drawPath(moustache, _fill(p.beard));
-    final Path mouth = Path()
-      ..moveTo(90, 154)
-      ..cubicTo(96, 158, 104, 158, 110, 154);
-    canvas.drawPath(mouth, _stroke(const Color(0xFF7C4A2D), 3));
-    final Path nose = Path()
-      ..moveTo(100, 116)
-      ..lineTo(96, 134)
-      ..cubicTo(99, 138, 104, 138, 106, 135);
-    canvas.drawPath(nose, _stroke(p.skinShade, 3));
-    final Path browStart = Path()
-      ..moveTo(70, 100)
-      ..cubicTo(77, 95, 88, 95, 94, 100);
-    final Path browEnd = Path()
-      ..moveTo(106, 100)
-      ..cubicTo(112, 95, 123, 95, 130, 100);
-    canvas.drawPath(browStart, _stroke(p.beard, 4.5));
-    canvas.drawPath(browEnd, _stroke(p.beard, 4.5));
-    // عينان هادئتان بخطين قصيرين؛ ملامح عامة لا تشبه شخصاً بعينه.
-    final Path eyeStart = Path()
-      ..moveTo(76, 111)
-      ..cubicTo(80, 114, 86, 114, 90, 111);
-    final Path eyeEnd = Path()
-      ..moveTo(110, 111)
-      ..cubicTo(114, 114, 120, 114, 124, 111);
-    canvas.drawPath(eyeStart, _stroke(p.beard, 3.2));
-    canvas.drawPath(eyeEnd, _stroke(p.beard, 3.2));
-  }
-
-  void _paintHeadwear(Canvas canvas, _Palette p) {
-    switch (p.headwear) {
-      case _Headwear.turban:
-      case _Headwear.coloredTurban:
-        final Path wrap = Path()
-          ..moveTo(50, 96)
-          ..cubicTo(46, 50, 70, 28, 100, 28)
-          ..cubicTo(130, 28, 154, 50, 150, 96)
-          ..cubicTo(132, 76, 68, 76, 50, 96)
-          ..close();
-        canvas.drawPath(wrap, _fill(p.headColor));
-        canvas.drawPath(wrap, _stroke(const Color(0xFFD9C9A3), 2.5));
-        final Path fold1 = Path()
-          ..moveTo(56, 78)
-          ..cubicTo(76, 60, 124, 60, 144, 78);
-        final Path fold2 = Path()
-          ..moveTo(64, 58)
-          ..cubicTo(82, 44, 118, 44, 136, 58);
-        canvas.drawPath(fold1, _stroke(const Color(0xFFD9C9A3), 3));
-        canvas.drawPath(fold2, _stroke(const Color(0xFFD9C9A3), 3));
-        if (p.headwear == _Headwear.coloredTurban) {
-          _paintStarEmblem(canvas, const Offset(100, 52), 11);
-        } else {
-          final Path tail = Path()
-            ..moveTo(146, 92)
-            ..lineTo(158, 150)
-            ..lineTo(142, 154)
-            ..lineTo(136, 100)
-            ..close();
-          canvas.drawPath(tail, _fill(p.headColor));
-          canvas.drawPath(tail, _stroke(const Color(0xFFD9C9A3), 2.5));
-        }
-      case _Headwear.cap:
-        final Path dome = Path()
-          ..moveTo(57, 90)
-          ..cubicTo(59, 52, 77, 38, 100, 38)
-          ..cubicTo(123, 38, 141, 52, 143, 90)
-          ..cubicTo(121, 77, 79, 77, 57, 90)
-          ..close();
-        canvas.drawPath(dome, _fill(p.headColor));
-        final Path band = Path()
-          ..moveTo(57, 90)
-          ..cubicTo(79, 77, 121, 77, 143, 90)
-          ..lineTo(143, 99)
-          ..cubicTo(121, 86, 79, 86, 57, 99)
-          ..close();
-        canvas.drawPath(band, _fill(p.trim));
-        for (final Offset dot in const <Offset>[
-          Offset(78, 62),
-          Offset(100, 54),
-          Offset(122, 62),
-          Offset(89, 72),
-          Offset(111, 72),
-        ]) {
-          canvas.drawCircle(dot, 3, _fill(p.trim, 0.85));
-        }
-      case _Headwear.ghutra:
-        final Path drape = Path()
-          ..moveTo(46, 158)
-          ..cubicTo(42, 72, 64, 32, 100, 32)
-          ..cubicTo(136, 32, 158, 72, 154, 158)
-          ..lineTo(134, 158)
-          ..cubicTo(139, 98, 128, 68, 100, 66)
-          ..cubicTo(72, 68, 61, 98, 66, 158)
-          ..close();
-        canvas.drawPath(drape, _fill(p.headColor));
-        canvas.drawPath(drape, _stroke(const Color(0xFFD9C9A3), 2.5));
-        final Path agal1 = Path()
-          ..moveTo(62, 58)
-          ..cubicTo(80, 42, 120, 42, 138, 58);
-        final Path agal2 = Path()
-          ..moveTo(66, 68)
-          ..cubicTo(82, 54, 118, 54, 134, 68);
-        canvas.drawPath(agal1, _stroke(const Color(0xFF2B2118), 6));
-        canvas.drawPath(agal2, _stroke(const Color(0xFF2B2118), 5));
-    }
-  }
-
-  void _paintStarEmblem(Canvas canvas, Offset center, double half) {
+  void _paintStar(
+    Canvas canvas,
+    Offset center,
+    double half,
+    Color color,
+    double alpha,
+  ) {
     for (final double angle in const <double>[0, math.pi / 4]) {
       canvas.save();
       canvas.translate(center.dx, center.dy);
       canvas.rotate(angle);
       canvas.drawRect(
-        Rect.fromCenter(center: Offset.zero, width: half * 2, height: half * 2),
-        _stroke(const Color(0xFF7A5A1E), 3),
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: half * 1.5,
+          height: half * 1.5,
+        ),
+        _stroke(color, 1.8, alpha),
       );
       canvas.restore();
     }
-    canvas.drawCircle(center, 4, _fill(const Color(0xFF17573A)));
+    canvas.drawCircle(center, 2.2, _fill(color, alpha));
   }
 
-  void _paintGlasses(Canvas canvas) {
-    final Paint frame = _stroke(const Color(0xFF2B2118), 3);
-    canvas.drawCircle(const Offset(82, 112), 13, frame);
-    canvas.drawCircle(const Offset(118, 112), 13, frame);
-    canvas.drawLine(const Offset(95, 112), const Offset(105, 112), frame);
+  void _paintGarment(Canvas canvas, _Palette p) {
+    final Path shoulders = Path()
+      ..moveTo(8, 250)
+      ..cubicTo(14, 198, 50, 176, 100, 176)
+      ..cubicTo(150, 176, 186, 198, 192, 250)
+      ..close();
+    canvas.drawPath(shoulders, _fill(p.garment));
+    // ياقة بخيط ذهبي رفيع، بلا تفاصيل زائدة.
+    final Path collar = Path()
+      ..moveTo(76, 180)
+      ..cubicTo(87, 200, 94, 210, 100, 216)
+      ..cubicTo(106, 210, 113, 200, 124, 180);
+    canvas.drawPath(collar, _stroke(p.trim, 3, 0.9));
+  }
+
+  /// رأس وغطاؤه ظلاً واحداً وقوراً: بلا عينين ولا ملامح،
+  /// فلا يدعي شبهاً بأحد ويبقى هادئاً في أصغر دائرة.
+  void _paintSilhouette(Canvas canvas, _Palette p) {
+    // الرقبة والرأس.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(87, 146, 26, 42),
+        const Radius.circular(9),
+      ),
+      _fill(p.silhouette),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(100, 110), width: 82, height: 100),
+      _fill(p.silhouette),
+    );
+    switch (p.headwear) {
+      case _Headwear.turban:
+        final Path wrap = Path()
+          ..moveTo(47, 102)
+          ..cubicTo(41, 50, 68, 26, 100, 26)
+          ..cubicTo(132, 26, 159, 50, 153, 102)
+          ..cubicTo(133, 80, 67, 80, 47, 102)
+          ..close();
+        canvas.drawPath(wrap, _fill(p.silhouette));
+        final Path fold = Path()
+          ..moveTo(54, 84)
+          ..cubicTo(76, 60, 124, 60, 146, 84);
+        canvas.drawPath(fold, _stroke(p.trim, 2.6, 0.55));
+        final Path tail = Path()
+          ..moveTo(149, 98)
+          ..lineTo(159, 154)
+          ..lineTo(142, 158)
+          ..lineTo(139, 104)
+          ..close();
+        canvas.drawPath(tail, _fill(p.silhouette));
+      case _Headwear.cap:
+        final Path dome = Path()
+          ..moveTo(55, 94)
+          ..cubicTo(57, 52, 76, 36, 100, 36)
+          ..cubicTo(124, 36, 143, 52, 145, 94)
+          ..cubicTo(122, 79, 78, 79, 55, 94)
+          ..close();
+        canvas.drawPath(dome, _fill(p.silhouette));
+        final Path band = Path()
+          ..moveTo(55, 94)
+          ..cubicTo(78, 79, 122, 79, 145, 94);
+        canvas.drawPath(band, _stroke(p.trim, 3, 0.7));
+      case _Headwear.ghutra:
+        final Path drape = Path()
+          ..moveTo(43, 166)
+          ..cubicTo(39, 72, 64, 28, 100, 28)
+          ..cubicTo(136, 28, 161, 72, 157, 166)
+          ..lineTo(135, 166)
+          ..cubicTo(140, 100, 129, 66, 100, 64)
+          ..cubicTo(71, 66, 60, 100, 65, 166)
+          ..close();
+        canvas.drawPath(drape, _fill(p.silhouette));
+        final Path agal = Path()
+          ..moveTo(64, 58)
+          ..cubicTo(82, 42, 118, 42, 136, 58);
+        canvas.drawPath(agal, _stroke(p.trim, 3.4, 0.65));
+    }
   }
 
   @override

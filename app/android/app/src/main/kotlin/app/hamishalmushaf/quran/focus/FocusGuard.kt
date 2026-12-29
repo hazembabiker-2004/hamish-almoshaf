@@ -72,39 +72,55 @@ internal object FocusGuard {
      * الحالية (الهاتف الافتراضي، معالجات المنبه والاتصال والطوارئ
      * والمشغّل) وقت الفحص، فلا يعتمد على أسماء مصنّع واحد.
      */
-    fun neverBlockReason(context: Context, packageName: String): String? {
-        if (packageName == context.packageName) return REASON_OWN_APP
-        if (packageName in emergencyPackages) return REASON_EMERGENCY
-        if (packageName in systemPackages) return REASON_SYSTEM
-        if (packageName in alarmPackages) return REASON_ALARM
+    // مجموعات الأدوار تحل مرة واحدة وتخزن خمس دقائق: قائمة
+    // التطبيقات كانت تنفذ نحو ستة استعلامات PackageManager لكل
+    // تطبيق على الخيط الرئيسي فتجمد التطبيق كله عند فتح التركيز.
+    @Volatile private var cachedReasons: Map<String, String>? = null
+    @Volatile private var cachedAtMs: Long = 0L
 
+    /** خريطة حزمة إلى سبب عدم حظرها، محسوبة مرة واحدة. */
+    fun neverBlockReasons(context: Context): Map<String, String> {
+        val now = System.currentTimeMillis()
+        cachedReasons?.let { if (now - cachedAtMs < 300_000L) return it }
+        val reasons = LinkedHashMap<String, String>()
+        fun put(packages: Iterable<String>, reason: String) {
+            for (pkg in packages) reasons.putIfAbsent(pkg, reason)
+        }
+        put(listOf(context.packageName), REASON_OWN_APP)
+        put(emergencyPackages, REASON_EMERGENCY)
+        put(systemPackages, REASON_SYSTEM)
+        put(alarmPackages, REASON_ALARM)
+        defaultDialerPackage(context)?.let { put(listOf(it), REASON_CALLS) }
+        put(resolvedPackages(context, Intent(Intent.ACTION_DIAL)), REASON_CALLS)
+        put(
+            resolvedPackages(
+                context, Intent("android.intent.action.CALL_EMERGENCY"),
+            ),
+            REASON_EMERGENCY,
+        )
+        put(
+            resolvedPackages(context, Intent(AlarmClock.ACTION_SHOW_ALARMS)),
+            REASON_ALARM,
+        )
+        put(
+            resolvedPackages(context, Intent(AlarmClock.ACTION_SET_ALARM)),
+            REASON_ALARM,
+        )
+        put(
+            resolvedPackages(context, Intent(AlarmClock.ACTION_SET_TIMER)),
+            REASON_ALARM,
+        )
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        put(resolvedPackages(context, home), REASON_SYSTEM)
+        cachedReasons = reasons
+        cachedAtMs = now
+        return reasons
+    }
+
+    fun neverBlockReason(context: Context, packageName: String): String? {
+        neverBlockReasons(context)[packageName]?.let { return it }
         val lower = packageName.lowercase()
         if (prayerHints.any { lower.contains(it) }) return REASON_PRAYER
-
-        if (packageName == defaultDialerPackage(context)) return REASON_CALLS
-        if (packageName in resolvedPackages(context, Intent(Intent.ACTION_DIAL))) {
-            return REASON_CALLS
-        }
-        if (packageName in resolvedPackages(
-                context, Intent("android.intent.action.CALL_EMERGENCY"),
-            )
-        ) {
-            return REASON_EMERGENCY
-        }
-        if (packageName in resolvedPackages(
-                context, Intent(AlarmClock.ACTION_SHOW_ALARMS),
-            ) ||
-            packageName in resolvedPackages(
-                context, Intent(AlarmClock.ACTION_SET_ALARM),
-            ) ||
-            packageName in resolvedPackages(
-                context, Intent(AlarmClock.ACTION_SET_TIMER),
-            )
-        ) {
-            return REASON_ALARM
-        }
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        if (packageName in resolvedPackages(context, home)) return REASON_SYSTEM
         return null
     }
 

@@ -7,6 +7,7 @@ import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/notifications/notifications.dart'
     show NotificationsService;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
@@ -68,17 +69,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _aboutKey = GlobalKey();
   final GlobalKey _entriesKey = GlobalKey();
   final GlobalKey _appearanceKey = GlobalKey();
-  final GlobalKey _permissionsKey = GlobalKey();
-  final GlobalKey _notificationsKey = GlobalKey();
-  final GlobalKey _widgetsKey = GlobalKey();
-  final GlobalKey _focusKey = GlobalKey();
+  final GlobalKey<_FoldedSectionState> _permissionsKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _notificationsKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _widgetsKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _focusKey =
+      GlobalKey<_FoldedSectionState>();
 
   bool get _hasEntries =>
       widget.onOpenBackup != null ||
       widget.onOpenNamesDuas != null ||
       widget.onOpenCalendar != null;
 
+  /// قفزة الفهرس: القسم المطوي ينفتح أولاً بحركته الهادئة،
+  /// والتمرير إليه يسير معها بالمنحنى نفسه فلا قفزة ولا تسارع.
   void _jumpTo(GlobalKey key) {
+    if (key is GlobalKey<_FoldedSectionState>) {
+      key.currentState?.expand();
+    }
     final BuildContext? target = key.currentContext;
     if (target == null) {
       return;
@@ -89,7 +99,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         alignment: 0,
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 350),
+            : HamishMotion.scroll,
+        curve: HamishMotion.curve,
       ),
     );
   }
@@ -364,30 +375,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: widget.onOpenBackup!,
                   ),
               ],
-              KeyedSubtree(
+              _FoldedSection(
                 key: _permissionsKey,
-                child: PermissionsSection(gateway: widget.permissionsGateway),
+                title: 'الأذونات',
+                child: PermissionsSection(
+                  gateway: widget.permissionsGateway,
+                  deferLoad: true,
+                ),
               ),
-              KeyedSubtree(
+              _FoldedSection(
                 key: _notificationsKey,
+                title: 'الإشعارات',
                 child: NotificationsSection(
                   service: widget.notificationsService,
                   citiesRepository: widget.citiesRepository,
+                  deferLoad: true,
                 ),
               ),
-              KeyedSubtree(
+              _FoldedSection(
                 key: _widgetsKey,
-                child: const _FoldedSection(
-                  title: 'الودجتات على شاشتك',
-                  child: WidgetsSection(),
-                ),
+                title: 'الودجتات على شاشتك',
+                child: const WidgetsSection(deferLoad: true),
               ),
-              KeyedSubtree(
+              _FoldedSection(
                 key: _focusKey,
-                child: const _FoldedSection(
-                  title: 'التركيز وحجب التطبيقات',
-                  child: FocusSection(),
-                ),
+                title: 'التركيز وحجب التطبيقات',
+                child: const FocusSection(deferLoad: true),
               ),
               KeyedSubtree(
                 key: _appearanceKey,
@@ -422,35 +435,167 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-/// قسم مطوي يبنى عند فتحه أول مرة، فتفتح الإعدادات أسرع ولا
-/// تقرأ تطبيقات الجهاز ولا تبنى بطاقات الودجتات قبل الحاجة.
-class _FoldedSection extends StatelessWidget {
-  const _FoldedSection({required this.title, required this.child});
+/// قسم إعدادات مطوي كسول حقاً: لا يبنى محتواه ولا يقرأ قناة
+/// أصلية ولا حالة جهاز قبل أول فتح له، فتفتح الإعدادات كلها
+/// خفيفة فوراً. ما بني مرة يبقى حياً بحالته عند الطي وإعادة
+/// الفتح فلا يعاد عمل ثقيل ولا تفقد اختيارات. الفتح والإغلاق
+/// بحركة الهامش الهادئة: انكشاف متدرج وتلاشٍ وصعود خفيف،
+/// بلا تسارع مزعج، ومع تقليل الحركة يظهر ويختفي فوراً.
+class _FoldedSection extends StatefulWidget {
+  const _FoldedSection({
+    super.key,
+    required this.title,
+    required this.child,
+  });
 
   final String title;
   final Widget child;
 
   @override
+  State<_FoldedSection> createState() => _FoldedSectionState();
+}
+
+class _FoldedSectionState extends State<_FoldedSection>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: HamishMotion.section,
+    reverseDuration: const Duration(milliseconds: 400),
+  );
+
+  bool _expanded = false;
+
+  /// بني المحتوى مرة على الأقل؛ قبلها لا وجود له في الشجرة.
+  bool _built = false;
+
+  /// المحتوى مرئي أو في طريقه للظهور/الاختفاء؛ عند تمام الطي
+  /// يحجب عن التخطيط واللمس وقارئ الشاشة مع بقاء حالته حية.
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addStatusListener((AnimationStatus status) {
+      if (status == AnimationStatus.dismissed && _visible && mounted) {
+        setState(() => _visible = false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// فتح القسم من فهرس الإعدادات؛ إن كان مفتوحاً بقي كما هو.
+  void expand() {
+    if (!_expanded) {
+      _toggle();
+    }
+  }
+
+  void _toggle() {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      _expanded = !_expanded;
+      if (_expanded) {
+        _built = true;
+        _visible = true;
+      }
+    });
+    if (reduceMotion) {
+      _controller.value = _expanded ? 1 : 0;
+      if (!_expanded) {
+        setState(() => _visible = false);
+      }
+    } else if (_expanded) {
+      unawaited(_controller.forward());
+    } else {
+      unawaited(_controller.reverse());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 8),
-        title: Semantics(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          button: true,
           header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: AppColors.mosqueDark,
+          expanded: _expanded,
+          label: '${widget.title}، ${_expanded ? 'مفتوح' : 'مطوي'}',
+          onTap: _toggle,
+          child: ExcludeSemantics(
+            child: InkWell(
+              onTap: _toggle,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 64),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosqueDark,
+                        ),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.25 : 0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : HamishMotion.small,
+                      curve: HamishMotion.curve,
+                      child: HamishIconView(
+                        icon: HamishIcon.chevron,
+                        size: 26,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-        children: <Widget>[child],
-      ),
+        if (_built)
+          Offstage(
+            offstage: !_visible,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (BuildContext context, Widget? child) {
+                final double t = HamishMotion.curve.transform(
+                  _controller.value,
+                );
+                return ClipRect(
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    heightFactor: t.clamp(0.0, 1.0),
+                    child: Opacity(
+                      opacity: t.clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, 12 * (1 - t)),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: widget.child,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

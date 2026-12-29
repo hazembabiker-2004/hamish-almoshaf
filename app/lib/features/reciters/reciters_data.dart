@@ -11,7 +11,10 @@
 /// المثبتة في قسمي السودان والأساسيين، فلا تكرار؛ 303 مصاحف
 /// إضافية منها 215 كاملة و88 مختارات بسورها المعدودة من الفهرس
 /// نفسه. بلد قراء العالم غير مذكور في فهرس المصدر فلا يخترع؛
-/// يوسم صراحة «غير موثق في فهرس المصدر».
+/// يوسم صراحة «غير موثق في فهرس المصدر». المصاحف الـ322
+/// تجمع عند العرض في 256 شيخاً بلا تكرار ([kAllSheikhs]):
+/// الشيخ متعدد الروايات يظهر مرة واحدة، ورواياته تختار من
+/// صفحته، وكل رواية بتشغيلها وتنزيلها ومفضلتها كما هي.
 ///
 /// - mp3quran CDN: `cdn.mp3quran.net/audio/<slug>/r<N>/<surah:003>.mp3`
 ///   وسياسته المنشورة تجيز لأي مطور استعمال أي مادة أو رابط منه.
@@ -170,6 +173,14 @@ class Reciter {
   }
 
   bool get hasPlayableAudio => playableSurahs.isNotEmpty;
+
+  /// وسم الرواية وحده لاختيارها في صفحة الشيخ: بلا ذيل بين
+  /// قوسين كان يشرح أن له روايات أخرى، فالروايات نفسها
+  /// معروضة للاختيار ولا حاجة لشرحها داخل الوسم.
+  String get riwayaLabel {
+    final int paren = riwaya.indexOf(' (');
+    return (paren < 0 ? riwaya : riwaya.substring(0, paren)).trim();
+  }
 
   /// له ملفات آية بآية في المرآة: 6,236 آية و112 بسملة.
   bool get hasAyahAudio => ayahTeacher != null;
@@ -5465,6 +5476,117 @@ Reciter? reciterById(String id) {
   }
   return null;
 }
+
+/// شيخ واحد بمصاحفه كلها: رواياته وتسجيلاته في موضع واحد،
+/// فلا يتكرر اسمه في صفحة القراء مهما تعددت مصاحفه عند
+/// المصدر. أول مصحف في [mushafs] هو الممثّل: به يظهر اسمه
+/// وقسمه وصورته، وبقية المصاحف تختار من صفحته. ترتيب
+/// المصاحف هو ترتيب الكتالوج نفسه، والسودانيون والأساسيون
+/// قبل مصاحف العالم لأنهم أول الكتالوج.
+class ReciterSheikh {
+  const ReciterSheikh({required this.mushafs});
+
+  /// مصاحف الشيخ كلها بترتيب الكتالوج، أولها الممثّل.
+  final List<Reciter> mushafs;
+
+  Reciter get representative => mushafs.first;
+  String get name => representative.name;
+  ReciterGroup get group => representative.group;
+  String get country => representative.country;
+  int get portraitSeed => representative.portraitSeed;
+
+  /// الصورة المرخصة إن وجدت في أي مصحف من مصاحفه.
+  String? get photoAsset {
+    for (final Reciter mushaf in mushafs) {
+      if (mushaf.photoAsset != null) {
+        return mushaf.photoAsset;
+      }
+    }
+    return null;
+  }
+
+  bool get hasMultipleMushafs => mushafs.length > 1;
+
+  /// له مصحف كامل في أي رواية من رواياته.
+  bool get hasCompleteMushaf =>
+      mushafs.any((Reciter mushaf) => mushaf.completeMushaf);
+
+  /// وسوم رواياته للاختيار، مميزة كلها: إن تكرر وسم رواية
+  /// بتسجيلين من المصدر نفسه وسم التالي «تسجيل آخر» فلا
+  /// يختار المستخدم بين خيارين بلا فرق ظاهر.
+  List<String> get riwayaLabels {
+    final Map<String, int> seen = <String, int>{};
+    return <String>[
+      for (final Reciter mushaf in mushafs)
+        if ((seen[mushaf.riwayaLabel] = (seen[mushaf.riwayaLabel] ?? 0) + 1) ==
+            1)
+          mushaf.riwayaLabel
+        else if (seen[mushaf.riwayaLabel] == 2)
+          '${mushaf.riwayaLabel} · تسجيل آخر'
+        else
+          '${mushaf.riwayaLabel} · تسجيل آخر ${seen[mushaf.riwayaLabel]}',
+    ];
+  }
+}
+
+/// مفتاح تجميع مصاحف الشيخ الواحد من اسمه: بلا تشكيل ولا
+/// همزات مميزة وبلا مسافات أصلاً، ف«عبد الباسط عبد الصمد»
+/// و«عبدالباسط عبدالصمد» و«محمد عبد الكريم» و«محمد
+/// عبدالكريم» شيخ واحد كما هما عند المصدر، لا شيخان.
+String reciterSheikhKey(String name) {
+  final StringBuffer out = StringBuffer();
+  for (final int rune in name.runes) {
+    if (rune >= 0x064B && rune <= 0x0652 ||
+        rune == 0x0670 ||
+        rune == 0x0640 ||
+        rune == 0x20) {
+      continue;
+    }
+    out.writeCharCode(switch (rune) {
+      0x0622 || 0x0623 || 0x0625 || 0x0671 => 0x0627,
+      0x0629 => 0x0647,
+      0x0649 => 0x064A,
+      0x0624 => 0x0648,
+      0x0626 => 0x064A,
+      _ => rune,
+    });
+  }
+  return out.toString();
+}
+
+/// تجميع مصاحف بترتيب ورودها إلى مشايخ بلا تكرار: الشيخ
+/// يظهر حيث ظهر أول مصحف له، ومصاحفه بترتيب الكتالوج.
+List<ReciterSheikh> groupRecitersBySheikh(List<Reciter> reciters) {
+  final Map<String, List<Reciter>> byKey = <String, List<Reciter>>{};
+  for (final Reciter reciter in reciters) {
+    byKey
+        .putIfAbsent(reciterSheikhKey(reciter.name), () => <Reciter>[])
+        .add(reciter);
+  }
+  return <ReciterSheikh>[
+    for (final List<Reciter> mushafs in byKey.values)
+      ReciterSheikh(mushafs: List<Reciter>.unmodifiable(mushafs)),
+  ];
+}
+
+/// مشايخ الكتالوج كلهم بلا تكرار: 322 مصحفاً في 256 شيخاً،
+/// منهم 24 شيخاً متعدد المصاحف. السودانيون أولاً لأن
+/// كتالوجهم أول [kAllReciters]، ومحمد عبد الكريم السوداني
+/// يضم مصحف ورش الذي في كتالوج العالم فلا يظهر مرتين.
+final List<ReciterSheikh> kAllSheikhs = groupRecitersBySheikh(kAllReciters);
+
+/// مشايخ السودان العشرة بمصاحفهم كلها، أولاً دائماً.
+final List<ReciterSheikh> kSudaneseSheikhs = <ReciterSheikh>[
+  for (final ReciterSheikh sheikh in kAllSheikhs)
+    if (sheikh.group == ReciterGroup.sudanese) sheikh,
+];
+
+/// مشايخ العالم بلا تكرار: الأساسيون أولاً ثم بقية كتالوج
+/// mp3quran، وكل شيخ مرة واحدة برواياته كلها في صفحته.
+final List<ReciterSheikh> kGeneralSheikhs = <ReciterSheikh>[
+  for (final ReciterSheikh sheikh in kAllSheikhs)
+    if (sheikh.group == ReciterGroup.general) sheikh,
+];
 
 /// نسبة صورة قارئ مرخصة كما تعرض في صفحة المصادر.
 class ReciterPhotoCredit {

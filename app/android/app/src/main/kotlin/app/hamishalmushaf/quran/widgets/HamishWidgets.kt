@@ -46,8 +46,18 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
             text(prefs, "prayer_next_time"),
         )
         if (next.isBlank()) return fallback(context, "مواقيت الصلاة")
-        val remaining = dynamicPrayerRemaining(prefs)
-            .ifBlank { text(prefs, "prayer_next_remaining_label") }
+        // إعادة الحساب الأصلية تجعل الصلاة القادمة حديثة
+        // دائماً ما دامت المدينة معروفة؛ فإن فاتت لحظتها
+        // المحفوظة بلا إعادة حساب (لا مدينة معروفة بعد)
+        // دعونا لفتح التطبيق بدل متبقٍّ قديم كاذب.
+        val nextAt = prefs.getLong("prayer_next_at_epoch_millis", 0L)
+        val remaining = dynamicPrayerRemaining(prefs).ifBlank {
+            if (nextAt > 0L && nextAt <= System.currentTimeMillis()) {
+                openAppLine(context)
+            } else {
+                text(prefs, "prayer_next_remaining_label")
+            }
+        }
         return when (size) {
             HamishWidgetSize.SMALL -> HamishWidgetLines(
                 primary = next,

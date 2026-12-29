@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 /**
  * معالج قناة وضع التركيز الصارم بين Dart والأصلي.
@@ -42,7 +43,16 @@ internal class FocusChannelHandler(
                 }
             }
 
-            "listLaunchableApps" -> result.success(listLaunchableApps())
+            // قراءة التطبيقات على خيط خلفي: كانت على الخيط الرئيسي
+            // فتجمد التطبيق كله عند فتح قسم التركيز.
+            "listLaunchableApps" -> appsExecutor.execute {
+                val apps = try {
+                    listLaunchableApps()
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                activity.runOnUiThread { result.success(apps) }
+            }
 
             "startSession" -> startSession(call, result)
 
@@ -110,12 +120,14 @@ internal class FocusChannelHandler(
         @Suppress("DEPRECATION")
         val resolved = activity.packageManager
             .queryIntentActivities(launcher, 0)
+        val reasons = FocusGuard.neverBlockReasons(activity)
         val byPackage = LinkedHashMap<String, Map<String, Any?>>()
         for (info in resolved) {
             val appInfo = info.activityInfo?.applicationInfo ?: continue
             val packageName = appInfo.packageName ?: continue
             if (byPackage.containsKey(packageName)) continue
-            val reason = FocusGuard.neverBlockReason(activity, packageName)
+            val reason = reasons[packageName]
+                ?: FocusGuard.neverBlockReason(activity, packageName)
             byPackage[packageName] = mapOf(
                 "packageName" to packageName,
                 "label" to activity.packageManager
@@ -147,5 +159,6 @@ internal class FocusChannelHandler(
 
     companion object {
         const val CHANNEL = "app.hamishalmushaf.quran/focus"
+        private val appsExecutor = Executors.newSingleThreadExecutor()
     }
 }

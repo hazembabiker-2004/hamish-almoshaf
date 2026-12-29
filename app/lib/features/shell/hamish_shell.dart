@@ -9,6 +9,7 @@ import 'package:hamish_almushaf/core/diagnostics/crash_log.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart';
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/core/widgets/page_loading.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
@@ -574,8 +575,26 @@ class _HamishShellState extends State<HamishShell> {
                 ),
               ),
             ),
-            if (_loadingName != null)
-              Positioned.fill(child: PageLoading(pageName: _loadingName!)),
+            // غطاء التحميل يتلاشى ظهوراً واختفاءً بهدوء، فلا
+            // يقطع تداخل الصفحات بظهور أو اختفاء مفاجئ.
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : HamishMotion.small,
+                switchInCurve: HamishMotion.curve,
+                switchOutCurve: HamishMotion.reverseCurve,
+                transitionBuilder: (Widget child, Animation<double> animation) {
+                  return FadeTransition(opacity: animation, child: child);
+                },
+                child: _loadingName == null
+                    ? const SizedBox.shrink(key: ValueKey<String>('no-loading'))
+                    : PageLoading(
+                        key: ValueKey<String>('loading-$_loadingName'),
+                        pageName: _loadingName!,
+                      ),
+              ),
+            ),
             if (_introDone &&
                 widget.previousCrash != null &&
                 !_crashNoticeDismissed)
@@ -825,7 +844,7 @@ class _PageEntryState extends State<_PageEntry>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 520),
+    duration: HamishMotion.page,
     value: 1,
   );
 
@@ -849,12 +868,15 @@ class _PageEntryState extends State<_PageEntry>
     return AnimatedBuilder(
       animation: _controller,
       builder: (BuildContext context, Widget? child) {
-        final double t = Curves.easeOutCubic.transform(_controller.value);
+        final double t = HamishMotion.curve.transform(_controller.value);
         return Opacity(
-          opacity: t,
+          opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(
-            offset: Offset(0, 16 * (1 - t)),
-            child: child,
+            offset: Offset(0, 18 * (1 - t)),
+            child: Transform.scale(
+              scale: 0.99 + 0.01 * t,
+              child: child,
+            ),
           ),
         );
       },

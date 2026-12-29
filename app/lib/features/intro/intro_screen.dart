@@ -94,11 +94,13 @@ class _IntroScreenState extends State<IntroScreen>
   double _segment(double t, double start, double end) =>
       ((t - start) / (end - start)).clamp(0.0, 1.0);
 
-  double _ease(double t, double start, double end) =>
-      Curves.easeInOut.transform(_segment(t, start, end));
-
-  double _easeOut(double t, double start, double end) =>
-      Curves.easeOutCubic.transform(_segment(t, start, end));
+  /// تنعيم خماسي (smootherstep): السرعة والتسارع صفر عند
+  /// الطرفين، فتبدأ كتابة الاسم وتنتهي بلا أي قفزة أو
+  /// تسارع محسوس، كقلم يلمس الورق ويرفع عنه بهدوء تام.
+  double _smoother(double t, double start, double end) {
+    final double x = _segment(t, start, end);
+    return x * x * x * (x * (x * 6 - 15) + 10);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +137,7 @@ class _IntroScreenState extends State<IntroScreen>
     );
   }
 
-  /// توهّج ورقي دافئ خفيف خلف النجمة، ثابت لا ينبض فلا وميض.
+  /// ضوء ورقي هادئ جداً خلف النجمة، ثابت لا ينبض فلا وميض ولا إشعاع.
   Widget _warmGlow() {
     return const Positioned.fill(
       child: RepaintBoundary(
@@ -145,8 +147,8 @@ class _IntroScreenState extends State<IntroScreen>
               center: Alignment(0, -0.32),
               radius: 0.85,
               colors: <Color>[
-                Color(0x38F0DFAE),
-                Color(0x00F0DFAE),
+                Color(0x1AE5DBBF),
+                Color(0x00E5DBBF),
               ],
             ),
           ),
@@ -166,7 +168,7 @@ class _IntroScreenState extends State<IntroScreen>
         animation: _controller,
         builder: (BuildContext context, Widget? child) {
           final double grow =
-              _reduceMotion ? 1 : _ease(_controller.value, 0, 0.09);
+              _reduceMotion ? 1 : _smoother(_controller.value, 0, 0.10);
           return FractionallySizedBox(
             heightFactor: grow,
             alignment: Alignment.topCenter,
@@ -191,20 +193,22 @@ class _IntroScreenState extends State<IntroScreen>
     // عند تقليل الحركة يقف المشهد مكتملاً، ولا يتحرك إلا تلاشيه.
     final double t = _reduceMotion ? 0.93 : rawT;
     final double fadeOut = _reduceMotion
-        ? 1 - _ease(rawT, 0.76, 1)
-        : 1 - _ease(rawT, full ? 0.935 : 0.88, 1);
+        ? 1 - _smoother(rawT, 0.76, 1)
+        : 1 - _smoother(rawT, full ? 0.935 : 0.88, 1);
 
-    // الخط الزمني الكامل (6 ثوانٍ): نجمة 0.01–0.29، اسم 0.25–0.46،
-    // محتويات من 0.47 متتابعة، شعار 0.83–0.915، تلاشٍ 0.935–1.
-    // المختصر (1.7 ثانية): نجمة 0.02–0.54، اسم 0.44–0.8،
-    // شعار 0.74–0.92، تلاشٍ 0.88–1، وبلا محتويات.
+    // الخط الزمني الكامل (6 ثوانٍ): نجمة 0.01–0.26، اسم
+    // 0.22–0.50 يكتب بتنعيم خماسي في نحو 1.7 ثانية، محتويات
+    // من 0.51 متتابعة، شعار 0.84–0.92، تلاشٍ 0.935–1.
+    // المختصر (1.7 ثانية): نجمة 0.02–0.50، اسم 0.40–0.82،
+    // شعار 0.76–0.92، تلاشٍ 0.88–1، وبلا محتويات.
     final double starProgress =
-        full ? _ease(t, 0.01, 0.29) : _ease(t, 0.02, 0.54);
-    final double nameReveal = full ? _ease(t, 0.25, 0.46) : _ease(t, 0.44, 0.8);
+        full ? _smoother(t, 0.01, 0.26) : _smoother(t, 0.02, 0.50);
+    final double nameReveal =
+        full ? _smoother(t, 0.22, 0.50) : _smoother(t, 0.40, 0.82);
     final double flourishIn =
-        full ? _easeOut(t, 0.45, 0.53) : _easeOut(t, 0.78, 0.9);
+        full ? _smoother(t, 0.49, 0.57) : _smoother(t, 0.80, 0.90);
     final double sloganIn =
-        full ? _easeOut(t, 0.83, 0.915) : _easeOut(t, 0.74, 0.92);
+        full ? _smoother(t, 0.84, 0.92) : _smoother(t, 0.76, 0.92);
 
     final double starSize =
         math.min(screen.width * 0.46, screen.height * 0.3).clamp(104.0, 196.0);
@@ -274,26 +278,34 @@ class _IntroScreenState extends State<IntroScreen>
     } else if (reveal <= 0) {
       written = Opacity(opacity: 0, child: name);
     } else {
-      // حافة ناعمة بعرض 18% من الاسم: الحبر خلفها مكتمل وأمامها
-      // يخفّ تدريجياً كأن القلم ما زال يكتب، لا سكين قصّ حادة.
-      const double soft = 0.18;
+      // حافة ناعمة بعرض 30% من الاسم بتدرج خماسي متعدد
+      // الوقفات: الحبر خلفها مكتمل وأمامها يذوب تدريجياً كأن
+      // القلم ما زال يكتب، لا سكين قصّ حادة ولا خطوة لونية.
+      const double soft = 0.30;
       written = Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
           ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (Rect bounds) {
+              final double edge = math.max(0, reveal - soft);
               return LinearGradient(
                 begin: Alignment.centerRight,
                 end: Alignment.centerLeft,
-                colors: const <Color>[
+                colors: <Color>[
                   Colors.white,
                   Colors.white,
+                  Colors.white.withValues(alpha: 0.82),
+                  Colors.white.withValues(alpha: 0.45),
+                  Colors.white.withValues(alpha: 0.16),
                   Colors.transparent,
                 ],
                 stops: <double>[
                   0,
-                  math.max(0, reveal - soft),
+                  edge,
+                  edge + soft * 0.35,
+                  edge + soft * 0.62,
+                  edge + soft * 0.85,
                   reveal,
                 ],
               ).createShader(bounds);
@@ -381,10 +393,11 @@ class _IntroScreenState extends State<IntroScreen>
     );
   }
 
-  /// تقدّم ظهور العبارة: تبدأ كل 0.057 من المشهد (نحو 340ms) وتكتمل
-  /// في 0.095 (نحو 570ms)، فتُقرأ كل عبارة وهي تستقر ولا تختفي.
+  /// تقدّم ظهور العبارة: تبدأ كل 0.045 من المشهد (نحو 270ms)
+  /// وتكتمل في 0.08 (نحو 480ms) بتنعيم خماسي، فتُقرأ كل
+  /// عبارة وهي تستقر بهدوء ولا تختفي.
   double _phraseProgress(int index, double t) =>
-      _easeOut(t, 0.47 + index * 0.057, 0.47 + index * 0.057 + 0.095);
+      _smoother(t, 0.50 + index * 0.045, 0.50 + index * 0.045 + 0.08);
 
   Widget _contentPhrase(int index, double t, double fontSize) {
     final double progress = _phraseProgress(index, t);
@@ -505,7 +518,7 @@ class _PenPointPainter extends CustomPainter {
           point,
           11,
           <Color>[
-            AppColors.gold.withValues(alpha: 0.28 * fade),
+            AppColors.gold.withValues(alpha: 0.14 * fade),
             AppColors.gold.withValues(alpha: 0),
           ],
         ),
@@ -533,7 +546,7 @@ class _PaperDotsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint dot = Paint()..color = AppColors.gold.withValues(alpha: 0.14);
+    final Paint dot = Paint()..color = AppColors.gold.withValues(alpha: 0.08);
     const double step = 22;
     for (double y = step / 2; y < size.height; y += step) {
       for (double x = step / 2; x < size.width; x += step) {

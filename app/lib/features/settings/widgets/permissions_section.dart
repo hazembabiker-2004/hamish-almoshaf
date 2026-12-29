@@ -5,6 +5,7 @@ import 'package:hamish_almushaf/core/focus/focus_models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 
 /// الأذونات بحالتها الحقيقية من المنصة: إشعارات ومنبهات
@@ -16,11 +17,15 @@ import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 /// إعدادات النظام تحدّث الحالة تلقائياً. لا مفاتيح تبديل هنا:
 /// منح الإذن وسحبه قرار المستخدم في صفحات النظام وحدها.
 class PermissionsSection extends StatefulWidget {
-  const PermissionsSection({super.key, this.gateway});
+  const PermissionsSection({super.key, this.gateway, this.deferLoad = false});
 
   /// بوابة الأذونات؛ تمرر في الاختبارات، وبلا تمرير تنشأ
   /// بوابة المنصة الحقيقية هنا.
   final PermissionsGateway? gateway;
+
+  /// تأجيل التحميل حتى تستقر حركة فتح القسم المطوي في
+  /// الإعدادات؛ بلا تأجيل عند عرض القسم وحده مباشرة.
+  final bool deferLoad;
 
   @override
   State<PermissionsSection> createState() => _PermissionsSectionState();
@@ -65,17 +70,32 @@ class _PermissionsSectionState extends State<PermissionsSection>
       'يساعد على معرفة اتجاه القبلة من هاتفك.',
       'فتح صفحة التطبيق في الإعدادات',
     ),
+    (
+      AppPermission.preciseLocation,
+      HamishIcon.kaaba,
+      'الموقع الدقيق',
+      'للقبلة والمواقيت من موضعك، بضغطك زر الموقع فقط ويبقى على هاتفك.',
+      'فتح صفحة الموقع في الإعدادات',
+    ),
   ];
+
+  final DeferredSectionLoad _deferred = DeferredSectionLoad();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_reload());
+    // فحص الحالات بعد استقرار حركة فتح القسم، لا معها.
+    if (widget.deferLoad) {
+      _deferred.schedule(() => mounted, _reload);
+    } else {
+      unawaited(_reload());
+    }
   }
 
   @override
   void dispose() {
+    _deferred.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

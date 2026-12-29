@@ -1,16 +1,28 @@
-/// كاتب بيانات ودجتات الشاشة الرئيسية السبعة: يجمع عند فتح
-/// التطبيق مواقيت اليوم من الحاسبة والمدينة المحفوظة، والورد
-/// والحضور، وآخر موضع، وذكر الفترة، وآية اليوم، والقبلة،
-/// ويكتبها عبر القناة الأصلية في SharedPreferences باسم
-/// hamish_widgets بالمفاتيح نفسها في HamishWidgetData.kt،
-/// فيبث الأصلي APPWIDGET_UPDATE للودجتات الموجودة.
+/// كاتب بيانات ودجتات الشاشة الرئيسية السبعة وبذور حسابها
+/// الأصلي: يجمع عند فتح التطبيق مواقيت اليوم من الحاسبة
+/// والمدينة المحفوظة، والورد والحضور، وآخر موضع، وذكر
+/// الفترة، وآية اليوم، والقبلة، ويكتبها عبر القناة الأصلية
+/// في SharedPreferences باسم hamish_widgets بالمفاتيح نفسها
+/// في HamishWidgetData.kt، فيبث الأصلي APPWIDGET_UPDATE
+/// للودجتات الموجودة.
+///
+/// حرية التحديث: فتح التطبيق ليس شرط تحديث الودجتات. هنا
+/// تكتب أيضاً بذور يعيد الأصلي الحساب منها وحده عند كل
+/// تحديث (HamishWidgetNativeData وWidgetUpdateScheduler):
+/// إحداثيات المدينة وطريقة الحساب وعامل العصر للمواقيت
+/// والقبلة ورمضان، ودورة آيات اليوم الاثنتا عشرة كاملة،
+/// وهدف الورد وأيام الحضور. والذكر يحسبه الأصلي من أصل
+/// الأذكار في الحزمة، واختيار المدينة يقرؤه من اختيار
+/// المواقيت المحفوظ نفسه، فتعمل الودجتات حتى قبل أول فتح
+/// بعد التحديث وتستمر بعد إعادة تشغيل الهاتف.
 ///
 /// صدق البيانات: ما لا مصدر حقيقياً له لا يكتب أصلاً فيحذف
 /// مفتاحه ويعرض الودجت دعوته الصادقة لفتح التطبيق، لا بيانات
-/// نموذجية. لذلك لا تاريخ هجري هنا (لا حاسبة هجرية في التطبيق
-/// بعد) ولا شرح آية ولا مفضلة قراء ولا عدّاد سبحة محفوظ؛
-/// عدّاد الذكر يبدأ من صفر بهدف تكراره الحقيقي من حصن المسلم.
-/// المتبقي على الصلاة نص لحظة الكتابة، لا عدّ ثوانٍ حيّ.
+/// نموذجية. لذلك لا تاريخ هجري هنا (يحسبه الأصلي بتقويمه
+/// الحسابي) ولا شرح آية ولا مفضلة قراء ولا عدّاد سبحة
+/// محفوظ؛ عدّاد الذكر يبدأ من صفر بهدف تكراره الحقيقي من
+/// حصن المسلم. المتبقي على الصلاة يعاد حسابه أصلياً عند
+/// كل تحديث، لا عدّ ثوانٍ حيّ.
 library;
 
 import 'package:flutter/services.dart';
@@ -229,6 +241,16 @@ final class HomeWidgetDataService {
       next = ('الفجر', tomorrow.fajr);
       after = ('الظهر', tomorrow.dhuhr);
     }
+    // بذرة الحساب الأصلي: إحداثيات مضروبة في مليون عدداً
+    // صحيحاً لأن قناة الكتابة تحول العشري إلى Long فيضيع
+    // كسره، فيعيد الأصلي حساب المواقيت والقبلة ورمضان
+    // لأي يوم قادم وحده بلا فتح التطبيق.
+    values['widget_city_name'] = city.nameAr;
+    values['widget_latitude_e6'] = (city.latitude * 1000000).round();
+    values['widget_longitude_e6'] = (city.longitude * 1000000).round();
+    values['widget_utc_offset_minutes'] = (city.utcOffsetHours * 60).round();
+    values['widget_method'] = choice.method.name;
+    values['widget_asr_factor'] = choice.asrFactor;
     values['prayer_city'] = city.nameAr;
     values['prayer_date_label'] = _gregorianLabel(now);
     values['prayer_next_name'] = next.$1;
@@ -286,6 +308,25 @@ final class HomeWidgetDataService {
       values['wird_done_label'] = done >= goal
           ? 'أتممت ورد اليوم، تقبل الله'
           : 'بقي ${arabicDigits(goal - done)} $unit على ورد اليوم';
+      // بذرة الورد للحساب الأصلي عند تبدل الأيام بلا فتح:
+      // الهدف والوحدة وإنجاز يوم الكتابة وأيام الحضور في
+      // نافذة الثمانية والعشرين، فيصفّر الأصلي إنجاز
+      // اليوم الجديد ويخرج ما قدم من الحضور وحده.
+      values['wird_goal_count'] = goal;
+      values['wird_unit_label'] = unit;
+      values['wird_done_count'] = done;
+      values['wird_state_day_key'] = wirdDayKey(now);
+      final String windowStart =
+          wirdDayKey(now.subtract(const Duration(days: 27)));
+      final List<String> presenceKeys = state.days.entries
+          .where(
+            (MapEntry<String, WirdDayRecord> entry) =>
+                entry.value.present && entry.key.compareTo(windowStart) >= 0,
+          )
+          .map((MapEntry<String, WirdDayRecord> entry) => entry.key)
+          .toList()
+        ..sort();
+      values['wird_presence_day_keys'] = presenceKeys.join(',');
       lastLabel ??= await _positionLabel(state.daily.positionAyahId);
     } on Object {
       // تعذر قراءة الورد لا يمنع آخر موضع ولا بقية الودجتات.
@@ -348,12 +389,25 @@ final class HomeWidgetDataService {
     DateTime now,
   ) async {
     try {
+      // الدورة كلها بذرة للأصلي فيبدل آية اليوم وحده كل
+      // يوم بدورة الأيام نفسها، وآية اليوم تكتب جاهزة
+      // أيضاً لعرض فوري. تعذر أي آية يمنع كتابة الدورة
+      // الناقصة فتبقى بذرة سابقة كاملة أو دعوة صادقة.
+      final Map<String, Object?> rotation = <String, Object?>{};
+      for (int index = 0; index < ayahOfDayRefs.length; index++) {
+        final (int surahId, int ayahNo) = ayahOfDayRefs[index];
+        final Ayah ayah = await _quranRepository.ayahByRef(surahId, ayahNo);
+        final Surah surah = await _quranRepository.surah(surahId);
+        rotation['ayah_rotation_${index}_text'] = ayah.textUthmani;
+        rotation['ayah_rotation_${index}_ref'] =
+            'سورة ${surah.nameAr} · الآية ${arabicDigits(ayahNo)}';
+      }
+      values.addAll(rotation);
+      values['ayah_rotation_count'] = ayahOfDayRefs.length;
       final (int surahId, int ayahNo) = ayahOfDayRef(now);
-      final Ayah ayah = await _quranRepository.ayahByRef(surahId, ayahNo);
-      final Surah surah = await _quranRepository.surah(surahId);
-      values['ayah_text'] = ayah.textUthmani;
-      values['ayah_ref_label'] =
-          'سورة ${surah.nameAr} · الآية ${arabicDigits(ayahNo)}';
+      final int todayIndex = ayahOfDayRefs.indexOf((surahId, ayahNo));
+      values['ayah_text'] = rotation['ayah_rotation_${todayIndex}_text'];
+      values['ayah_ref_label'] = rotation['ayah_rotation_${todayIndex}_ref'];
     } on Object {
       // بلا آية مقروءة يبقى الودجت على دعوته الصادقة.
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_feature_sheet.dart';
@@ -39,11 +40,19 @@ class GlobalPlayerBar extends StatefulWidget {
   State<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
 }
 
-class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
+class _GlobalPlayerBarState extends State<GlobalPlayerBar>
+    with SingleTickerProviderStateMixin {
   AyahTimings? _timings;
   AyahTeacher? _timingsTeacher;
   final SmoothPosition _smooth = SmoothPosition();
-  Timer? _ticker;
+
+  /// نبض إطاري أثناء التشغيل وحده، فيتحرك التقدم وموضع
+  /// الآية بسلاسة كاملة متزامناً مع القارئ ويقف بوقوفه.
+  late final Ticker _ticker = createTicker((_) {
+    if (mounted) {
+      setState(() {});
+    }
+  });
 
   @override
   void initState() {
@@ -55,7 +64,7 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
   @override
   void dispose() {
     widget.gateway.playbackState.removeListener(_onState);
-    _ticker?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 
@@ -70,17 +79,12 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
       speed: state.speed,
       playing: state.isPlaying && !state.buffering,
     );
-    // نبض خفيف أثناء التشغيل وحده ليتحرك التقدم والآية
-    // الجارية بسلاسة بين تحديثات المشغل، ويقف مع الصوت.
-    if (state.isPlaying && !state.buffering && _ticker == null) {
-      _ticker = Timer.periodic(const Duration(milliseconds: 120), (_) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    } else if (!state.isPlaying || state.buffering) {
-      _ticker?.cancel();
-      _ticker = null;
+    if (state.isPlaying && !state.buffering) {
+      if (!_ticker.isActive) {
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
     }
     final AyahTeacher? teacher = state.request?.ayahTeacher ??
         (state.request == null
@@ -103,33 +107,47 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
     setState(() {});
   }
 
-  /// الآية الجارية الآن إن عرفت بتوقيتات أو بمقطع آية،
-  /// والبسملة صفر كما هي في التوقيتات.
-  int? _liveAyah(AudioPlaybackState state) {
+  /// الآية الجارية الآن: بمقطع آية أو بتوقيتات مصدر
+  /// موثقة، والبسملة صفر كما هي في التوقيتات. لمن لا
+  /// توقيتات له تقدير متناسب بعدد آيات السورة يعرض
+  /// تقريبياً بصدق، فالتتبع يبين أين القارئ دائماً.
+  ({int? ayah, bool estimated}) _liveAyah(AudioPlaybackState state) {
     final AudioTrackRequest? request = state.request;
     if (request == null) {
-      return null;
+      return (ayah: null, estimated: false);
     }
     if (request.ayahNumber != null) {
-      return request.ayahNumber;
+      return (ayah: request.ayahNumber, estimated: false);
+    }
+    if (state.duration <= Duration.zero) {
+      return (ayah: null, estimated: false);
     }
     final AyahTimings? timings = _timings;
-    if (timings == null || state.duration <= Duration.zero) {
-      return null;
+    if (timings != null) {
+      return (
+        ayah:
+            timings.ayahAt(request.surahNumber, _smooth.estimate()).ayahNumber,
+        estimated: false,
+      );
     }
-    return timings.ayahAt(request.surahNumber, _smooth.estimate()).ayahNumber;
+    final int count = kSurahAyahCounts[request.surahNumber - 1];
+    final int estimated =
+        1 + (_smooth.fraction() * count).floor().clamp(0, count - 1);
+    return (ayah: estimated, estimated: true);
   }
 
   String _placeLabel(AudioPlaybackState state) {
     final AudioTrackRequest request = state.request!;
-    final int? ayah = _liveAyah(state);
+    final ({int? ayah, bool estimated}) live = _liveAyah(state);
+    final int? ayah = live.ayah;
     if (ayah == null) {
       return 'سورة ${request.surahName}';
     }
     if (ayah == 0) {
       return 'سورة ${request.surahName} · البسملة';
     }
-    return 'سورة ${request.surahName} · الآية $ayah';
+    return 'سورة ${request.surahName} · الآية $ayah'
+        '${live.estimated ? ' تقريباً' : ''}';
   }
 
   void _openPanel() {
@@ -139,7 +157,7 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar> {
         title: 'المشغل',
         builder: (BuildContext sheetContext) => PlayerPanel(
           gateway: widget.gateway,
-          liveAyahOf: _liveAyah,
+          liveAyahOf: (AudioPlaybackState state) => _liveAyah(state).ayah,
           onOpenMushaf: widget.onOpenMushaf == null
               ? null
               : (int surah, int? ayah) {
@@ -509,10 +527,15 @@ class PlayerPanel extends StatefulWidget {
   State<PlayerPanel> createState() => _PlayerPanelState();
 }
 
-class _PlayerPanelState extends State<PlayerPanel> {
+class _PlayerPanelState extends State<PlayerPanel>
+    with SingleTickerProviderStateMixin {
   double? _dragFraction;
   final SmoothPosition _smooth = SmoothPosition();
-  Timer? _ticker;
+  late final Ticker _ticker = createTicker((_) {
+    if (mounted) {
+      setState(() {});
+    }
+  });
 
   @override
   void initState() {
@@ -524,7 +547,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
   @override
   void dispose() {
     widget.gateway.playbackState.removeListener(_onState);
-    _ticker?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 
@@ -539,15 +562,12 @@ class _PlayerPanelState extends State<PlayerPanel> {
       speed: state.speed,
       playing: state.isPlaying && !state.buffering,
     );
-    if (state.isPlaying && !state.buffering && _ticker == null) {
-      _ticker = Timer.periodic(const Duration(milliseconds: 120), (_) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    } else if (!state.isPlaying || state.buffering) {
-      _ticker?.cancel();
-      _ticker = null;
+    if (state.isPlaying && !state.buffering) {
+      if (!_ticker.isActive) {
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
     }
     setState(() {});
   }

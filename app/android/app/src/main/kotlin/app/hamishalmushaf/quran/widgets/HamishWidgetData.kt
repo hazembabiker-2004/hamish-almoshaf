@@ -6,10 +6,16 @@ import android.content.SharedPreferences
 /**
  * عقد بيانات الودجتات السبعة المعتمدة في «هامش المصحف».
  *
- * المصدر الوحيد: SharedPreferences باسم [PREFS_NAME] يقرؤها الكود
- * الأصلي هنا، ويكتبها التطبيق (Dart عبر قناة أصلية لاحقاً) في نفس
- * الملف بالضبط — لا ملف `FlutterSharedPreferences` الافتراضي، حتى
- * لا تختلف المفاتيح بمقدمة `flutter.`.
+ * المصدر الوحيد للعرض: SharedPreferences باسم [PREFS_NAME]
+ * يقرؤها الكود الأصلي هنا. يكتبها Dart عند فتح التطبيق
+ * وبذوراً للحساب الأصلي، ويعيد حسابها الأصلي وحده عند كل
+ * تحديث ودجت (HamishWidgetNativeData) فلا ترتبط الودجتات
+ * بفتح التطبيق: المواقيت والقبلة ورمضان من إحداثيات
+ * المدينة المحفوظة، والذكر من أصل الأذكار في الحزمة،
+ * وآية اليوم والورد من بذور Dart أدناه، وتقدم التلاوة
+ * من لحظة نشر المشغل. اختيار المدينة يقرأ أصلياً أيضاً
+ * من اختيار المواقيت المحفوظ في FlutterSharedPreferences
+ * مع أصل المدن، فتعمل الودجتات قبل أول فتح بعد التحديث.
  *
  * كل القيم نصوص جاهزة للعرض بالعربية (أوقات وأرقام منسقة من
  * التطبيق) إلا ما ذُكر نوعه صراحة. غياب أي مفتاح لا يعرض بيانات
@@ -17,16 +23,28 @@ import android.content.SharedPreferences
  *
  * المفاتيح:
  * - عام: `updated_at_epoch_millis` (Long، اختياري، وقت آخر كتابة).
+ * - بذرة الحساب الأصلي: `widget_city_name`،
+ *   `widget_latitude_e6` و`widget_longitude_e6` (Int،
+ *   إحداثيات ×١٠٠٠٠٠٠ لأن قناة Dart تحول العدد العشري
+ *   إلى Long)، `widget_utc_offset_minutes` (Int)،
+ *   `widget_method` (اسم enum الطريقة في Dart)،
+ *   `widget_asr_factor` (Int). يكتبها Dart والأصلي معاً.
  * - مواقيت: `prayer_city`، `prayer_date_label`،
  *   `prayer_next_name`، `prayer_next_time`،
- *   `prayer_next_remaining_label` (مثل «متبقٍّ ساعة و١٠ دقائق» —
- *   نص لحظة الكتابة، لا عدّ ثوانٍ حيّ)، `prayer_after_name`،
+ *   `prayer_next_remaining_label` (مثل «متبقٍّ ساعة و١٠ دقائق»،
+ *   يعاد حسابه عند كل تحديث، لا عدّ ثوانٍ حيّ)،
+ *   `prayer_next_at_epoch_millis` (Long، لحظة الصلاة
+ *   القادمة وحدّ منبه التحديث)، `prayer_after_name`،
  *   `prayer_after_time`، `prayer_fajr`، `prayer_sunrise`،
  *   `prayer_dhuhr`، `prayer_asr`، `prayer_maghrib`، `prayer_isha`
  *   (قيم أوقات منسقة فقط، والاسم يضيفه الودجت).
  * - ورد/حضور: `wird_presence_label`، `wird_today_label`،
  *   `wird_last_position_label`، `wird_done_label`،
- *   `wird_done_today` (Boolean).
+ *   `wird_done_today` (Boolean)، وبذرتها `wird_goal_count`
+ *   (Int) و`wird_unit_label` و`wird_done_count` (Int) و
+ *   `wird_state_day_key` (YYYY-MM-DD) و
+ *   `wird_presence_day_keys` (أيام حضور مفصولة بفواصل)
+ *   ليعيد الأصلي حساب اليوم والحضور عند تبدل الأيام.
  * - ذكر/سبحة: `dhikr_text`، `dhikr_count_label`،
  *   `dhikr_goal_label`، `dhikr_count` (Int)، `dhikr_goal` (Int)،
  *   `dhikr_period_label` (صباحاً/مساءً)، `dhikr_period_text`.
@@ -38,14 +56,19 @@ import android.content.SharedPreferences
  *   `recitation_duration_ms` (Int)، `recitation_buffered_ms`
  *   (Int)، `recitation_has_next/previous` (Boolean)،
  *   `recitation_queue_index/length` (Int)،
- *   `recitation_favorites_label`، `recitation_last_label`.
+ *   `recitation_favorites_label`، `recitation_last_label`،
+ *   `recitation_updated_at_epoch_millis` (Long، لحظة آخر
+ *   نشر للمشغل ليتقدم الموضع المعروض وحده أثناء العمل).
  *   يكتبها المشغل الخلفي نفسه، وتحكمه من الودجت مباشرة.
  * - المظهر: `widget_style` و`widget_accent` اختيار عام،
  *   و`widget_style_<id>` و`widget_accent_<id>` لكل ودجت وحده
  *   من شاشة إعداده: liquid/paper/night/mosque/sand/transparent
  *   ولون mosque/gold/clay/night/rose/teal.
  * - آية اليوم: `ayah_text`، `ayah_ref_label`،
- *   `ayah_explanation_label`.
+ *   `ayah_explanation_label`، وبذرة دورتها
+ *   `ayah_rotation_count` (Int) ولكل موضع N:
+ *   `ayah_rotation_N_text` و`ayah_rotation_N_ref`، فيبدلها
+ *   الأصلي كل يوم وحده بدورة Dart نفسها.
  * - قبلة/تاريخ: `qibla_degrees_label`، `qibla_city`،
  *   `qibla_distance_label`، `qibla_friday_label`،
  *   `qibla_hijri_label`، `qibla_gregorian_label`.
@@ -53,16 +76,24 @@ import android.content.SharedPreferences
  *   ولكل إزاحة يوم 0..2: `ramadan_iftar_N_at_epoch_millis`
  *   و`ramadan_imsak_N_at_epoch_millis` (Long، لحظة المغرب
  *   والفجر) و`ramadan_iftar_N_time_label` و
- *   `ramadan_imsak_N_time_label` (ساعة منسقة). يوم رمضان
- *   والمتبقي يعيد الودجت حسابهما عند كل تحديث دوري من
+ *   `ramadan_imsak_N_time_label` (ساعة منسقة). يعيد
+ *   الأصلي حسابها عند كل تحديث من إحداثيات المدينة فلا
+ *   تنفد، ويوم رمضان والمتبقي يحسبان عند كل تحديث من
  *   التقويم الحسابي وهذه اللحظات، بلا عدّ ثوانٍ حيّ.
  *
- * التحديث صادق بحدود أندرويد: `updatePeriodMillis` ثلاثون دقيقة
- * (الحد الأدنى للنظام)، والمشغل والذكر يحدثان ودجتيهما فور
- * الفعل، والمواقيت ورمضان يعيدان حساب المتبقي عند كل تحديث
- * من لحظات محفوظة. كل الأحجام التي يسمح بها المشغّل مقبولة
- * بلا حد أقصى مثبت، ولا وعد بودجت على شاشة القفل؛ مشغل
- * شاشة القفل من جلسة الوسائط والإشعار.
+ * التحديث حرّ لا يرتبط بفتح التطبيق، وحدوده بصدق في
+ * WidgetUpdateScheduler: منبه حدّ عند الصلاة القادمة
+ * ومنتصف الليل والظهر (دقيق فقط إن منح إذن المنبهات
+ * الدقيقة أصلاً، وإلا غير دقيق قد يؤخره النظام)، وتحديث
+ * دوري غير موقِظ كل ١٥ دقيقة فلا يستنزف البطارية ويؤجل
+ * أثناء النوم حتى الاستيقاظ، و`updatePeriodMillis`
+ * ثلاثون دقيقة وهو أدنى ما يسمح به النظام أصلاً وقد
+ * يؤخره أكثر. بعد إعادة تشغيل الهاتف يعيد BootReceiver
+ * الحساب والرسم والتسليح؛ الإيقاف القسري وحده يوقف كل
+ * شيء حتى يفتح المستخدم التطبيق. المشغل والذكر يحدثان
+ * ودجتيهما فور الفعل أيضاً. كل الأحجام التي يسمح بها
+ * المشغّل مقبولة بلا حد أقصى مثبت، ولا وعد بودجت على
+ * شاشة القفل؛ مشغل شاشة القفل من جلسة الوسائط والإشعار.
  */
 object HamishWidgetData {
     const val PREFS_NAME = "hamish_widgets"

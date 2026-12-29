@@ -4,9 +4,15 @@
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- لا إذن موقع في هذا التطبيق أبداً: المدينة تختار يدوياً
-         لمواقيت الصلاة والقبلة، ولا كاميرا ولا ميكروفون ولا
-         جهات اتصال. -->
+    <!-- الموقع الدقيق (ومعه التقريبي ليختار المستخدم في
+         أندرويد 12+ دقيقاً أو تقريبياً): لا يطلب أبداً عند
+         فتح التطبيق، بل بضغط المستخدم زر «استخدم موقعي
+         الدقيق» بعد شرح مكتوب فقط، لقراءة واحدة في المقدمة
+         تحسب منها القبلة ومواقيت الصلاة على الهاتف وحده؛
+         لا موقع خلفية ولا تتبع ولا إرسال، وبديله اختيار
+         المدينة يدوياً. لا كاميرا ولا ميكروفون ولا جهات اتصال. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- استمرار صوت التلاوة والشاشة مطفأة وفي الخلفية. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- خدمة تشغيل التلاوة الأمامية بإشعار تحكمها (تشغيل
@@ -222,6 +228,15 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
         </activity>
+        <!-- منبهات تحديث الودجتات الداخلية وحدها (حدّ الصلاة
+             القادمة والتحديث الدوري غير الموقِظ): غير مصدّر
+             فلا يرسله إلا منبهنا، ويعيد حساب البيانات أصلياً
+             ورسم الودجتات وتسليح الحدّ التالي بلا فتح
+             التطبيق. انظر WidgetUpdateScheduler وحدود
+             أندرويد الموثقة فيه. -->
+        <receiver
+            android:name=".widgets.WidgetUpdateReceiver"
+            android:exported="false"/>
         <receiver
             android:name=".notifications.NotificationReceiver"
             android:exported="false"/>
@@ -233,6 +248,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.TIME_SET"/>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
         <!-- التركيز الصارم: خدمة مراقبة التطبيق الأمامي؛ نوعها

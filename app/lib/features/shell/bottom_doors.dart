@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 
 /// باب من أبواب التطبيق الخمسة الثابتة.
@@ -26,7 +27,7 @@ const List<HamishDoor> hamishDoors = <HamishDoor>[
 
 /// الأبواب السفلية الخمسة الثابتة بأيقونات إسلامية رسمية.
 ///
-/// أيقونة الباب المفتوح تكبر 1.35 مرة بهالة ذهبية، وحركة التكبير سلسة
+/// أيقونة الباب المفتوح تكبر 1.35 مرة بهالة ذهبية هادئة جداً، وحركة التكبير سلسة
 /// وتقف مع تقليل الحركة. هدف لمس كل باب لا يقل عن 56، وحالة تركيز
 /// واضحة بحلقة مسجدية للتنقل بلوحة المفاتيح كما تبرز حالات التركيز
 /// في مرجع أنصت، واسم كل باب مكتوب دائماً لا لون وحده.
@@ -138,7 +139,7 @@ class _DoorButtonState extends State<_DoorButton> {
                 duration: reduceMotion
                     ? Duration.zero
                     : const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+                curve: HamishMotion.curve,
                 width: 34,
                 height: 4,
                 decoration: BoxDecoration(
@@ -154,9 +155,9 @@ class _DoorButtonState extends State<_DoorButton> {
                   alignment: Alignment.center,
                   children: <Widget>[
                     AnimatedOpacity(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 260),
+                      duration:
+                          reduceMotion ? Duration.zero : HamishMotion.small,
+                      curve: HamishMotion.curve,
                       opacity: selected ? 1 : 0,
                       child: Container(
                         width: 56,
@@ -165,8 +166,8 @@ class _DoorButtonState extends State<_DoorButton> {
                           borderRadius: BorderRadius.circular(999),
                           gradient: RadialGradient(
                             colors: <Color>[
-                              AppColors.gold.withValues(alpha: 0.42),
-                              AppColors.gold.withValues(alpha: 0.08),
+                              AppColors.gold.withValues(alpha: 0.22),
+                              AppColors.gold.withValues(alpha: 0.04),
                             ],
                           ),
                         ),
@@ -175,10 +176,10 @@ class _DoorButtonState extends State<_DoorButton> {
                     // الحجم نفسه يكبر 1.35 مرة، لا تحجيم بصري فقط،
                     // حتى يكون التكبير حقيقياً في البنية والقياس.
                     TweenAnimationBuilder<double>(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 300),
-                      curve: Curves.easeOutBack,
+                      duration:
+                          reduceMotion ? Duration.zero : HamishMotion.small,
+                      // بلا ارتداد: تكبير هادئ بمنحنى الهامش وحده.
+                      curve: HamishMotion.curve,
                       tween: Tween<double>(
                         begin: 1,
                         end: selected ? 1.35 : 1,

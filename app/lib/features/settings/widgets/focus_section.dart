@@ -13,11 +13,23 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 /// والمنبهات والمواقيت لا تحجب أبداً وتظهر معطلة بشرحها،
 /// ولا وعد بقفل مطلق: جهازك وإعداداته بيدك دائماً.
 class FocusSection extends StatefulWidget {
-  const FocusSection({super.key, this.controller});
+  const FocusSection({super.key, this.controller, this.deferLoad = false});
 
   /// متحكم التركيز؛ بلا تمرير ينشأ على القناة الأصلية،
   /// ويحقن في الاختبارات بمنصة وهمية.
   final FocusController? controller;
+
+  /// تأجيل التحميل حتى تستقر حركة فتح القسم المطوي في
+  /// الإعدادات؛ بلا تأجيل عند عرض القسم وحده مباشرة.
+  final bool deferLoad;
+
+  /// مسح قائمة التطبيقات المخزنة؛ للاختبارات حتى لا تتسرب
+  /// قائمة منصة وهمية إلى اختبار آخر.
+  @visibleForTesting
+  static void debugClearAppsCache() {
+    _FocusSectionState._cachedApps = null;
+    _FocusSectionState._cachedAt = null;
+  }
 
   @override
   State<FocusSection> createState() => _FocusSectionState();
@@ -25,6 +37,19 @@ class FocusSection extends StatefulWidget {
 
 class _FocusSectionState extends State<FocusSection>
     with WidgetsBindingObserver {
+  /// قائمة تطبيقات الجهاز مخزنة لعمر العملية: قراءتها الأصلية
+  /// أثقل عمل في الإعدادات كلها (استعلام مشغّل وفحص «لا يحجب
+  /// أبداً» لكل تطبيق على خيط أندرويد الرئيسي)، فلا تعاد عند
+  /// كل طي وفتح ولا عند كل دخول للإعدادات. تنتهي بعد خمس
+  /// دقائق أو عند إعادة القراءة الصريحة بعد تعذر.
+  static List<FocusAppInfo>? _cachedApps;
+  static DateTime? _cachedAt;
+
+  static bool get _cacheFresh =>
+      _cachedApps != null &&
+      _cachedAt != null &&
+      DateTime.now().difference(_cachedAt!) < const Duration(minutes: 5);
+
   late final FocusController _controller =
       widget.controller ?? FocusController(MethodChannelFocusPlatform());
 
@@ -42,15 +67,43 @@ class _FocusSectionState extends State<FocusSection>
   String? _note;
   Timer? _timer;
 
+  /// مؤقت تأجيل القراءة الأصلية حتى تستقر حركة فتح القسم.
+  Timer? _deferredLoad;
+
+  /// مؤقت تهدئة بحث التطبيقات حتى لا يعاد بناء القائمة مع كل حرف.
+  Timer? _searchDebounce;
+
+  /// قراءة جارية الآن؛ ضغطات متكررة لا تطلق قراءات متوازية.
+  bool _loading = false;
+
   bool get _running => _session.active;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // قراءة قائمة التطبيقات وحالة جلسة قائمة فقط؛ لا إذن يطلب
-    // عند فتح الإعدادات، فالأذونات عند أول ضغط على البدء وحده.
-    unawaited(_load());
+    // لا قراءة أصلية عند البناء أبداً: القسم يبنى عند أول فتحه
+    // فقط، والقراءة الثقيلة تؤجل حتى تستقر حركة الفتح كلها
+    // فلا تجمد الحركة ولا التطبيق معها. قائمة مخزنة حديثة
+    // تعرض فوراً بلا أي عبور أصلي. ولا إذن يطلب هنا أبداً؛
+    // الأذونات عند أول ضغط على البدء وحده.
+    if (_cacheFresh) {
+      _apps = _cachedApps;
+    }
+    if (widget.deferLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        _deferredLoad = Timer(const Duration(milliseconds: 540), () {
+          if (mounted) {
+            unawaited(_load());
+          }
+        });
+      });
+    } else {
+      unawaited(_load());
+    }
   }
 
   @override
@@ -58,6 +111,8 @@ class _FocusSectionState extends State<FocusSection>
     _searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _deferredLoad?.cancel();
+    _searchDebounce?.cancel();
     super.dispose();
   }
 
@@ -76,51 +131,89 @@ class _FocusSectionState extends State<FocusSection>
     }
   }
 
-  Future<void> _load() async {
+  /// قراءة حالة الجلسة ثم قائمة التطبيقات، محروسة كلها:
+  /// لا قراءتان متوازيتان، ومهلة لكل عبور أصلي حتى لا تعلق
+  /// الواجهة على قناة صامتة، وقائمة مخزنة حديثة تغني عن
+  /// العبور الثقيل كله. الحالة أولاً لأنها خفيفة وتظهر
+  /// الجلسة الجارية فوراً، والقائمة بعدها وحدها.
+  Future<void> _load({bool forceApps = false}) async {
+    if (_loading) {
+      return;
+    }
+    _loading = true;
     try {
-      final List<FocusAppInfo> apps =
-          List<FocusAppInfo>.of(await _controller.launchableApps());
-      final FocusSessionStatus session = await _controller.status();
-      if (!mounted) {
+      try {
+        final FocusSessionStatus session =
+            await _controller.status().timeout(const Duration(seconds: 4));
+        if (mounted) {
+          setState(() {
+            _session = session;
+            if (session.active) {
+              _blocked
+                ..clear()
+                ..addAll(session.blockedPackages);
+            }
+          });
+          _syncTimer();
+        }
+      } on Object {
+        // حالة الجلسة تعذر قراءتها الآن؛ القائمة تكمل وحدها.
+      }
+      if (!forceApps && _cacheFresh) {
+        if (mounted && _apps == null) {
+          setState(() => _apps = _cachedApps);
+        }
         return;
       }
+      final List<FocusAppInfo> apps = List<FocusAppInfo>.of(
+        await _controller.launchableApps().timeout(const Duration(seconds: 10)),
+      );
       apps.sort((FocusAppInfo a, FocusAppInfo b) {
         if (a.neverBlocked != b.neverBlocked) {
           return a.neverBlocked ? 1 : -1;
         }
         return a.label.compareTo(b.label);
       });
+      _cachedApps = List<FocusAppInfo>.unmodifiable(apps);
+      _cachedAt = DateTime.now();
+      if (!mounted) {
+        return;
+      }
       setState(() {
-        _apps = apps;
-        _session = session;
-        if (session.active) {
-          _blocked
-            ..clear()
-            ..addAll(session.blockedPackages);
-        }
+        _apps = _cachedApps;
         _note = null;
       });
-      _syncTimer();
+    } on TimeoutException {
+      if (mounted) {
+        setState(() {
+          _apps ??= const <FocusAppInfo>[];
+          _note = 'طالت قراءة تطبيقات جهازك فأوقفناها حتى لا '
+              'يعلق التطبيق؛ أعد القراءة متى شئت.';
+        });
+      }
     } on FocusException catch (error) {
       if (mounted) {
         setState(() {
-          _apps = const <FocusAppInfo>[];
+          _apps ??= const <FocusAppInfo>[];
           _note = error.messageAr;
         });
       }
     } on Object {
       if (mounted) {
         setState(() {
-          _apps = const <FocusAppInfo>[];
+          _apps ??= const <FocusAppInfo>[];
           _note = 'تعذر قراءة تطبيقات جهازك الآن، حاول مرة أخرى.';
         });
       }
+    } finally {
+      _loading = false;
     }
   }
 
   Future<void> _reloadSession() async {
     try {
-      final FocusSessionStatus session = await _controller.status();
+      final FocusSessionStatus session =
+          await _controller.status().timeout(const Duration(seconds: 4));
       if (mounted) {
         setState(() => _session = session);
         _syncTimer();
@@ -579,7 +672,7 @@ class _FocusSectionState extends State<FocusSection>
     if (apps.isEmpty) {
       return <Widget>[
         OutlinedButton(
-          onPressed: () => unawaited(_load()),
+          onPressed: () => unawaited(_load(forceApps: true)),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(56, 56),
             foregroundColor: AppColors.mosque,
@@ -598,7 +691,16 @@ class _FocusSectionState extends State<FocusSection>
     return <Widget>[
       TextField(
         controller: _searchController,
-        onChanged: (String value) => setState(() => _query = value),
+        onChanged: (String value) {
+          // تهدئة قصيرة: القائمة تعاد تصفيتها بعد سكون الكتابة
+          // لا مع كل حرف، فتبقى الكتابة والتمرير سلسين.
+          _searchDebounce?.cancel();
+          _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+            if (mounted) {
+              setState(() => _query = value);
+            }
+          });
+        },
         textInputAction: TextInputAction.search,
         style: TextStyle(
           fontFamily: 'IBMPlexSansArabic',

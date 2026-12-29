@@ -7,6 +7,7 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/settings/developer_links.dart';
 
 /// قسم «عن التطبيق» في الإعدادات، وهو المكان الواحد لتفاصيل
 /// التطبيق ومصادره وحقوقه وعن مطوره: الاسم بالرقعة والإصدار
@@ -295,9 +296,10 @@ class _SourcesEntry extends StatelessWidget {
 }
 
 /// عن المطور ببياناته المعلنة كاملة: الاسم والتخصص والبلد
-/// ومجالات عمله وأعماله الأخرى وروابط تواصله العامة، كما
-/// أعلنها هو في موقعه وحساباته، بلا رقم هاتف وبلا أي بيان
-/// مخترع. الروابط تنسخ باللمس حتى تعمل دون إنترنت أيضاً.
+/// ومجالات عمله وأعماله الأخرى وروابط تواصله المباشرة، كما
+/// أعلنها هو في موقعه وحساباته، وواتسابه بصيغته الرسمية
+/// الدولية كما أمر بإظهاره. كل رابط يفتح وجهته بلمسة واحدة،
+/// وإن تعذر الفتح نسخ وعُلم المستخدم فلا لمسة بلا أثر.
 class _DeveloperCard extends StatelessWidget {
   const _DeveloperCard();
 
@@ -398,7 +400,7 @@ class _DeveloperCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'تواصل مع المطور — المس الرابط لنسخه',
+            'تواصل مع المطور — المس الرابط لفتحه مباشرة',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
@@ -407,37 +409,35 @@ class _DeveloperCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          const _ContactRow(
-            label: 'الموقع',
-            value: 'hazem-babiker.vercel.app',
-          ),
-          const _ContactRow(label: 'GitHub', value: 'hazembabiker-2004'),
-          const _ContactRow(label: 'LinkedIn', value: 'hazem-babiker'),
-          const _ContactRow(
-            label: 'البريد',
-            value: 'hazembabiker2004@gmail.com',
-          ),
+          for (final DeveloperLink link in kDeveloperLinks)
+            _ContactRow(link: link),
         ],
       ),
     );
   }
 }
 
-/// سطر تواصل عام مع المطور: اسمه وقيمته مكتوبين، ولمسه ينسخ
-/// القيمة ويعلم المستخدم، فلا يحتاج إنترنت ليعرفها.
+/// سطر تواصل مباشر مع المطور: أيقونته بلون التصميم وخلفيته،
+/// واسمه وقيمته مكتوبين، ولمسه يفتح وجهته فوراً. إن تعذر
+/// الفتح في هذا البناء نسخ الرابط وعُلم المستخدم بذلك بصدق.
 class _ContactRow extends StatelessWidget {
-  const _ContactRow({required this.label, required this.value});
+  const _ContactRow({required this.link});
 
-  final String label;
-  final String value;
+  final DeveloperLink link;
 
-  Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: value));
+  Future<void> _open(BuildContext context) async {
+    final bool opened = await openDeveloperLink(link);
+    if (opened || !context.mounted) {
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: link.url));
     if (!context.mounted) {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('نُسخ $label: $value')),
+      SnackBar(
+        content: Text('تعذر فتح ${link.label} هنا، فنسخ رابطه: ${link.url}'),
+      ),
     );
   }
 
@@ -448,14 +448,15 @@ class _ContactRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
         button: true,
-        label: '$label: $value، المس للنسخ',
-        onTap: () => unawaited(_copy(context)),
+        link: true,
+        label: '${link.label}: ${link.display}، المس لفتحه مباشرة',
+        onTap: () => unawaited(_open(context)),
         child: ExcludeSemantics(
           child: InkWell(
-            onTap: () => unawaited(_copy(context)),
+            onTap: () => unawaited(_open(context)),
             borderRadius: BorderRadius.circular(12),
             child: Container(
-              constraints: const BoxConstraints(minHeight: 56),
+              constraints: const BoxConstraints(minHeight: 64),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: c.scaffold,
@@ -464,12 +465,14 @@ class _ContactRow extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
+                  DeveloperLinkIconView(icon: link.icon),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          label,
+                          link.label,
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
@@ -478,7 +481,7 @@ class _ContactRow extends StatelessWidget {
                           ),
                         ),
                         SelectableText(
-                          value,
+                          link.display,
                           textDirection: TextDirection.ltr,
                           textAlign: TextAlign.left,
                           style: TextStyle(
@@ -492,7 +495,7 @@ class _ContactRow extends StatelessWidget {
                     ),
                   ),
                   HamishIconView(
-                    icon: HamishIcon.bookmark,
+                    icon: HamishIcon.chevron,
                     size: 22,
                     color: c.goldText,
                   ),

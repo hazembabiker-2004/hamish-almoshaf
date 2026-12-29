@@ -5,10 +5,11 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
-/// قارئ واحد: دائرة صورة واسمه تحتها فقط، على بنية أنصت
-/// بهوية هامش المصحف. حلقة ذهبية رفيعة وحلقة داخلية هادئة
-/// وظل خفيف، والمفضل حلقته أسمك بلون المسجد. الضغط يفتح
-/// صفحة القارئ، والضغط المطول يبدل المفضلة.
+/// شيخ واحد: دائرة صورة واسمه تحتها فقط، على بنية أنصت
+/// بهوية هامش المصحف، مهما تعددت رواياته فلا مربع ولا نص
+/// زائد. حلقة ذهبية رفيعة وحلقة داخلية هادئة وظل خفيف،
+/// والمفضل حلقته أسمك بلون المسجد. الضغط يفتح صفحة الشيخ
+/// وفيها رواياته للاختيار، والضغط المطول يبدل المفضلة.
 class ReciterCard extends StatelessWidget {
   const ReciterCard({
     super.key,
@@ -17,9 +18,15 @@ class ReciterCard extends StatelessWidget {
     required this.actionLabel,
     required this.onOpen,
     required this.onToggleFavorite,
+    this.mushafs,
   });
 
+  /// المصحف الممثّل للشيخ: به اسمه وصورته في الدائرة.
   final Reciter reciter;
+
+  /// مصاحف الشيخ كلها إن تعددت رواياته؛ تذكر لقارئ الشاشة
+  /// وحده، ولا تظهر نصاً في البطاقة.
+  final List<Reciter>? mushafs;
   final bool favorite;
 
   /// فعل الضغط كما يقرأه قارئ الشاشة، مثل «افتح صفحته».
@@ -36,7 +43,10 @@ class ReciterCard extends StatelessWidget {
         return Semantics(
           button: true,
           selected: favorite,
-          label: '$actionLabel: ${reciter.name}، ${reciter.riwaya}',
+          label: mushafs != null && mushafs!.length > 1
+              ? '$actionLabel: ${reciter.name}، '
+                  'له ${mushafs!.length} روايات تختار من صفحته'
+              : '$actionLabel: ${reciter.name}، ${reciter.riwayaLabel}',
           onTap: onOpen,
           onLongPress: onToggleFavorite,
           child: ExcludeSemantics(
@@ -86,7 +96,11 @@ class ReciterCard extends StatelessWidget {
                       clipBehavior: Clip.antiAlias,
                       child: DrawnPortrait(
                         seed: reciter.portraitSeed,
-                        photoAsset: reciter.photoAsset,
+                        photoAsset: reciter.photoAsset ??
+                            mushafs
+                                ?.where((Reciter m) => m.photoAsset != null)
+                                .firstOrNull
+                                ?.photoAsset,
                         height: diameter - 8,
                       ),
                     ),

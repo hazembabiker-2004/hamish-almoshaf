@@ -22,6 +22,13 @@ abstract final class PrayerChoiceKeys {
   static const String city = 'hamish_prayer_city';
   static const String method = 'hamish_prayer_method';
   static const String asrFactor = 'hamish_prayer_asr_factor';
+
+  /// إحداثيات الموقع الدقيق الذي منحه المستخدم بضغطه، محفوظة
+  /// على هاتفه وحده حتى تكون المواقيت والإشعارات والودجتات
+  /// والقبلة كلها من موضعه. اختيار مدينة يدوياً يمسحها.
+  static const String preciseLatitude = 'hamish_prayer_precise_lat';
+  static const String preciseLongitude = 'hamish_prayer_precise_lng';
+  static const String preciseAccuracy = 'hamish_prayer_precise_accuracy';
 }
 
 /// الاختيار المحفوظ، أو الخرطوم والطريقة المصرية ومثل العصر عند
@@ -36,14 +43,41 @@ Future<SavedPrayerChoice?> loadSavedPrayerChoice(
   String? savedCity;
   String? savedMethod;
   int? savedAsr;
+  double? preciseLatitude;
+  double? preciseLongitude;
   try {
     final SharedPreferences prefs = await SharedPreferences.getInstance()
         .timeout(const Duration(milliseconds: 300));
     savedCity = prefs.getString(PrayerChoiceKeys.city);
     savedMethod = prefs.getString(PrayerChoiceKeys.method);
     savedAsr = prefs.getInt(PrayerChoiceKeys.asrFactor);
+    preciseLatitude = prefs.getDouble(PrayerChoiceKeys.preciseLatitude);
+    preciseLongitude = prefs.getDouble(PrayerChoiceKeys.preciseLongitude);
   } on Object {
     // بلا تفضيلات محفوظة نبدأ بالخرطوم والطريقة المصرية.
+  }
+  // الموقع الدقيق الذي منحه المستخدم يقدم على المدينة
+  // اليدوية، وفارق توقيته من هاتفه نفسه وقت القراءة.
+  if (preciseLatitude != null &&
+      preciseLongitude != null &&
+      preciseLatitude >= -90 &&
+      preciseLatitude <= 90 &&
+      preciseLongitude >= -180 &&
+      preciseLongitude <= 180) {
+    return (
+      city: City(
+        nameAr: 'موقعي الحالي',
+        countryAr: 'بإذن الموقع الدقيق',
+        latitude: preciseLatitude,
+        longitude: preciseLongitude,
+        utcOffsetHours: DateTime.now().timeZoneOffset.inMinutes / 60,
+      ),
+      method: CalculationMethod.values.firstWhere(
+        (CalculationMethod m) => m.name == savedMethod,
+        orElse: () => CalculationMethod.egyptian,
+      ),
+      asrFactor: savedAsr == 2 ? 2 : 1,
+    );
   }
   City city = cities.first;
   for (final City candidate in cities) {

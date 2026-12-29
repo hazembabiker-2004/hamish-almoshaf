@@ -311,6 +311,81 @@ void main() {
         isTrue,
       );
     });
+
+    test('المصاحف الـ322 تجمع في 256 شيخاً بلا تكرار', () {
+      expect(kAllSheikhs, hasLength(256));
+      expect(kSudaneseSheikhs, hasLength(10));
+      expect(kGeneralSheikhs, hasLength(246));
+      // كل مصحف في شيخ واحد بعينه، ولا مصحف ضائع أو مكرر.
+      final List<String> groupedIds = <String>[
+        for (final ReciterSheikh sheikh in kAllSheikhs)
+          for (final Reciter mushaf in sheikh.mushafs) mushaf.id,
+      ];
+      expect(groupedIds, hasLength(322));
+      expect(groupedIds.toSet(), hasLength(322));
+      expect(
+        groupedIds.toSet(),
+        kAllReciters.map((Reciter r) => r.id).toSet(),
+      );
+      // لا اسمان لشيخ واحد بعد توحيد المسافات والهمزات.
+      expect(
+        kAllSheikhs.map((ReciterSheikh s) => reciterSheikhKey(s.name)).toSet(),
+        hasLength(256),
+      );
+      // السودانيون أولاً، ولكل شيخ رواياته بوسوم مميزة.
+      expect(kAllSheikhs.take(10), kSudaneseSheikhs);
+      expect(
+        kAllSheikhs.where((ReciterSheikh s) => s.hasMultipleMushafs),
+        hasLength(24),
+      );
+      for (final ReciterSheikh sheikh in kAllSheikhs) {
+        expect(
+          sheikh.riwayaLabels.toSet(),
+          hasLength(sheikh.mushafs.length),
+          reason: sheikh.name,
+        );
+      }
+    });
+
+    test('متعددو الروايات شيخ واحد برواياتهم كلها', () {
+      ReciterSheikh sheikhNamed(String name) => kAllSheikhs.singleWhere(
+            (ReciterSheikh s) =>
+                reciterSheikhKey(s.name) == reciterSheikhKey(name),
+          );
+      // الأكثر روايات: أحمد ديبان 13 وصابر عبدالحكم 10.
+      expect(sheikhNamed('أحمد ديبان').mushafs, hasLength(13));
+      expect(sheikhNamed('صابر عبدالحكم').mushafs, hasLength(10));
+      expect(sheikhNamed('مفتاح السلطني').mushafs, hasLength(8));
+      expect(sheikhNamed('عبدالرشيد صوفي').mushafs, hasLength(7));
+      // الأساسيون يضمون مصاحف العالم فلا يتكررون.
+      expect(sheikhNamed('محمود خليل الحصري').mushafs, hasLength(6));
+      expect(sheikhNamed('محمد صديق المنشاوي').mushafs, hasLength(4));
+      expect(sheikhNamed('ماهر المعيقلي').mushafs, hasLength(3));
+      // اختلاف المسافات لا يصنع شيخين.
+      final ReciterSheikh abdulBasit = sheikhNamed('عبد الباسط عبد الصمد');
+      expect(abdulBasit.mushafs, hasLength(3));
+      expect(abdulBasit.representative.id, 'abdul-basit-abdul-samad');
+      // السوداني محمد عبد الكريم يضم ورش العالم ويبقى سودانياً أولاً.
+      final ReciterSheikh abdulKarim = sheikhNamed('محمد عبد الكريم');
+      expect(abdulKarim.group, ReciterGroup.sudanese);
+      expect(abdulKarim.mushafs, hasLength(2));
+      expect(
+        abdulKarim.mushafs.map((Reciter m) => m.riwayaLabel),
+        contains(contains('ورش عن نافع')),
+      );
+      expect(
+        kGeneralSheikhs.any(
+          (ReciterSheikh s) =>
+              reciterSheikhKey(s.name) == reciterSheikhKey('محمد عبدالكريم'),
+        ),
+        isFalse,
+      );
+      // صورة الشيخ المرخصة تظهر ولو في مصحفه الممثّل وحده.
+      expect(
+        sheikhNamed('محمود خليل الحصري').photoAsset,
+        'assets/reciters/mahmoud-khalil-alhusary.webp',
+      );
+    });
   });
 
   group('شاشة القراء مربوطة بالبوابة', () {
@@ -555,6 +630,67 @@ void main() {
         findsWidgets,
       );
       expect(find.textContaining('يُشغَّل الآن'), findsNothing);
+    });
+
+    testWidgets('الشيخ متعدد الروايات مرة واحدة ورواياته تختار من صفحته',
+        (tester) async {
+      final gateway = _FakeAudioGateway();
+      await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
+      await settleLoading(tester);
+
+      // أحمد ديبان له 13 مصحفاً ويظهر دائرة واحدة باسم واحد.
+      await tester.enterText(find.byType(TextField), 'أحمد ديبان');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ReciterCard), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ReciterCard),
+          matching: find.text('أحمد ديبان'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('وجدنا 1 قارئاً'), findsOneWidget);
+
+      await _tapVisible(tester, find.byType(ReciterCard).first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('رواياته (13)'), findsOneWidget);
+
+      // اختيار حفص يبدل التشغيل والتنزيل إلى مصحفها بعينه.
+      await _tapVisible(
+        tester,
+        find.textContaining('حفص عن عاصم - مرتل'),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await _tapVisible(tester, find.bySemanticsLabel('تشغيل سورة الفاتحة'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.played, hasLength(1));
+      expect(gateway.played.single.reciterId, 'mp3quran-265-265');
+      await _tapVisible(
+        tester,
+        find.bySemanticsLabel(RegExp('تنزيل سورة الفاتحة')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.downloaded, hasLength(1));
+      expect(gateway.downloaded.single.reciterId, 'mp3quran-265-265');
+      expectNoLayoutException(tester, 'اختيار الرواية');
+    });
+
+    testWidgets('البحث برواية يجد شيخها مرة واحدة', (tester) async {
+      await pumpScreen(
+        tester,
+        RecitersScreen(audioGateway: _FakeAudioGateway()),
+      );
+      await settleLoading(tester);
+
+      // محمد عبد الكريم سوداني بروايتي حفص وورش، ويظهر مرة.
+      await tester.enterText(find.byType(TextField), 'محمد عبد الكريم');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ReciterCard), findsOneWidget);
+      await _tapVisible(tester, find.byType(ReciterCard).first);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('رواياته (2)'), findsOneWidget);
+      expect(find.textContaining('ورش عن نافع'), findsWidgets);
+      expectNoLayoutException(tester, 'بحث الرواية');
     });
 
     testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب والمحذوف لا يظهر',

@@ -3,9 +3,10 @@
 ///
 /// لا إذن يطلب عند فتح التطبيق ولا عند فتح الإعدادات ولا عند
 /// قراءة الحالة هنا؛ القراءة فحص فقط، والزر يفتح صفحة الإذن
-/// في النظام ليقرر المستخدم هناك. لا أذونات حساسة أخرى في
-/// هذا التطبيق أبداً، ولا إذن موقع أصلاً: المدينة تختار
-/// يدوياً لمواقيت الصلاة والقبلة.
+/// في النظام ليقرر المستخدم هناك. إذن الموقع الدقيق وحده
+/// يطلب من شاشة المواقيت وورقة القبلة بضغط المستخدم على
+/// زره بعد شرح مكتوب، وهنا تعرض حالته فقط؛ وبديله اختيار
+/// المدينة يدوياً.
 ///
 /// مصادر الحالة الحقيقية اليوم:
 /// - الإشعارات والمنبهات الدقيقة: قناة الإشعارات الأصلية
@@ -59,6 +60,9 @@ enum AppPermission {
   /// حساس اتجاه لبوصلة القبلة؛ لا إذن تشغيل له.
   orientationSensor,
 
+  /// موقع دقيق للقبلة والمواقيت، بضغط المستخدم فقط.
+  preciseLocation,
+
   /// تركيز صارم: الوصول إلى الاستعمال.
   focusUsageAccess,
 
@@ -85,6 +89,7 @@ extension AppPermissionId on AppPermission {
         AppPermission.exactAlarms => 'exactAlarms',
         AppPermission.publicStorage => 'publicStorage',
         AppPermission.orientationSensor => 'orientationSensor',
+        AppPermission.preciseLocation => 'preciseLocation',
         AppPermission.focusUsageAccess => FocusPermission.usageAccess.id,
         AppPermission.focusOverlay => FocusPermission.overlay.id,
         AppPermission.focusDoNotDisturb => FocusPermission.doNotDisturb.id,
@@ -248,6 +253,7 @@ final class PlatformPermissionsGateway implements PermissionsGateway {
       for (final AppPermission permission in const <AppPermission>[
         AppPermission.publicStorage,
         AppPermission.orientationSensor,
+        AppPermission.preciseLocation,
       ]) {
         final PermissionStatus? parsed = _parseStatus(raw[permission.id]);
         if (parsed != null) {
@@ -286,7 +292,8 @@ final class PlatformPermissionsGateway implements PermissionsGateway {
         AppPermission.exactAlarms =>
           await _notifications.openExactAlarmSettings(),
         AppPermission.publicStorage ||
-        AppPermission.orientationSensor =>
+        AppPermission.orientationSensor ||
+        AppPermission.preciseLocation =>
           await _channel.invokeMethod<bool>(
                 'openPermissionSettings',
                 <String, Object?>{'permission': permission.id},

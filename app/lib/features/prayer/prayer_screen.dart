@@ -6,23 +6,35 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
+import 'package:hamish_almushaf/features/prayer/precise_location.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_compass.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/qibla_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// شاشة المواقيت مربوطة بالحساب المحلي الحقيقي: بطل الصلاة القادمة
 /// بعدّ تنازلي حيّ من ساعة الجهاز، مواقيت اليوم لمدينة مختارة
 /// (الخرطوم افتراضياً) بطريقة حساب وعامل عصر يختارهما المستخدم
 /// ويحفظان على هاتفه، بطاقات الصلوات والشروق بأجراس تنبيه تعمل،
-/// وقبلة ببوصلة مرسومة ثابتة الشمال ودرجة ومسافة محسوبتين من
-/// المدينة المختارة وإرشاد مكتوب صادق بأنها لا تدور مع الهاتف
-/// بعد. على بنية أنصت وداوِم: الصلاة القادمة وعدّها أول ما يرى،
+/// وقبلة ببطاقة موجزة تفتح ورقة من أسفل الشاشة بحركة سلسة
+/// فيها بوصلة حية بحساس الاتجاه ودرجة ومسافة محسوبتين محلياً،
+/// وزر موقع دقيق لا يطلب الإذن إلا بضغط المستخدم فتصير
+/// المواقيت والقبلة من موضعه، وبديل مدينة يدوي دائم. على بنية أنصت وداوِم: الصلاة القادمة وعدّها أول ما يرى،
 /// وشريط مواقيت اليوم وتقدم الوقت نحوها في البطل نفسه، وكل
 /// الحساب على الهاتف.
 class PrayerScreen extends StatefulWidget {
-  const PrayerScreen({super.key, this.citiesRepository, this.onOpenCalendar});
+  const PrayerScreen({
+    super.key,
+    this.citiesRepository,
+    this.onOpenCalendar,
+    this.locationService,
+  });
 
   /// مستودع المدن الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
   final CitiesRepository? citiesRepository;
+
+  /// خدمة الموقع الدقيق؛ تمرر في الاختبارات، وبلا تمرير
+  /// تنشأ خدمة المنصة الحقيقية هنا.
+  final PreciseLocationService? locationService;
 
   /// فتح التقويم الهجري والمناسبات، يمرره الهيكل.
   final VoidCallback? onOpenCalendar;
@@ -39,6 +51,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
   late final CitiesRepository _citiesRepository =
       widget.citiesRepository ?? createCitiesRepository();
+  late final PreciseLocationService _locationService =
+      widget.locationService ?? PlatformPreciseLocationService();
 
   Timer? _timer;
   DateTime _now = DateTime.now();
@@ -46,6 +60,9 @@ class _PrayerScreenState extends State<PrayerScreen> {
   bool _failed = false;
   List<City> _cities = const <City>[];
   City? _city;
+  bool _usingPreciseLocation = false;
+  bool _locationBusy = false;
+  String? _locationNote;
   CalculationMethod _method = CalculationMethod.egyptian;
   int _asrFactor = 1;
   final Set<String> _alertsOn = <String>{
@@ -84,12 +101,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
       String? savedCity;
       String? savedMethod;
       int? savedAsr;
+      double? preciseLatitude;
+      double? preciseLongitude;
       try {
         final prefs = await SharedPreferences.getInstance()
             .timeout(const Duration(milliseconds: 300));
         savedCity = prefs.getString(_cityKey);
         savedMethod = prefs.getString(_methodKey);
         savedAsr = prefs.getInt(_asrKey);
+        preciseLatitude = prefs.getDouble(PrayerChoiceKeys.preciseLatitude);
+        preciseLongitude = prefs.getDouble(PrayerChoiceKeys.preciseLongitude);
         final List<String>? savedAlerts = prefs.getStringList(_alertsKey);
         if (savedAlerts != null) {
           _alertsOn
@@ -102,9 +123,26 @@ class _PrayerScreenState extends State<PrayerScreen> {
       if (!mounted) {
         return;
       }
+      final double? savedLatitude = preciseLatitude;
+      final double? savedLongitude = preciseLongitude;
+      final bool hasPrecise = savedLatitude != null &&
+          savedLongitude != null &&
+          savedLatitude >= -90 &&
+          savedLatitude <= 90 &&
+          savedLongitude >= -180 &&
+          savedLongitude <= 180;
       setState(() {
         _cities = cities;
-        _city = _pickCity(cities, savedCity);
+        _usingPreciseLocation = hasPrecise;
+        _city = hasPrecise
+            ? City(
+                nameAr: 'موقعي الحالي',
+                countryAr: 'بإذن الموقع الدقيق',
+                latitude: savedLatitude,
+                longitude: savedLongitude,
+                utcOffsetHours: DateTime.now().timeZoneOffset.inMinutes / 60,
+              )
+            : _pickCity(cities, savedCity);
         _method = CalculationMethod.values.firstWhere(
           (m) => m.name == savedMethod,
           orElse: () => CalculationMethod.egyptian,
@@ -146,7 +184,19 @@ class _PrayerScreenState extends State<PrayerScreen> {
       final prefs = await SharedPreferences.getInstance()
           .timeout(const Duration(milliseconds: 300));
       final city = _city;
-      if (city != null) {
+      if (city != null && _usingPreciseLocation) {
+        await prefs.setDouble(
+          PrayerChoiceKeys.preciseLatitude,
+          city.latitude,
+        );
+        await prefs.setDouble(
+          PrayerChoiceKeys.preciseLongitude,
+          city.longitude,
+        );
+      } else if (city != null) {
+        await prefs.remove(PrayerChoiceKeys.preciseLatitude);
+        await prefs.remove(PrayerChoiceKeys.preciseLongitude);
+        await prefs.remove(PrayerChoiceKeys.preciseAccuracy);
         await prefs.setString(_cityKey, '${city.nameAr}|${city.countryAr}');
       }
       await prefs.setString(_methodKey, _method.name);
@@ -176,8 +226,105 @@ class _PrayerScreenState extends State<PrayerScreen> {
       ),
     );
     if (chosen != null && mounted) {
-      setState(() => _city = chosen);
+      setState(() {
+        _city = chosen;
+        _usingPreciseLocation = false;
+        _locationNote = null;
+      });
       unawaited(_remember());
+    }
+  }
+
+  /// تطبيق موقع دقيق منحه المستخدم: المواقيت والقبلة منه،
+  /// ويحفظ على هاتفه وحده حتى تقرأه الإشعارات والودجتات.
+  Future<void> _applyPreciseLocation(
+    City city,
+    PreciseLocationResult result,
+  ) async {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _city = city;
+      _usingPreciseLocation = true;
+      _locationNote = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(milliseconds: 300));
+      final double? accuracy = result.accuracyMeters;
+      if (accuracy != null) {
+        await prefs.setDouble(PrayerChoiceKeys.preciseAccuracy, accuracy);
+      }
+    } on Object {
+      // الحفظ تعذر هذه المرة؛ الموقع يعمل في الجلسة.
+    }
+    await _remember();
+  }
+
+  /// زر الموقع الدقيق في بطاقة المدينة: موضع طلب الإذن
+  /// الوحيد هنا، بضغط المستخدم بعد الشرح المكتوب بجانبه.
+  Future<void> _requestPreciseLocation() async {
+    if (_locationBusy) {
+      return;
+    }
+    setState(() {
+      _locationBusy = true;
+      _locationNote = null;
+    });
+    final PreciseLocationResult result =
+        await _locationService.requestPreciseLocation();
+    if (!mounted) {
+      return;
+    }
+    final City? preciseCity = result.toCity();
+    if (preciseCity != null) {
+      await _applyPreciseLocation(preciseCity, result);
+      if (mounted) {
+        setState(() {
+          _locationBusy = false;
+          _locationNote = result.isPrecise
+              ? 'حُدّد موقعك الدقيق، وصارت المواقيت والقبلة منه.'
+              : 'منحت الموقع التقريبي فقط، فالمواقيت والقبلة '
+                  'منه تقريباً؛ للدقة الكاملة اختر «دقيق» عند '
+                  'طلب الإذن أو من إعدادات هاتفك.';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _locationBusy = false;
+      _locationNote = switch (result.status) {
+        PreciseLocationStatus.denied =>
+          'لم تمنح إذن الموقع، ولا بأس؛ مدينتك اليدوية تبقى '
+              'كما هي للمواقيت والقبلة.',
+        PreciseLocationStatus.deniedForever =>
+          'إذن الموقع مرفوض نهائياً الآن؛ غيّره من إعدادات '
+              'هاتفك إن أردت، أو ابق على مدينتك اليدوية.',
+        PreciseLocationStatus.serviceOff =>
+          'خدمة الموقع مطفأة على هاتفك؛ شغّلها إن أردت، '
+              'أو ابق على مدينتك اليدوية.',
+        _ => 'تعذر تحديد موقعك الآن؛ مدينتك اليدوية تبقى '
+            'كما هي للمواقيت والقبلة.',
+      };
+    });
+  }
+
+  /// ورقة القبلة من أسفل الشاشة، وبديلها اليدوي يعود هنا.
+  Future<void> _openQiblaSheet() async {
+    final City? city = _city;
+    if (city == null) {
+      return;
+    }
+    final QiblaSheetAction? action = await showQiblaSheet(
+      context,
+      city: city,
+      usingPreciseLocation: _usingPreciseLocation,
+      locationService: _locationService,
+      onPreciseLocation: _applyPreciseLocation,
+    );
+    if (action == QiblaSheetAction.manualCity && mounted) {
+      await _chooseCity();
     }
   }
 
@@ -280,11 +427,77 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ),
               ),
               child: Text(
-                'المدينة: ${city.nameAr}، ${city.countryAr} · تغيير المدينة',
+                _usingPreciseLocation
+                    ? 'الموقع: موقعي الحالي · اختيار مدينة يدوياً'
+                    : 'المدينة: ${city.nameAr}، ${city.countryAr} · تغيير المدينة',
                 textAlign: TextAlign.center,
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: FilledButton.icon(
+              onPressed: _locationBusy
+                  ? null
+                  : () => unawaited(_requestPreciseLocation()),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.mosque,
+                foregroundColor: AppColors.paper,
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: _locationBusy
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: AppColors.paper,
+                      ),
+                    )
+                  : const Icon(Icons.my_location),
+              label: Text(
+                _locationBusy
+                    ? 'جارٍ تحديد موقعك…'
+                    : _usingPreciseLocation
+                        ? 'حدّث موقعي الدقيق'
+                        : 'استخدم موقعي الدقيق',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'إن ضغطت الزر طلبنا إذن موقعك الدقيق مرة واحدة '
+            'لحساب المواقيت والقبلة من موضعك أنت. يبقى موقعك '
+            'على هاتفك وحده، لا يرسل إلى أي جهة ولا يتتبعك في '
+            'الخلفية، وتستطيع رفضه والبقاء على مدينتك اليدوية.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13.5,
+              height: 1.7,
+              fontWeight: FontWeight.w600,
+              color: AppColors.goldDark,
+            ),
+          ),
+          if (_locationNote != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _locationNote!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                height: 1.7,
+                fontWeight: FontWeight.w800,
+                color: AppColors.mosque,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             'طريقة الحساب',
@@ -399,7 +612,9 @@ class _PrayerScreenState extends State<PrayerScreen> {
       children: [
         SectionTitle(
           title: 'القبلة',
-          subtitle: 'محسوبة من مدينة ${city.nameAr} على هاتفك.',
+          subtitle: _usingPreciseLocation
+              ? 'محسوبة من موقعك الحالي على هاتفك.'
+              : 'محسوبة من مدينة ${city.nameAr} على هاتفك.',
         ),
         MarginFrame(
           marginLabel: 'القبلة',
@@ -408,6 +623,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
               QiblaCompass(
                 degrees: qiblaDegrees,
                 directionName: qiblaDirectionName(qiblaDegrees),
+                size: 196,
               ),
               const SizedBox(height: 14),
               Text(
@@ -434,21 +650,35 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   color: AppColors.goldDark,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 60),
+                child: FilledButton.icon(
+                  onPressed: () => unawaited(_openQiblaSheet()),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.mosque,
+                    foregroundColor: AppColors.paper,
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  icon: const Icon(Icons.explore_outlined),
+                  label: const Text('افتح بوصلة القبلة الحية'),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
-                'هذه البوصلة مرسومة ثابتة: الشمال في أعلاها دائماً، '
-                'وسهم الكعبة عند ${qiblaDegrees.round()} درجة منه، '
-                'وهي لا تتحرك مع دوران هاتفك بعد. لتستقبل القبلة: '
-                'حدّد الشمال ببوصلة أو بموضع الشمس، ثم در '
-                '${qiblaDegrees.round()} درجة باتجاه عقارب الساعة '
-                'من الشمال نحو ${qiblaDirectionName(qiblaDegrees)}، '
-                'فذلك وجهك إلى القبلة بإذن الله.',
+                'تصعد البوصلة من أسفل الشاشة وتدور مع هاتفك '
+                'حتى تستقبل القبلة بإذن الله.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 15,
+                  fontSize: 14,
                   height: 1.7,
-                  color: AppColors.ink,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
                 ),
               ),
             ],
