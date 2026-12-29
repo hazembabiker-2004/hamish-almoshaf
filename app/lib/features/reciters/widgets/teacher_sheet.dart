@@ -31,6 +31,8 @@ class TeacherSheet extends StatefulWidget {
     required this.teacher,
     required this.audioGateway,
     this.repository,
+    this.favorite = false,
+    this.onToggleFavorite,
   });
 
   final Reciter teacher;
@@ -39,12 +41,15 @@ class TeacherSheet extends StatefulWidget {
   /// مستودع المصحف؛ يمرره الهيكل إن شاركه، وبلا تمرير ينشأ
   /// مستودع بذرة Tanzil الحقيقي هنا عند فتح اللوح.
   final QuranRepository? repository;
+  final bool favorite;
+  final VoidCallback? onToggleFavorite;
 
   @override
   State<TeacherSheet> createState() => _TeacherSheetState();
 }
 
 class _TeacherSheetState extends State<TeacherSheet> {
+  late bool _favorite = widget.favorite;
   late final QuranRepository _repository =
       widget.repository ?? SqliteQuranRepository.app();
   final TextEditingController _searchController = TextEditingController();
@@ -283,10 +288,10 @@ class _TeacherSheetState extends State<TeacherSheet> {
         position: state.position,
         duration: state.duration,
         speed: state.speed,
-        playing: state.isPlaying,
+        playing: state.isPlaying && !state.buffering,
       );
     }
-    if (mine && state.isPlaying && _ticker == null) {
+    if (mine && state.isPlaying && !state.buffering && _ticker == null) {
       _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
         if (mounted) {
           setState(() {});
@@ -370,7 +375,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
     final state = widget.audioGateway.playbackState.value;
     if (state.isCurrent(_currentRequest) &&
         state.status == AudioPlaybackStatus.loading) {
-      // الآية تجهز؛ ضغطة ثانية لا تعيد تحميلها ولا تقطعها.
+      // الآية تجهز؛ ضغطة ثانية توقف تجهيزها ولا تعيد تحميلها،
+      // وضغطة بعدها تستأنف طلبها نفسه من البوابة.
+      unawaited(widget.audioGateway.pause());
       return;
     }
     if (_playing || (state.isCurrent(_currentRequest) && state.isPlaying)) {
@@ -404,6 +411,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
       _repeatDone = 0;
       _hidden = false;
     });
+  }
+
+  void _toggleFavorite() {
+    setState(() => _favorite = !_favorite);
+    widget.onToggleFavorite?.call();
   }
 
   @override
@@ -474,6 +486,43 @@ class _TeacherSheetState extends State<TeacherSheet> {
                       ],
                     ),
                   ),
+                  if (widget.onToggleFavorite != null) ...[
+                    const SizedBox(width: 10),
+                    Semantics(
+                      button: true,
+                      selected: _favorite,
+                      label: _favorite
+                          ? 'إزالة ${widget.teacher.name} من المفضلين'
+                          : 'جعل ${widget.teacher.name} مفضلاً',
+                      onTap: _toggleFavorite,
+                      child: ExcludeSemantics(
+                        child: InkWell(
+                          onTap: _toggleFavorite,
+                          customBorder: const CircleBorder(),
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _favorite
+                                  ? AppColors.mist
+                                  : AppColors.paperWarm,
+                              border: Border.all(color: AppColors.goldDark),
+                            ),
+                            child: Center(
+                              child: HamishIconView(
+                                icon: HamishIcon.star,
+                                size: 28,
+                                color: _favorite
+                                    ? AppColors.goldDark
+                                    : AppColors.mosque,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 16),
