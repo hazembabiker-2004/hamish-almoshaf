@@ -1250,16 +1250,40 @@ void main() {
     testWidgets('الفئات والعدّ والتراجع وإرسال الذكر للسبحة تعمل',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      // شريحة الفئة تحمل عدد أذكارها: «أذكار المساء · N».
-      await _tapFinder(tester, find.textContaining('أذكار المساء ·'));
+      // التصميم الجديد كالقراء: ضغط دائرة الفئة يصعد لوحها من
+      // الأسفل بمحتواها دوائر وعدّاد تقدمها.
+      await _tapFinder(
+        tester,
+        find.bySemanticsLabel(
+          RegExp('افتح فئة أذكار المساء من الأسفل'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(BottomSheet), findsWidgets,
+          reason: 'ضغط دائرة الفئة لم يفتح لوحها من الأسفل');
       expect(find.textContaining('تقدم أذكار المساء'), findsWidgets,
           reason: 'تبديل فئة الأذكار لم يعرض أذكارها');
+
+      // ضغط دائرة ذكر هدفه ٣ داخل لوح الفئة يصعد لوح الذكر
+      // بعدّاده كاملاً.
+      final Finder dhikrCircle = find.descendant(
+        of: find.byType(BottomSheet).first,
+        matching: find.bySemanticsLabel(RegExp('عددك 0 من 3')),
+      );
+      expect(dhikrCircle, findsWidgets,
+          reason: 'لا دائرة ذكر بهدف ٣ في لوح أذكار المساء');
+      // آخرها لا أولها: أول ذكر بهدف ٣ هو ذكر السبحة الحالي
+      // فزرّه «في السبحة الآن» لا «إلى السبحة».
+      await _tapFinder(tester, dhikrCircle.last);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(BottomSheet), findsWidgets,
+          reason: 'ضغط دائرة الذكر لم يفتح لوحه من الأسفل');
 
       final Finder countButtons = find.text('عدّ مرة');
       expect(countButtons, findsWidgets);
       await _tapFinder(tester, countButtons);
       expect(find.textContaining('عددك 1 من 3'), findsWidgets,
-          reason: 'عدّ بطاقة الذكر لم يتحدث');
+          reason: 'عدّ الذكر في لوحه لم يتحدث');
       await _tapFinder(tester, find.text('تراجع مرة'));
       expect(find.textContaining('عددك 0 من 3'), findsWidgets,
           reason: 'تراجع عدّ الذكر لم يعمل');
@@ -1290,8 +1314,10 @@ void main() {
       await _tapText(tester, 'عدّ مرة واحدة');
       expect(count, 1, reason: 'زر العدّ المكتوب لا يعدّ');
 
+      // تسمية المسرح الجديدة بوضعيتها: «سبحة متدلّية — المس
+      // للعدّ أو اسحب بأي اتجاه واقذفها لتدويرها…».
       final Finder stage = find.bySemanticsLabel(
-        RegExp('سبحة ثلاثية الأبعاد'),
+        RegExp('سبحة .+ — المس للعدّ'),
       );
       expect(stage, findsWidgets, reason: 'مسرح السبحة بلا تسمية وصول');
       await tester.ensureVisible(stage.first);

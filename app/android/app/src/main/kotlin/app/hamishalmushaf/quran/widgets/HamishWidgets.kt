@@ -291,6 +291,9 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
             text(prefs, "recitation_playback_status") ==
             AudioEngine.STATUS_LOADING
         val action = if (playing) "إيقاف مؤقت" else "تشغيل"
+        // التتبع الحي آية وكلمة وحرف يعرض في bindExtra
+        // بنص الآية مظللاً في كل الأحجام؛ الأسطر هنا
+        // سورة وآية جارية وقارئ وحالة وتقدم كما في المشغل.
         return when (size) {
             HamishWidgetSize.SMALL -> HamishWidgetLines(
                 primary = join(surah, ayah),
@@ -323,6 +326,7 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
     ) {
         val track = AudioEngine.currentTrack
         views.setViewVisibility(R.id.widget_action, View.GONE)
+        bindLiveFollow(context, prefs, views, size, appWidgetId)
         views.setImageViewBitmap(
             R.id.widget_reciter_photo,
             ReciterArtwork.bitmap(context, track),
@@ -381,6 +385,72 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         views.setContentDescription(
             R.id.widget_play_pause,
             if (playing) "إيقاف مؤقت" else "تشغيل",
+        )
+    }
+
+    /**
+     * نص الآية الجارية مظللاً كلمة وحرفاً كالمصحف، في كل
+     * الأحجام بنافذة كلمات على قدر المساحة فلا تقص
+     * الكلمة الجارية أبداً. الحساب الحي من موضع المشغل
+     * الفعلي إن كانت العملية حية، وإلا لقطة آخر نشر
+     * متوقفة بصدق. لا تتبع مدّعى بلا سورة أو نص آية.
+     */
+    private fun bindLiveFollow(
+        context: Context,
+        prefs: SharedPreferences,
+        views: RemoteViews,
+        size: HamishWidgetSize,
+        appWidgetId: Int,
+    ) {
+        val track = AudioEngine.currentTrack
+        val live = track?.let {
+            WidgetLiveFollow.compute(
+                context,
+                it,
+                AudioEngine.relativePositionMs,
+                AudioEngine.relativeDurationMs,
+            ) { WidgetPlayerBridge.publish(context) }
+        }
+        val follow = live ?: WidgetLiveFollow.fromPrefs(prefs)
+        if (follow == null ||
+            text(prefs, "recitation_surah_label").isBlank()
+        ) {
+            views.setViewVisibility(R.id.widget_follow_text, View.GONE)
+            views.setViewVisibility(R.id.widget_follow_label, View.GONE)
+            return
+        }
+        val playing = text(prefs, "recitation_playback_status") ==
+            AudioEngine.STATUS_PLAYING
+        val choice = HamishWidgetAppearance.choice(prefs, appWidgetId)
+        val dark = choice.style == "night" || choice.style == "mosque"
+        val windowWords = when (size) {
+            HamishWidgetSize.SMALL -> 7
+            HamishWidgetSize.MEDIUM -> 11
+            HamishWidgetSize.LARGE -> 19
+        }
+        views.setTextViewText(
+            R.id.widget_follow_text,
+            WidgetLiveFollow.spanned(follow, windowWords, dark),
+        )
+        views.setTextColor(
+            R.id.widget_follow_text,
+            if (dark) android.graphics.Color.rgb(0xE8, 0xE2, 0xD2)
+            else android.graphics.Color.rgb(0x2B, 0x21, 0x18),
+        )
+        views.setViewVisibility(R.id.widget_follow_text, View.VISIBLE)
+        views.setTextViewText(
+            R.id.widget_follow_label,
+            WidgetLiveFollow.label(follow, playing),
+        )
+        views.setTextColor(
+            R.id.widget_follow_label,
+            HamishWidgetAppearance.accentColor(choice.accent, dark),
+        )
+        views.setViewVisibility(R.id.widget_follow_label, View.VISIBLE)
+        views.setContentDescription(
+            R.id.widget_follow_text,
+            WidgetLiveFollow.label(follow, playing) + " · " +
+                follow.ayahText,
         )
     }
 

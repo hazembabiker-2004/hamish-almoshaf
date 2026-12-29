@@ -95,6 +95,32 @@
             android:textSize="15sp"
             android:textStyle="normal" />
         <TextView
+            android:id="@+id/widget_follow_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:maxLines="1"
+            android:textColor="#17573A"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/widget_follow_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:includeFontPadding="true"
+            android:lineSpacingMultiplier="1.5"
+            android:maxLines="5"
+            android:textColor="#2B2118"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/widget_footer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -214,7 +214,9 @@ void main() {
           ),
         ),
       ),
-      size: const Size(430, 1064),
+      // 0.2.4: السبحة المتفاعلة بوضعياتها أطول؛ الإطار ارتفع
+      // فوق فيض 61px فتظهر كاملة بلا قص.
+      size: const Size(430, 1180),
       disableAnimations: true,
     );
     await tester.pump();
