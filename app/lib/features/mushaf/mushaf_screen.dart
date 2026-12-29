@@ -307,9 +307,12 @@ class _MushafScreenState extends State<MushafScreen>
       position: state.position,
       duration: state.duration,
       speed: state.speed,
-      playing: state.isPlaying,
+      playing: state.isPlaying && !state.buffering,
     );
-    if (state.isPlaying && _isFollowing && _followTicker == null) {
+    if (state.isPlaying &&
+        !state.buffering &&
+        _isFollowing &&
+        _followTicker == null) {
       _followTicker = Timer.periodic(
         const Duration(milliseconds: 100),
         (_) {
@@ -318,7 +321,7 @@ class _MushafScreenState extends State<MushafScreen>
           }
         },
       );
-    } else if (!state.isPlaying) {
+    } else if (!state.isPlaying || state.buffering) {
       _followTicker?.cancel();
       _followTicker = null;
     }

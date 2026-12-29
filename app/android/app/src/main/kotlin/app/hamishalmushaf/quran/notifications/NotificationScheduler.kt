@@ -78,7 +78,10 @@ object NotificationScheduler {
 
     /** يلغي كل منبهات قناة واحدة؛ يعيد عدد الملغى. */
     fun cancelChannel(context: Context, channelId: String): Int {
-        val removed = NotificationStore.removeChannel(context, channelId)
+        // معرف قناة قديمة يلغي فئته الحالية، والمخزن محول
+        // إلى الحالية عند قراءته أصلاً.
+        val current = NotificationChannels.normalize(channelId) ?: return 0
+        val removed = NotificationStore.removeChannel(context, current)
         removed.forEach {
             cancelAlarm(context, it.id)
             dismissDisplayed(context, it.id)

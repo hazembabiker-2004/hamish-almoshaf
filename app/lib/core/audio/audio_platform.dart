@@ -34,6 +34,7 @@ final class EngineStateEvent extends EngineEvent {
     this.queueIndex = -1,
     this.queueLength = 0,
     this.bufferedPosition = Duration.zero,
+    this.buffering = false,
   });
 
   /// الحالة الجديدة كما يراها المشغل الأصلي.
@@ -60,6 +61,10 @@ final class EngineStateEvent extends EngineEvent {
   final int queueIndex;
   final int queueLength;
   final Duration bufferedPosition;
+
+  /// بيانات الصوت توقفت مؤقتاً وهو في حالة تشغيل عند الأصلي؛
+  /// الموضع المبلغ لا يتقدم حتى تنتهي، فتقف المتابعة عنده.
+  final bool buffering;
 }
 
 /// انتهى المقطع الحالي طبيعياً حتى آخره، ولم ينتقل الأصلي
@@ -83,13 +88,17 @@ final class EngineCompletedEvent extends EngineEvent {
 
 /// تعذّر على المشغل الأصلي متابعة المقطع الحالي.
 final class EngineErrorEvent extends EngineEvent {
-  const EngineErrorEvent({required this.message, this.code});
+  const EngineErrorEvent({required this.message, this.code, this.trackId});
 
   /// رسالة عربية صالحة للعرض.
   final String message;
 
   /// رمز تقني ثابت للتشخيص.
   final String? code;
+
+  /// معرّف المقطع الذي أخطأ إن أرسله الأصلي، فلا يخطئ مقطع
+  /// جديد بخطأ متأخر من مقطع استبدل.
+  final String? trackId;
 }
 
 /// طلب تحكم من خارج التطبيق (إشعار أو سماعة) لا يملك الأصلي
@@ -118,7 +127,9 @@ abstract interface class AudioEnginePlatform {
   /// يوقف الصوت مؤقتاً في موضعه.
   Future<void> pause();
 
-  /// يوقف الصوت ويعود لأول المقطع مع بقائه محمّلاً.
+  /// يوقف الصوت ويغلق المشغل في كل مكان معاً: لا مقطع يبقى
+  /// في إشعار التحكم أو شاشة القفل أو الجلسة المحفوظة، فلا
+  /// حالة ظاهرة في موضع ومخفية في آخر.
   Future<void> stop();
 
   /// ينقل موضع التشغيل داخل المقطع الحالي.

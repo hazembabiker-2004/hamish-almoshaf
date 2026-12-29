@@ -170,9 +170,11 @@ void main() {
         smooth.estimate(at: at.add(const Duration(seconds: 1))),
         const Duration(seconds: 3),
       );
+      // توقفت تحديثات المشغل: الاستكمال يقف بعد ثانية واحدة
+      // من آخر موضع مبلغ فلا يجري التظليل لنهاية الآية وحده.
       expect(
         smooth.estimate(at: at.add(const Duration(minutes: 1))),
-        const Duration(seconds: 10),
+        const Duration(seconds: 3),
       );
       smooth.report(
         position: const Duration(seconds: 4),

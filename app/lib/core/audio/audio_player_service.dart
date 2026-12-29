@@ -108,6 +108,20 @@ final class AudioPlayerService {
   /// صامتة والصوت يعمل.
   bool _explicitlyStopped = false;
   bool _disposed = false;
+  bool _buffering = false;
+
+  /// حلّ جارا الحالي من ردّي النداء واكتمل؛ بعده غياب التالي
+  /// أو السابق حقيقة معروفة لا انتظار حل، فلا يفعّل زر لا
+  /// يفعل شيئاً (آية الدرس بلا تالٍ مثلاً).
+  bool _contextResolved = false;
+
+  /// مقطع طلب تشغيله ولم يقرّ الأصلي بحالته بعد؛ أحداث مقطع
+  /// سابق متأخرة في الطريق لا تتبنى فوقه ولا تنهيه ولا تخطئه.
+  String? _pendingTrackId;
+
+  /// نية التشغيل الأخيرة: إيقاف مؤقت أو كامل أثناء تحميل مقطع
+  /// يلغي بدء صوته عند جاهزيته، وتشغيل جديد يلغي ما قبله.
+  int _intent = 0;
 
   /// لقطة الحالة الحالية فوراً، دون انتظار البث.
   PlayerSnapshot get snapshot {
@@ -123,6 +137,7 @@ final class AudioPlayerService {
       queueIndex: _queue == null ? _nativeQueueIndex : _queueIndex,
       queueLength: _queue?.length ?? _nativeQueueLength,
       bufferedPosition: _bufferedPosition,
+      buffering: _buffering,
     );
   }
 
@@ -132,6 +147,9 @@ final class AudioPlayerService {
     final List<AudioTrack>? queue = _queue;
     if (queue != null) {
       return _queueIndex >= 0 && _queueIndex + 1 < queue.length;
+    }
+    if (_contextResolved) {
+      return _resolvedNext != null;
     }
     return _resolvedNext != null ||
         _nextTrackProvider != null ||
@@ -144,6 +162,9 @@ final class AudioPlayerService {
     final List<AudioTrack>? queue = _queue;
     if (queue != null) {
       return _queueIndex > 0;
+    }
+    if (_contextResolved) {
+      return _resolvedPrevious != null;
     }
     return _resolvedPrevious != null ||
         _previousTrackProvider != null ||
@@ -195,6 +216,7 @@ final class AudioPlayerService {
   }
 
   void _setError(Object error) {
+    _buffering = false;
     _status = PlaybackStatus.error;
     _errorMessage = error is AudioException
         ? error.message
@@ -222,6 +244,10 @@ final class AudioPlayerService {
     List<AudioTrack>? queue,
   }) async {
     _validateClip(track);
+    final int intent = ++_intent;
+    _pendingTrackId = track.id;
+    _contextResolved = false;
+    _buffering = false;
     final AudioTrack? before = _track;
     if (before != null && before.id != track.id) {
       _history.removeWhere((AudioTrack item) => item.id == track.id);
@@ -262,16 +288,35 @@ final class AudioPlayerService {
         if (_speed != 1) {
           await platform.setSpeed(_speed);
         }
+        // أوقف المستخدم أثناء التحميل: لا يبدأ الصوت عند
+        // جاهزيته رغم ضغطه الإيقاف، وتبقى الحالة موقوفة.
+        if (intent != _intent) {
+          if (_track?.id == track.id && _status == PlaybackStatus.loading) {
+            _status = PlaybackStatus.paused;
+            _emit();
+          }
+          return;
+        }
         await platform.play();
+      }
+      if (intent != _intent) {
+        return;
       }
       if (_speed != 1 && _queue != null) {
         await platform.setSpeed(_speed);
       }
     } on Object catch (error) {
+      // خطأ مقطع استبدل أثناء تحميله لا يخطئ المقطع الجديد.
+      if (intent != _intent || _track?.id != track.id) {
+        return;
+      }
+      _pendingTrackId = null;
       _setError(error);
       rethrow;
     }
-    unawaited(_pushQueueContext(track));
+    if (intent == _intent) {
+      unawaited(_pushQueueContext(track));
+    }
   }
 
   /// يحل جاري [track] من ردّي النداء والسجل ويرسلهما للأصلي،
@@ -309,6 +354,7 @@ final class AudioPlayerService {
     }
     _resolvedNext = next;
     _resolvedPrevious = previous;
+    _contextResolved = true;
     _emit();
     final AudioEnginePlatform platform = _platform;
     if (platform is QueueAudioEnginePlatform) {
@@ -324,12 +370,37 @@ final class AudioPlayerService {
     }
   }
 
+  /// يربط ردّي التالي والسابق بمقطع يعمل أصلاً بلا مقاطعته،
+  /// لمقطع استعيد بعد إغلاق التطبيق أو بدأ من إشعار التحكم
+  /// فلا ردّا نداء له في هذه الجلسة. يحل جاريه ويرسلهما
+  /// للأصلي فيعمل الانتقال التلقائي وزرا الإشعار بعد أول
+  /// انتقال أيضاً، لا خطوة واحدة من قائمة مستعادة وحدها.
+  /// لا شيء إن كان الردان مضبوطين أو لا مقطع أو أوقف صراحة.
+  void attachTrackProviders({
+    NextTrackProvider? nextTrackProvider,
+    PreviousTrackProvider? previousTrackProvider,
+  }) {
+    final AudioTrack? track = _track;
+    if (track == null ||
+        _explicitlyStopped ||
+        _status == PlaybackStatus.idle ||
+        _nextTrackProvider != null ||
+        _previousTrackProvider != null) {
+      return;
+    }
+    _nextTrackProvider = nextTrackProvider;
+    _previousTrackProvider = previousTrackProvider;
+    unawaited(_pushQueueContext(track));
+  }
+
   /// المقطع التالي: من قائمة الأصلي أو جاره المحلول إن عرف،
   /// وإلا من رد نداء التالي. بلا تالٍ لا شيء يحدث.
   Future<void> next() async {
     final AudioEnginePlatform platform = _platform;
     if (platform is QueueAudioEnginePlatform &&
-        (_queue != null || _resolvedNext != null)) {
+        (_queue != null ||
+            _resolvedNext != null ||
+            (!_contextResolved && (_nativeHasNext ?? false)))) {
       try {
         await platform.next();
         return;
@@ -346,7 +417,9 @@ final class AudioPlayerService {
   Future<void> previous() async {
     final AudioEnginePlatform platform = _platform;
     if (platform is QueueAudioEnginePlatform &&
-        (_queue != null || _resolvedPrevious != null)) {
+        (_queue != null ||
+            _resolvedPrevious != null ||
+            (!_contextResolved && (_nativeHasPrevious ?? false)))) {
       try {
         await platform.previous();
         return;
@@ -365,9 +438,10 @@ final class AudioPlayerService {
       return;
     }
     _advancing = true;
+    final int intent = _intent;
     try {
       final AudioTrack? next = _resolvedNext ?? await provider(current);
-      if (next != null && _track?.id == current.id) {
+      if (next != null && _track?.id == current.id && intent == _intent) {
         await playTrack(
           next,
           nextTrackProvider: provider,
@@ -422,20 +496,43 @@ final class AudioPlayerService {
         _status != PlaybackStatus.loading) {
       return;
     }
+    // يلغي بدء صوت مقطع ما زال يحمّل في playTrack، فلا يبدأ
+    // بعد ضغط الإيقاف ولو اكتمل تحميله بعدها بلحظة.
+    _intent++;
     try {
       await _platform.pause();
     } on Object catch (error) {
       _setError(error);
       rethrow;
     }
+    if (_status == PlaybackStatus.playing ||
+        _status == PlaybackStatus.loading) {
+      _status = PlaybackStatus.paused;
+      _buffering = false;
+      _emit();
+    }
   }
 
   /// يستأنف الصوت من موضعه؛ بعد انتهاء المقطع يعيد تشغيله من
   /// أوله (بداية القص لآية حية)، وبعد الإيقاف يبدأ من أوله أيضاً.
   Future<void> resume() async {
-    if (_track == null || _status == PlaybackStatus.playing) {
+    final AudioTrack? track = _track;
+    if (track == null || _status == PlaybackStatus.playing) {
       return;
     }
+    // بعد إيقاف كامل أغلق الأصلي قائمته وإشعاره، وبعد خطأ لا
+    // يستأنف محركه؛ يعاد تحميل المقطع نفسه بردّي ندائه إن
+    // بقيا، فزر الاستئناف أو إعادة المحاولة يعمل فعلاً.
+    if (_explicitlyStopped || _status == PlaybackStatus.error) {
+      _explicitlyStopped = false;
+      await playTrack(
+        track,
+        nextTrackProvider: _nextTrackProvider,
+        previousTrackProvider: _previousTrackProvider,
+      );
+      return;
+    }
+    _intent++;
     _explicitlyStopped = false;
     try {
       if (_status == PlaybackStatus.completed) {
@@ -462,10 +559,18 @@ final class AudioPlayerService {
     }
   }
 
-  /// يوقف الصوت ويعود لأول المقطع، ويلغي الانتقال التلقائي
-  /// المضبوط للمقطع الحالي. يبقى المقطع معروفاً للشاشة.
+  /// يوقف الصوت ويغلق المشغل في كل مكان معاً (الشاشات وإشعار
+  /// التحكم وشاشة القفل والجلسة المحفوظة)، ويلغي الانتقال
+  /// التلقائي المضبوط. يبقى المقطع معروفاً للخدمة وحدها
+  /// ليعاد تحميله إن طلب الاستئناف بعدها.
   Future<void> stop() async {
+    _intent++;
     _explicitlyStopped = true;
+    _pendingTrackId = null;
+    _contextResolved = false;
+    _buffering = false;
+    _nativeHasNext = false;
+    _nativeHasPrevious = false;
     _nextTrackProvider = null;
     _previousTrackProvider = null;
     _queue = null;
@@ -473,16 +578,21 @@ final class AudioPlayerService {
     _resolvedNext = null;
     _resolvedPrevious = null;
     _history.clear();
+    Object? failure;
     try {
       await _platform.stop();
     } on Object catch (error) {
-      _setError(error);
-      rethrow;
+      failure = error;
     }
+    // ولو تعذر الإغلاق على الأصلي لا تبقى الواجهة تدعي تشغيلاً
+    // لا يسمعه المستخدم؛ الخطأ يرمى بعد إخلاء الحالة.
     _status = PlaybackStatus.idle;
     _position = Duration.zero;
     _errorMessage = null;
     _emit();
+    if (failure != null) {
+      Error.throwWithStackTrace(failure, StackTrace.current);
+    }
   }
 
   /// ينقل موضع التشغيل داخل المقطع الحالي، مقيّداً بحدود المدة
@@ -502,6 +612,9 @@ final class AudioPlayerService {
     _position = target;
     if (_duration == Duration.zero || target < _duration) {
       _completionHandled = false;
+      if (_status == PlaybackStatus.completed) {
+        _status = PlaybackStatus.paused;
+      }
     }
     _emit();
   }
@@ -573,6 +686,8 @@ final class AudioPlayerService {
     }
     _track = adopted;
     _completionHandled = false;
+    _buffering = false;
+    _contextResolved = false;
     _resolvedNext = null;
     _resolvedPrevious = null;
     final List<AudioTrack>? queue = _queue;
@@ -581,14 +696,25 @@ final class AudioPlayerService {
         (AudioTrack item) => item.id == adopted.id,
       );
     }
-    unawaited(_pushQueueContext(adopted));
+    // بلا ردّي نداء في هذه الجلسة (استعادة بعد إغلاق) قائمة
+    // الأصلي المستعادة هي الحقيقة؛ دفع سياق فارغ يمحو تاليها.
+    // البوابة تربط الردين بعدها بـattachTrackProviders فيحل
+    // الجاران من جديد بلا مساس بما يعمل.
+    if (_nextTrackProvider != null || _previousTrackProvider != null) {
+      unawaited(_pushQueueContext(adopted));
+    }
   }
 
   void _onEngineEvent(EngineEvent event) {
     switch (event) {
       case EngineCommandEvent():
         // زر تالٍ أو سابق في الإشعار بلا مقطع معروف عند
-        // الأصلي: تحله الخدمة من رد النداء أو السجل.
+        // الأصلي: تحله الخدمة من رد النداء أو السجل. أثناء
+        // تحميل مقطع جديد أو بعد إيقاف صريح الطلب لمقطع سابق
+        // فلا يقفز بالمقطع الجديد قبل بدئه.
+        if (_explicitlyStopped || _pendingTrackId != null) {
+          return;
+        }
         if (event.command == 'next') {
           unawaited(_advanceViaProvider());
         } else if (event.command == 'previous') {
@@ -596,6 +722,17 @@ final class AudioPlayerService {
         }
       case EngineStateEvent():
         final AudioTrack? nativeTrack = event.track;
+        // حدث حالة متأخر لمقطع سابق أثناء تحميل مقطع جديد:
+        // لا يتبنى فوقه، وإلا رجعت الشاشات للسابق والصوت
+        // للجديد. إقرار الأصلي بالجديد ينهي الانتظار.
+        if (_pendingTrackId != null &&
+            nativeTrack != null &&
+            nativeTrack.id != _pendingTrackId) {
+          return;
+        }
+        if (nativeTrack != null && nativeTrack.id == _pendingTrackId) {
+          _pendingTrackId = null;
+        }
         if (nativeTrack != null && nativeTrack.id != _track?.id) {
           _adoptNativeTrack(nativeTrack);
         }
@@ -619,11 +756,25 @@ final class AudioPlayerService {
           _completionHandled = true;
           _position = track.clipDuration!;
           _duration = track.clipDuration!;
+          _buffering = false;
+          // تالٍ معروف عند الأصلي في قائمته: ينتقل وحده وحدث
+          // حالته يتبنى هنا؛ إيقافه وتقديمه من الخدمة معاً
+          // كانا يتخطيان مقطعاً. بلا تالٍ عند الأصلي تفرض
+          // الخدمة النهاية وتقدم من رد النداء أو تكمل.
+          final bool nativeWillAdvance = _resolvedNext != null ||
+              (_queue != null && hasNext) ||
+              (!_contextResolved && (_nativeHasNext ?? false));
+          if (nativeWillAdvance) {
+            _status = PlaybackStatus.loading;
+            _emit();
+            return;
+          }
           unawaited(_platform.pause().catchError((Object _) {}));
           unawaited(_advanceAfterCompletion());
           return;
         }
         _status = event.status;
+        _buffering = event.buffering && event.status == PlaybackStatus.playing;
         _speed = event.speed.clamp(minSpeed, maxSpeed);
         _nativeQueueIndex = event.queueIndex;
         _nativeQueueLength = event.queueLength;
@@ -641,12 +792,20 @@ final class AudioPlayerService {
         }
         _emit();
       case EngineCompletedEvent():
+        // انتهاء متأخر لمقطع استبدل لا ينهي المقطع الجديد
+        // ولا يقفز به لتاليه قبل أن يبدأ.
+        if (event.trackId != null &&
+            _track != null &&
+            event.trackId != _track!.id) {
+          return;
+        }
         if (_explicitlyStopped ||
             _status == PlaybackStatus.idle ||
             _completionHandled) {
           return;
         }
         _completionHandled = true;
+        _buffering = false;
         _position = _relativePosition(event.position);
         final AudioTrack? track = _track;
         if (track != null && track.hasClip) {
@@ -657,6 +816,16 @@ final class AudioPlayerService {
         }
         unawaited(_advanceAfterCompletion());
       case EngineErrorEvent():
+        if (event.trackId != null &&
+            _track != null &&
+            event.trackId != _track!.id) {
+          return;
+        }
+        if (_explicitlyStopped) {
+          return;
+        }
+        _pendingTrackId = null;
+        _buffering = false;
         _status = PlaybackStatus.error;
         _errorMessage = event.message;
         _emit();
@@ -681,12 +850,14 @@ final class AudioPlayerService {
     _advancing = true;
     _status = PlaybackStatus.loading;
     _emit();
+    final int intent = _intent;
     try {
       // التالي المحلول مسبقاً لإشعار التحكم هو نفسه تالي
       // الانتهاء، فلا يستدعى رد النداء مرتين لمقطع واحد.
       final AudioTrack? next = _resolvedNext ?? await provider(finished);
-      // إن أوقف المستخدم أثناء انتظار الرد فلا انتقال بعدها.
-      if (_nextTrackProvider == null) {
+      // إن أوقف المستخدم مؤقتاً أو كلياً أثناء انتظار الرد
+      // فلا انتقال بعدها ولا صوت يبدأ رغم إيقافه.
+      if (_nextTrackProvider == null || intent != _intent) {
         _status = PlaybackStatus.completed;
         _emit();
         return;

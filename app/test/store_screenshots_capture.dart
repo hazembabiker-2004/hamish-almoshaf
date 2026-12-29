@@ -33,6 +33,7 @@ import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart'
     show InMemoryRamadanRepository;
 import 'package:hamish_almushaf/features/ramadan/ramadan_screen.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/reciter_card.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -209,7 +210,7 @@ void main() {
       doorIndex: 2,
     );
     await _waitText(tester, 'تعلّم التلاوة');
-    // تمرير حقيقي حتى تظهر بطاقات القراء بصورها الدائرية.
+    // تمرير حقيقي حتى تظهر دوائر القراء وأسماؤهم.
     await tester.drag(
       find.byType(Scrollable).first,
       const Offset(0, -380),
@@ -228,7 +229,7 @@ void main() {
     await tester.tap(find.text('تعلّم التلاوة').first);
     await tester.pump(const Duration(milliseconds: 400));
     await _waitText(tester, 'محمد عثمان حاج علي');
-    final Finder learnWith = find.text('تعلّم معه').first;
+    final Finder learnWith = find.byType(ReciterCard).first;
     await tester.ensureVisible(learnWith);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(learnWith);

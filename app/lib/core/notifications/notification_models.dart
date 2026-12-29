@@ -7,19 +7,29 @@ library;
 import 'package:flutter/foundation.dart';
 
 /// فئة الإشعار، وهي نفسها قناة Android التي يعرض عليها.
+/// كل القنوات عالية الأهمية في Android، فيظهر كل إشعار
+/// منبثقاً عند وصوله بالطريقة نفسها مهما كانت فئته، ويبقى
+/// في درج الإشعارات حتى يغلقه المستخدم.
 enum NotificationCategory {
   /// مواقيت الصلاة الخمس.
   prayer('hamish_prayer', 'مواقيت الصلاة'),
 
-  /// أذكار الصباح والمساء.
-  adhkar('hamish_adhkar', 'الأذكار'),
+  /// أذكار الصباح والمساء وذكر اليوم. معرف v2 لأن قناة
+  /// `hamish_adhkar` القديمة أنشئت بأهمية افتراضية لا تظهر
+  /// منبثقة، وAndroid لا يرفع أهمية قناة موجودة؛ فالمعرف
+  /// الجديد وحده يصلح الظهور على الأجهزة المثبتة أصلاً.
+  adhkar('hamish_adhkar_v2', 'الأذكار'),
 
-  /// الورد اليومي.
-  wird('hamish_wird', 'الورد اليومي'),
+  /// الورد اليومي وآية اليوم؛ v2 لسبب الأذكار نفسه.
+  wird('hamish_wird_v2', 'الورد اليومي'),
 
   /// رمضان: تنبيه قبل الإفطار وعنده، وقبل الإمساك وعنده،
   /// في أيام رمضان بالتقويم الحسابي أو تجربة وضع رمضان.
-  ramadan('hamish_ramadan', 'رمضان: الإفطار والإمساك');
+  ramadan('hamish_ramadan', 'رمضان: الإفطار والإمساك'),
+
+  /// المناسبات والتحديثات بدفع Firebase؛ v2 لسبب الأذكار
+  /// نفسه، ولا جدولة محلية لها في المخطط.
+  occasions('hamish_occasions_v2', 'المناسبات والتحديثات');
 
   const NotificationCategory(this.channelId, this.nameAr);
 
@@ -29,14 +39,24 @@ enum NotificationCategory {
   /// اسم الفئة كما يعرض في الإعدادات.
   final String nameAr;
 
-  /// الفئة من معرف قناتها، أو null إن لم تعرف.
+  /// معرفات القنوات القديمة منخفضة الظهور، تقرأ فقط لتحويل
+  /// مجدول قديم أو دفع مرسل بها إلى قناة فئته الحالية.
+  static const Map<String, NotificationCategory> _legacyChannels =
+      <String, NotificationCategory>{
+    'hamish_adhkar': NotificationCategory.adhkar,
+    'hamish_wird': NotificationCategory.wird,
+    'hamish_occasions': NotificationCategory.occasions,
+  };
+
+  /// الفئة من معرف قناتها الحالية أو القديمة، أو null إن
+  /// لم تعرف.
   static NotificationCategory? fromChannelId(String channelId) {
     for (final NotificationCategory category in values) {
       if (category.channelId == channelId) {
         return category;
       }
     }
-    return null;
+    return _legacyChannels[channelId];
   }
 }
 
@@ -221,6 +241,11 @@ final class NotificationSettings {
         NotificationCategory.adhkar => adhkarEnabled || dailyDhikrEnabled,
         NotificationCategory.wird => wirdEnabled || dailyAyahEnabled,
         NotificationCategory.ramadan => ramadanEnabled,
+        // المناسبات دفع Firebase لا جدولة محلية، وإغلاقها من
+        // خدمة الدفع وحدها؛ اعتبارها حية هنا يمنع إعادة
+        // الجدولة المحلية من إلغاء إشعار مناسبة مؤجل بزر
+        // «ذكر لاحقاً» ما زال ينتظر وقته.
+        NotificationCategory.occasions => true,
       };
 
   NotificationSettings copyWith({
@@ -326,6 +351,7 @@ final class ScheduledNotificationItem {
     this.section = '',
     this.listenSection = '',
     this.snoozeMinutes = 0,
+    this.snoozed = false,
   });
 
   /// معرف ثابت؛ إعادة جدولة المعرف نفسه تستبدل القديم.
@@ -357,6 +383,12 @@ final class ScheduledNotificationItem {
   /// دقائق زر «ذكر لاحقاً»؛ صفر يعني بلا زر تأجيل.
   final int snoozeMinutes;
 
+  /// هل هذا المجدول نتيجة ضغط المستخدم «ذكر لاحقاً» على
+  /// إشعار ظهر فعلاً؟ المؤجل يبقى كما هو عند تجديد أفق
+  /// الجدولة، فلا يلغى ولا يستبدل بموعد الخطة التالي قبل
+  /// أن يظهر في وقته المؤجل.
+  final bool snoozed;
+
   /// اسم التطبيق كما يظهر في رأس إشعار الهاتف وسطر بياناته.
   static const String appNameAr = 'هامش المصحف';
 
@@ -386,6 +418,7 @@ final class ScheduledNotificationItem {
         'section': section,
         'listenSection': listenSection,
         'snoozeMinutes': snoozeMinutes,
+        'snoozed': snoozed,
       };
 
   @override
@@ -399,7 +432,8 @@ final class ScheduledNotificationItem {
       other.subText == subText &&
       other.section == section &&
       other.listenSection == listenSection &&
-      other.snoozeMinutes == snoozeMinutes;
+      other.snoozeMinutes == snoozeMinutes &&
+      other.snoozed == snoozed;
 
   @override
   int get hashCode => Object.hash(
@@ -412,6 +446,7 @@ final class ScheduledNotificationItem {
         section,
         listenSection,
         snoozeMinutes,
+        snoozed,
       );
 }
 

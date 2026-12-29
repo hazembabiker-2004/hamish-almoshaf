@@ -5,36 +5,70 @@ import android.app.NotificationManager
 import android.content.Context
 
 /**
- * قنوات إشعارات «هامش المصحف» الأربع: مواقيت وأذكار وورد ورمضان.
+ * قنوات إشعارات «هامش المصحف» الخمس: مواقيت وأذكار وورد
+ * ورمضان ومناسبات وتحديثات.
  *
- * إشعارات محلية خالصة: لا Firebase ولا Supabase ولا أي خادم.
- * يتحكم المستخدم في كل قناة من إعدادات النظام، فلا نفرض صوتاً
- * ولا اهتزازاً فوق ما اختاره؛ الافتراضي صوت النظام للقناة.
+ * كلها بأهمية عالية، فيظهر كل إشعار منبثقاً عند وصوله
+ * بالطريقة نفسها مهما كانت فئته، ويبقى في درج الإشعارات
+ * حتى يغلقه المستخدم. يتحكم المستخدم في كل قناة من
+ * إعدادات النظام بعد إنشائها، فلا نفرض صوتاً ولا اهتزازاً
+ * فوق ما اختاره؛ الافتراضي صوت النظام للقناة.
+ *
+ * معرفات v2 للأذكار والورد والمناسبات لأن قنواتها القديمة
+ * أنشئت بأهمية افتراضية لا تظهر منبثقة، وAndroid لا يرفع
+ * أهمية قناة موجودة أصلاً؛ فالمعرف الجديد وحده يصلح
+ * الظهور على الأجهزة التي ثبت عليها التطبيق قبلاً.
+ * المعرفات القديمة تقرأ فقط لتحويل مجدول قديم أو دفع
+ * مرسل بها إلى قناة فئته الحالية عبر [normalize].
  */
 object NotificationChannels {
 
-    /** قناة مواقيت الصلاة: أهمية عالية ليصل التنبيه في وقته. */
+    /** قناة مواقيت الصلاة. */
     const val PRAYER = "hamish_prayer"
 
-    /** قناة أذكار الصباح والمساء. */
-    const val ADHKAR = "hamish_adhkar"
+    /** قناة أذكار الصباح والمساء وذكر اليوم. */
+    const val ADHKAR = "hamish_adhkar_v2"
 
-    /** قناة الورد اليومي. */
-    const val WIRD = "hamish_wird"
+    /** قناة الورد اليومي وآية اليوم. */
+    const val WIRD = "hamish_wird_v2"
 
     /** قناة رمضان: قبل الإفطار وعنده وقبل الإمساك وعنده. */
     const val RAMADAN = "hamish_ramadan"
 
     /** قناة المناسبات والتحديثات: دفع Firebase وحده. */
-    const val OCCASIONS = "hamish_occasions"
+    const val OCCASIONS = "hamish_occasions_v2"
 
-    /** كل القنوات المعروفة؛ ما عداها مرفوض عند الجدولة. */
+    /** كل القنوات الحالية؛ ما عداها مرفوض عند الجدولة. */
     val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS)
 
+    /** قنوات قديمة منخفضة الظهور ومعرف فئتها الحالي. */
+    private val LEGACY: Map<String, String> = mapOf(
+        "hamish_adhkar" to ADHKAR,
+        "hamish_wird" to WIRD,
+        "hamish_occasions" to OCCASIONS,
+    )
+
+    private val LEGACY_NAMES: Map<String, String> = mapOf(
+        "hamish_adhkar" to "الأذكار (قناة قديمة)",
+        "hamish_wird" to "الورد اليومي (قناة قديمة)",
+        "hamish_occasions" to "المناسبات والتحديثات (قناة قديمة)",
+    )
+
     /**
-     * ينشئ القنوات إن لم توجد. آمن للتكرار: إنشاء قناة موجودة
-     * لا يغيّر إعدادات المستخدم عليها. يُستدعى قبل أي جدولة أو
-     * عرض، وبعد الإقلاع، حتى لا يضيع إشعار لغياب قناته.
+     * قناة الفئة الحالية لمعرف حالي أو قديم، أو null إن لم
+     * يعرف فلا يعرض إشعار على قناة مجهولة بصمت.
+     */
+    fun normalize(channelId: String): String? =
+        if (channelId in ALL) channelId else LEGACY[channelId]
+
+    /**
+     * ينشئ القنوات إن لم توجد، كلها بأهمية عالية. آمن
+     * للتكرار: إنشاء قناة موجودة لا يغيّر إعدادات المستخدم
+     * عليها. يُستدعى قبل أي جدولة أو عرض، وبعد الإقلاع،
+     * حتى لا يضيع إشعار لغياب قناته. القنوات القديمة إن
+     * وجدت يعاد تسميتها «قديمة» بأهميتها كما هي، فلا
+     * تختلط بالحالية في إعدادات النظام ولا تمس معروضاً
+     * ما زال عليها في الدرج.
      */
     fun ensureCreated(context: Context) {
         val manager =
@@ -52,21 +86,22 @@ object NotificationChannels {
                 NotificationChannel(
                     ADHKAR,
                     "الأذكار",
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "تذكير بأذكار الصباح والمساء"
+                    description =
+                        "تذكير بأذكار الصباح والمساء وذكر اليوم"
                 },
                 NotificationChannel(
                     WIRD,
                     "الورد اليومي",
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "تذكير بورد القرآن اليومي"
+                    description = "تذكير بورد القرآن اليومي وآية اليوم"
                 },
                 NotificationChannel(
                     OCCASIONS,
                     "المناسبات والتحديثات",
-                    NotificationManager.IMPORTANCE_DEFAULT,
+                    NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     description = "مناسبات إسلامية وتحديثات التطبيق"
                 },
@@ -80,5 +115,13 @@ object NotificationChannels {
                 },
             ),
         )
+        for ((legacyId, legacyName) in LEGACY_NAMES) {
+            manager.getNotificationChannel(legacyId)?.let { legacy ->
+                if (legacy.name != legacyName) {
+                    legacy.name = legacyName
+                    manager.createNotificationChannel(legacy)
+                }
+            }
+        }
     }
 }
