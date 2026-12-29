@@ -1218,16 +1218,29 @@ void main() {
           reason: 'أيقونات الأذكار الكبيرة ناقصة: $iconSizes');
     });
 
-    testWidgets('ضغط بطاقة ذكر يفتح لوحاً من الأسفل بذكره كبيراً',
+    testWidgets('ضغط مجموعة ثم ذكرها يفتح لوحاً من الأسفل بذكره كبيراً',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
+      // الأذكار مخفية في الصفحة: لا ذكر ظاهراً قبل اختيار
+      // مجموعته، والمجموعات وحدها دوائر كالقراء.
+      expect(find.bySemanticsLabel(RegExp('افتح الذكر كبيراً')), findsNothing);
+      await _tapFinder(
+        tester,
+        find.bySemanticsLabel(RegExp('افتح فئة أذكار الصباح من الأسفل')),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(BottomSheet), findsWidgets,
+          reason: 'ضغط دائرة المجموعة لم يفتح لوحها من الأسفل');
       final Finder dhikrText =
           find.bySemanticsLabel(RegExp('افتح الذكر كبيراً'));
       expect(dhikrText, findsWidgets);
-      await tester.ensureVisible(dhikrText.last);
+      await tester.ensureVisible(dhikrText.first);
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(dhikrText.last);
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.tap(dhikrText.first);
+      // إطارات صغيرة حتى يخرج لوح المجموعة ويستقر لوح الذكر وحده.
+      for (var i = 0; i < 14; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
       final Finder sheet = find.byType(BottomSheet);
       expect(sheet, findsWidgets,
@@ -1250,8 +1263,8 @@ void main() {
     testWidgets('الفئات والعدّ والتراجع وإرسال الذكر للسبحة تعمل',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      // التصميم الجديد كالقراء: ضغط دائرة الفئة يصعد لوحها من
-      // الأسفل بمحتواها دوائر وعدّاد تقدمها.
+      // التصميم الجديد كالقراء: ضغط دائرة المجموعة يصعد لوحها
+      // من الأسفل فيه أذكارها وعدّاد لكل ذكر وتقدمها.
       await _tapFinder(
         tester,
         find.bySemanticsLabel(
@@ -1264,14 +1277,14 @@ void main() {
       expect(find.textContaining('تقدم أذكار المساء'), findsWidgets,
           reason: 'تبديل فئة الأذكار لم يعرض أذكارها');
 
-      // ضغط دائرة ذكر هدفه ٣ داخل لوح الفئة يصعد لوح الذكر
+      // ضغط رأس ذكر هدفه ٣ داخل لوح المجموعة يصعد لوح الذكر
       // بعدّاده كاملاً.
       final Finder dhikrCircle = find.descendant(
         of: find.byType(BottomSheet).first,
         matching: find.bySemanticsLabel(RegExp('عددك 0 من 3')),
       );
       expect(dhikrCircle, findsWidgets,
-          reason: 'لا دائرة ذكر بهدف ٣ في لوح أذكار المساء');
+          reason: 'لا ذكر بهدف ٣ في لوح أذكار المساء');
       // آخرها لا أولها: أول ذكر بهدف ٣ هو ذكر السبحة الحالي
       // فزرّه «في السبحة الآن» لا «إلى السبحة».
       await _tapFinder(tester, dhikrCircle.last);

@@ -468,6 +468,13 @@ internal object AudioEngine {
         seeking = true
         seekTargetMs = targetMs
         seekRetried = false
+        // قفز أثناء التشغيل إلى موضع غير مخزن قد ينتظر بيانات
+        // الشبكة ثواني طويلة في ملف ثقيل؛ علم التجهيز يجعل
+        // الشاشات والإشعار وشاشة القفل تقول «جارٍ التجهيز»
+        // بدل «يُشغَّل الآن» بصمت، ويوقف استكمال التظليل حتى
+        // يكتمل القفز. يمسحه finishSeek عند الحسم، وفي حالتي
+        // التحميل والإيقاف لا يظهر أصلاً فلا يغير معناهما.
+        buffering = true
         try {
             val mode = if (currentTrack?.hasClip == true) {
                 MediaPlayer.SEEK_CLOSEST
@@ -485,6 +492,9 @@ internal object AudioEngine {
 
     /** اكتمل القفز أو حسم: بدء معلق، أو بقاء حالة الصوت كما هي. */
     private fun finishSeek() {
+        // حسم القفز ينتهي انتظاره؛ إن بقيت البيانات ناقصة
+        // أعاد MediaPlayer علم التجهيز بحدثه الخاص فوراً.
+        buffering = false
         if (pendingPlay) {
             pendingPlay = false
             startInternal()
@@ -1094,9 +1104,20 @@ internal object AudioEngine {
     private const val MIN_SPEED = 0.5f
     private const val MAX_SPEED = 2f
     private const val RESTART_THRESHOLD_MS = 3_000
-    private const val SEEK_TIMEOUT_MS = 6_000L
+    // مهلتا الشبكة على مقاس أثقل الملفات لا أخفها: قارئ
+    // بملفات ~259kbps ووسم ID3 بصورة 1.56MB قبل أول صوت
+    // (البقرة 246MB) يحتاج على اتصال بطيء نحو دقيقة لمجرد
+    // عبور الوسم وبدء التخزين، فمهلة تجهيز 30 ثانية كانت
+    // تقتله وهو يتقدم فعلاً وإعادتها تبدأ الوسم من أوله.
+    // 90 ثانية تعطيه فرصته، والانتظار غير حاجب: حالة تحميل
+    // صادقة في الشاشات والإشعار، والإيقاف والانتقال يعملان
+    // أثناءه، وبعدها إعادة واحدة ثم خطأ صادق لا تعليق أبدي.
+    // والقفز لموضع غير مخزن في ملف كهذا يجلب بياناته من
+    // الشبكة، فستّ ثوانٍ قصيرة عليه؛ 20 ثانية لكل محاولة
+    // (وإعادة واحدة بعدها) قبل الحسم بالموضع أو الخطأ.
+    private const val SEEK_TIMEOUT_MS = 20_000L
     private const val SEEK_TOLERANCE_MS = 1_500
-    private const val PREPARE_TIMEOUT_MS = 30_000L
+    private const val PREPARE_TIMEOUT_MS = 90_000L
     private const val RETRY_DELAY_MS = 800L
     private const val PERSIST_INTERVAL_MS = 5_000L
     private const val SEEK_STEP_MS = 10_000

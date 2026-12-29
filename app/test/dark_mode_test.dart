@@ -6,6 +6,7 @@ import 'package:hamish_almushaf/app.dart';
 import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
 import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_icon_platform.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 import 'package:hamish_almushaf/features/settings/widgets/appearance_section.dart';
@@ -237,4 +238,53 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('تبديل المود ولون التطبيق يقلب شاشة قارئة للألوان الخام فوراً',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    addTearDown(() {
+      AppColors.night = false;
+      AppColors.choice = AppColorChoice.paper;
+    });
+    final AppearanceController controller =
+        AppearanceController(iconGateway: const _FakeIconGateway());
+    await controller.setMode(AppearanceMode.light);
+    await tester.pumpWidget(HamishApp(appearanceController: controller));
+    await tester.pump();
+
+    Color shellBackground() =>
+        tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor!;
+    expect(shellBackground(), HamishPalette.light.card);
+    expect(AppColors.night, isFalse);
+
+    // الهيكل يقرأ AppColors.paper ولا يعتمد على الثيم، وكان
+    // يبقى على الفاتح بعد تبديل المود حتى إعادة بناء عابرة.
+    await controller.setMode(AppearanceMode.dark);
+    await tester.pump();
+    await tester.pump();
+    expect(AppColors.night, isTrue);
+    expect(shellBackground(), HamishPalette.dark.card);
+
+    await controller.setColorChoice(AppColorChoice.mosque);
+    await tester.pump();
+    await tester.pump();
+    expect(shellBackground(), HamishPalette.mosqueDark.card);
+
+    await controller.setMode(AppearanceMode.light);
+    await tester.pump();
+    await tester.pump();
+    expect(AppColors.night, isFalse);
+    expect(shellBackground(), HamishPalette.mosqueLight.card);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+/// بوابة أيقونة وهمية: تبديل اللون في الاختبار لا ينتظر
+/// قناة منصة حقيقية داخل زمن وهمي.
+final class _FakeIconGateway implements AppIconGateway {
+  const _FakeIconGateway();
+
+  @override
+  Future<bool> apply(AppColorChoice choice) async => true;
 }

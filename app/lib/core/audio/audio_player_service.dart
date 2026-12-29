@@ -18,6 +18,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:hamish_almushaf/core/audio/archive_fallback.dart';
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/audio/audio_platform.dart';
 import 'package:hamish_almushaf/core/audio/method_channel_audio_platform.dart';
@@ -36,7 +37,12 @@ typedef PreviousTrackProvider = FutureOr<AudioTrack?> Function(
 
 /// المشغل الواحد؛ احصل عليه من [AudioPlayerService.instance].
 final class AudioPlayerService {
-  AudioPlayerService._(this._platform) {
+  AudioPlayerService._(
+    this._platform, {
+    ArchiveMetadataFetcher archiveFetcher = fetchArchiveMetadata,
+    Duration archiveRetryDelay = const Duration(milliseconds: 800),
+  })  : _archiveFetcher = archiveFetcher,
+        _archiveRetryDelay = archiveRetryDelay {
     _subscription = _platform.events.listen(
       _onEngineEvent,
       onError: _onEngineStreamError,
@@ -45,8 +51,15 @@ final class AudioPlayerService {
 
   /// نسخة الاختبار بمنصة محاكاة، لا تستعمل في التطبيق.
   @visibleForTesting
-  AudioPlayerService.withPlatform(AudioEnginePlatform platform)
-      : this._(platform);
+  AudioPlayerService.withPlatform(
+    AudioEnginePlatform platform, {
+    ArchiveMetadataFetcher archiveFetcher = fetchArchiveMetadata,
+    Duration archiveRetryDelay = const Duration(milliseconds: 800),
+  }) : this._(
+          platform,
+          archiveFetcher: archiveFetcher,
+          archiveRetryDelay: archiveRetryDelay,
+        );
 
   static AudioPlayerService? _instance;
 
@@ -76,6 +89,14 @@ final class AudioPlayerService {
   static const double maxSpeed = 2;
 
   final AudioEnginePlatform _platform;
+  final ArchiveMetadataFetcher _archiveFetcher;
+  final Duration _archiveRetryDelay;
+
+  /// محاولات بديل archive.org للمقطع الحالي وروابطها
+  /// المجربة: شكل الرابط الآخر ثم خادم البيانات الحالي،
+  /// سقفها محاولتان فلا حلقة، وتصفّر بتشغيل مقطع جديد.
+  String? _archiveRetryTrackId;
+  final Set<String> _archiveTriedUrls = <String>{};
   final StreamController<PlayerSnapshot> _states =
       StreamController<PlayerSnapshot>.broadcast();
   late final StreamSubscription<EngineEvent> _subscription;
@@ -256,6 +277,11 @@ final class AudioPlayerService {
     List<AudioTrack>? queue,
   }) async {
     _validateClip(track);
+    if (track.id != _archiveRetryTrackId) {
+      _archiveRetryTrackId = track.id;
+      _archiveTriedUrls.clear();
+    }
+    _archiveTriedUrls.add(track.uri);
     final int intent = ++_intent;
     _pendingTrackId = track.id;
     _contextResolved = false;
@@ -856,11 +882,88 @@ final class AudioPlayerService {
         if (_explicitlyStopped) {
           return;
         }
+        // ملف archive.org تعذر بشكله الحالي (مباشراً كان
+        // أو قانونياً) لا يخطئ المقطع فوراً: يجرب شكله
+        // الآخر ثم خادم بياناته الحالي، فملفات عبد الحليم
+        // الثقيلة كانت تخطئ كثيراً بمهلة عقدة بطيئة.
+        // الحالة تبقى تحميلاً أثناء البديل فلا وميض خطأ،
+        // وموضع ما سمع يعاد إليه بعد نجاح البديل.
+        final AudioTrack? failed = _track;
+        if (failed != null &&
+            failed.kind == AudioSourceKind.remote &&
+            _queue == null &&
+            _archiveTriedUrls.length <= 2 &&
+            parseArchiveFileUrl(failed.uri) != null) {
+          _buffering = false;
+          _status = PlaybackStatus.loading;
+          _errorMessage = null;
+          _emit();
+          unawaited(_retryArchiveAlternate(failed, event.message));
+          return;
+        }
         _pendingTrackId = null;
         _buffering = false;
         _status = PlaybackStatus.error;
         _errorMessage = event.message;
         _emit();
+    }
+  }
+
+  /// يعيد تشغيل مقطع archive.org الفاشل برابط شكله
+  /// الآخر أو خادم بياناته الحالي، من موضعه الذي بلغه،
+  /// أو يعلن الخطأ الأصلي إن لم يبق بديل أو استبدل
+  /// المقطع أو أوقف المستخدم أثناء الحل.
+  Future<void> _retryArchiveAlternate(
+    AudioTrack failed,
+    String errorMessage,
+  ) async {
+    final Duration resumeAt = _position;
+    final int intent = _intent;
+    await Future<void>.delayed(_archiveRetryDelay);
+    final String? alternate = await alternateArchiveUrl(
+      failed.uri,
+      tried: _archiveTriedUrls,
+      fetcher: _archiveFetcher,
+    );
+    if (_explicitlyStopped || intent != _intent || _track?.id != failed.id) {
+      return;
+    }
+    if (alternate == null) {
+      _pendingTrackId = null;
+      _status = PlaybackStatus.error;
+      _errorMessage = errorMessage;
+      _emit();
+      return;
+    }
+    final AudioTrack retry = AudioTrack(
+      id: failed.id,
+      title: failed.title,
+      uri: alternate,
+      kind: failed.kind,
+      reciterName: failed.reciterName,
+      reciterId: failed.reciterId,
+      reciterPhotoAsset: failed.reciterPhotoAsset,
+      surahNumber: failed.surahNumber,
+      surahName: failed.surahName,
+      ayahNumber: failed.ayahNumber,
+      clipStart: failed.clipStart,
+      clipEnd: failed.clipEnd,
+      headers: failed.headers,
+    );
+    try {
+      await playTrack(
+        retry,
+        nextTrackProvider: _nextTrackProvider,
+        previousTrackProvider: _previousTrackProvider,
+      );
+      if (resumeAt > const Duration(seconds: 2) &&
+          _track?.id == failed.id &&
+          !_explicitlyStopped) {
+        await seek(resumeAt);
+      }
+    } on Object {
+      // خطأ التحميل نفسه أعلن حالة في playTrack، وبديل
+      // آخر إن بقي يأتي من حدث خطأ الأصلي لا من هنا.
     }
   }
 

@@ -409,10 +409,12 @@ class _TodayScreenState extends State<TodayScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (selected) ...<Widget>[
-                    const HamishIconView(
+                    HamishIconView(
                       icon: HamishIcon.check,
                       size: 20,
-                      color: Color(0xFFFFF8E6),
+                      color: AppColors.night
+                          ? AppColors.mosqueDark
+                          : const Color(0xFFFFF8E6),
                     ),
                     const SizedBox(width: 6),
                   ],
@@ -425,7 +427,9 @@ class _TodayScreenState extends State<TodayScreen> {
                         fontWeight:
                             selected ? FontWeight.w800 : FontWeight.w600,
                         color: selected
-                            ? const Color(0xFFFFF8E6)
+                            ? (AppColors.night
+                                ? AppColors.mosqueDark
+                                : const Color(0xFFFFF8E6))
                             : AppColors.mosqueDark,
                       ),
                     ),

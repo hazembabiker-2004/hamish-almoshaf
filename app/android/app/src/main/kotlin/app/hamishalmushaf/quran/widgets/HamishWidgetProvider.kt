@@ -49,13 +49,20 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         size: HamishWidgetSize,
     ): HamishWidgetLines
 
-    /** ربط خاص، كصورة الشيخ وتقدم المشغل وأزرار تحكمه. */
+    /**
+     * ربط خاص، كصورة الشيخ وتقدم المشغل وأزرار تحكمه.
+     * [widthDp]/[heightDp] أصغر أبعاد الودجت الفعلية
+     * (بورتريه/لاندسكيب) من خيارات النظام، فما يلائمها
+     * يلائم كل اتجاه، ويعاد الربط عند كل تحجيم.
+     */
     protected open fun bindExtra(
         context: Context,
         prefs: SharedPreferences,
         views: RemoteViews,
         size: HamishWidgetSize,
         appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
     ) = Unit
 
     /** فعل الزر الرئيسي؛ الافتراضي فتح باب الودجت. */
@@ -117,56 +124,64 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
     ) {
         val prefs = HamishWidgetData.prefs(context)
+        // أبعاد الودجت الحقيقية الآن: أصغر عرض وارتفاع بين
+        // الاتجاهين، فتتكيف الكثافة والخط مع أي حجم يختاره
+        // المستخدم ويعاد الحساب عند كل تحجيم من أي جهة
+        // (onAppWidgetOptionsChanged) وكل تحديث.
+        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+        val widthDp = options
+            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            .takeIf { it > 0 } ?: 250
+        val heightDp = options
+            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            .takeIf { it > 0 } ?: 110
         val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // نقاط كثافة لا مقاسات ملزمة: النظام يختار أقربها
             // لمساحة الخلية الفعلية مهما كبرت أو صغرت.
             RemoteViews(
                 mapOf(
                     SizeF(40f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(110f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(40f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(110f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(180f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(250f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(110f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(250f, 180f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(250f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(360f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
                     ),
                     SizeF(360f, 360f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
                     ),
                 ),
             )
         } else {
-            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
             val size = when {
-                width >= 220 && height >= 170 -> HamishWidgetSize.LARGE
-                width >= 160 || height >= 160 -> HamishWidgetSize.MEDIUM
+                widthDp >= 220 && heightDp >= 170 -> HamishWidgetSize.LARGE
+                widthDp >= 160 || heightDp >= 160 -> HamishWidgetSize.MEDIUM
                 else -> HamishWidgetSize.SMALL
             }
-            remoteViews(context, prefs, size, appWidgetId)
+            remoteViews(context, prefs, size, appWidgetId, widthDp, heightDp)
         }
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
@@ -176,6 +191,8 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         prefs: SharedPreferences,
         size: HamishWidgetSize,
         appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
     ): RemoteViews {
         val lines = lines(context, prefs, size)
         return RemoteViews(context.packageName, layoutFor(size)).apply {
@@ -199,11 +216,14 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
                 R.id.widget_action,
                 actionPendingIntent(context, appWidgetId),
             )
+            HamishWidgetAppearance.applyFont(
+                this, prefs, appWidgetId, size, section,
+            )
             HamishWidgetAppearance.apply(
                 this,
                 HamishWidgetAppearance.choice(prefs, appWidgetId),
             )
-            bindExtra(context, prefs, this, size, appWidgetId)
+            bindExtra(context, prefs, this, size, appWidgetId, widthDp, heightDp)
         }
     }
 

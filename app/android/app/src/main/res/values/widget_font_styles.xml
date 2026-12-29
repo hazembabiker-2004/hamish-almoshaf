@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- عائلات خط الودجتات من خطوط التطبيق المرخصة نفسها،
+     تطبق على RemoteViews بـsetTextAppearance انعكاساً
+     (HamishWidgetAppearance.applyFont). اسم التطبيق
+     بالرقعة دائماً. -->
+<resources>
+    <style name="WidgetFontPlex">
+        <item name="android:fontFamily">@font/ibm_plex_sans_arabic_bold</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetFontAmiri">
+        <item name="android:fontFamily">@font/amiri_bold</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetFontRuqaa">
+        <item name="android:fontFamily">@font/aref_ruqaa</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

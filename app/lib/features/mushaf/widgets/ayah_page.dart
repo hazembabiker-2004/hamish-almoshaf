@@ -839,7 +839,7 @@ class _AyahPageState extends State<AyahPage> {
               ),
             ),
           ),
-        _AyahLine(
+        AyahLine(
           text: split.rest,
           number: ayah.ayahNo,
           selected: ayah.id == widget.selectedAyahId,
@@ -920,8 +920,11 @@ class _ShowFeaturesButton extends StatelessWidget {
 /// ينتقل بسلاسة، وإن كانت تُتلى الآن مسح التظليل كلمتها
 /// الجارية من أول حرفها إلى آخره متدرجاً يقطع الحرف
 /// نفسه، وما قبلها بلون مذهب هادئ، وشريط تقدمها تحتها.
-class _AyahLine extends StatelessWidget {
-  const _AyahLine({
+/// يستعمل في صفحة السورة وفي صفحة المصحف الكامل على
+/// السواء، فتتبع القارئ واحد في المكانين حرفاً بحرف.
+class AyahLine extends StatelessWidget {
+  const AyahLine({
+    super.key,
     required this.text,
     required this.number,
     required this.selected,
@@ -932,6 +935,7 @@ class _AyahLine extends StatelessWidget {
     required this.followFraction,
     required this.followFractionListenable,
     required this.onTap,
+    this.fontSize = 27,
   });
 
   final String text;
@@ -944,6 +948,11 @@ class _AyahLine extends StatelessWidget {
   final double followFraction;
   final ValueListenable<double>? followFractionListenable;
   final VoidCallback onTap;
+
+  /// حجم خط الآية؛ صفحة المصحف الكامل تكبّره على الشاشة
+  /// الواسعة وتصغّره قليلاً على الضيقة فتبقى الصفحة
+  /// متجاوبة، ومسح الكلمة الجارية يتبعه بالحجم نفسه.
+  final double fontSize;
 
   /// كلمات الآية بمسحها عند كسر [fraction] من مدتها:
   /// ما نطق مذهب، والجارية يمسحها التظليل داخلها حرفاً
@@ -964,6 +973,7 @@ class _AyahLine extends StatelessWidget {
             child: SweepWord(
               word: words[i],
               fraction: sweep.wordFraction,
+              fontSize: fontSize,
             ),
           ),
         );
@@ -993,7 +1003,7 @@ class _AyahLine extends StatelessWidget {
           text: TextSpan(
             style: TextStyle(
               fontFamily: 'Amiri',
-              fontSize: 27,
+              fontSize: fontSize,
               height: 1.9,
               color: AppColors.ink,
             ),
@@ -1139,12 +1149,20 @@ class _AyahLine extends StatelessWidget {
 /// يضاء حرف كامل قبل نطقه ولا يتأخر عنه. الكلمة تبقى
 /// نصاً واحداً مشكلاً كما هو، فلا تنكسر حروفها المتصلة.
 class SweepWord extends StatelessWidget {
-  const SweepWord({super.key, required this.word, required this.fraction});
+  const SweepWord({
+    super.key,
+    required this.word,
+    required this.fraction,
+    this.fontSize = 27,
+  });
 
   final String word;
 
   /// كسر ما نطق من الكلمة 0..1.
   final double fraction;
+
+  /// حجم خط الكلمة، يتبع حجم سطر آيتها.
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1175,9 +1193,9 @@ class SweepWord extends StatelessWidget {
           child: Text(
             word,
             textDirection: TextDirection.rtl,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Amiri',
-              fontSize: 27,
+              fontSize: fontSize,
               height: 1.9,
               color: Colors.white,
             ),
@@ -1188,14 +1206,18 @@ class SweepWord extends StatelessWidget {
   }
 }
 
-class _ToolButton extends StatelessWidget {
-  const _ToolButton({
+/// زر أداة آية مكتوب الاسم بأيقونة هامش، يستعمل في شريط
+/// مميزات صفحة السورة وفي لوح مميزات المصحف الكامل.
+class AyahToolButton extends StatelessWidget {
+  const AyahToolButton({
+    super.key,
     required this.label,
     required this.icon,
     required this.active,
     required this.onTap,
     this.flipIcon = false,
     this.compact = false,
+    this.disabledNote = 'غير متاحة عند حدّ السورة',
   });
 
   final String label;
@@ -1209,6 +1231,9 @@ class _ToolButton extends StatelessWidget {
   /// على الشاشة الصغيرة: خط وحشو أضيق حتى لا ينكسر اسم الزر.
   final bool compact;
 
+  /// سبب التعطيل مقروءاً لقارئ الشاشة، بحسب موضع الزر.
+  final String disabledNote;
+
   @override
   Widget build(BuildContext context) {
     final bool enabled = onTap != null;
@@ -1216,7 +1241,7 @@ class _ToolButton extends StatelessWidget {
       button: true,
       selected: active,
       enabled: enabled,
-      label: enabled ? label : '$label، غير متاحة عند حدّ السورة',
+      label: enabled ? label : '$label، $disabledNote',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -1325,7 +1350,7 @@ class _SelectedAyahFeatures extends StatelessWidget {
 
   List<Widget> _tools({required bool compact}) {
     return <Widget>[
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: 'الآية السابقة',
         icon: HamishIcon.chevron,
@@ -1333,42 +1358,42 @@ class _SelectedAyahFeatures extends StatelessWidget {
         onTap: onPrevious,
         flipIcon: true,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: 'الآية التالية',
         icon: HamishIcon.chevron,
         active: false,
         onTap: onNext,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: isListening ? 'إيقاف المتابعة' : 'استمع وتابع',
         icon: isListening ? HamishIcon.pause : HamishIcon.play,
         active: isListening,
         onTap: onListen,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: 'تفسير',
         icon: HamishIcon.mushaf,
         active: false,
         onTap: onTafsir,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: 'كلمة كلمة',
         icon: HamishIcon.star,
         active: false,
         onTap: onWordByWord,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: bookmarked ? 'العلامة محفوظة' : 'علامة',
         icon: HamishIcon.bookmark,
         active: bookmarked,
         onTap: onToggleBookmark,
       ),
-      _ToolButton(
+      AyahToolButton(
         compact: compact,
         label: 'مشاركة',
         icon: HamishIcon.lantern,

@@ -46,6 +46,25 @@ enum AyahTeacher {
     reciterId: 'teacher-abdul-halim-hussein',
     name: 'عبد الحليم حسين',
     archiveItem: 'Abdualhaleem-Hussain',
+    // خادم العنصر المباشر من بيانات archive.org نفسها
+    // (server/dir)، فحص 2026-12-29: سوره الـ114 كلها
+    // 206 audio/mpeg منه، وأول بايت صوت أسرع نحو ثلاث
+    // مرات من رابط التحويل archive.org/download (0.84
+    // مقابل 2.63 ثانية في العينة). سبب تعطل عبد الحليم
+    // كثيراً ليس الرابط ميتاً بل ملفاته: كل ملف يبدأ
+    // بوسم ID3 فيه صورة مضمنة بحجم 1,564,807–1,566,042
+    // بايتاً قبل أول إطار صوتي (الـ114 كلها مفحوصة)،
+    // ومعدلها نحو 259kbps VBR بلا ترويسة Xing، مقابل
+    // 128kbps ووسم 63,360 بايتاً عند طاهر و128kbps عند
+    // حاج علي؛ فعلى اتصال بطيء ينتظر المشغل 1.5MB قبل
+    // أي صوت وتتأخر قفزة الآية داخل ملف يصل 246MB
+    // (البقرة) حتى مهلة التجهيز والقفز. الرابط المباشر
+    // يختصر تحويلاً وبطء عقدة، وبديله القانوني عند
+    // تعذره في محرك الصوت (archive_fallback.dart) يعيد
+    // المحاولة بالرابط الآخر أو بخادم البيانات الحالي،
+    // فلا يكسر انتقال العنصر لخادم آخر يوماً.
+    directBaseUrl: 'https://ia801506.us.archive.org/3/items/'
+        'Abdualhaleem-Hussain/',
   );
 
   const AyahTeacher({
@@ -53,6 +72,7 @@ enum AyahTeacher {
     required this.reciterId,
     required this.name,
     required this.archiveItem,
+    this.directBaseUrl,
   });
 
   /// مجلد القارئ في المرآة المستقبلية واسم ملف توقيتاته في
@@ -70,10 +90,29 @@ enum AyahTeacher {
   /// توقيتاته، فتتحقق التوقيتات منه قبل الاستعمال.
   final String archiveItem;
 
-  /// الشيخ بمعرّف الكتالوج، أو `null` لمن ليس من الثلاثة.
+  /// قاعدة خادم العنصر المباشر إن ثبت بفحص حي أنها
+  /// أسرع من رابط تحويل archive.org، وإلا `null` فيستعمل
+  /// الرابط القانوني. لعبد الحليم وحده الآن لثقل ملفاته
+  /// الموثق عند تعريفه؛ وحاج علي وطاهر على القانوني
+  /// لأنه يعمل معهما، وبديل المحرك يغطي الجميع.
+  final String? directBaseUrl;
+
+  /// معرّف الشيخ نفسه في قسم قراء السودان (سورة سورة):
+  /// به تعرف متابعة المصحف توقيتات آياته الموثقة عند
+  /// تشغيل سورته كاملة أيضاً، فلا تقدر آيات الثلاثة
+  /// تقديراً وحدودها الموثقة موجودة.
+  String get surahReciterId => switch (this) {
+        AyahTeacher.hajali => 'mohamed-othman-haj-ali',
+        AyahTeacher.taher => 'ahmed-mohamed-taher',
+        AyahTeacher.halim => 'abdul-halim-hussein',
+      };
+
+  /// الشيخ بمعرّف الكتالوج، معلماً كان أو قارئ سورة في
+  /// قسم السودان، أو `null` لمن ليس من الثلاثة.
   static AyahTeacher? byReciterId(String reciterId) {
     for (final AyahTeacher teacher in values) {
-      if (teacher.reciterId == reciterId) {
+      if (teacher.reciterId == reciterId ||
+          teacher.surahReciterId == reciterId) {
         return teacher;
       }
     }
@@ -313,8 +352,24 @@ String surahFileName(AyahTeacher teacher, int surahNumber) {
 /// رابط ملف السورة الكامل على archive.org بلا مفاتيح، مشفراً
 /// اسم الملف العربي ترميز URL. archive.org يرد على طلبات
 /// Range بصوت، فيقفز المشغل لبداية الآية ويبث منها بلا تنزيل
-/// السورة كلها.
-String surahFileUrl(AyahTeacher teacher, int surahNumber) =>
+/// السورة كلها. لعبد الحليم خادمه المباشر المفحوص أولاً
+/// لثقل ملفاته (انظر [AyahTeacher.directBaseUrl])، وبديله
+/// القانوني [canonicalSurahFileUrl] يجربه محرك الصوت إن
+/// تعذر المباشر.
+String surahFileUrl(AyahTeacher teacher, int surahNumber) {
+  final String file = Uri.encodeComponent(
+    surahFileName(teacher, surahNumber),
+  );
+  final String? direct = teacher.directBaseUrl;
+  if (direct != null) {
+    return '$direct$file';
+  }
+  return 'https://archive.org/download/${teacher.archiveItem}/$file';
+}
+
+/// رابط ملف السورة القانوني عبر تحويل archive.org دائماً،
+/// بديلاً موثقاً إن تعذر الخادم المباشر أو انتقل العنصر.
+String canonicalSurahFileUrl(AyahTeacher teacher, int surahNumber) =>
     'https://archive.org/download/${teacher.archiveItem}/'
     '${Uri.encodeComponent(surahFileName(teacher, surahNumber))}';
 

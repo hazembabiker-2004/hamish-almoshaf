@@ -338,10 +338,10 @@ class _PageLoadingState extends State<PageLoading>
       width: cardWidth,
       padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFFFFFDF4), Color(0xFFF7F0DF)],
+          colors: <Color>[AppColors.paper, AppColors.paperWarm],
         ),
         border: Border.all(color: AppColors.gold, width: 2),
         borderRadius: const BorderRadius.vertical(

@@ -131,8 +131,17 @@ class FakeQuranRepository implements QuranRepository {
       _ayahs[surahId] ?? const [];
 
   @override
-  Future<List<Ayah>> ayahsInDivision(DivisionKind kind, int index) async =>
-      const [];
+  Future<List<Ayah>> ayahsInDivision(DivisionKind kind, int index) async {
+    if (kind != DivisionKind.page) {
+      return const [];
+    }
+    final List<Ayah> page = <Ayah>[
+      for (final List<Ayah> list in _ayahs.values)
+        for (final Ayah ayah in list)
+          if (ayah.page == index) ayah,
+    ]..sort((Ayah a, Ayah b) => a.id.compareTo(b.id));
+    return page;
+  }
 
   @override
   Future<Ayah> ayahById(int ayahId) async {
@@ -153,7 +162,24 @@ class FakeQuranRepository implements QuranRepository {
   Future<List<Ayah>> ayahsRange(int fromId, int toId) async => const [];
 
   @override
-  Future<List<int>> divisionStarts(DivisionKind kind) async => const [];
+  Future<List<int>> divisionStarts(DivisionKind kind) async {
+    if (kind != DivisionKind.page) {
+      return const [];
+    }
+    // بدايات صفحات عينة متناثرة على عقد الحقيقية: 604
+    // بداية متزايدة، مثبتة عند صفحات الآيات المعروفة
+    // (الفاتحة 1، البقرة 2، الإخلاص 604) ومتدرجة بينها.
+    return List<int>.generate(604, (int i) {
+      final int page = i + 1;
+      if (page == 1) {
+        return 1;
+      }
+      if (page == 604) {
+        return 6222;
+      }
+      return 8 + ((page - 2) * (6222 - 8) ~/ 602);
+    });
+  }
 
   @override
   Future<List<SearchHit>> search(String query, {int limit = 100}) async {

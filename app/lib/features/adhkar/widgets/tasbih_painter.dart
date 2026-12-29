@@ -47,18 +47,26 @@ extension TasbihBeadColorStyle on TasbihBeadColor {
 }
 
 /// هندسة وضعية واحدة: موضع مركز الحلقة ونصفا قطريها وميلانها
-/// وجهة الشاهد منها وحجم الخرز وطول الشرابة. الانتقال بين
-/// وضعيتين مزج خطي بين هندستيهما فتتموّج السبحة كلها بسلاسة.
+/// وشكلها (بيضاوية أو قلبية أو لانهائية بمقدار مزج كل منهما)
+/// ونقطة تعليق الشاهد منها واتجاه خروجه واتجاه شرابته وحجم
+/// الخرز وطول الشرابة. الانتقال بين وضعيتين مزج خطي بين
+/// هندستيهما فتتموّج السبحة كلها بسلاسة.
 class _Geometry {
   const _Geometry({
     required this.centerY,
     required this.radiusX,
     required this.radiusY,
     required this.rotation,
-    required this.shahidSide,
+    required this.anchorDx,
+    required this.anchorDy,
+    required this.dirX,
+    required this.dirY,
+    required this.tasselSide,
     required this.shahidGap,
     required this.beadScale,
     required this.tasselLength,
+    this.heart = 0,
+    this.infinity = 0,
   });
 
   /// مركز الحلقة نسبة إلى ارتفاع المسرح.
@@ -73,10 +81,26 @@ class _Geometry {
   /// ميلان الحلقة كلها بالراديان، والشرابة تبقى متدلية عمودياً.
   final double rotation;
 
-  /// جهة الشاهد: ‎١ أسفل الحلقة و‎-١ أعلاها، وبينهما أثناء التموّج.
-  final double shahidSide;
+  /// إزاحة نقطة تعليق الشاهد أفقياً بوحدة نصف القطر الأفقي:
+  /// صفر أسفل الوسط أو أعلاه، وواحد عند جانب الحلقة.
+  final double anchorDx;
 
-  /// بعد الشاهد عن حافة الحلقة بوحدة الرسم.
+  /// إزاحة نقطة تعليق الشاهد عمودياً بوحدة نصف القطر العمودي:
+  /// واحد أسفل الحلقة وسالب واحد أعلاها وصفر بجانبها.
+  final double anchorDy;
+
+  /// اتجاه خروج الشاهد من نقطة تعليقه أفقياً: واحد إلى الجانب.
+  final double dirX;
+
+  /// اتجاه خروج الشاهد من نقطة تعليقه عمودياً: واحد إلى الأسفل
+  /// وسالب واحد إلى الأعلى وصفر عند الشاهد الجانبي.
+  final double dirY;
+
+  /// اتجاه الشرابة من الشاهد: واحد متدلية إلى الأسفل وسالب
+  /// واحد صاعدة فوقه، وبينهما أثناء تموّج الوضعية.
+  final double tasselSide;
+
+  /// بعد الشاهد عن نقطة تعليقه بوحدة الرسم.
   final double shahidGap;
 
   /// مضاعف حجم الخرزة في هذه الوضعية.
@@ -85,13 +109,23 @@ class _Geometry {
   /// طول خيوط الشرابة بوحدة الرسم.
   final double tasselLength;
 
+  /// مقدار شكل القلب في الحلقة: صفر بيضاوية وواحد قلب كامل.
+  final double heart;
+
+  /// مقدار شكل اللانهاية في الحلقة: صفر بيضاوية وواحد كامل.
+  final double infinity;
+
   static _Geometry of(TasbihPosture posture) => switch (posture) {
         TasbihPosture.hanging => const _Geometry(
             centerY: 0.42,
             radiusX: 0.315,
             radiusY: 0.325,
             rotation: 0,
-            shahidSide: 1,
+            anchorDx: 0,
+            anchorDy: 1,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
             shahidGap: 30,
             beadScale: 1,
             tasselLength: 44,
@@ -101,7 +135,11 @@ class _Geometry {
             radiusX: 0.34,
             radiusY: 0.30,
             rotation: 0,
-            shahidSide: 1,
+            anchorDx: 0,
+            anchorDy: 1,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
             shahidGap: 30,
             beadScale: 1.05,
             tasselLength: 40,
@@ -111,7 +149,11 @@ class _Geometry {
             radiusX: 0.415,
             radiusY: 0.19,
             rotation: 0,
-            shahidSide: 1,
+            anchorDx: 0,
+            anchorDy: 1,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
             shahidGap: 34,
             beadScale: 0.95,
             tasselLength: 46,
@@ -121,20 +163,77 @@ class _Geometry {
             radiusX: 0.315,
             radiusY: 0.30,
             rotation: 0,
-            shahidSide: -1,
+            anchorDx: 0,
+            anchorDy: -1,
+            dirX: 0,
+            dirY: -1,
+            tasselSide: -1,
             shahidGap: 26,
             beadScale: 1,
             tasselLength: 32,
           ),
+        // نقطة تعليق الشاهد أسفل الحلقة المائلة بعينها:
+        // إزاحتها الأفقية والعمودية محسوبة من زاوية ميلانها.
         TasbihPosture.tilted => const _Geometry(
             centerY: 0.42,
             radiusX: 0.315,
             radiusY: 0.325,
             rotation: -0.30,
-            shahidSide: 1,
+            anchorDx: 0.333,
+            anchorDy: 0.955,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
             shahidGap: 30,
             beadScale: 1,
             tasselLength: 44,
+          ),
+        // قلب: طرفه الأسفل عند نقطة التعليق فيتدلى الشاهد منه.
+        TasbihPosture.heart => const _Geometry(
+            centerY: 0.44,
+            radiusX: 0.34,
+            radiusY: 0.27,
+            rotation: 0,
+            anchorDx: 0,
+            anchorDy: 1.12,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
+            shahidGap: 24,
+            beadScale: 1,
+            tasselLength: 36,
+            heart: 1,
+          ),
+        // لانهاية: الشاهد يتدلى من وسطها بين الحلقتين.
+        TasbihPosture.infinity => const _Geometry(
+            centerY: 0.42,
+            radiusX: 0.40,
+            radiusY: 0.30,
+            rotation: 0,
+            anchorDx: 0,
+            anchorDy: 0.55,
+            dirX: 0,
+            dirY: 1,
+            tasselSide: 1,
+            shahidGap: 34,
+            beadScale: 0.95,
+            tasselLength: 44,
+            infinity: 1,
+          ),
+        // شاهد جانبي: يخرج من جانب الحلقة وشرابته تتدلى منه.
+        TasbihPosture.sideShahid => const _Geometry(
+            centerY: 0.42,
+            radiusX: 0.30,
+            radiusY: 0.325,
+            rotation: 0,
+            anchorDx: 1,
+            anchorDy: 0,
+            dirX: 1,
+            dirY: 0,
+            tasselSide: 1,
+            shahidGap: 30,
+            beadScale: 1,
+            tasselLength: 48,
           ),
       };
 
@@ -145,10 +244,16 @@ class _Geometry {
       radiusX: mix(radiusX, other.radiusX),
       radiusY: mix(radiusY, other.radiusY),
       rotation: mix(rotation, other.rotation),
-      shahidSide: mix(shahidSide, other.shahidSide),
+      anchorDx: mix(anchorDx, other.anchorDx),
+      anchorDy: mix(anchorDy, other.anchorDy),
+      dirX: mix(dirX, other.dirX),
+      dirY: mix(dirY, other.dirY),
+      tasselSide: mix(tasselSide, other.tasselSide),
       shahidGap: mix(shahidGap, other.shahidGap),
       beadScale: mix(beadScale, other.beadScale),
       tasselLength: mix(tasselLength, other.tasselLength),
+      heart: mix(heart, other.heart),
+      infinity: mix(infinity, other.infinity),
     );
   }
 }
@@ -159,11 +264,11 @@ class _Geometry {
 /// تنتهي بحبات ذهبية، وظل أرضي ناعم تحت السبحة كلها.
 ///
 /// فوق التصميم: وضعيات كاملة يختارها المستخدم (متدلّية ودائرية
-/// وأفقية ومعلّقة من الأعلى ومائلة) تتموّج بينها هندسة الحلقة
-/// والشاهد والشرابة، وأشكال خرز (كروي وبيضاوي ومضلّع ومسطّح)،
-/// وتفاعل مع ميلان الجهاز يحرّك الإضاءة والظل والشرابة وجسم
-/// السبحة كله، وتمايل شرابة يتبع سرعة الدوران، وهالة ذهبية
-/// حول الشاهد عند إتمام الهدف.
+/// وأفقية واسعة ومعلّقة من الأعلى ومائلة وقلبية ولانهائية
+/// وشاهد جانبي) تتموّج بينها هندسة الحلقة وشكلها والشاهد
+/// والشرابة، وأشكال خرز (كروي وبيضاوي ومضلّع ومسطّح)، وتمايل
+/// شرابة يتبع سرعة الدوران وحده، وهالة ذهبية حول الشاهد عند
+/// إتمام الهدف. السبحة ثابتة في مكانها لا تتبع ميلان الجهاز.
 class TasbihPainter extends CustomPainter {
   const TasbihPainter({
     required this.offset,
@@ -174,7 +279,6 @@ class TasbihPainter extends CustomPainter {
     this.previousPosture,
     this.postureBlend = 1,
     this.beadShape = TasbihBeadShape.round,
-    this.tilt = TasbihTilt.zero,
   });
 
   /// عدد خرز السبحة الكاملة.
@@ -207,9 +311,6 @@ class TasbihPainter extends CustomPainter {
   /// شكل الخرزة المختار.
   final TasbihBeadShape beadShape;
 
-  /// ميلان الجهاز الممهّد، صفر إن غاب الحساس أو عطّله المستخدم.
-  final TasbihTilt tilt;
-
   static const Color _thread = Color(0xFF8A6D2F);
   static const Color _gold = Color(0xFFB08A3C);
   static const Color _goldDark = Color(0xFF7A5A1E);
@@ -226,9 +327,9 @@ class TasbihPainter extends CustomPainter {
         ? _Geometry.of(posture)
         : _Geometry.of(previousPosture!)
             .lerpTo(_Geometry.of(posture), postureBlend.clamp(0, 1));
-    // جسم السبحة ينزاح قليلاً مع ميلان الجهاز كأنه معلّق حقيقة.
-    final centerX = width / 2 + tilt.x * 7 * unit;
-    final centerY = height * geometry.centerY + tilt.y * 4 * unit;
+    // جسم السبحة ثابت في مكانه: لا ينزاح إلا بتموّج وضعيته.
+    final centerX = width / 2;
+    final centerY = height * geometry.centerY;
     final radiusX = width * geometry.radiusX;
     final radiusY = height * geometry.radiusY;
 
@@ -238,7 +339,7 @@ class TasbihPainter extends CustomPainter {
     canvas.translate(centerX, centerY);
     canvas.rotate(geometry.rotation);
     canvas.translate(-centerX, -centerY);
-    _paintThread(canvas, centerX, centerY, radiusX, radiusY, unit);
+    _paintThread(canvas, centerX, centerY, radiusX, radiusY, unit, geometry);
     _paintBeads(canvas, centerX, centerY, radiusX, radiusY, unit, geometry);
     canvas.restore();
     _paintShahid(
@@ -252,8 +353,7 @@ class TasbihPainter extends CustomPainter {
     );
   }
 
-  /// توهج المسرح الورقي خلف السبحة كما في خلفية التصميم،
-  /// وينزاح مع الميلان كأن الضوء يتحرك فوق الورق.
+  /// توهج المسرح الورقي خلف السبحة كما في خلفية التصميم.
   void _paintStageGlow(
     Canvas canvas,
     Size size,
@@ -267,7 +367,7 @@ class TasbihPainter extends CustomPainter {
     );
     final paint = Paint()
       ..shader = RadialGradient(
-        center: Alignment(tilt.x * 0.35, -0.1 + tilt.y * 0.3),
+        center: const Alignment(0, -0.1),
         colors: [
           const Color(0xFFFFFDF4),
           const Color(0xFFFBF4DE),
@@ -286,11 +386,8 @@ class TasbihPainter extends CustomPainter {
     double unit,
   ) {
     final rect = Rect.fromCenter(
-      center: Offset(
-        centerX + tilt.x * 16 * unit,
-        height * 0.905,
-      ),
-      width: radiusX * 1.64 * (1 + tilt.y.abs() * 0.08),
+      center: Offset(centerX, height * 0.905),
+      width: radiusX * 1.64,
       height: 22 * unit,
     );
     canvas.drawOval(
@@ -299,7 +396,58 @@ class TasbihPainter extends CustomPainter {
     );
   }
 
-  /// خيط منحنى مزدوج: خط رئيسي وخط داخلي خفيف يعطي سماكة الخيط.
+  /// نقطة على حلقة السبحة عند زاوية [angle]: بيضاوية في الأصل،
+  /// وتتموّج إلى قلب أو علامة لانهاية بمقدار شكل الوضعية،
+  /// فالخرز والخيط يتبعان الشكل نفسه دائماً.
+  Offset _shapePoint(
+    double angle,
+    double centerX,
+    double centerY,
+    double radiusX,
+    double radiusY,
+    _Geometry geometry,
+  ) {
+    final double sinA = math.sin(angle);
+    final double cosA = math.cos(angle);
+    // البيضاوية: أسفل الحلقة عند الزاوية صفر.
+    double x = radiusX * sinA;
+    double y = radiusY * cosA;
+    final double ellipseWeight = 1 - geometry.heart - geometry.infinity;
+    double blendedX = x * ellipseWeight;
+    double blendedY = y * ellipseWeight;
+    if (geometry.heart > 0) {
+      // قلب: طرفه الأسفل عند الزاوية صفر وفصّاه في الأعلى،
+      // بمعادلة القلب المعروفة منقولة إلى اتجاه دوران السبحة،
+      // مع تعميق شقّه العلوي حتى يقرأ قلباً لا بيضة.
+      final double heartX = 1.12 * radiusX * sinA * sinA * sinA;
+      final double notchDistance =
+          math.atan2(math.sin(angle - math.pi), math.cos(angle - math.pi));
+      final double heartY = radiusY *
+          (1.12 *
+                  -(-13 * cosA -
+                      5 * math.cos(2 * angle) +
+                      2 * math.cos(3 * angle) -
+                      math.cos(4 * angle)) /
+                  17 +
+              0.20 * math.exp(-math.pow(notchDistance / 0.38, 2).toDouble()));
+      blendedX += heartX * geometry.heart;
+      blendedY += heartY * geometry.heart;
+    }
+    if (geometry.infinity > 0) {
+      // لانهاية أفقية بحلقتين متقاطعتين في الوسط، والخرز
+      // يعبر التقاطع بسلاسة من حلقة إلى أختها.
+      final double infinityX = radiusX * sinA;
+      final double infinityY = -0.92 * radiusY * math.sin(2 * angle);
+      blendedX += infinityX * geometry.infinity;
+      blendedY += infinityY * geometry.infinity;
+    }
+    x = blendedX;
+    y = blendedY;
+    return Offset(centerX + x, centerY + y);
+  }
+
+  /// خيط منحنى مزدوج يتبع شكل الحلقة: خط رئيسي وخط داخلي
+  /// خفيف مصغّر نحو المركز يعطي سماكة الخيط.
   void _paintThread(
     Canvas canvas,
     double centerX,
@@ -307,24 +455,43 @@ class TasbihPainter extends CustomPainter {
     double radiusX,
     double radiusY,
     double unit,
+    _Geometry geometry,
   ) {
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(centerX, centerY),
-        width: radiusX * 2,
-        height: radiusY * 2,
-      ),
+    Path threadPath(double scale) {
+      final Path path = Path();
+      const int samples = 120;
+      for (var i = 0; i <= samples; i++) {
+        final double angle = i / samples * 2 * math.pi;
+        final Offset point = _shapePoint(
+          angle,
+          centerX,
+          centerY,
+          radiusX,
+          radiusY,
+          geometry,
+        );
+        final Offset scaled = Offset(
+          centerX + (point.dx - centerX) * scale,
+          centerY + (point.dy - centerY) * scale,
+        );
+        if (i == 0) {
+          path.moveTo(scaled.dx, scaled.dy);
+        } else {
+          path.lineTo(scaled.dx, scaled.dy);
+        }
+      }
+      return path..close();
+    }
+
+    canvas.drawPath(
+      threadPath(1),
       Paint()
         ..color = _thread
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.6 * unit,
     );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(centerX, centerY),
-        width: radiusX * 2 * 0.93,
-        height: radiusY * 2 * 0.93,
-      ),
+    canvas.drawPath(
+      threadPath(0.93),
       Paint()
         ..color = _thread.withValues(alpha: 0.4)
         ..style = PaintingStyle.stroke
@@ -345,16 +512,39 @@ class TasbihPainter extends CustomPainter {
         <({double x, double y, double r, double depth, double tangent})>[];
     for (var i = 0; i < beadCount; i++) {
       final angle = offset + i * stepAngle;
-      final depth = math.cos(angle);
+      final Offset point = _shapePoint(
+        angle,
+        centerX,
+        centerY,
+        radiusX,
+        radiusY,
+        geometry,
+      );
+      // العمق من موضع الخرزة العمودي في الشكل نفسه: الأسفل
+      // أقرب وأكبر في كل وضعية، قلباً كانت أو لانهاية.
+      final double depth = ((point.dy - centerY) / radiusY).clamp(-1.0, 1.0);
+      final Offset ahead = _shapePoint(
+        angle + 0.01,
+        centerX,
+        centerY,
+        radiusX,
+        radiusY,
+        geometry,
+      );
+      final Offset behind = _shapePoint(
+        angle - 0.01,
+        centerX,
+        centerY,
+        radiusX,
+        radiusY,
+        geometry,
+      );
       beads.add((
-        x: centerX + radiusX * math.sin(angle),
-        y: centerY + radiusY * depth,
+        x: point.dx,
+        y: point.dy,
         r: 12.6 * unit * geometry.beadScale * (0.70 + 0.42 * ((depth + 1) / 2)),
         depth: depth,
-        tangent: math.atan2(
-          -radiusY * math.sin(angle),
-          radiusX * math.cos(angle),
-        ),
+        tangent: math.atan2(ahead.dy - behind.dy, ahead.dx - behind.dx),
       ));
     }
     // من الأبعد إلى الأقرب حتى يغطي الأمامي ما خلفه.
@@ -421,9 +611,9 @@ class TasbihPainter extends CustomPainter {
     return oval.transform(matrix.storage);
   }
 
-  /// خرزة مجسّمة: تدرج شعاعي وإضاءة علوية تنزاح مع ميلان
-  /// الجهاز وظل سفلي مقصوصان داخل جسمها، وحلقة ذهبية
-  /// للخرزة الأمامية التالية للعدّ.
+  /// خرزة مجسّمة: تدرج شعاعي وإضاءة علوية ثابتة وظل سفلي
+  /// مقصوصان داخل جسمها، وحلقة ذهبية للخرزة الأمامية
+  /// التالية للعدّ.
   void _paintBead(
     Canvas canvas,
     double x,
@@ -440,10 +630,7 @@ class TasbihPainter extends CustomPainter {
       path,
       Paint()
         ..shader = RadialGradient(
-          center: Alignment(
-            -0.38 + tilt.x * 0.4,
-            -0.42 + tilt.y * 0.3,
-          ),
+          center: const Alignment(-0.38, -0.42),
           radius: 1.05,
           colors: [beadColor.highlight, beadColor.base, beadColor.dark],
           stops: const [0, 0.45, 1],
@@ -453,8 +640,8 @@ class TasbihPainter extends CustomPainter {
     canvas.clipPath(path);
     canvas.save();
     canvas.translate(
-      x - r * 0.36 + tilt.x * r * 0.3,
-      y - r * 0.44 + tilt.y * r * 0.22,
+      x - r * 0.36,
+      y - r * 0.44,
     );
     canvas.rotate(-0.6);
     canvas.drawOval(
@@ -471,9 +658,9 @@ class TasbihPainter extends CustomPainter {
     );
     canvas.restore();
     if (beadShape == TasbihBeadShape.faceted) {
-      // خطوط وجوه المضلّع من مركزه إلى رؤوسه، لمعانها يتبع الميلان.
+      // خطوط وجوه المضلّع من مركزه إلى رؤوسه بلمعان ثابت.
       final facetPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.22 + tilt.x.abs() * 0.2)
+        ..color = Colors.white.withValues(alpha: 0.30)
         ..strokeWidth = 0.9 * unit;
       for (var i = 0; i < 8; i++) {
         final a = tangent + math.pi / 8 + i * math.pi / 4;
@@ -527,9 +714,9 @@ class TasbihPainter extends CustomPainter {
   }
 
   /// الشاهد الذهبي بنجمة ثمانية وشرابته ذات الخيوط السبعة،
-  /// أسفل الحلقة أو أعلاها بحسب الوضعية، وينتقل بينهما
-  /// ماراً بوسطها أثناء تموّج الوضعية. في الوضعية المائلة
-  /// يتدلى من نقطة أسفل الحلقة المائلة عمودياً كما في الحقيقة.
+  /// يخرج من نقطة تعليقه في الحلقة باتجاه وضعيته: أسفلها أو
+  /// أعلاها أو بجانبها أو من طرف القلب أو وسط اللانهاية،
+  /// وينتقل بينها بسلاسة أثناء تموّج الوضعية.
   void _paintShahid(
     Canvas canvas,
     Size size,
@@ -539,14 +726,20 @@ class TasbihPainter extends CustomPainter {
     double unit,
     _Geometry geometry,
   ) {
-    final side = geometry.shahidSide;
-    final anchorX = centerX - math.sin(geometry.rotation) * radiusY * side;
-    final anchorY = centerY + math.cos(geometry.rotation) * radiusY * side;
-    final shahidX = anchorX;
-    final shahidY = anchorY + side * geometry.shahidGap * unit;
+    final double radiusX = size.width * geometry.radiusX;
+    final double anchorX = centerX + geometry.anchorDx * radiusX;
+    final double anchorY = centerY + geometry.anchorDy * radiusY;
+    final double shahidX = anchorX + geometry.dirX * geometry.shahidGap * unit;
+    final double shahidY = anchorY + geometry.dirY * geometry.shahidGap * unit;
     canvas.drawLine(
-      Offset(anchorX, anchorY + side * 4 * unit),
-      Offset(shahidX, shahidY - side * 16 * unit),
+      Offset(
+        anchorX + geometry.dirX * 4 * unit,
+        anchorY + geometry.dirY * 4 * unit,
+      ),
+      Offset(
+        shahidX - geometry.dirX * 16 * unit,
+        shahidY - geometry.dirY * 16 * unit,
+      ),
       Paint()
         ..color = _thread
         ..strokeWidth = 2.6 * unit
@@ -584,15 +777,15 @@ class TasbihPainter extends CustomPainter {
     canvas.drawOval(
       shahidRect,
       Paint()
-        ..shader = RadialGradient(
-          center: Alignment(-0.3 + tilt.x * 0.35, -0.38 + tilt.y * 0.25),
+        ..shader = const RadialGradient(
+          center: Alignment(-0.3, -0.38),
           radius: 1.1,
-          colors: const [
+          colors: [
             Color(0xFFEFDB9E),
             Color(0xFFB08A3C),
             Color(0xFF6E5016),
           ],
-          stops: const [0, 0.5, 1],
+          stops: [0, 0.5, 1],
         ).createShader(shahidRect),
     );
     canvas.drawOval(
@@ -633,8 +826,8 @@ class TasbihPainter extends CustomPainter {
   }
 
   /// شرابة من سبعة خيوط منحنية متناوبة الذهبي والأخضر، تتمايل
-  /// مع سرعة دوران السبحة وميلان الجهاز وتنتهي بحبات ذهبية
-  /// صغيرة، وتتجه بعيداً عن الحلقة أسفل الشاهد أو أعلاه.
+  /// مع سرعة دوران السبحة وحدها وتنتهي بحبات ذهبية صغيرة،
+  /// وتتدلى أسفل الشاهد أو تصعد فوقه بحسب الوضعية.
   void _paintTassel(
     Canvas canvas,
     Size size,
@@ -643,11 +836,11 @@ class TasbihPainter extends CustomPainter {
     double unit,
     _Geometry geometry,
   ) {
-    final side = geometry.shahidSide >= 0 ? 1.0 : -1.0;
+    final side = geometry.tasselSide;
     final topY = shahidY + side * 20 * unit;
-    var endY = topY + side * geometry.tasselLength * unit;
-    endY = side > 0 ? math.min(size.height - 6, endY) : math.max(6, endY);
-    final swayX = math.sin(sway + tilt.x * 0.55) * 26 * unit;
+    final endY = (topY + side * geometry.tasselLength * unit)
+        .clamp(6.0, size.height - 6);
+    final swayX = math.sin(sway) * 26 * unit;
     for (var i = -3; i <= 3; i++) {
       final endX = shahidX + i * 7.5 * unit + swayX;
       final path = Path()
@@ -683,7 +876,5 @@ class TasbihPainter extends CustomPainter {
       oldDelegate.posture != posture ||
       oldDelegate.previousPosture != previousPosture ||
       oldDelegate.postureBlend != postureBlend ||
-      oldDelegate.beadShape != beadShape ||
-      oldDelegate.tilt.x != tilt.x ||
-      oldDelegate.tilt.y != tilt.y;
+      oldDelegate.beadShape != beadShape;
 }

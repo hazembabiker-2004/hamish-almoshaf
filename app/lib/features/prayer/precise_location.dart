@@ -32,9 +32,16 @@
 /// بلا إعادة محاولة؛ وحساس الاتجاه كان يحسب سمت أعلى
 /// الهاتف وحده فينهار معناه والهاتف قائم في اليد كما يمسكه
 /// الناس فعلاً، ولم تكن دقة الحساس تصل الواجهة فلا يعرف
-/// المستخدم أن المعايرة لازمة. الآن يعاد الاستماع تلقائياً
-/// حتى تسجل القناة، ويحسب الاتجاه من إسقاط أعلى الشاشة أو
-/// ظهر الهاتف أيهما أقوى أفقاً، وتصل الدقة إلى الواجهة.
+/// المستخدم أن المعايرة لازمة. ثم ثبت على الجهاز أن إعادة
+/// المحاولة عند خطأ «قناة غائبة» وحدها لا تكفي: فشل تفعيل
+/// قناة الأحداث قد يكون صامتاً بلا حدث ولا خطأ، فتبقى
+/// البوصلة ميتة. الآن يعاد الاستماع دورياً حتى أول قراءة
+/// حقيقية مع انتظار إلغاء كل سابق، ويراقب صمت الحساس
+/// بعدها فيعاد التشغيل، ويحسب الاتجاه من إسقاط أعلى
+/// الشاشة أو ظهر الهاتف أيهما أقوى أفقاً، وتصل الدقة إلى
+/// الواجهة. المعالج الأصلي للبوصلة وحده في
+/// `CompassChannelHandler` (متجه دوران وبديل تسارع
+/// ومغناطيسي حي إن صمت)، وقناة الموقع كما هي.
 library;
 
 import 'dart:async';
@@ -149,20 +156,53 @@ abstract interface class PreciseLocationService {
 /// الشاشة. هنا مستمع أصلي واحد يبدأ بأول مستمع واجهة ويقف
 /// بآخرهم، وتغير إحداثيات المدينة يعيد تشغيله بانحراف
 /// مغناطيسي جديد دون أن ينقطع التيار عن الواجهة.
+///
+/// والمستمع الأصلي ذاتي الشفاء، وهو جذر عطل «البوصلة لا
+/// تحدد من وضعية الهاتف» على جهاز حازم: قنواتنا تسجل بعد
+/// أول إطار بمهلة، وفشل تفعيل قناة الأحداث قد يكون صامتاً
+/// تماماً (لا حدث ولا خطأ يصل Dart، كما ثبت في قناة
+/// المشغل)، فإعادة المحاولة عند خطأ «قناة غائبة» وحده
+/// تترك البوصلة ميتة بلا أي إشارة. هنا يعاد الاستماع
+/// دورياً حتى أول قراءة حقيقية، وكل إعادة تنتظر اكتمال
+/// إلغاء سابقتها فلا يمحو إلغاء متأخر معالج رسائل
+/// الاستماع الجديد، وبعد أول قراءة يراقب مؤقت صمت الحساس
+/// (الأصلي ينبض كل ثانية على الأقل ولو ثبت الهاتف) فيعيد
+/// التشغيل إن انقطعت القراءات. خطأ «لا حساس» الصريح من
+/// الأصلي وحده يصل الواجهة فوراً بلا إعادة، فالبديل
+/// الصادق لا يتأخر على جهاز بلا بوصلة فعلاً.
 final class PlatformPreciseLocationService implements PreciseLocationService {
   PlatformPreciseLocationService({
     MethodChannel? locationChannel,
     EventChannel? headingChannel,
+    Duration headingRetryInterval = const Duration(milliseconds: 600),
+    Duration headingWatchdogTimeout = const Duration(milliseconds: 3500),
+    int headingMaxAttempts = 25,
   })  : _location = locationChannel ??
             const MethodChannel('app.hamishalmushaf.quran/location'),
         _heading = headingChannel ??
-            const EventChannel('app.hamishalmushaf.quran/heading');
+            const EventChannel('app.hamishalmushaf.quran/heading'),
+        _headingRetryInterval = headingRetryInterval,
+        _headingWatchdogTimeout = headingWatchdogTimeout,
+        _headingMaxAttempts = headingMaxAttempts;
 
   final MethodChannel _location;
   final EventChannel _heading;
+  final Duration _headingRetryInterval;
+  final Duration _headingWatchdogTimeout;
+  final int _headingMaxAttempts;
 
   StreamController<HeadingReading>? _headingController;
-  StreamSubscription<HeadingReading>? _nativeHeading;
+  StreamSubscription<Object?>? _nativeHeading;
+  Timer? _headingTimer;
+  bool _headingWanted = false;
+  bool _gotHeadingEvent = false;
+  bool _startingNativeHeading = false;
+  int _headingAttempts = 0;
+
+  /// جيل دورة الاستماع الحالية: كل دورة أو خطأ صريح أو
+  /// إيقاف يرفعه، فاشتراك كان جارياً وينتظر إلغاء سابقه
+  /// يبطل نفسه ولا يحيي بثاً أعلن تعذره أو أوقف.
+  int _headingGeneration = 0;
   double? _headingLatitude;
   double? _headingLongitude;
 
@@ -246,74 +286,174 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
     // ignore: close_sinks
     final StreamController<HeadingReading> controller =
         _headingController ??= StreamController<HeadingReading>.broadcast(
-      onListen: _startNativeHeading,
-      onCancel: _stopNativeHeading,
+      onListen: _onHeadingListen,
+      onCancel: _onHeadingCancel,
     );
     if (latitude != _headingLatitude || longitude != _headingLongitude) {
       _headingLatitude = latitude;
       _headingLongitude = longitude;
-      if (controller.hasListener) {
+      if (_headingWanted) {
         // إحداثيات جديدة: انحراف مغناطيسي جديد، فيعاد تشغيل
-        // المستمع الأصلي وحده والتيار المشترك لا ينقطع.
-        unawaited(_nativeHeading?.cancel());
-        _nativeHeading = null;
-        _startNativeHeading();
+        // المستمع الأصلي وحده والتيار المشترك لا ينقطع،
+        // وتبقى آخر قراءة معروضة حتى تصل أول قراءة جديدة.
+        _startNativeHeadingCycle();
       }
-    } else if (controller.hasListener && _nativeHeading == null) {
+    } else if (_headingWanted &&
+        _nativeHeading == null &&
+        _headingTimer == null &&
+        !_startingNativeHeading) {
       // مات المستمع الأصلي بخطأ سابق (لا حساس مثلاً) وعاد
-      // مستمع واجهة يطلب: محاولة جديدة بدل صمت دائم.
-      _startNativeHeading();
+      // مستمع واجهة يطلب: دورة محاولة جديدة بدل صمت دائم.
+      _startNativeHeadingCycle();
     }
     return controller.stream;
   }
 
-  void _startNativeHeading() {
-    if (_nativeHeading != null) {
-      return;
-    }
-    _nativeHeading = _nativeHeadingStream().listen(
-      (HeadingReading reading) => _headingController?.add(reading),
-      onError: (Object error, StackTrace stackTrace) {
-        _nativeHeading = null;
-        _headingController?.addError(error, stackTrace);
-      },
-      onDone: () => _nativeHeading = null,
-    );
+  void _onHeadingListen() {
+    _headingWanted = true;
+    _startNativeHeadingCycle();
   }
 
-  void _stopNativeHeading() {
-    // إلغاء واشتراك متعاقبان في اللحظة نفسها (إعادة استماع
-    // الورقة مثلاً) قد يصل إلغاؤهما بعد اشتراك الجديد؛
-    // ما دام مستمع حاضر فالحساس لا يقف.
+  void _onHeadingCancel() {
+    // إلغاء واشتراك متعاقبان في اللحظة نفسها قد يصل
+    // إلغاؤهما بعد اشتراك الجديد؛ ما دام مستمع حاضر
+    // فالحساس لا يقف.
     if (_headingController?.hasListener ?? false) {
       return;
     }
+    _headingWanted = false;
+    _headingGeneration++;
+    _headingTimer?.cancel();
+    _headingTimer = null;
+    _gotHeadingEvent = false;
+    _headingAttempts = 0;
     unawaited(_nativeHeading?.cancel());
     _nativeHeading = null;
   }
 
-  /// التيار الأصلي مع إعادة محاولة ما دامت القناة لم تسجل
-  /// بعد (مهلة ما بعد أول إطار). خطأ «لا حساس» من المعالج
-  /// يصل الواجهة كما هو فتقول ذلك بصدق ولا تدور في حلقة.
-  Stream<HeadingReading> _nativeHeadingStream() async* {
-    for (var attempt = 0; attempt < 10; attempt++) {
-      try {
-        yield* _heading
-            .receiveBroadcastStream(<String, Object?>{
-              'latitude': _headingLatitude,
-              'longitude': _headingLongitude,
-            })
-            .map(_parseHeading)
-            .where((HeadingReading? reading) => reading != null)
-            .cast<HeadingReading>();
-        return;
-      } on MissingPluginException {
-        if (attempt == 9) {
-          rethrow;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
+  /// دورة استماع أصلية جديدة: استماع فوري ثم إعادة دورية
+  /// حتى أول قراءة حقيقية، لأن فشل التفعيل قد يكون صامتاً
+  /// بلا حدث ولا خطأ. نفاد المحاولات بلا قراءة يعني قناة
+  /// أو حساساً غائباً فعلاً فيعلن التعذر بصدق.
+  void _startNativeHeadingCycle() {
+    if (!_headingWanted) {
+      return;
     }
+    _gotHeadingEvent = false;
+    _headingAttempts = 0;
+    _headingGeneration++;
+    _headingTimer?.cancel();
+    unawaited(_subscribeNativeHeading());
+    _headingTimer = Timer.periodic(_headingRetryInterval, (Timer timer) {
+      if (!_headingWanted || _gotHeadingEvent) {
+        timer.cancel();
+        if (identical(_headingTimer, timer)) {
+          _headingTimer = null;
+        }
+        return;
+      }
+      if (_headingAttempts >= _headingMaxAttempts) {
+        timer.cancel();
+        _headingTimer = null;
+        unawaited(_nativeHeading?.cancel());
+        _nativeHeading = null;
+        _headingController?.addError(
+          PlatformException(
+            code: 'unavailable',
+            message: 'لا حساس اتجاه',
+          ),
+        );
+        return;
+      }
+      unawaited(_subscribeNativeHeading());
+    });
+  }
+
+  /// استماع أصلي واحد مرتب: ينتظر اكتمال إلغاء سابقه قبل
+  /// أن يبدأ، فلا يمحو إلغاء متأخر معالج رسائل القناة
+  /// للاستماع الجديد فيموت البث صامتاً.
+  Future<void> _subscribeNativeHeading() async {
+    if (!_headingWanted || _startingNativeHeading || _gotHeadingEvent) {
+      return;
+    }
+    _startingNativeHeading = true;
+    _headingAttempts++;
+    final int generation = _headingGeneration;
+    final StreamSubscription<Object?>? old = _nativeHeading;
+    _nativeHeading = null;
+    await old?.cancel();
+    _startingNativeHeading = false;
+    if (!_headingWanted ||
+        _gotHeadingEvent ||
+        generation != _headingGeneration) {
+      return;
+    }
+    _nativeHeading = _heading.receiveBroadcastStream(<String, Object?>{
+      'latitude': _headingLatitude,
+      'longitude': _headingLongitude,
+    }).listen(
+      (Object? event) {
+        // قراءة من استماع سابق (انحراف مغناطيسي قديم مثلاً)
+        // لا تصل الواجهة بعد بدء دورة أحدث.
+        if (generation == _headingGeneration) {
+          _onNativeHeadingEvent(event);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (generation == _headingGeneration) {
+          _onNativeHeadingError(error, stackTrace);
+        }
+      },
+      onDone: () {
+        // أغلق الأصلي البث بعد قراءات حية: يعاد التشغيل
+        // فوراً. إغلاق استماع سابق أو بعد خطأ صريح لا
+        // يحيي دورة أوقفت، وقبل أول قراءة دورة إعادة
+        // الاستماع الدورية جارية أصلاً.
+        if (generation == _headingGeneration &&
+            _headingWanted &&
+            _gotHeadingEvent) {
+          _nativeHeading = null;
+          _startNativeHeadingCycle();
+        }
+      },
+    );
+  }
+
+  void _onNativeHeadingEvent(Object? event) {
+    final HeadingReading? reading = _parseHeading(event);
+    if (reading == null) {
+      return;
+    }
+    _gotHeadingEvent = true;
+    _headingAttempts = 0;
+    // مراقب الصمت: الأصلي ينبض كل ثانية على الأقل ولو
+    // ثبت الهاتف، فصمت أطول من المهلة يعني بثاً ميتاً
+    // يعاد تشغيله بدل بوصلة مجمدة تدعي أنها حية.
+    _headingTimer?.cancel();
+    _headingTimer = Timer(_headingWatchdogTimeout, () {
+      _headingTimer = null;
+      if (_headingWanted) {
+        _startNativeHeadingCycle();
+      }
+    });
+    _headingController?.add(reading);
+  }
+
+  void _onNativeHeadingError(Object error, StackTrace stackTrace) {
+    if (error is MissingPluginException) {
+      // القناة لم تسجل بعد (مهلة ما بعد أول إطار) أو
+      // فشل تفعيل صامت رافقه خطأ: إعادة الاستماع الدورية
+      // في الدورة هي العلاج، ولا تعذر يعلن قبل نفادها.
+      return;
+    }
+    // خطأ صريح من الأصلي (لا حساس مثلاً): يصل الواجهة
+    // فوراً بصدق ولا إعادة تدور على جهاز بلا بوصلة.
+    _headingGeneration++;
+    _headingTimer?.cancel();
+    _headingTimer = null;
+    unawaited(_nativeHeading?.cancel());
+    _nativeHeading = null;
+    _headingController?.addError(error, stackTrace);
   }
 
   HeadingReading? _parseHeading(Object? event) {

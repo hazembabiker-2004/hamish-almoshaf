@@ -9,13 +9,17 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:hamish_almushaf/core/audio/archive_fallback.dart';
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/audio/audio_platform.dart';
 import 'package:hamish_almushaf/core/audio/method_channel_audio_platform.dart';
 
 /// خدمة التنزيل الواحدة؛ احصل عليها من [DownloadService.instance].
 final class DownloadService {
-  DownloadService._(this._platform) {
+  DownloadService._(
+    this._platform, {
+    ArchiveMetadataFetcher archiveFetcher = fetchArchiveMetadata,
+  }) : _archiveFetcher = archiveFetcher {
     _subscription = _platform.progress.listen(
       _onPlatformProgress,
       onError: _onPlatformError,
@@ -24,7 +28,10 @@ final class DownloadService {
 
   /// نسخة الاختبار بمنصة محاكاة، لا تستعمل في التطبيق.
   @visibleForTesting
-  DownloadService.withPlatform(DownloadPlatform platform) : this._(platform);
+  DownloadService.withPlatform(
+    DownloadPlatform platform, {
+    ArchiveMetadataFetcher archiveFetcher = fetchArchiveMetadata,
+  }) : this._(platform, archiveFetcher: archiveFetcher);
 
   static DownloadService? _instance;
 
@@ -47,6 +54,7 @@ final class DownloadService {
   static const String folderName = 'هامش المصحف';
 
   final DownloadPlatform _platform;
+  final ArchiveMetadataFetcher _archiveFetcher;
   final StreamController<DownloadProgress> _allProgress =
       StreamController<DownloadProgress>.broadcast();
   final Map<String, _ActiveDownload> _active = <String, _ActiveDownload>{};
@@ -163,13 +171,40 @@ final class DownloadService {
     String? artist,
   ) async {
     try {
-      final DownloadedAudioFile file = await _platform.start(
-        downloadId: active.fileName,
-        url: url,
-        fileName: active.fileName,
-        title: title,
-        artist: artist,
-      );
+      DownloadedAudioFile file;
+      try {
+        file = await _platform.start(
+          downloadId: active.fileName,
+          url: url,
+          fileName: active.fileName,
+          title: title,
+          artist: artist,
+        );
+      } on AudioException catch (error) {
+        // ملف archive.org تعذر بشكله الحالي يجرب شكله
+        // الآخر أو خادم بياناته الحالي مرة واحدة، فلا
+        // يفشل تنزيل ملف ثقيل لعقدة بطيئة وحدها. الإلغاء
+        // لا يعاد أبداً.
+        final String? alternate = error.code == 'cancelled'
+            ? null
+            : await alternateArchiveUrl(
+                url.toString(),
+                tried: <String>{url.toString()},
+                fetcher: _archiveFetcher,
+              );
+        if (alternate == null) {
+          rethrow;
+        }
+        active.receivedBytes = 0;
+        active.totalBytes = null;
+        file = await _platform.start(
+          downloadId: active.fileName,
+          url: Uri.parse(alternate),
+          fileName: active.fileName,
+          title: title,
+          artist: artist,
+        );
+      }
       _finish(
         active,
         DownloadProgress(

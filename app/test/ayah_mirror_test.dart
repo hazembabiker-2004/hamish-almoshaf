@@ -249,8 +249,15 @@ void main() {
         surahFileUrl(AyahTeacher.taher, 2),
         'https://archive.org/download/z_201904zzzzzzzzzzzzzzz15/002.mp3',
       );
+      // عبد الحليم على خادم عنصره المباشر المفحوص لثقل
+      // ملفاته، وبديله القانوني محفوظ لمحرك الصوت.
       expect(
         surahFileUrl(AyahTeacher.halim, 114),
+        'https://ia801506.us.archive.org/3/items/'
+        'Abdualhaleem-Hussain/114.mp3',
+      );
+      expect(
+        canonicalSurahFileUrl(AyahTeacher.halim, 114),
         'https://archive.org/download/Abdualhaleem-Hussain/114.mp3',
       );
       final String hajali84 = surahFileUrl(AyahTeacher.hajali, 84);

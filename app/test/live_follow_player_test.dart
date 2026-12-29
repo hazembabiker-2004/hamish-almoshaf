@@ -147,16 +147,18 @@ void main() {
       final List<String> words = ayahWords('إِيَّاكَ نَعْبُدُ وَإِيَّاكَ');
       expect(words, hasLength(3));
       expect(wordIndexAt(words, 0), 0);
-      expect(wordIndexAt(words, 0.5), 1);
+      expect(wordIndexAt(words, 0.4), 1);
       expect(wordIndexAt(words, 1), 2);
       expect(wordIndexAt(words, 2), 2);
       expect(wordIndexAt(words, -1), 0);
       final List<(double, double)> spans = wordSpans(words);
-      expect(spans.first.$1, 0);
-      expect(spans.last.$2, 1);
+      // وقف قبل أول كلمة وبعد آخرها داخل مدة الآية،
+      // فلا يبدأ التظليل ولا ينتهي قبل النطق الفعلي.
+      expect(spans.first.$1, greaterThan(0));
+      expect(spans.last.$2, lessThan(1));
     });
 
-    test('الموضع يستكمل بسلاسة ولا يتجاوز نهاية الآية', () {
+    test('الموضع يستكمل خلف المبلغ بهامش ولا يسبقه أبداً', () {
       final SmoothPosition smooth = SmoothPosition();
       final DateTime at = DateTime.utc(2026);
       smooth.report(
@@ -168,14 +170,14 @@ void main() {
       );
       expect(
         smooth.estimate(at: at.add(const Duration(milliseconds: 200))),
-        const Duration(milliseconds: 2200),
+        const Duration(milliseconds: 1880),
       );
-      // توقفت تحديثات المشغل: الاستكمال يقف بعد ٣٠٠ms من
-      // آخر موضع مبلغ فلا يسبق التظليل الصوت ولا يجري
-      // لنهاية الآية وحده.
+      // توقفت تحديثات المشغل: الاستكمال يقف تحت آخر
+      // موضع مبلغ بهامش الأمان فلا يسبق التظليل الصوت
+      // ولا يجري لنهاية الآية وحده.
       expect(
         smooth.estimate(at: at.add(const Duration(minutes: 1))),
-        const Duration(milliseconds: 2300),
+        const Duration(milliseconds: 1980),
       );
       smooth.report(
         position: const Duration(seconds: 4),
@@ -184,9 +186,11 @@ void main() {
         playing: false,
         at: at,
       );
+      // وقف القارئ عند ٤ ثوانٍ: التظليل يستقر خلفها
+      // بهامش المعايرة ولا يجري بعدها.
       expect(
         smooth.estimate(at: at.add(const Duration(seconds: 5))),
-        const Duration(seconds: 4),
+        const Duration(milliseconds: 3680),
       );
     });
 

@@ -200,6 +200,8 @@ void main() {
     expect(find.text('٤×٢'), findsNWidgets(7));
     expect(find.text('٤×٤'), findsNWidgets(7));
     // تبديل المقاس يبدّل محتوى المعاينة المكتوب.
+    await tester.ensureVisible(find.text('٤×٤').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('٤×٤').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.textContaining('الصلوات الخمس'), findsWidgets);

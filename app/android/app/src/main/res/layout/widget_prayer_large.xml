@@ -8,8 +8,51 @@
     android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:layoutDirection="rtl"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:orientation="horizontal"
+    android:padding="4dp">
+    <!-- شريط هامش صفحة المواقيت نفسه: نجوم ذهبية وفاصل ذهبي. -->
+    <LinearLayout
+        android:layout_width="20dp"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="10dp">
+
+        <View
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/widget_ic_star"
+            android:backgroundTint="#A18650" />
+
+        <View
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/widget_ic_star"
+            android:backgroundTint="#A18650" />
+
+        <View
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:background="@drawable/widget_ic_star"
+            android:backgroundTint="#A18650" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="#A18650" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:layoutDirection="rtl"
+        android:orientation="vertical"
+        android:padding="12dp">
+
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -26,6 +69,7 @@
 
         <TextView
             android:id="@+id/widget_title"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
@@ -36,10 +80,6 @@
             android:text="@string/widget_prayer_name"
             android:textColor="#17573A"
             android:textSize="16sp"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="24sp"
-            android:autoSizeStepGranularity="1sp"
             android:textStyle="bold" />
 
         <TextView
@@ -59,6 +99,7 @@
 
         <TextView
             android:id="@+id/widget_primary"
+            android:fontFamily="@font/amiri_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -67,13 +108,10 @@
             android:maxLines="3"
             android:textColor="#0E3D28"
             android:textSize="21sp"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="12sp"
-            android:autoSizeMaxTextSize="24sp"
-            android:autoSizeStepGranularity="1sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/widget_secondary"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
@@ -85,6 +123,7 @@
             android:textStyle="normal" />
         <TextView
             android:id="@+id/widget_tertiary"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
@@ -96,6 +135,7 @@
             android:textStyle="normal" />
         <TextView
             android:id="@+id/widget_footer"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
@@ -112,7 +152,11 @@
             android:background="@drawable/widget_divider" />
         <TextView
             android:id="@+id/widget_action"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:visibility="gone" />
+            android:visibility="gone" android:maxLines="1"
+            android:ellipsize="end"
+            />
+    </LinearLayout>
 </LinearLayout>

@@ -19,63 +19,57 @@ import java.util.zip.GZIPInputStream
 import org.json.JSONObject
 
 /**
- * تتبع التلاوة الحي في ودجت التلاوة، بنفس منطق المصحف
- * حرفياً (lib/features/reciters/live_follow.dart): آية
- * جارية وكلمة جارية ومسح تظليل داخل الكلمة حرفاً حرفاً.
+ * تتبع التلاوة الحي في ودجت التلاوة وحده (الهاتف كما هو):
+ * الآية التي يقرأها القارئ الآن فقط، كاملة، مظللة كلها
+ * دفعة واحدة — لا مسح حرفاً حرفاً ولا كلمة كلمة في
+ * الودجت، ولا نافذة كلمات تقص الآية الطويلة.
  *
  * مصادر الصدق نفسها في المصحف، بلا ادعاء توقيت لا يوجد:
- * - مقطع آية واحدة (ayahNumber معروف): الآية بعينها،
- *   وكسرها من موضع المقطع ومدته.
+ * - مقطع آية واحدة (ayahNumber معروف): الآية بعينها.
  * - سورة كاملة لشيخ آية بآية من الثلاثة وتوقيتاته
  *   الموثقة مخزنة محلياً (جلبها Dart مرة واحدة في
  *   FlutterSharedPreferences): الآية من توقيتات المصدر
- *   نفسه، وكسرها داخل مقطعها الموثق.
+ *   نفسه.
  * - سورة كاملة لغيرهم: تقدير متناسب بوزن حروف الآيات
  *   كما في المصحف، ويعرض «تقريباً» بصدق.
- * داخل الآية لا توقيت كلمة موثق لأحد، فتوزع مدتها على
- * كلماتها بوزن حروف كل كلمة، وداخل الكلمة على عناقيد
- * حروفها بالتساوي، تماماً كمسح المصحف.
  *
  * نص الآيات من بذرة المصحف نفسها في الحزمة
  * (flutter_assets/assets/quran_seed.db.gz): تفك مرة
  * واحدة في الخلفية إلى ملف خاص بالتطبيق وتقرأ قراءة
  * فقط، فلا يحتاج الودجت فتح التطبيق ولا كتابة Dart.
- * تعذر أي مصدر يعيد null فيعرض الودجت سورة وقارئاً
- * وتقدماً بلا تتبع مدّعى.
+ * تعذر أي مصدر يعيد null فيعرض الودجت قارئاً وسورة
+ * ورقم آية باختصار بلا تتبع مدّعى.
  *
- * حدود أندرويد بصدق: الودجت قصاصة RemoteViews ساكنة،
- * لا رسم إطار بإطار ولا تدرج مسح داخل الحرف كما في
- * المصحف. أقصى ما يسمح به بصدق إعادة رسم القصاصة عند
- * تبدل الحرف الجاري (نبض WidgetPlayerBridge كل ٥٠٠ms
- * أثناء التشغيل وحده وبوجود ودجت تلاوة)، فيتحرك
- * التظليل حرفاً حرفاً بخطوات مرئية لا انسياب ستين
- * إطاراً، ويقف بوقوف القارئ فوراً.
+ * الآية كاملة في أي حجم: لا maxLines ولا ellipsize ولا
+ * نافذة في التخطيط، ونص الآية يأخذ كل المساحة الباقية
+ * (layout_weight)، وحجم خطه يحسب بقياس عرضه الفعلي
+ * على مساحة الودجت الحقيقية ([fitTextSizeSp]) فيصغر
+ * للآية الطويلة أو الودجت الصغير ويكبر كلما كبّر
+ * المستخدم الودجت من أي جهة (يعاد الحساب عند كل نبض
+ * وعند كل تحجيم)، فلا تقص آية ولا تفيض عن مساحتها.
+ *
+ * حدود أندرويد بصدق: الودجت قصاصة RemoteViews ساكنة
+ * يعاد رسمها عند تبدل الآية (نبض WidgetPlayerBridge
+ * كل ٥٠٠ms أثناء التشغيل وحده وبوجود ودجت تلاوة)،
+ * فيتبدل التظليل آية آية متزامناً مع القارئ، ويقف
+ * النبض بوقوف القارئ. وفي أصغر خلية ممكنة مع أطول
+ * آية (البقرة ٢٨٢) يصغر الخط إلى حدّه الأدنى لتبقى
+ * الآية كاملة؛ قراءتها المريحة عندئذ بتكبير الودجت،
+ * فيكبر الخط وحده فوراً.
  */
 internal object WidgetLiveFollow {
 
-    /** حالة تتبع واحدة جاهزة للعرض في أي مقاس ودجت. */
+    /** حالة تتبع واحدة: الآية الجارية كاملة وحدها. */
     data class State(
         val surah: Int,
         /** رقم الآية، و0 للبسملة حيث توجد. */
         val ayah: Int,
         val ayahText: String,
-        val wordIndex: Int,
-        val wordCount: Int,
-        /** كسر تقدم الكلمة الجارية وحدها 0..1. */
-        val wordFraction: Double,
-        /** كسر تقدم الآية الجارية كلها 0..1. */
-        val segmentFraction: Double,
         /** تقدير متناسب لا توقيت مصدر؛ يعرض «تقريباً». */
         val estimated: Boolean,
     ) {
-        /** بصمة تبدل مرئي: آية أو كلمة أو حرف جارٍ. */
-        fun visibleKey(): String {
-            val words = ayahWords(ayahText)
-            val clusters = words.getOrNull(wordIndex)
-                ?.let { letterClusters(it).size } ?: 0
-            val letter = (wordFraction * clusters).toInt()
-            return "$surah:$ayah:$wordIndex:$letter:$estimated"
-        }
+        /** بصمة تبدل مرئي: الآية الجارية وحدها. */
+        fun visibleKey(): String = "$surah:$ayah:$estimated"
     }
 
     // مشايخ آية بآية الثلاثة: معرّف الكتالوج إلى معرّف
@@ -116,15 +110,13 @@ internal object WidgetLiveFollow {
         val ayahs = ayahsFor(context, surah, track, onReady) ?: return null
         val ayahNumber = track.ayahNumber
         if (ayahNumber != null) {
-            // مقطع آية واحدة: الآية بعينها وكسرها من المقطع.
+            // مقطع آية واحدة: الآية بعينها كاملة.
             val text = when {
                 ayahNumber == 0 -> cachedBasmala
                 ayahNumber in 1..ayahs.size -> ayahs[ayahNumber - 1]
                 else -> return null
             }
-            if (text.isBlank()) return null
-            val fraction = fractionOf(relativePositionMs, relativeDurationMs)
-            return stateOf(surah, ayahNumber, text, fraction, estimated = false)
+            return stateOf(surah, ayahNumber, text, estimated = false)
         }
         if (relativeDurationMs <= 0) return null
         // موضع مطلق داخل ملف السورة: المقطع المقصوص يبدأ
@@ -144,153 +136,81 @@ internal object WidgetLiveFollow {
                 current.first in 1..ayahs.size -> ayahs[current.first - 1]
                 else -> return null
             }
-            if (text.isBlank()) return null
-            val span = (current.third - current.second).coerceAtLeast(1L)
-            val fraction = ((absoluteMs - current.second).toDouble() / span)
-                .coerceIn(0.0, 1.0)
-            return stateOf(surah, current.first, text, fraction, estimated = false)
+            return stateOf(surah, current.first, text, estimated = false)
         }
         // لا توقيتات موثقة: تقدير المصحف المتناسب بوزن
         // حروف الآيات على مدة السورة كلها.
         val weights = ayahs.map { ayahWeight(it) }
         val fraction = fractionOf(relativePositionMs, relativeDurationMs)
-        val (index, ayahFraction) = estimateAyahAt(weights, fraction)
+        val index = estimateAyahIndex(weights, fraction)
         if (index !in ayahs.indices) return null
-        return stateOf(
-            surah,
-            index + 1,
-            ayahs[index],
-            ayahFraction,
-            estimated = true,
-        )
+        return stateOf(surah, index + 1, ayahs[index], estimated = true)
     }
 
     private fun stateOf(
         surah: Int,
         ayah: Int,
         text: String,
-        segmentFraction: Double,
         estimated: Boolean,
     ): State? {
-        val words = ayahWords(text)
-        if (words.isEmpty()) return null
-        val (wordIndex, wordFraction) = wordSweepAt(words, segmentFraction)
+        if (text.isBlank()) return null
         return State(
             surah = surah,
             ayah = ayah,
             ayahText = text,
-            wordIndex = wordIndex,
-            wordCount = words.size,
-            wordFraction = wordFraction,
-            segmentFraction = segmentFraction.coerceIn(0.0, 1.0),
             estimated = estimated,
         )
     }
 
-    /** سطر التتبع: آية وكلمة جارية، و«تقريباً» عند التقدير. */
+    /** وصف التتبع لقارئ الشاشة: الآية وحدها، و«تقريباً» عند التقدير. */
     fun label(state: State, playing: Boolean): String {
         val place = if (state.ayah == 0) {
             "البسملة"
         } else {
             "الآية ${arabicDigits(state.ayah)}"
         }
-        val word = "الكلمة ${arabicDigits(state.wordIndex + 1)}" +
-            " من ${arabicDigits(state.wordCount)}"
         val head = if (playing) "تُتلى الآن · " else ""
         val tail = if (state.estimated) " · تقريباً" else ""
-        return "$head$place · $word$tail"
+        return "$head$place$tail"
     }
 
     /**
-     * نص الآية مظللاً كالمصحف: ما نطق مذهب، والكلمة
-     * الجارية يمسحها التظليل حرفاً حرفاً (حروف اكتملت
-     * بلون المسجد، والحرف الجاري بخلفية ضبابية وعريض،
-     * وما لم يبلغ بحبره)، وما بعدها بحبره، ورقم الآية
-     * مزخرفاً في آخرها. الآيات الطويلة تعرض نافذة كلمات
-     * حول الجارية بعلامة حذف صادقة فلا يقطع القصّ
-     * الكلمة الجارية أبداً مهما طالت الآية أو صغر الودجت.
+     * نص الآية الجارية كاملاً مظللاً كلُّه دفعة واحدة:
+     * خلفية ضبابية ولون مسجد وعريض على الآية بأكملها من
+     * أول حرف لآخر حرف، ورقمها مزخرفاً مذهباً في آخرها.
+     * لا نافذة كلمات ولا حذف ولا مسح داخل الآية مهما
+     * طالت؛ ملاءمة المساحة بحجم الخط وحده
+     * ([fitTextSizeSp]) لا بقص النص أبداً.
      */
-    fun spanned(state: State, windowWords: Int, dark: Boolean): CharSequence {
-        val words = ayahWords(state.ayahText)
-        if (words.isEmpty()) return state.ayahText
-        val window = windowWords.coerceAtLeast(3)
-        val start = (state.wordIndex - 2)
-            .coerceIn(0, (words.size - window).coerceAtLeast(0))
-        val end = (start + window).coerceAtMost(words.size)
-        val ink = if (dark) Color.rgb(0xE8, 0xE2, 0xD2)
-        else Color.rgb(0x2B, 0x21, 0x18)
-        val done = if (dark) Color.rgb(0xE3, 0xC5, 0x78)
+    fun spanned(state: State, dark: Boolean): CharSequence {
+        // هوية بطاقة الصلاة القادمة في صفحة المواقيت
+        // نفسها: ضباب هادئ خلف الآية وحبر مسجدي عميق
+        // وذهب مقروء لرقمها، وبقيم اللوحة الليلية ليلاً.
+        val gold = if (dark) Color.rgb(0xDC, 0xC9, 0xA6)
         else Color.rgb(0x7A, 0x5A, 0x1E)
-        val swept = if (dark) Color.rgb(0xA8, 0xD8, 0xBC)
+        val ink = if (dark) Color.rgb(0xA7, 0xCA, 0xB7)
         else Color.rgb(0x0E, 0x3D, 0x28)
-        val mist = if (dark) Color.argb(0x55, 0xA8, 0xD8, 0xBC)
-        else Color.argb(0x66, 0xB9, 0xD8, 0xC4)
-        val builder = SpannableStringBuilder()
-        if (start > 0) builder.append("… ")
-        for (i in start until end) {
-            if (i > start) builder.append(' ')
-            val wordStart = builder.length
-            builder.append(words[i])
-            val wordEnd = builder.length
-            when {
-                i < state.wordIndex -> builder.setSpan(
-                    ForegroundColorSpan(done),
-                    wordStart, wordEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                i > state.wordIndex -> builder.setSpan(
-                    ForegroundColorSpan(ink),
-                    wordStart, wordEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-                else -> {
-                    // مسح حرفاً حرفاً داخل الكلمة الجارية:
-                    // عناقيد حروفها بعلاماتها، كل عنقود
-                    // بحسب كسره كما letterSweep في Dart.
-                    val clusters = letterClusters(words[i])
-                    val sweep = letterSweep(words[i], state.wordFraction)
-                    var offset = wordStart
-                    for (c in clusters.indices) {
-                        val clusterEnd = offset + clusters[c].length
-                        val value = sweep.getOrElse(c) { 0.0 }
-                        when {
-                            value >= 1.0 -> builder.setSpan(
-                                ForegroundColorSpan(swept),
-                                offset, clusterEnd,
-                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                            )
-                            value > 0.0 -> {
-                                builder.setSpan(
-                                    ForegroundColorSpan(swept),
-                                    offset, clusterEnd,
-                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                                )
-                                builder.setSpan(
-                                    BackgroundColorSpan(mist),
-                                    offset, clusterEnd,
-                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                                )
-                                builder.setSpan(
-                                    StyleSpan(Typeface.BOLD),
-                                    offset, clusterEnd,
-                                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                                )
-                            }
-                            else -> builder.setSpan(
-                                ForegroundColorSpan(ink),
-                                offset, clusterEnd,
-                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                            )
-                        }
-                        offset = clusterEnd
-                    }
-                }
-            }
-        }
-        if (end < words.size) builder.append(" …")
+        val mist = if (dark) Color.argb(0xCC, 0x2A, 0x4A, 0x36)
+        else Color.argb(0x99, 0xE5, 0xDB, 0xBF)
+        val builder = SpannableStringBuilder(state.ayahText)
+        val ayahEnd = builder.length
+        builder.setSpan(
+            BackgroundColorSpan(mist),
+            0, ayahEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        builder.setSpan(
+            ForegroundColorSpan(ink),
+            0, ayahEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        builder.setSpan(
+            StyleSpan(Typeface.BOLD),
+            0, ayahEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
         if (state.ayah > 0) {
             val ornamentStart = builder.length
             builder.append("  ﴿${arabicDigits(state.ayah)}﴾")
             builder.setSpan(
-                ForegroundColorSpan(done),
+                ForegroundColorSpan(gold),
                 ornamentStart, builder.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
@@ -298,31 +218,73 @@ internal object WidgetLiveFollow {
         return builder
     }
 
+    /**
+     * أكبر حجم خط (sp) تعرض به الآية كاملة داخل مساحة
+     * [areaWidthDp]×[areaHeightDp] بلا قص ولا فيض، من
+     * قياس عرضها الفعلي عند خط ١٠٠ ([widthAt100Sp] للنص
+     * كله مع زخرفة الرقم، و[longestWordAt100Sp] لأطول
+     * كلمة فيه فلا تفيض كلمة واحدة عن العرض).
+     *
+     * النموذج محافظ عمداً: أسطر = عرض النص مقسوماً على
+     * عرض المساحة بمعامل التفاف كلمات، وارتفاع السطر
+     * ١٫٧٥×الخط (تباعد التخطيط ١٫٤٥ فوق مقاييس الخط
+     * العربي)، فيبقى هامش أمان بدل فيض. [fontScale]
+     * مقياس خط النظام: يقسم عليه الحجم فلا يكسر تكبير
+     * خط الهاتف ملاءمة الودجت. الحد الأدنى ٣sp فعلياً:
+     * في أصغر خلية مع أطول آية تبقى الآية كاملة بخط
+     * صغير، ويكبر وحده كلما كبر الودجت من أي جهة لأن
+     * الحساب يعاد بمساحته الحقيقية عند كل تحديث وتحجيم.
+     */
+    fun fitTextSizeSp(
+        widthAt100Sp: Float,
+        longestWordAt100Sp: Float,
+        areaWidthDp: Float,
+        areaHeightDp: Float,
+        fontScale: Float,
+    ): Float {
+        val scale = fontScale.takeIf { it > 0f } ?: 1f
+        val width = areaWidthDp.coerceAtLeast(24f)
+        val height = areaHeightDp.coerceAtLeast(16f)
+        var size = MAX_TEXT_SIZE_SP
+        while (size > MIN_TEXT_SIZE_SP) {
+            val textWidth = widthAt100Sp * size / 100f
+            val wordWidth = longestWordAt100Sp * size / 100f
+            val lines = kotlin.math.ceil(textWidth * WRAP_FACTOR / width)
+                .coerceAtLeast(1.0)
+            if (wordWidth <= width &&
+                lines * size * LINE_HEIGHT_FACTOR <= height
+            ) {
+                break
+            }
+            size -= TEXT_SIZE_STEP_SP
+        }
+        return size.coerceAtLeast(MIN_TEXT_SIZE_SP) / scale
+    }
+
+    private const val MAX_TEXT_SIZE_SP = 42f
+    private const val MIN_TEXT_SIZE_SP = 3f
+    private const val TEXT_SIZE_STEP_SP = 0.5f
+    private const val WRAP_FACTOR = 1.10
+    private const val LINE_HEIGHT_FACTOR = 1.75
+
     // ---- عقد التفضيلات: لقطة آخر تتبع لعرض ما بعد موت العملية ----
 
     fun writeTo(editor: SharedPreferences.Editor, state: State?) {
+        // مفاتيح مسح الكلمة/الحرف القديمة تمحى دائماً:
+        // الودجت آية كاملة فقط، ولا لقطة قديمة تحيي مسحاً.
+        editor.remove("recitation_follow_word_index")
+            .remove("recitation_follow_word_fraction_milli")
+            .remove("recitation_follow_segment_fraction_milli")
         if (state == null) {
             editor.remove("recitation_follow_surah")
                 .remove("recitation_follow_ayah")
                 .remove("recitation_follow_ayah_text")
-                .remove("recitation_follow_word_index")
-                .remove("recitation_follow_word_fraction_milli")
-                .remove("recitation_follow_segment_fraction_milli")
                 .remove("recitation_follow_estimated")
             return
         }
         editor.putInt("recitation_follow_surah", state.surah)
             .putInt("recitation_follow_ayah", state.ayah)
             .putString("recitation_follow_ayah_text", state.ayahText)
-            .putInt("recitation_follow_word_index", state.wordIndex)
-            .putInt(
-                "recitation_follow_word_fraction_milli",
-                (state.wordFraction * 1000).toInt(),
-            )
-            .putInt(
-                "recitation_follow_segment_fraction_milli",
-                (state.segmentFraction * 1000).toInt(),
-            )
             .putBoolean("recitation_follow_estimated", state.estimated)
     }
 
@@ -330,21 +292,10 @@ internal object WidgetLiveFollow {
     fun fromPrefs(prefs: SharedPreferences): State? {
         val text = prefs.getString("recitation_follow_ayah_text", null)
             ?.takeIf { it.isNotBlank() } ?: return null
-        val words = ayahWords(text)
-        if (words.isEmpty()) return null
         return State(
             surah = prefs.getInt("recitation_follow_surah", 0),
             ayah = prefs.getInt("recitation_follow_ayah", 0),
             ayahText = text,
-            wordIndex = prefs.getInt("recitation_follow_word_index", 0)
-                .coerceIn(0, words.size - 1),
-            wordCount = words.size,
-            wordFraction = prefs.getInt(
-                "recitation_follow_word_fraction_milli", 0,
-            ) / 1000.0,
-            segmentFraction = prefs.getInt(
-                "recitation_follow_segment_fraction_milli", 0,
-            ) / 1000.0,
             estimated = prefs.getBoolean("recitation_follow_estimated", false),
         )
     }
@@ -545,7 +496,7 @@ internal object WidgetLiveFollow {
         }
     }
 
-    // ---- حساب live_follow.dart نفسه، منقولاً بلا تغيير منطق ----
+    // ---- وزن الآيات لتقدير الآية الجارية، كما في المصحف ----
 
     internal fun ayahWords(text: String): List<String> =
         text.split(' ').filter { it.isNotEmpty() }
@@ -565,70 +516,25 @@ internal object WidgetLiveFollow {
         return if (total < 2) 2 else total
     }
 
-    internal fun wordSweepAt(
-        words: List<String>,
-        fraction: Double,
-    ): Pair<Int, Double> {
-        if (words.isEmpty()) return -1 to 0.0
-        val clamped = fraction.coerceIn(0.0, 1.0)
-        val weights = words.map { wordWeight(it) }
-        val total = weights.sum().coerceAtLeast(1)
-        var done = 0
-        for (i in weights.indices) {
-            val start = done.toDouble() / total
-            done += weights[i]
-            val end = done.toDouble() / total
-            if (clamped < end || i == weights.lastIndex) {
-                val within = if (end <= start) 1.0
-                else (clamped - start) / (end - start)
-                return i to within.coerceIn(0.0, 1.0)
-            }
-        }
-        return words.lastIndex to 1.0
-    }
-
-    internal fun letterClusters(word: String): List<String> {
-        val clusters = ArrayList<String>()
-        for (rune in word.codePoints().toArray()) {
-            val mark = (rune in 0x064B..0x065F) || rune == 0x0670 ||
-                (rune in 0x06D6..0x06ED) || rune == 0x0640
-            val ch = String(Character.toChars(rune))
-            if (mark && clusters.isNotEmpty()) {
-                clusters[clusters.lastIndex] = clusters.last() + ch
-            } else {
-                clusters.add(ch)
-            }
-        }
-        return clusters
-    }
-
-    internal fun letterSweep(word: String, wordFraction: Double): List<Double> {
-        val clusters = letterClusters(word)
-        if (clusters.isEmpty()) return emptyList()
-        val swept = wordFraction.coerceIn(0.0, 1.0) * clusters.size
-        return clusters.indices.map { (swept - it).coerceIn(0.0, 1.0) }
-    }
-
-    internal fun estimateAyahAt(
+    /** مؤشر الآية الجارية بتقدير وزن الحروف، كما في المصحف. */
+    internal fun estimateAyahIndex(
         ayahWeights: List<Int>,
         fraction: Double,
-    ): Pair<Int, Double> {
-        if (ayahWeights.isEmpty()) return -1 to 0.0
+    ): Int {
+        if (ayahWeights.isEmpty()) return -1
         val total = ayahWeights.sum()
-        if (total <= 0) return 0 to 0.0
+        if (total <= 0) return 0
         val clamped = fraction.coerceIn(0.0, 1.0)
         var done = 0
         for (i in ayahWeights.indices) {
-            val start = done.toDouble() / total
             done += ayahWeights[i]
-            val end = done.toDouble() / total
-            if (clamped < end || i == ayahWeights.lastIndex) {
-                val within = if (end <= start) 1.0
-                else (clamped - start) / (end - start)
-                return i to within.coerceIn(0.0, 1.0)
+            if (clamped < done.toDouble() / total ||
+                i == ayahWeights.lastIndex
+            ) {
+                return i
             }
         }
-        return ayahWeights.lastIndex to 1.0
+        return ayahWeights.lastIndex
     }
 
     private fun fractionOf(positionMs: Int, durationMs: Int): Double {

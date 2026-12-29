@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- مظهر ودجت sand: زوايا ناعمة وحد واضح بلا تثبيت مقاس. -->
+<!-- ضباب ذهبي: بطاقته وخلفية صفحته وذهبه.
+     إطار هامش صفحة المواقيت نفسه (MarginFrame): زاوية ١٤،
+     حد خارجي، وإطار ذهبي داخلي عند ٤dp بزاوية ١٠، وشريط
+     النجوم والفاصل الذهبي في التخطيط. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <gradient android:startColor="#FFFFF3D6" android:endColor="#FFFFE7B8" android:angle="135" />
-            <stroke android:width="1.5dp" android:color="#B08A3C" />
+            <corners android:radius="14dp" />
+            <gradient android:startColor="#FFF8E6" android:endColor="#E5DBBF" android:angle="135" />
+            <stroke android:width="1.4dp" android:color="#A18650" />
         </shape>
     </item>
-    <item android:left="5dp" android:top="5dp" android:right="5dp" android:bottom="5dp">
+    <item android:left="4dp" android:top="4dp" android:right="4dp" android:bottom="4dp">
         <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
+            <corners android:radius="10dp" />
             <solid android:color="#00000000" />
-            <stroke android:width="1dp" android:color="#55FFFFFF" />
+            <stroke android:width="1dp" android:color="#A18650" />
         </shape>
     </item>
 </layer-list>
