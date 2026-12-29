@@ -154,6 +154,7 @@ class _FocusSectionState extends State<FocusSection>
             remainingMillis: remaining,
             blockedPackages: _session.blockedPackages,
             doNotDisturbApplied: _session.doNotDisturbApplied,
+            durationMinutes: _session.durationMinutes,
           );
         });
       }
@@ -288,29 +289,6 @@ class _FocusSectionState extends State<FocusSection>
     });
   }
 
-  Future<void> _stopSession() async {
-    setState(() => _busy = true);
-    try {
-      final FocusSessionStatus session = await _controller.stop();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _session = session;
-        _busy = false;
-        _note = 'انتهى التركيز ورفع الحجب عن تطبيقاتك.';
-      });
-      _syncTimer();
-    } on FocusException catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _note = error.messageAr;
-        });
-      }
-    }
-  }
-
   String get _remainingLabel => FocusFlow.remainingLabel(
         Duration(milliseconds: _session.remainingMillis),
       );
@@ -399,9 +377,9 @@ class _FocusSectionState extends State<FocusSection>
                 spacing: 10,
                 runSpacing: 10,
                 children: <Widget>[
-                  for (final int minutes in <int>[15, 30, 45, 60])
+                  for (final int minutes in FocusDurations.presetMinutes)
                     _FocusChip(
-                      label: '$minutes دقيقة',
+                      label: FocusDurations.labelAr(minutes),
                       selected: _minutes == minutes,
                       onTap: _running || _busy
                           ? null
@@ -508,35 +486,37 @@ class _FocusSectionState extends State<FocusSection>
                 ),
                 Center(
                   child: Text(
-                    'التركيز يعمل الآن، بقي على انتهائه هذا الوقت. '
-                    'أنهِ التركيز أولاً إن أردت تغيير المدة أو التطبيقات.',
+                    'التركيز يعمل الآن، والحجب مستمر حتى ينتهي '
+                    'وقته وحده فلا زر ينهيه قبل ذلك. المكالمات '
+                    'والطوارئ والمنبهات ومواقيت الصلاة تعمل '
+                    'كالعادة دائماً.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
+                      height: 1.7,
                       color: AppColors.goldDark,
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: OutlinedButton(
-                    onPressed: _busy ? null : () => unawaited(_stopSession()),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.clay,
-                      side: BorderSide(color: AppColors.clay, width: 1.4),
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('إنهاء التركيز الآن'),
+              ] else if (_step == null) ...<Widget>[
+                Text(
+                  'التزامك: بمجرد أن تبدأ يستمر حجب التطبيقات '
+                  'المختارة ${FocusDurations.labelAr(_minutes)} '
+                  'حتى ينتهي الوقت وحده، ولا يوجد زر إنهاء '
+                  'مبكر داخل التطبيق. اختر مدتك وتطبيقاتك '
+                  'بعناية قبل البدء، والمكالمات والطوارئ '
+                  'والمنبهات ومواقيت الصلاة لا تحجب أبداً.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.7,
+                    color: AppColors.goldDark,
                   ),
                 ),
-              ] else if (_step == null)
+                const SizedBox(height: 12),
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 56),
                   child: FilledButton(
@@ -552,9 +532,11 @@ class _FocusSectionState extends State<FocusSection>
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    child: Text('ابدأ التركيز $_minutes دقيقة'),
+                    child: Text(
+                        'ابدأ التركيز ${FocusDurations.labelAr(_minutes)}'),
                   ),
                 ),
+              ],
               if (_note != null) ...<Widget>[
                 const SizedBox(height: 12),
                 Semantics(

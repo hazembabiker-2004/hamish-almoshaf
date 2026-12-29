@@ -64,6 +64,7 @@ final class MethodChannelFocusPlatform implements FocusPlatform {
           request.blockedPackages,
         ),
         'enableDoNotDisturb': request.enableDoNotDisturb,
+        'commitUntilEnd': true,
       },
     );
     return FocusSessionStatus.fromMap(map);

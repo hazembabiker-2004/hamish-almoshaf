@@ -109,6 +109,38 @@ void expectTargets56(WidgetTester tester, String screen) {
   );
 }
 
+/// قياس أهداف اللمس مع تمرير: هدف مقصوص عند حافة الشاشة
+/// يقاس أصغر من حجمه الحقيقي (شريحة تصنيف اليوم ٤٤ من ٥٦)،
+/// فيمرر قليلاً ويعاد القياس؛ لا يفشل إلا ما بقي صغيراً في
+/// الموضعين معاً فهو صغير فعلاً لا مقصوصاً.
+Future<void> expectTargets56Scrolled(
+  WidgetTester tester,
+  String screen,
+) async {
+  String labelOf(String entry) => entry.split('»').first;
+  final List<String> first = smallTargets(tester);
+  if (first.isEmpty) {
+    return;
+  }
+  final Finder scrollable = find.byType(Scrollable);
+  if (scrollable.evaluate().isEmpty) {
+    expectTargets56(tester, screen);
+    return;
+  }
+  await tester.drag(scrollable.first, const Offset(0, -320));
+  await tester.pump(const Duration(milliseconds: 400));
+  final Set<String> secondLabels = smallTargets(tester).map(labelOf).toSet();
+  final List<String> reallySmall = <String>[
+    for (final String entry in first)
+      if (secondLabels.contains(labelOf(entry))) entry,
+  ];
+  expect(
+    reallySmall,
+    isEmpty,
+    reason: 'أهداف لمس أصغر من 56 في $screen:\n${reallySmall.join('\n')}',
+  );
+}
+
 void expectAllActionableLabelled(WidgetTester tester, String screen) {
   final List<String> unlabelled = <String>[
     for (final _Node node in semanticsNodes(tester))
@@ -266,7 +298,7 @@ void main() {
         await pumpScreen(tester, entry.value());
         await tester.pump(const Duration(milliseconds: 600));
         expectAllActionableLabelled(tester, entry.key);
-        expectTargets56(tester, entry.key);
+        await expectTargets56Scrolled(tester, entry.key);
         handle.dispose();
       });
     }

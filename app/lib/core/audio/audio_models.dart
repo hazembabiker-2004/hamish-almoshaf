@@ -37,7 +37,10 @@ final class AudioTrack {
     required this.uri,
     required this.kind,
     this.reciterName,
+    this.reciterId,
+    this.reciterPhotoAsset,
     this.surahNumber,
+    this.surahName,
     this.ayahNumber,
     this.clipStart,
     this.clipEnd,
@@ -51,7 +54,10 @@ final class AudioTrack {
     required this.title,
     required this.uri,
     this.reciterName,
+    this.reciterId,
+    this.reciterPhotoAsset,
     this.surahNumber,
+    this.surahName,
     this.ayahNumber,
     this.clipStart,
     this.clipEnd,
@@ -64,7 +70,10 @@ final class AudioTrack {
     required this.title,
     required this.uri,
     this.reciterName,
+    this.reciterId,
+    this.reciterPhotoAsset,
     this.surahNumber,
+    this.surahName,
     this.ayahNumber,
     this.clipStart,
     this.clipEnd,
@@ -77,7 +86,10 @@ final class AudioTrack {
     required this.title,
     required this.uri,
     this.reciterName,
+    this.reciterId,
+    this.reciterPhotoAsset,
     this.surahNumber,
+    this.surahName,
     this.ayahNumber,
     this.clipStart,
     this.clipEnd,
@@ -99,8 +111,20 @@ final class AudioTrack {
   /// اسم القارئ إن عرف.
   final String? reciterName;
 
+  /// معرّف القارئ الثابت إن عرف، لربط صورته وبياناته في كل
+  /// الشاشات والإشعار وشاشة القفل والودجت بلا تخمين من الاسم.
+  final String? reciterId;
+
+  /// أصل صورة الشيخ المرخصة داخل التطبيق إن وجدت، مثل
+  /// `assets/reciters/mishari-rashid-alafasy.webp`. غيابها يعني
+  /// بورتريه مرسوماً أو حرفاً، لا صورة مولدة تدعى حقيقية.
+  final String? reciterPhotoAsset;
+
   /// رقم السورة 1..114 إن كان المقطع سورة أو آية منها.
   final int? surahNumber;
+
+  /// اسم السورة للعرض الكامل إن عرف، بلا اشتقاق من العنوان.
+  final String? surahName;
 
   /// رقم الآية داخل السورة إن كان المقطع آية واحدة.
   final int? ayahNumber;
@@ -114,6 +138,16 @@ final class AudioTrack {
   /// المشغل أن النهاية بعد البداية قبل أي تحميل.
   final Duration? clipStart;
   final Duration? clipEnd;
+
+  /// وصف السورة والآية الجاهز للمشغل المصغر والإشعار والودجت.
+  String get surahAyahLabel {
+    final String surah = surahName?.trim().isNotEmpty == true
+        ? 'سورة ${surahName!.trim()}'
+        : surahNumber == null
+            ? title
+            : 'السورة $surahNumber';
+    return ayahNumber == null ? surah : '$surah · الآية $ayahNumber';
+  }
 
   /// هل هذا مقطع مقصوص ببداية ونهاية داخل ملفه؟
   bool get hasClip => clipStart != null && clipEnd != null;
@@ -169,6 +203,9 @@ final class PlayerSnapshot {
     this.errorMessage,
     this.hasNext = false,
     this.hasPrevious = false,
+    this.queueIndex = -1,
+    this.queueLength = 0,
+    this.bufferedPosition = Duration.zero,
   });
 
   /// الحالة الابتدائية قبل أي تشغيل.
@@ -206,6 +243,13 @@ final class PlayerSnapshot {
   /// أو رد نداء السابق أو سجل ما شغّل في هذه الجلسة؟
   final bool hasPrevious;
 
+  /// موضع المقطع في قائمة الأصلي وطولها، و-1/صفر إن لم تعرف.
+  final int queueIndex;
+  final int queueLength;
+
+  /// آخر موضع وصلته بيانات التحميل إن أعلنه الأصلي.
+  final Duration bufferedPosition;
+
   /// نسبة التقدم 0..1، وصفر إن لم تعرف المدة بعد.
   double get progress {
     if (duration <= Duration.zero) {
@@ -217,6 +261,18 @@ final class PlayerSnapshot {
 
   /// هل الصوت يعمل الآن؟
   bool get isPlaying => status == PlaybackStatus.playing;
+
+  bool get isBuffering => status == PlaybackStatus.loading;
+
+  Duration get remaining =>
+      duration > position ? duration - position : Duration.zero;
+
+  double get bufferedProgress {
+    if (duration <= Duration.zero) return 0;
+    return (bufferedPosition.inMilliseconds / duration.inMilliseconds)
+        .clamp(0, 1)
+        .toDouble();
+  }
 
   @override
   String toString() =>
@@ -267,7 +323,10 @@ final class DownloadedAudioFile {
     required String id,
     required String title,
     String? reciterName,
+    String? reciterId,
+    String? reciterPhotoAsset,
     int? surahNumber,
+    String? surahName,
     int? ayahNumber,
     Duration? clipStart,
     Duration? clipEnd,
@@ -278,7 +337,10 @@ final class DownloadedAudioFile {
       uri: uri,
       kind: kind,
       reciterName: reciterName,
+      reciterId: reciterId,
+      reciterPhotoAsset: reciterPhotoAsset,
       surahNumber: surahNumber,
+      surahName: surahName,
       ayahNumber: ayahNumber,
       clipStart: clipStart,
       clipEnd: clipEnd,

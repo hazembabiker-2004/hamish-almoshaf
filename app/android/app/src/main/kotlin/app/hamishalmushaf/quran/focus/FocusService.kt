@@ -61,6 +61,7 @@ internal class FocusService : Service() {
     /** آخر وقت حدث استعمال عولج، فلا يعاد مسح التاريخ كله. */
     private var lastEventMillis = 0L
     private var seeded = false
+    private var lastNotificationMinute = -1L
 
     /**
      * مفاتيح أحداث عولجت في نافذة التداخل ووقتها، فإعادة
@@ -92,7 +93,8 @@ internal class FocusService : Service() {
     override fun onCreate() {
         super.onCreate()
         val session = FocusStore.load(this)
-        val endsAt = session?.endsAtMillis ?: System.currentTimeMillis()
+        val endsAt = session?.effectiveEndsAtMillis(this)
+            ?: System.currentTimeMillis()
         val notification = FocusNotifications.ongoing(this, endsAt)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -127,7 +129,7 @@ internal class FocusService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val session = FocusStore.load(this)
-        if (session == null || !session.isActiveAt(System.currentTimeMillis())) {
+        if (session == null || !session.isActive(this)) {
             if (session != null) {
                 FocusSessionManager.onTimeExpired(this)
             }
@@ -145,7 +147,7 @@ internal class FocusService : Service() {
         // المهمة. قد ترفض بعض الأجهزة الإطلاق من الخلفية؛ عندها
         // يستأنفها منبه الانتهاء أو فتح التطبيق أو الإقلاع.
         val session = FocusStore.load(this)
-        if (session?.isActiveAt(System.currentTimeMillis()) == true) {
+        if (session?.isActive(this) == true) {
             try {
                 start(this)
             } catch (_: RuntimeException) {
@@ -179,13 +181,34 @@ internal class FocusService : Service() {
                 stopSelf()
                 return
             }
-            if (!session.isActiveAt(now)) {
+            if (!session.isActive(this@FocusService)) {
                 // احتياط منبه الانتهاء: الرفع عند أول دورة بعد الوقت.
                 FocusSessionManager.onTimeExpired(this@FocusService)
                 return
             }
+            refreshOngoingNotification(session)
             checkVisible(session, now)
             handler?.postDelayed(this, POLL_MILLIS)
+        }
+    }
+
+    /** إشعار دائم بعدّاد دقائق صادق، بلا أي فعل إيقاف مبكر. */
+    private fun refreshOngoingNotification(session: FocusStore.Session) {
+        val minute = session.remainingMillis(this) / 60_000L
+        if (minute == lastNotificationMinute) return
+        lastNotificationMinute = minute
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
+            as? android.app.NotificationManager ?: return
+        try {
+            manager.notify(
+                FocusNotifications.ONGOING_ID,
+                FocusNotifications.ongoing(
+                    this,
+                    session.effectiveEndsAtMillis(this),
+                ),
+            )
+        } catch (_: RuntimeException) {
+            // إشعار الخدمة الأصلي يبقى؛ الحجب لا يتوقف على تحديثه.
         }
     }
 

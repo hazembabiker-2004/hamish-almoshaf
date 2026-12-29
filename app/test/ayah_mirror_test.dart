@@ -159,6 +159,18 @@ class _RecordingGateway implements ReciterAudioGateway {
   }
 
   @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> next() async {}
+
+  @override
+  Future<void> previous() async {}
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async => null;
+
+  @override
   Future<void> download(AudioTrackRequest request) async {
     downloaded.add(request);
     _downloads.value = <String, AudioDownloadState>{

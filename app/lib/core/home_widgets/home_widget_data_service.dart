@@ -22,6 +22,7 @@ import 'package:hamish_almushaf/core/data/user_repository.dart';
 import 'package:hamish_almushaf/core/data/wird_models.dart';
 import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/core/home_widgets/app_section.dart';
+import 'package:hamish_almushaf/core/home_widgets/home_widget_appearance.dart';
 
 /// كاتب الخريطة إلى الأصلي؛ يعيد عدد الودجتات التي حدّثت فعلاً.
 typedef HomeWidgetDataWriter = Future<int> Function(
@@ -134,6 +135,25 @@ final class HomeWidgetDataService {
     }
   }
 
+  /// يكتب اختيار مظهر عاماً لكل الودجتات بلا اختيار خاص؛
+  /// اختيار كل ودجت وحده من شاشة إعداده على الشاشة الرئيسية.
+  Future<int> writeAppearance(HomeWidgetAppearance appearance) async {
+    final Map<String, Object?> values = appearance.toWidgetValues();
+    final HomeWidgetDataWriter? writer = _writer;
+    if (writer != null) return writer(values);
+    try {
+      return await _channel.invokeMethod<int>(
+            'writeWidgetData',
+            <String, Object?>{'values': values},
+          ) ??
+          0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
   /// خريطة المفاتيح كما في عقد HamishWidgetData حرفياً؛ كل مصدر
   /// يجمع وحده فتعذر مصدر لا يفرغ بقية الودجتات.
   Future<Map<String, Object?>> collect() async {
@@ -215,6 +235,8 @@ final class HomeWidgetDataService {
     values['prayer_next_time'] = _clockLabel(next.$2);
     values['prayer_next_remaining_label'] =
         _remainingLabel(instant(next.$2).difference(nowUtc));
+    values['prayer_next_at_epoch_millis'] =
+        instant(next.$2).millisecondsSinceEpoch;
     if (after != null) {
       values['prayer_after_name'] = after.$1;
       values['prayer_after_time'] = _clockLabel(after.$2);
@@ -307,6 +329,8 @@ final class HomeWidgetDataService {
           .inDays;
       final Dhikr dhikr = list[days.abs() % list.length];
       values['dhikr_text'] = dhikr.text;
+      values['dhikr_day_key'] =
+          '${now.year}-${now.month}-${now.day}-${morning ? 'morning' : 'evening'}';
       values['dhikr_count'] = 0;
       values['dhikr_goal'] = dhikr.repeat;
       values['dhikr_count_label'] = '٠';

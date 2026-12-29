@@ -9,8 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -79,6 +81,18 @@ class _FakeAudioGateway implements ReciterAudioGateway {
   }
 
   @override
+  Future<void> seek(Duration position) async {}
+
+  @override
+  Future<void> next() async {}
+
+  @override
+  Future<void> previous() async {}
+
+  @override
+  Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async => null;
+
+  @override
   Future<void> download(AudioTrackRequest request) async {
     downloaded.add(request);
     _downloads.value = <String, AudioDownloadState>{
@@ -113,8 +127,10 @@ void main() {
     });
 
     test('الأساسيون ثمانية وعفيف محمد تاج تحت إثيوبيا لا السودان', () {
-      expect(kGeneralReciters, hasLength(9));
-      final afif = kGeneralReciters.last;
+      // ثمانية أساسيون وعفيف ثم كتالوج العالم 303 مصاحف.
+      expect(kGeneralReciters, hasLength(9 + 303));
+      expect(kWorldReciters, hasLength(303));
+      final afif = kGeneralReciters[8];
       expect(afif.name, 'عفيف محمد تاج');
       expect(afif.country, 'إثيوبيا');
       expect(afif.note, contains('إثيوبيا'));
@@ -217,8 +233,8 @@ void main() {
 
     test('حقوق التنزيل لكل قارئ: mp3quran مسموح وغيره بث فقط', () {
       final allowed = kAllReciters.where((r) => r.downloadAllowed).toList();
-      // أربعة سودانيون وثمانية أساسيون من mp3quran.
-      expect(allowed, hasLength(12));
+      // أربعة سودانيون وثمانية أساسيون و303 مصاحف عالم من mp3quran.
+      expect(allowed, hasLength(12 + 303));
       expect(
         allowed.every((r) => r.source == ReciterAudioSource.mp3Quran),
         isTrue,
@@ -231,6 +247,44 @@ void main() {
       for (final reciter in kAllReciters) {
         expect(reciter.rightsNote.trim(), isNotEmpty, reason: reciter.id);
       }
+    });
+
+    test('كتالوج العالم كامل بلا تكرار وبسور موثقة وتنزيل مرخص', () {
+      // 215 مصحفاً كاملاً و88 مختارات بسورها المعدودة في الفهرس.
+      expect(kWorldReciters.where((r) => r.completeMushaf), hasLength(215));
+      expect(
+        kWorldReciters.where((r) => !r.completeMushaf),
+        hasLength(88),
+      );
+      for (final reciter in kWorldReciters) {
+        expect(reciter.source, ReciterAudioSource.mp3Quran, reason: reciter.id);
+        expect(reciter.downloadAllowed, isTrue, reason: reciter.id);
+        expect(reciter.hasPlayableAudio, isTrue, reason: reciter.id);
+        expect(reciter.photoAsset, isNull, reason: reciter.id);
+        expect(
+          reciter.surahAudioUrl(reciter.playableSurahs.first),
+          startsWith('https://cdn.mp3quran.net/audio/'),
+          reason: reciter.id,
+        );
+        if (!reciter.completeMushaf) {
+          expect(reciter.note, contains('مختارة'), reason: reciter.id);
+          expect(
+            reciter.playableSurahs.length,
+            lessThan(114),
+            reason: reciter.id,
+          );
+        }
+      }
+      // لا معرف مكرر في الكتالوج كله، ولا خادم مصحف مكرر.
+      expect(
+        kAllReciters.map((r) => r.id).toSet(),
+        hasLength(kAllReciters.length),
+      );
+      final servers = <String>[
+        for (final r in kAllReciters)
+          if (r.audioBaseUrl != null) r.audioBaseUrl!,
+      ];
+      expect(servers.toSet(), hasLength(servers.length));
     });
 
     test('الصور المرخصة سبع فقط والهيدر يشارك الكتالوج', () {
@@ -282,10 +336,41 @@ void main() {
       expect(find.textContaining('إثيوبيا'), findsWidgets);
     });
 
+    testWidgets('فلتر تعلّم التلاوة يعرض المشايخ الثلاثة وحدهم',
+        (tester) async {
+      await pumpScreen(
+        tester,
+        RecitersScreen(audioGateway: _FakeAudioGateway()),
+      );
+      await settleLoading(tester);
+
+      await tester.tap(find.text('تعلّم التلاوة').first);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('تعلّم التلاوة آية آية'), findsWidgets);
+      for (final teacher in kTeachers) {
+        expect(find.text(teacher.name), findsWidgets,
+            reason: 'الشيخ المعلم ${teacher.name} غائب عن فلتره');
+      }
+      expect(find.text('تعلّم معه'), findsNWidgets(3));
+      expect(find.text('نورين محمد صديق'), findsNothing);
+      expectNoLayoutException(tester, 'فلتر المعلمين');
+    });
+
     testWidgets('تشغيل وتنزيل من لوح القارئ وشريط مشغل واحد ظاهر',
         (tester) async {
       final gateway = _FakeAudioGateway();
-      await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
+      // شريط المشغل يركّبه الهيكل فوق الأبواب في كل
+      // الشاشات؛ هنا كما يركّبه الهيكل فوق شاشة القراء.
+      await pumpScreen(
+        tester,
+        Column(
+          children: [
+            Expanded(child: RecitersScreen(audioGateway: gateway)),
+            GlobalPlayerBar(gateway: gateway),
+          ],
+        ),
+      );
       await settleLoading(tester);
 
       await _tapVisible(tester, find.text('افتح صفحته').first);
@@ -315,23 +400,24 @@ void main() {
       expect(gateway.pauses, 1);
       expect(find.textContaining('متوقف مؤقتاً'), findsWidgets);
 
-      // إغلاق اللوح يبقي شريط المشغل الواحد ظاهراً في الشاشة.
+      // إغلاق اللوح يبقي شريط المشغل الواحد ظاهراً فوق الشاشة.
       await tester.tapAt(const Offset(20, 20));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(
-        find.text('نورين محمد صديق · سورة الفاتحة'),
-        findsOneWidget,
-      );
+      // شريط المشغل الشامل: الاسم في سطر وسورته وحالته
+      // وتقدمه في سطر تحته، بلا زحمة.
+      expect(find.text('نورين محمد صديق'), findsWidgets);
+      expect(find.textContaining('سورة الفاتحة ·'), findsWidgets);
       expect(find.text('إيقاف'), findsOneWidget);
 
       await _tapVisible(
           tester, find.byKey(const ValueKey<String>('player-toggle')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(gateway.resumes, 1);
-      expect(find.text('يُشغَّل الآن'), findsOneWidget);
+      expect(find.textContaining('يُشغَّل الآن'), findsWidgets);
 
       await tester.tap(find.text('إيقاف'));
-      await tester.pump(const Duration(milliseconds: 300));
+      // الشريط ينسحب بأنيميشن سلس بعد الإيقاف الكامل.
+      await tester.pumpAndSettle();
       expect(gateway.stops, 1);
       expect(find.text('إيقاف'), findsNothing);
       expectNoLayoutException(tester, 'شريط المشغل');

@@ -8,6 +8,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
@@ -19,6 +20,13 @@ void main() {
   setUpAll(() async {
     // صفر يعني الخطوط لم تصل بعد؛ اللقطات عندها مؤقتة وتُعاد بعد وصولها.
     await loadRealFontsFromAssets();
+    // قناة أحداث المشغل الأصلية غير موجودة في الاختبار؛ بلا
+    // معالج وهمي يرمي تفعيلها MissingPlugin في لقطة القراء.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+      const EventChannel('app.hamishalmushaf.quran/audio_events'),
+      MockStreamHandler.inline(onListen: (Object? arguments, Object? sink) {}),
+    );
   });
 
   const phone = Size(390, 844);

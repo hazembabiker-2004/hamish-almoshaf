@@ -22,7 +22,9 @@ abstract interface class FocusPlatform {
   /// يبق تطبيق يجوز حظره أو خرجت المدة عن حدها.
   Future<FocusSessionStatus> startSession(FocusStartRequest request);
 
-  /// إنهاء مبكر من داخل التطبيق بيد المستخدم؛ لا قفل مطلقاً.
+  /// طلب إنهاء قديم التوافق فقط: أثناء جلسة سارية يرفض دائماً
+  /// بـSESSION_LOCKED_UNTIL_END ولا يغير شيئاً، وإن لم توجد
+  /// جلسة أعاد الحالة الخاملة. لا توجد طريقة إيقاف مبكر.
   Future<FocusSessionStatus> stopSession();
 
   /// حالة الجلسة، ويستأنفها الأصلي إن قتلت خدمتها واجهة
@@ -35,7 +37,8 @@ final class FocusException implements Exception {
   const FocusException(this.code, this.messageAr);
 
   /// PERMISSION_MISSING أو NO_BLOCKED_APPS أو INVALID_DURATION
-  /// أو INVALID_PERMISSION أو PLATFORM_UNAVAILABLE.
+  /// أو INVALID_PERMISSION أو PLATFORM_UNAVAILABLE أو
+  /// SESSION_LOCKED_UNTIL_END أو SESSION_ALREADY_ACTIVE.
   final String code;
   final String messageAr;
 

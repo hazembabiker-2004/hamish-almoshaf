@@ -91,6 +91,11 @@ final class AudioPlayerService {
   AudioTrack? _resolvedNext;
   AudioTrack? _resolvedPrevious;
   bool _advancing = false;
+  int _nativeQueueIndex = -1;
+  int _nativeQueueLength = 0;
+  Duration _bufferedPosition = Duration.zero;
+  bool? _nativeHasNext;
+  bool? _nativeHasPrevious;
 
   /// انتهى المقطع الحالي وعولج انتهاؤه، فلا يعالج حدث انتهاء
   /// ثانٍ متأخر من المنصة فيتخطى مقطعاً. يصفّر عند تشغيل جديد
@@ -115,6 +120,9 @@ final class AudioPlayerService {
       errorMessage: _errorMessage,
       hasNext: hasNext,
       hasPrevious: hasPrevious,
+      queueIndex: _queue == null ? _nativeQueueIndex : _queueIndex,
+      queueLength: _queue?.length ?? _nativeQueueLength,
+      bufferedPosition: _bufferedPosition,
     );
   }
 
@@ -125,7 +133,9 @@ final class AudioPlayerService {
     if (queue != null) {
       return _queueIndex >= 0 && _queueIndex + 1 < queue.length;
     }
-    return _resolvedNext != null || _nextTrackProvider != null;
+    return _resolvedNext != null ||
+        _nextTrackProvider != null ||
+        (_nativeHasNext ?? false);
   }
 
   /// هل يوجد سابق معروف: في القائمة، أو حلّ مسبقاً، أو رد
@@ -137,7 +147,8 @@ final class AudioPlayerService {
     }
     return _resolvedPrevious != null ||
         _previousTrackProvider != null ||
-        _history.isNotEmpty;
+        _history.isNotEmpty ||
+        (_nativeHasPrevious ?? false);
   }
 
   /// بث الحالة الكاملة؛ كل مستمع جديد يتلقى اللقطة الحالية أولاً
@@ -224,6 +235,9 @@ final class AudioPlayerService {
     _previousTrackProvider = previousTrackProvider;
     _resolvedNext = null;
     _resolvedPrevious = null;
+    _bufferedPosition = Duration.zero;
+    _nativeHasNext = null;
+    _nativeHasPrevious = null;
     _queue = queue == null ? null : List<AudioTrack>.unmodifiable(queue);
     _queueIndex = queue?.indexWhere(
           (AudioTrack item) => item.id == track.id,
@@ -610,6 +624,12 @@ final class AudioPlayerService {
           return;
         }
         _status = event.status;
+        _speed = event.speed.clamp(minSpeed, maxSpeed);
+        _nativeQueueIndex = event.queueIndex;
+        _nativeQueueLength = event.queueLength;
+        _nativeHasNext = event.hasNext;
+        _nativeHasPrevious = event.hasPrevious;
+        _bufferedPosition = _relativePosition(event.bufferedPosition);
         _position = _relativePosition(event.position);
         if (track != null && track.hasClip) {
           _duration = track.clipDuration!;

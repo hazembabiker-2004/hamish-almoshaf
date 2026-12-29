@@ -493,8 +493,18 @@ void main() {
       expect(info, contains('android:updatePeriodMillis="1800000"'));
       expect(info, contains('android:targetCellWidth="4"'));
       expect(info, contains('android:targetCellHeight="2"'));
-      expect(info, contains('android:minWidth="110dp"'));
-      expect(info, contains('android:maxResizeWidth="250dp"'));
+      // كل الأحجام: حد أدنى صغير وبلا حد أقصى مثبت، وإعداد
+      // عند الإضافة يختار الأسلوب واللون وقابل لإعادة الإعداد.
+      expect(info, contains('android:minWidth="40dp"'));
+      expect(info, contains('android:minHeight="40dp"'));
+      expect(info, contains('android:minResizeWidth="40dp"'));
+      expect(info, contains('android:minResizeHeight="40dp"'));
+      expect(info, isNot(contains('android:maxResizeWidth')));
+      expect(info, isNot(contains('android:maxResizeHeight')));
+      expect(info, contains('android:resizeMode="horizontal|vertical"'));
+      expect(info, contains('HamishWidgetConfigureActivity'));
+      expect(info, contains('android:widgetFeatures="reconfigurable"'));
+      expect(info, contains('android:previewLayout='));
       expect(info, contains('android:widgetCategory="home_screen"'));
 
       for (final String size in <String>['small', 'medium', 'large']) {
@@ -565,6 +575,64 @@ void main() {
       expect(find.text('٢×٢'), findsNWidgets(7));
       expect(find.text('٤×٢'), findsNWidgets(7));
       expect(find.text('٤×٤'), findsNWidgets(7));
+      // مظهر Liquid وكل الأساليب والألوان، وصورة الشيخ في التلاوة.
+      expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
+      expect(find.text('Liquid زجاجي'), findsOneWidget);
+      expect(find.text('ورقي دافئ'), findsOneWidget);
+      expect(find.text('شفاف'), findsOneWidget);
+      expect(find.text('أخضر المسجد'), findsOneWidget);
+      expect(find.text('فيروزي'), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
+      expect(
+        find.bySemanticsLabel(RegExp('معاينة ودجت تلاوة سريعة.*صورة الشيخ')),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('قسم الإشعارات فيه مفتاحا ذكر اليوم وآية اليوم ووقتاهما',
+        (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'hamish_notifications_settings_v1': jsonEncode(
+          const NotificationSettings(
+            dailyDhikrEnabled: true,
+            dailyDhikrTime: DayTime(10, 30),
+            dailyAyahEnabled: true,
+            dailyAyahTime: DayTime(7, 15),
+          ).toJson(),
+        ),
+      });
+      final _FakePlatform platform = _FakePlatform();
+      await pump(
+        tester,
+        NotificationsSection(
+          service: NotificationsService(
+            platform: platform,
+            clock: () => DateTime(2026, 12, 28, 6),
+          ),
+          citiesRepository: CitiesRepository(
+            loader: (String path) async => jsonEncode(<String, Object?>{
+              'cities': <Map<String, Object?>>[
+                <String, Object?>{
+                  'nameAr': 'الخرطوم',
+                  'countryAr': 'السودان',
+                  'lat': 15.5007,
+                  'lng': 32.5599,
+                  'utcOffset': 2,
+                },
+              ],
+            }),
+          ),
+        ),
+      );
+      expect(find.text('ذكر اليوم'), findsOneWidget);
+      expect(find.text('وقت ذكر اليوم'), findsOneWidget);
+      expect(find.text('١٠:٣٠'), findsOneWidget);
+      expect(find.text('تجربة تنبيه ذكر اليوم'), findsOneWidget);
+      expect(find.text('آية اليوم'), findsOneWidget);
+      expect(find.text('وقت آية اليوم'), findsOneWidget);
+      expect(find.text('٠٧:١٥'), findsOneWidget);
+      expect(find.text('تجربة تنبيه آية اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

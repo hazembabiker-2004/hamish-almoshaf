@@ -89,12 +89,49 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- ودجتات الشاشة الرئيسية السبعة: exported=true لأن مشغّل
-             الشاشة الرئيسية يرسل إليها، وlabel عربي في منتقي
-             الودجتات، وتحديث دوري ٣٠ دقيقة من ملفات xml بلا عدّ
-             ثوانٍ حيّ ولا شاشة قفل. النقر يفتح MainActivity مع
-             extra باسم hamish_section (prayer/mushaf/adhkar/
-             reciters/ayah/qibla/ramadan) فيوجهه الهيكل إلى بابه. -->
+        <!-- أيقونات لون التطبيق البديلة: واحدة مفعّلة في المشغّل
+             في كل وقت، والتبديل من قناة app_icon بـ
+             setComponentEnabledSetting وDONT_KILL_APP. -->
+        <activity-alias
+            android:name=".MainActivityMist"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mist"
+            android:label="هامش المصحف"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityMosque"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mosque"
+            android:label="هامش المصحف"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityInk"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ink"
+            android:label="هامش المصحف"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <!-- ودجتات الشاشة الرئيسية السبعة بكل الأحجام التي يسمح
+             بها المشغّل وبلا حد أقصى مثبت. لكل ودجت إعداد أسلوب
+             ولون عند إضافته أو إعادة إعداده، والذكر والتلاوة
+             يعملان من الودجت بلا فتح واجهة التطبيق. -->
         <receiver
             android:name=".widgets.PrayerWidgetProvider"
             android:exported="true"
@@ -123,6 +160,7 @@
             android:label="@string/widget_dhikr_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="app.hamishalmushaf.quran.widgets.DHIKR_INCREMENT"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -175,6 +213,15 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_ramadan_info"/>
         </receiver>
+        <activity
+            android:name=".widgets.HamishWidgetConfigureActivity"
+            android:exported="true"
+            android:label="مظهر الودجت"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".notifications.NotificationReceiver"
             android:exported="false"/>

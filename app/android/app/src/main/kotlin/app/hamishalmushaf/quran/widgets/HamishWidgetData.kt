@@ -30,9 +30,20 @@ import android.content.SharedPreferences
  * - ذكر/سبحة: `dhikr_text`، `dhikr_count_label`،
  *   `dhikr_goal_label`، `dhikr_count` (Int)، `dhikr_goal` (Int)،
  *   `dhikr_period_label` (صباحاً/مساءً)، `dhikr_period_text`.
- * - تلاوة سريعة: `recitation_surah_label`،
- *   `recitation_reciter_label`، `recitation_favorites_label`،
- *   `recitation_last_label`، `recitation_status_label`.
+ * - تلاوة سريعة والمشغل الواحد: `recitation_surah_label`،
+ *   `recitation_ayah_label`، `recitation_reciter_label`،
+ *   `recitation_reciter_id`، `recitation_reciter_photo_asset`،
+ *   `recitation_status_label`، `recitation_playback_status`،
+ *   `recitation_progress_label`، `recitation_position_ms` (Int)،
+ *   `recitation_duration_ms` (Int)، `recitation_buffered_ms`
+ *   (Int)، `recitation_has_next/previous` (Boolean)،
+ *   `recitation_queue_index/length` (Int)،
+ *   `recitation_favorites_label`، `recitation_last_label`.
+ *   يكتبها المشغل الخلفي نفسه، وتحكمه من الودجت مباشرة.
+ * - المظهر: `widget_style` و`widget_accent` اختيار عام،
+ *   و`widget_style_<id>` و`widget_accent_<id>` لكل ودجت وحده
+ *   من شاشة إعداده: liquid/paper/night/mosque/sand/transparent
+ *   ولون mosque/gold/clay/night/rose/teal.
  * - آية اليوم: `ayah_text`، `ayah_ref_label`،
  *   `ayah_explanation_label`.
  * - قبلة/تاريخ: `qibla_degrees_label`، `qibla_city`،
@@ -47,9 +58,11 @@ import android.content.SharedPreferences
  *   التقويم الحسابي وهذه اللحظات، بلا عدّ ثوانٍ حيّ.
  *
  * التحديث صادق بحدود أندرويد: `updatePeriodMillis` ثلاثون دقيقة
- * (الحد الأدنى للنظام)، ويستطيع التطبيق طلب تحديث فوري بإرسال
- * بث `APPWIDGET_UPDATE` لمعرفات الودجتات بعد كتابة البيانات.
- * لا وعد بعدّ ثوانٍ حيّ ولا بودجت على شاشة القفل.
+ * (الحد الأدنى للنظام)، والمشغل والذكر يحدثان ودجتيهما فور
+ * الفعل، والمواقيت ورمضان يعيدان حساب المتبقي عند كل تحديث
+ * من لحظات محفوظة. كل الأحجام التي يسمح بها المشغّل مقبولة
+ * بلا حد أقصى مثبت، ولا وعد بودجت على شاشة القفل؛ مشغل
+ * شاشة القفل من جلسة الوسائط والإشعار.
  */
 object HamishWidgetData {
     const val PREFS_NAME = "hamish_widgets"

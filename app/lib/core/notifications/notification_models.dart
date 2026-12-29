@@ -109,6 +109,10 @@ final class NotificationSettings {
     this.morningAdhkarTime = const DayTime(6, 0),
     this.eveningAdhkarTime = const DayTime(17, 0),
     this.wirdTime = const DayTime(20, 0),
+    this.dailyDhikrEnabled = false,
+    this.dailyDhikrTime = const DayTime(10, 0),
+    this.dailyAyahEnabled = false,
+    this.dailyAyahTime = const DayTime(7, 0),
   })  : assert(
           prayerReminderMinutesBefore >= 0 && prayerReminderMinutesBefore <= 60,
           'التذكير قبل الصلاة 0..60 دقيقة',
@@ -147,6 +151,10 @@ final class NotificationSettings {
       morningAdhkarTime: time('morningAdhkarTime', defaults.morningAdhkarTime),
       eveningAdhkarTime: time('eveningAdhkarTime', defaults.eveningAdhkarTime),
       wirdTime: time('wirdTime', defaults.wirdTime),
+      dailyDhikrEnabled: json['dailyDhikrEnabled'] == true,
+      dailyDhikrTime: time('dailyDhikrTime', defaults.dailyDhikrTime),
+      dailyAyahEnabled: json['dailyAyahEnabled'] == true,
+      dailyAyahTime: time('dailyAyahTime', defaults.dailyAyahTime),
     );
   }
 
@@ -182,15 +190,36 @@ final class NotificationSettings {
   /// وقت الورد اليومي على ساعة الجهاز.
   final DayTime wirdTime;
 
+  /// إشعار ذكر إضافي مستقل في وسط النهار، على قناة الأذكار
+  /// نفسها؛ مغلق افتراضياً ككل الفئات حتى يفعّله المستخدم.
+  final bool dailyDhikrEnabled;
+
+  /// وقت الذكر الإضافي على ساعة الجهاز.
+  final DayTime dailyDhikrTime;
+
+  /// إشعار آية إضافي مستقل في الصباح، على قناة الورد نفسها؛
+  /// مغلق افتراضياً حتى يفعّله المستخدم.
+  final bool dailyAyahEnabled;
+
+  /// وقت الآية الإضافية على ساعة الجهاز.
+  final DayTime dailyAyahTime;
+
   /// هل أي فئة مفعلة؟
   bool get anyEnabled =>
-      prayerEnabled || adhkarEnabled || wirdEnabled || ramadanEnabled;
+      prayerEnabled ||
+      adhkarEnabled ||
+      wirdEnabled ||
+      ramadanEnabled ||
+      dailyDhikrEnabled ||
+      dailyAyahEnabled;
 
-  /// هل الفئة مفعلة في هذه الإعدادات؟
+  /// هل على قناة الفئة أي تنبيه مفعل؟ ذكر اليوم على قناة
+  /// الأذكار وآية اليوم على قناة الورد، فتفعيل أي منهما وحده
+  /// يبقي قناته حية ولا تلغى جدولة تنبيهه اليومي.
   bool isEnabled(NotificationCategory category) => switch (category) {
         NotificationCategory.prayer => prayerEnabled,
-        NotificationCategory.adhkar => adhkarEnabled,
-        NotificationCategory.wird => wirdEnabled,
+        NotificationCategory.adhkar => adhkarEnabled || dailyDhikrEnabled,
+        NotificationCategory.wird => wirdEnabled || dailyAyahEnabled,
         NotificationCategory.ramadan => ramadanEnabled,
       };
 
@@ -205,6 +234,10 @@ final class NotificationSettings {
     DayTime? morningAdhkarTime,
     DayTime? eveningAdhkarTime,
     DayTime? wirdTime,
+    bool? dailyDhikrEnabled,
+    DayTime? dailyDhikrTime,
+    bool? dailyAyahEnabled,
+    DayTime? dailyAyahTime,
   }) {
     return NotificationSettings(
       prayerEnabled: prayerEnabled ?? this.prayerEnabled,
@@ -218,6 +251,10 @@ final class NotificationSettings {
       morningAdhkarTime: morningAdhkarTime ?? this.morningAdhkarTime,
       eveningAdhkarTime: eveningAdhkarTime ?? this.eveningAdhkarTime,
       wirdTime: wirdTime ?? this.wirdTime,
+      dailyDhikrEnabled: dailyDhikrEnabled ?? this.dailyDhikrEnabled,
+      dailyDhikrTime: dailyDhikrTime ?? this.dailyDhikrTime,
+      dailyAyahEnabled: dailyAyahEnabled ?? this.dailyAyahEnabled,
+      dailyAyahTime: dailyAyahTime ?? this.dailyAyahTime,
     );
   }
 
@@ -232,6 +269,10 @@ final class NotificationSettings {
         'morningAdhkarTime': morningAdhkarTime.toJson(),
         'eveningAdhkarTime': eveningAdhkarTime.toJson(),
         'wirdTime': wirdTime.toJson(),
+        'dailyDhikrEnabled': dailyDhikrEnabled,
+        'dailyDhikrTime': dailyDhikrTime.toJson(),
+        'dailyAyahEnabled': dailyAyahEnabled,
+        'dailyAyahTime': dailyAyahTime.toJson(),
       };
 
   @override
@@ -246,7 +287,11 @@ final class NotificationSettings {
       other.imsakMinutesBefore == imsakMinutesBefore &&
       other.morningAdhkarTime == morningAdhkarTime &&
       other.eveningAdhkarTime == eveningAdhkarTime &&
-      other.wirdTime == wirdTime;
+      other.wirdTime == wirdTime &&
+      other.dailyDhikrEnabled == dailyDhikrEnabled &&
+      other.dailyDhikrTime == dailyDhikrTime &&
+      other.dailyAyahEnabled == dailyAyahEnabled &&
+      other.dailyAyahTime == dailyAyahTime;
 
   @override
   int get hashCode => Object.hash(
@@ -260,6 +305,10 @@ final class NotificationSettings {
         morningAdhkarTime,
         eveningAdhkarTime,
         wirdTime,
+        dailyDhikrEnabled,
+        dailyDhikrTime,
+        dailyAyahEnabled,
+        dailyAyahTime,
       );
 }
 
@@ -308,14 +357,32 @@ final class ScheduledNotificationItem {
   /// دقائق زر «ذكر لاحقاً»؛ صفر يعني بلا زر تأجيل.
   final int snoozeMinutes;
 
-  /// صورة العقد كما تعبر MethodChannel.
+  /// اسم التطبيق كما يظهر في رأس إشعار الهاتف وسطر بياناته.
+  static const String appNameAr = 'هامش المصحف';
+
+  /// علامة اتجاه من اليمين لليسار (RLM) تسبق كل نص يعبر إلى
+  /// Android، فتبقى بداية السطر عربية الاتجاه ولو خالط النص
+  /// أرقام أو لاتيني، مهما كانت لغة واجهة الهاتف.
+  static String rtlFirst(String text) =>
+      text.isEmpty || text.startsWith('\u200F') ? text : '\u200F$text';
+
+  /// صورة العقد كما تعبر MethodChannel: RTL أولاً في العنوان
+  /// والنص وسطر البيانات، واسم التطبيق أول سطر البيانات دائماً
+  /// (فوق ما يعرضه النظام من اسم التطبيق وأيقونته الكاملة)،
+  /// وعلم `rtl` صريح لمنصة العرض.
   Map<String, Object?> toChannelMap() => <String, Object?>{
         'id': id,
         'channel': category.channelId,
-        'title': title,
-        'body': body,
+        'appName': appNameAr,
+        'rtl': true,
+        'title': rtlFirst(title),
+        'body': rtlFirst(body),
         'triggerAtMillis': triggerAt.millisecondsSinceEpoch,
-        'subText': subText,
+        'subText': rtlFirst(
+          subText.isEmpty || subText.startsWith(appNameAr)
+              ? (subText.isEmpty ? appNameAr : subText)
+              : '$appNameAr · $subText',
+        ),
         'section': section,
         'listenSection': listenSection,
         'snoozeMinutes': snoozeMinutes,

@@ -399,10 +399,24 @@ void main() {
     expect(find.text('تطبيق التواصل'), findsOneWidget);
     expect(find.text('المكالمات لا تحظر أبداً'), findsOneWidget);
 
+    // رقائق المدد كلها من FocusDurations ونص الالتزام قبل البدء.
+    for (final String label in <String>[
+      '٥ دقائق',
+      '١٥ دقيقة',
+      'ساعة',
+      'ساعتان',
+      '٨ ساعات',
+    ]) {
+      expect(find.text(label), findsOneWidget,
+          reason: 'رقيقة مدة الحجب «$label» غائبة');
+    }
+    expect(find.textContaining('التزامك: بمجرد أن تبدأ'), findsOneWidget);
+    expect(find.textContaining('لا يوجد زر إنهاء مبكر'), findsOneWidget);
+
     await tester.tap(find.text('تطبيق التواصل'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('ابدأ التركيز 30 دقيقة'));
-    await tester.tap(find.text('ابدأ التركيز 30 دقيقة'));
+    await tester.ensureVisible(find.text('ابدأ التركيز ٣٠ دقيقة'));
+    await tester.tap(find.text('ابدأ التركيز ٣٠ دقيقة'));
     await tester.pumpAndSettle();
     // خطوة إذن واحدة بشرحها، ولا جلسة بعد.
     expect(find.textContaining('إذن معرفة التطبيق المفتوح'), findsOneWidget);
@@ -415,11 +429,12 @@ void main() {
     await tester.tap(find.text('أكملت، تحقق وابدأ'));
     await tester.pumpAndSettle();
     expect(platform.session.active, isTrue);
-    expect(find.text('إنهاء التركيز الآن'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('إنهاء التركيز الآن'));
-    await tester.tap(find.text('إنهاء التركيز الآن'));
-    await tester.pumpAndSettle();
-    expect(platform.session.active, isFalse);
+    // لا زر إنهاء مبكر: الحجب يستمر حتى ينتهي وقته وحده.
+    expect(find.text('إنهاء التركيز الآن'), findsNothing);
+    expect(
+      find.textContaining('الحجب مستمر حتى ينتهي وقته وحده'),
+      findsOneWidget,
+    );
+    expect(platform.session.active, isTrue);
   });
 }

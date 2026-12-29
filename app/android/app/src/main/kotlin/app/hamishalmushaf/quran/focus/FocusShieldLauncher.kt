@@ -36,7 +36,7 @@ internal object FocusShieldLauncher {
     fun maybeShow(context: Context, packageName: String): Boolean {
         val now = System.currentTimeMillis()
         val session = FocusStore.load(context) ?: return false
-        if (!session.isActiveAt(now)) {
+        if (!session.isActive(context)) {
             FocusSessionManager.onTimeExpired(context)
             return false
         }

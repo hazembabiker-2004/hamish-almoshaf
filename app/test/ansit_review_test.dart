@@ -63,25 +63,17 @@ void main() {
   });
 
   testWidgets('لقطة الودجتات — إعدادات هاتف', (tester) async {
+    // قسم الودجتات نفسه مباشرة: تمرير الإعدادات الطويلة كان
+    // يلتقط الأذونات والإشعارات لا الودجتات، فاللقطة الآن
+    // لمظهر Liquid وألوانه وأول ودجت بكل أحجامه فعلاً.
     await pumpScreen(
       tester,
-      SettingsScreen(onBack: () {}),
+      const SingleChildScrollView(child: WidgetsSection()),
       disableAnimations: true,
     );
-    // قسم الودجتات مطوي لتفتح الإعدادات أسرع؛ يفتح أولاً.
-    await tester.scrollUntilVisible(
-      find.text('الودجتات على شاشتك'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('الودجتات على شاشتك'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.scrollUntilVisible(
-      find.text('الـWidgets على شاشتك الرئيسية'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
+    expect(find.text('Liquid زجاجي'), findsOneWidget);
     await _golden(tester, 'widgets_phone');
   });
 
@@ -150,10 +142,10 @@ void main() {
           basmalaText: FakeQuranRepository.basmala,
           selectedAyahId: 1,
           bookmarkedAyahIds: const <int>{},
-          showWordByWord: false,
           onSelectAyah: (_) {},
           onTafsir: () {},
-          onToggleWordByWord: () {},
+          onWordByWord: () {},
+          onListen: () {},
           onToggleBookmark: () {},
           onShare: () {},
         ),

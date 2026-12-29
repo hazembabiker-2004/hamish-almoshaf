@@ -13,8 +13,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// بعدّ تنازلي حيّ من ساعة الجهاز، مواقيت اليوم لمدينة مختارة
 /// (الخرطوم افتراضياً) بطريقة حساب وعامل عصر يختارهما المستخدم
 /// ويحفظان على هاتفه، بطاقات الصلوات والشروق بأجراس تنبيه تعمل،
-/// وقبلة ببوصلة مرسومة ثابتة الشمال ودرجة محسوبة من المدينة
-/// المختارة وإرشاد مكتوب صادق بأنها لا تدور مع الهاتف بعد. التصميم المعتمد كما هو، وكل الحساب على الهاتف.
+/// وقبلة ببوصلة مرسومة ثابتة الشمال ودرجة ومسافة محسوبتين من
+/// المدينة المختارة وإرشاد مكتوب صادق بأنها لا تدور مع الهاتف
+/// بعد. على بنية أنصت وداوِم: الصلاة القادمة وعدّها أول ما يرى،
+/// وشريط مواقيت اليوم وتقدم الوقت نحوها في البطل نفسه، وكل
+/// الحساب على الهاتف.
 class PrayerScreen extends StatefulWidget {
   const PrayerScreen({super.key, this.citiesRepository, this.onOpenCalendar});
 
@@ -373,6 +376,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
           _PrayerRow(
             entry: entry,
             isNext: entry.name == next.name && entry.at.day == _now.day,
+            passed: entry.at.isBefore(_now),
             alertOn: _alertsOn.contains(entry.name),
             onToggleAlert: entry.isPrayer
                 ? () {
@@ -416,6 +420,18 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'المسافة إلى الكعبة نحو '
+                '${qiblaDistanceKmFor(city).round()} كيلومتراً من ${city.nameAr}.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.goldDark,
                 ),
               ),
               const SizedBox(height: 6),
@@ -524,6 +540,13 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             color: AppColors.goldDark,
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        _DayStrip(
+                          entries: today,
+                          nextName: next.name,
+                          nextDay: next.at.day,
+                          now: _now,
+                        ),
                       ],
                     ),
                   ),
@@ -576,6 +599,109 @@ class _PrayerScreenState extends State<PrayerScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// شريط مواقيت اليوم في بطل الصلاة القادمة على بنية داوِم:
+/// كل وقت باسمه وساعته، والقادمة مميزة، وما مضى باهت بعلامة،
+/// وشريط تقدم الوقت من الصلاة السابقة إلى القادمة.
+class _DayStrip extends StatelessWidget {
+  const _DayStrip({
+    required this.entries,
+    required this.nextName,
+    required this.nextDay,
+    required this.now,
+  });
+
+  final List<PrayerEntry> entries;
+  final String nextName;
+  final int nextDay;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    PrayerEntry? previous;
+    PrayerEntry? next;
+    for (final PrayerEntry entry in entries.where((e) => e.isPrayer)) {
+      if (entry.at.isBefore(now)) {
+        previous = entry;
+      }
+      if (entry.name == nextName && entry.at.day == now.day) {
+        next = entry;
+      }
+    }
+    double? progress;
+    if (previous != null && next != null) {
+      final int span = next.at.difference(previous.at).inSeconds;
+      if (span > 0) {
+        progress =
+            (now.difference(previous.at).inSeconds / span).clamp(0.0, 1.0);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final PrayerEntry entry in entries)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: entry.name == nextName && nextDay == now.day
+                      ? AppColors.mosque
+                      : AppColors.mist.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.gold),
+                ),
+                child: Text(
+                  '${entry.at.isBefore(now) ? '✓ ' : ''}'
+                  '${entry.name} ${entry.clockLabel}',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: entry.name == nextName && nextDay == now.day
+                        ? AppColors.paper
+                        : AppColors.mosqueDark.withValues(
+                            alpha: entry.at.isBefore(now) ? 0.65 : 1),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (progress != null && previous != null && next != null) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            label: 'مضى ${(progress * 100).round()} بالمئة من الوقت '
+                'بين ${previous.name} و${next.name}',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                backgroundColor: AppColors.mist,
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.mosque),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'من ${previous.name} إلى ${next.name}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -852,12 +978,14 @@ class _PrayerRow extends StatelessWidget {
   const _PrayerRow({
     required this.entry,
     required this.isNext,
+    required this.passed,
     required this.alertOn,
     required this.onToggleAlert,
   });
 
   final PrayerEntry entry;
   final bool isNext;
+  final bool passed;
   final bool alertOn;
   final VoidCallback? onToggleAlert;
 
@@ -893,9 +1021,13 @@ class _PrayerRow extends StatelessWidget {
                 Text(
                   isNext
                       ? 'الصلاة القادمة'
-                      : entry.isPrayer
-                          ? 'محسوبة لمدينتك'
-                          : 'علامة وقت الشروق',
+                      : passed
+                          ? entry.isPrayer
+                              ? 'دخل وقتها اليوم'
+                              : 'شروق اليوم مضى'
+                          : entry.isPrayer
+                              ? 'محسوبة لمدينتك'
+                              : 'علامة وقت الشروق',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,

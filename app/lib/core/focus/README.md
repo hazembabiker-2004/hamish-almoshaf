@@ -38,14 +38,17 @@ MethodChannel(messenger, FocusChannelHandler.CHANNEL)
 | `getPermissionStatus` | — | `Map<String,bool>` بمفاتيح الأذونات الستة |
 | `openPermissionSettings` | `{permission: String}` | `bool` انطلق الطلب/فتحت الصفحة |
 | `listLaunchableApps` | — | `List<Map>` تطبيقات قابلة للفتح |
-| `startSession` | `{minutes:int, blockedPackages:List<String>, enableDoNotDisturb:bool}` | خريطة حالة الجلسة |
-| `stopSession` | — | خريطة حالة الجلسة بعد الإنهاء |
+| `startSession` | `{minutes:int, blockedPackages:List<String>, enableDoNotDisturb:bool, commitUntilEnd:true}` | خريطة حالة الجلسة |
+| `stopSession` | — | توافق قديم فقط: يرفض أثناء السريان بـ`SESSION_LOCKED_UNTIL_END` ولا يغير شيئاً |
 | `getSessionStatus` | — | خريطة حالة الجلسة (ويستأنفها إن قتلت خدمتها) |
 
 خريطة حالة الجلسة: `active:bool`، `startedAtMillis:int`،
 `endsAtMillis:int`، `remainingMillis:int`،
+`durationMinutes:int`، `presetMinutes:List<int>`،
+`canStopEarly:false`، `lockedUntilEnd:bool`،
 `blockedPackages:List<String>`، `doNotDisturbApplied:bool`،
-`sdkInt:int`.
+`sdkInt:int`. المدد الجاهزة ٥ و١٥ و٣٠ و٤٥ و٦٠ و٩٠ و١٢٠
+و١٨٠ و٢٤٠ و٣٦٠ و٤٨٠ دقيقة، وأي مدة بين ٥ و٤٨٠ تقبل.
 
 عنصر قائمة التطبيقات: `packageName`، `label`، `category`
 (`social/game/video/audio/image/news/maps/productivity/undefined`
@@ -58,6 +61,8 @@ MethodChannel(messenger, FocusChannelHandler.CHANNEL)
 `NO_BLOCKED_APPS` (لا تطبيق يجوز حظره بعد التصفية)،
 `INVALID_DURATION` (المدة خارج 5–480 دقيقة)،
 `INVALID_PERMISSION`، `INVALID_ARGUMENT`،
+`SESSION_LOCKED_UNTIL_END` (طلب إيقاف مبكر مرفوض)،
+`SESSION_ALREADY_ACTIVE` (استبدال أو تقصير مرفوض)،
 `PLATFORM_UNAVAILABLE` (المعالج غير مسجل في هذا البناء).
 
 ## الأذونات: عند أول ضغط فقط، واحداً واحداً
@@ -108,8 +113,10 @@ MethodChannel(messenger, FocusChannelHandler.CHANNEL)
   الصفحة فوق الحزمة نفسها ثانية واحدة.
 - تبقى بعد إغلاق واجهة التطبيق، و`START_STICKY` يعيدها إن قتلت
   العملية، ومستقبل الإقلاع يستأنف جلسة سارية بعد إعادة
-  التشغيل أو تحديث التطبيق أو تغيير الساعة. الجلسة محفوظة
-  محلياً بوقت انتهاء بزمن الحائط، بلا أي بيان يغادر الجهاز.
+  التشغيل أو تحديث التطبيق أو تغيير الساعة. لا إيقاف مبكر ولا
+  تقصير ولا استبدال من الواجهة أو القناة أو المتحكم حتى تنقضي
+  المدة. النهاية محفوظة بزمن الحائط وبزمن أحادي مع عدد
+  الإقلاع، فتغيير الساعة في الإقلاع نفسه لا يقصّرها.
 - عند انتهاء الوقت يرفع الحظر فوراً: منبه دقيق إن منح إذنه
   (وإلا تقريبي قد يتأخر في السكون)، ودورة المراقبة احتياط،
   وإشعار محلي «انتهى وقت التركيز»، وشاشة الحظر تنسحب ببث
@@ -137,10 +144,10 @@ islamic/masjid — قرينة لا يقين، ومواقيت تطبيقنا نف
 
 ## حدود صادقة
 
-- لا وعد بقفل مطلق أبداً، في النصوص والشاشة: يستطيع المستخدم
-  دائماً إيقاف التطبيق قسراً أو إلغاء تثبيته أو سحب الأذونات
-  أو إنهاء الجلسة من داخل التطبيق (`stopSession`). شاشة الحظر
-  بلا زر إنهاء احتكاكاً مقصوداً، لا قفلاً.
+- لا وعد بقفل مطلق يتجاوز إعدادات نظام الهاتف نفسها. داخل
+  التطبيق لا توجد طريقة إيقاف مبكر أو تقصير أو استبدال حتى
+  ينتهي الوقت، وشاشة الحظر وإشعار الخدمة بلا فعل إنهاء.
+  المكالمات والطوارئ والمنبهات ومواقيت الصلاة تعمل دائماً.
 - أحداث الاستعمال قد تتأخر عن الظهور الفعلي، فقد يلمح
   التطبيق المحظور لحظة قصيرة قبل صفحة الحجب؛ بلا خدمة
   إمكانية وصول لا سبيل إلى لحظة الظهور نفسها، والدورة

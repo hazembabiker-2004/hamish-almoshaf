@@ -14,8 +14,9 @@ import 'package:hamish_almushaf/features/ramadan/ramadan_models.dart';
 /// بالرقعة والإعدادات فوق، هيدر Slide للشيوخ، آية اليوم، شرائح تصنيفات
 /// وسكة قراء، الصلاة القادمة، الورد والحضور، وآخر موضع.
 ///
-/// كل البيانات نموذج موسوم. تتجاوب من 280 إلى 1440 بلا تمرير أفقي
-/// للصفحة وبلا قص، وأهداف اللمس لا تقل عن 56، والتاريخ حقيقي من ساعة الجهاز.
+/// كل البطاقات ببيانات حقيقية محفوظة على الهاتف أو محسوبة منه،
+/// بلا بيانات تجريبية وبلا وسم نموذج. تتجاوب من 280 إلى 1440 بلا
+/// تمرير أفقي للصفحة وبلا قص، وأهداف اللمس لا تقل عن 56.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -47,7 +48,7 @@ class _TodayScreenState extends State<TodayScreen> {
   String _category = 'all';
 
   /// وضع رمضان ظاهر الآن: تلقائياً في الشهر بالتقويم الهجري
-  /// الحسابي من أول إطار، أو بتجربة يدوية تعلمها البطاقة بعد
+  /// الحسابي من أول إطار، أو بتفعيل يدوي تعلمه البطاقة بعد
   /// قراءة حالتها المحفوظة. عند ظهوره تتقدم بطاقته بعد آية
   /// اليوم، وخارج الشهر تهدأ أسفل بطاقة الورد.
   bool _ramadanActive = RamadanStatus.of(DateTime.now()).isRamadan;
@@ -102,7 +103,10 @@ class _TodayScreenState extends State<TodayScreen> {
               padding: EdgeInsets.only(top: 2, bottom: 6),
               child: ReciterPortraitNote(),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 18),
+            _sectionHeading(
+                'أكمل يومك', 'صلاتك وموضعك ووردك من بياناتك المحفوظة'),
+            const SizedBox(height: 12),
             if (wide)
               const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,6 +135,34 @@ class _TodayScreenState extends State<TodayScreen> {
           ],
         );
       },
+    );
+  }
+
+  Widget _sectionHeading(String title, String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: TextStyle(
+            fontFamily: 'Amiri',
+            fontSize: 25,
+            height: 1.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.mosqueDark,
+          ),
+        ),
+        Text(
+          subtitle,
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            height: 1.6,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink.withValues(alpha: 0.78),
+          ),
+        ),
+      ],
     );
   }
 
@@ -457,7 +489,7 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget _reciterRail(double width) {
     final List<TodayReciter> reciters = _railReciters;
     final double itemWidth = (width * 0.34).clamp(112.0, 142.0);
-    final double photoHeight = itemWidth * 158 / 138;
+    final double photoHeight = itemWidth;
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
     // ارتفاع النصين تحت الصورة يكبر مع تكبير خط النظام حتى لا يُقصّا.
     final double textHeight = (17.5 * 1.35 * 2 + 14 * 1.6) * textScale;
@@ -482,15 +514,24 @@ class _TodayScreenState extends State<TodayScreen> {
                   width: itemWidth,
                   child: Column(
                     children: <Widget>[
+                      // دائرة متقدمة على بنية أنصت: حلقة ذهبية خارجية
+                      // وحلقة داخلية وهالة هادئة، والصورة المرخصة
+                      // أو البورتريه المرسوم داخلها بلا ادعاء.
                       Container(
-                        width: itemWidth,
+                        width: photoHeight,
                         height: photoHeight,
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.gold, width: 2.5),
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(72),
-                            bottom: Radius.circular(20),
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              AppColors.paperWarm,
+                              AppColors.mist,
+                            ],
                           ),
+                          border: Border.all(color: AppColors.gold, width: 2.5),
                           boxShadow: <BoxShadow>[
                             BoxShadow(
                               color: AppColors.ink.withValues(alpha: 0.16),
@@ -499,11 +540,15 @@ class _TodayScreenState extends State<TodayScreen> {
                             ),
                           ],
                         ),
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(70),
-                            bottom: Radius.circular(18),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.goldDark.withValues(alpha: 0.65),
+                              width: 1.4,
+                            ),
                           ),
+                          clipBehavior: Clip.antiAlias,
                           child: ReciterPortrait(
                             seed: reciter.seed,
                             semanticLabel:

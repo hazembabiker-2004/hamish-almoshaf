@@ -141,6 +141,43 @@ abstract final class NotificationPlanner {
         ));
       }
 
+      if (settings.dailyDhikrEnabled) {
+        items.add(_adhkarItem(
+          id: _adhkarIdBase + dayOffset * 10 + 2,
+          title: 'ذكر اليوم',
+          fallback: 'ذكر من حصن المسلم يرافق نهارك',
+          dhikr: dhikrForSlot?.call(day, 'dailyDhikr'),
+          triggerAt: settings.dailyDhikrTime.onDay(day),
+        ));
+      }
+
+      if (settings.dailyAyahEnabled) {
+        // آية مختلفة عن آية الورد المسائية: منتقي اليوم التالي
+        // بذرة اختيار فقط، لا ادعاء تاريخ.
+        final ({String text, String surahNameAr, int ayahNo})? ayah =
+            ayahForDay?.call(day.add(const Duration(days: 1)));
+        final DateTime triggerAt = settings.dailyAyahTime.onDay(day);
+        items.add(ScheduledNotificationItem(
+          id: _wirdIdBase + dayOffset * 10 + 1,
+          category: NotificationCategory.wird,
+          title: 'آية اليوم',
+          body: ayah == null
+              ? 'آية من كتاب الله ترافق صباحك'
+              : '${ayah.text} ﴿سورة ${ayah.surahNameAr}، '
+                  'الآية ${arabicIndicDigits(ayah.ayahNo)}﴾',
+          triggerAt: triggerAt,
+          subText: _joinData(<String>[
+            if (ayah != null)
+              'سورة ${ayah.surahNameAr} · الآية ${arabicIndicDigits(ayah.ayahNo)}',
+            'آية اليوم',
+            _clockAr(triggerAt),
+          ]),
+          section: 'mushaf',
+          listenSection: 'reciters',
+          snoozeMinutes: 15,
+        ));
+      }
+
       if (settings.wirdEnabled) {
         final ({String text, String surahNameAr, int ayahNo})? ayah =
             ayahForDay?.call(day);

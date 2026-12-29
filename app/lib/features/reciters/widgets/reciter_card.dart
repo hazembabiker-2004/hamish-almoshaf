@@ -4,9 +4,12 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
-/// بطاقة قارئ مضغوطة: صورة دائرية صغيرة لا تأخذ مساحة، الاسم
-/// مكتوباً بجانبها، وزر مكتوب واضح، ونجمة مفضل باسمها. الضغط
-/// يفتح لوحاً من الأسفل صورته كبيرة.
+/// بطاقة قارئ على بنية أنصت بهوية هامش المصحف: صورة دائرية
+/// متقدمة بحلقتين ذهبيتين وهالة هادئة ووسم حالة، والاسم تحتها
+/// مكتوباً كبيراً، والرواية والبلد أو المصدر تحت الاسم، وزر فتح
+/// مكتوب ونجمة مفضل باسمها. الصورة الحقيقية المرخصة إن وجدت،
+/// وإلا البورتريه المرسوم في الدائرة نفسها بلا ادعاء. الضغط على
+/// الدائرة أو الزر يفتح لوح القارئ من الأسفل بصورته كبيرة.
 class ReciterCard extends StatelessWidget {
   const ReciterCard({
     super.key,
@@ -23,181 +26,228 @@ class ReciterCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onToggleFavorite;
 
+  String get _statusLabel => reciter.collecting
+      ? 'قيد الجمع'
+      : reciter.completeMushaf
+          ? 'مصحف كامل'
+          : '${reciter.playableSurahs.length} سورة';
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
       decoration: BoxDecoration(
         color: AppColors.paper,
         border: Border.all(color: AppColors.gold, width: 1.2),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.ink.withValues(alpha: 0.07),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final Widget portrait = ExcludeSemantics(
+          Center(
+            child: Semantics(
+              button: true,
+              label: 'افتح صفحة الشيخ ${reciter.name}، ${reciter.riwaya}',
+              onTap: onOpen,
+              child: ExcludeSemantics(
                 child: InkWell(
                   onTap: onOpen,
                   customBorder: const CircleBorder(),
-                  child: Container(
-                    width: 76,
-                    height: 76,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.gold, width: 2),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: DrawnPortrait(
-                      seed: reciter.portraitSeed,
-                      photoAsset: reciter.photoAsset,
-                      height: 76,
-                    ),
-                  ),
-                ),
-              );
-              final Widget nameNote = Column(
-                crossAxisAlignment: constraints.maxWidth < 230
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    reciter.name,
-                    textAlign: constraints.maxWidth < 230
-                        ? TextAlign.center
-                        : TextAlign.start,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 19,
-                      height: 1.4,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    reciter.note,
-                    textAlign: constraints.maxWidth < 230
-                        ? TextAlign.center
-                        : TextAlign.start,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
-                      height: 1.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.goldDark,
-                    ),
-                  ),
-                ],
-              );
-              // في عمودين ضيقين الصورة فوق الاسم فلا يتكسر
-              // الاسم كلمة في كل سطر؛ وفي العريض بجانبه.
-              if (constraints.maxWidth < 230) {
-                return Column(
-                  children: [
-                    portrait,
-                    const SizedBox(height: 10),
-                    nameNote,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  portrait,
-                  const SizedBox(width: 12),
-                  Expanded(child: nameNote),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: FilledButton(
-                  onPressed: onOpen,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.mosque,
-                    foregroundColor: AppColors.paper,
-                    textStyle: const TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      HamishIconView(
-                        icon: HamishIcon.play,
-                        size: 28,
-                        color: AppColors.paper,
+                      Container(
+                        width: 80,
+                        height: 80,
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              AppColors.paperWarm,
+                              AppColors.mist,
+                            ],
+                          ),
+                          border: Border.all(color: AppColors.gold, width: 2.5),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: AppColors.goldDark.withValues(alpha: 0.22),
+                              blurRadius: 16,
+                              offset: const Offset(0, 7),
+                            ),
+                          ],
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.goldDark.withValues(alpha: 0.65),
+                              width: 1.4,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: DrawnPortrait(
+                            seed: reciter.portraitSeed,
+                            photoAsset: reciter.photoAsset,
+                            height: 70,
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          actionLabel,
-                          textAlign: TextAlign.center,
+                      PositionedDirectional(
+                        end: -6,
+                        bottom: 2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: reciter.collecting
+                                ? AppColors.paperWarm
+                                : AppColors.mosque,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppColors.gold),
+                          ),
+                          child: Text(
+                            _statusLabel,
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: reciter.collecting
+                                  ? AppColors.goldDark
+                                  : AppColors.paper,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              Semantics(
-                button: true,
-                selected: favorite,
-                label: favorite
-                    ? 'إزالة ${reciter.name} من المفضلين'
-                    : 'جعل ${reciter.name} مفضلاً',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            reciter.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 19.5,
+              height: 1.45,
+              fontWeight: FontWeight.w700,
+              color: AppColors.mosqueDark,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            reciter.note,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              height: 1.55,
+              fontWeight: FontWeight.w600,
+              color: AppColors.goldDark,
+            ),
+          ),
+          Text(
+            reciter.riwaya,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13.5,
+              height: 1.55,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink.withValues(alpha: 0.78),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // زران مكدسان بعرض البطاقة: جنباً إلى جنب في عمود
+          // ضيق كان يكسر «افتح صفحته» حروفاً عمودية.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: FilledButton(
+              onPressed: onOpen,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.mosque,
+                foregroundColor: AppColors.paper,
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              child: Text(
+                actionLabel,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                softWrap: true,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            button: true,
+            selected: favorite,
+            label: favorite
+                ? 'إزالة ${reciter.name} من المفضلين'
+                : 'جعل ${reciter.name} مفضلاً',
+            onTap: onToggleFavorite,
+            child: ExcludeSemantics(
+              child: InkWell(
                 onTap: onToggleFavorite,
-                child: ExcludeSemantics(
-                  child: InkWell(
-                    onTap: onToggleFavorite,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: favorite ? AppColors.mist : AppColors.paperWarm,
+                    border: Border.all(color: AppColors.goldDark),
                     borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 72,
-                        minHeight: 56,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      HamishIconView(
+                        icon: HamishIcon.star,
+                        size: 28,
+                        color: favorite ? AppColors.goldDark : AppColors.mosque,
                       ),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: favorite ? AppColors.mist : AppColors.paperWarm,
-                        border: Border.all(color: AppColors.goldDark),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          HamishIconView(
-                            icon: HamishIcon.star,
-                            size: 28,
-                            color: favorite
-                                ? AppColors.goldDark
-                                : AppColors.mosque,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          favorite ? 'مفضل' : 'فضّله',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.goldDark,
                           ),
-                          Text(
-                            favorite ? 'مفضل' : 'فضّله',
-                            style: TextStyle(
-                              fontFamily: 'IBMPlexSansArabic',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.goldDark,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),

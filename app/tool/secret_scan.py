@@ -84,8 +84,12 @@ PLACEHOLDER = re.compile(
 )
 
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+# البريد الوحيد المسموح غير الأمثلة: بريد المطور العام المعلن
+# قصداً في قسم «عن المطور» داخل التطبيق للتواصل، لا سر ولا
+# بيان خاص. أي بريد آخر يبقى موضعاً يمنع الدفع.
 EMAIL_ALLOW = re.compile(
-    r"(?i)@(?:example\.(?:com|org|net)|domain\.tld)$")
+    r"(?i)^hazembabiker2004@gmail\.com$"
+    r"|@(?:example\.(?:com|org|net)|domain\.tld)$")
 
 # هواتف: دولي بصيغة +، أو سوداني محلي 09/01 + 8 أرقام، أو روابط واتساب.
 PHONE_INTL = re.compile(

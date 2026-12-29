@@ -28,6 +28,12 @@ final class EngineStateEvent extends EngineEvent {
     required this.duration,
     this.trackId,
     this.track,
+    this.speed = 1,
+    this.hasNext = false,
+    this.hasPrevious = false,
+    this.queueIndex = -1,
+    this.queueLength = 0,
+    this.bufferedPosition = Duration.zero,
   });
 
   /// الحالة الجديدة كما يراها المشغل الأصلي.
@@ -45,6 +51,15 @@ final class EngineStateEvent extends EngineEvent {
   /// المقطع الحالي كاملاً عند الأصلي إن أرسله، لتبنّي انتقال
   /// الخلفية (التالي/السابق من الإشعار) في حالة واحدة.
   final AudioTrack? track;
+
+  /// بيانات المشغل الكاملة من الأصلي نفسه، حتى لا تختلف
+  /// الشاشات عن الإشعار وشاشة القفل والودجت.
+  final double speed;
+  final bool hasNext;
+  final bool hasPrevious;
+  final int queueIndex;
+  final int queueLength;
+  final Duration bufferedPosition;
 }
 
 /// انتهى المقطع الحالي طبيعياً حتى آخره، ولم ينتقل الأصلي

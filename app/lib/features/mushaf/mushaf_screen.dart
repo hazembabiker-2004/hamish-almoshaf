@@ -7,11 +7,17 @@ import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/data/user_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/mushaf/widgets/ayah_feature_sheet.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_page.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_search.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/mushaf/widgets/listen_sheet.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/surah_index.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
+import 'package:hamish_almushaf/features/mushaf/widgets/word_by_word_sheet.dart';
+import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
+import 'package:hamish_almushaf/features/reciters/live_follow.dart';
+import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/share_ayah/share_ayah.dart';
 
 /// شاشة المصحف مربوطة ببيانات Tanzil الحقيقية عبر عقد
@@ -29,12 +35,17 @@ class MushafScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.userRepository,
+    this.audioGateway,
     this.initialAyahId,
     this.initialAyahToken = 0,
   });
 
   final QuranRepository? repository;
   final UserRepository? userRepository;
+
+  /// بوابة المشغل الواحد؛ يمررها الهيكل نفسها التي في كل
+  /// الشاشات، وغيابها ينشئ المحوّل الحقيقي عند أول استماع.
+  final ReciterAudioGateway? audioGateway;
 
   /// آية يفتح عندها المصحف بطلب صريح من الهيكل: موضع الورد أو
   /// الختمة من شاشة الورد، أو آية اليوم من ودجتها. بلا تمرير
@@ -62,13 +73,36 @@ class _MushafScreenState extends State<MushafScreen>
   int _selectedAyahId = 1;
   Set<int> _bookmarkedAyahIds = <int>{};
   bool _showPageOnNarrow = true;
-  bool _showWordByWord = false;
+
+  /// متابعة التلاوة الحية في المصحف: شيخها وجيل جلستها،
+  /// فلا يتقدم تقدمٌ من جلسة أوقفت ولا يقطع صوت بدأ من باب
+  /// آخر. الموضع يستكمل بسلاسة بين تحديثات المشغل.
+  CoreReciterAudioGateway? _ownedGateway;
+  String? _followTeacherId;
+  int _followGeneration = 0;
+  String? _followRequestKey;
+  final SmoothPosition _smooth = SmoothPosition();
+  Timer? _followTicker;
   _PanelTab _panelTab = _PanelTab.surahs;
   String? _restoredNote;
   Timer? _saveDebounce;
 
   QuranRepository? get _repository => widget.repository;
   UserRepository? get _userRepository => widget.userRepository;
+  ReciterAudioGateway? get _gateway => widget.audioGateway ?? _ownedGateway;
+
+  ReciterAudioGateway _ensureGateway() {
+    final ReciterAudioGateway? existing = _gateway;
+    if (existing != null) {
+      return existing;
+    }
+    final CoreReciterAudioGateway created = CoreReciterAudioGateway();
+    _ownedGateway = created;
+    created.playbackState.addListener(_onPlaybackChanged);
+    return created;
+  }
+
+  bool get _isFollowing => _followTeacherId != null;
 
   Ayah? get _selectedAyah {
     for (final ayah in _ayahs) {
@@ -81,6 +115,7 @@ class _MushafScreenState extends State<MushafScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.audioGateway?.playbackState.addListener(_onPlaybackChanged);
     unawaited(_load());
   }
 
@@ -115,6 +150,9 @@ class _MushafScreenState extends State<MushafScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _gateway?.playbackState.removeListener(_onPlaybackChanged);
+    _followTicker?.cancel();
+    _ownedGateway?.dispose();
     _saveDebounce?.cancel();
     _saveLastPositionNow();
     super.dispose();
@@ -255,6 +293,238 @@ class _MushafScreenState extends State<MushafScreen>
     _scheduleSaveLastPosition();
   }
 
+  /// حالة المشغل الواحد تقود المتابعة: موضعها يستكمل
+  /// بسلاسة، وآيتها الجارية تصير المختارة، واكتمال الآية
+  /// وحده يقدم للتي بعدها فلا تقطع آية قبل تمامها ولا
+  /// يوقفها مؤقت. صوت بدأ من باب آخر ينهي جلسة المتابعة
+  /// دون مساس به.
+  void _onPlaybackChanged() {
+    if (!mounted) {
+      return;
+    }
+    final AudioPlaybackState state = _gateway!.playbackState.value;
+    _smooth.report(
+      position: state.position,
+      duration: state.duration,
+      speed: state.speed,
+      playing: state.isPlaying,
+    );
+    if (state.isPlaying && _isFollowing && _followTicker == null) {
+      _followTicker = Timer.periodic(
+        const Duration(milliseconds: 100),
+        (_) {
+          if (mounted) {
+            setState(() {});
+          }
+        },
+      );
+    } else if (!state.isPlaying) {
+      _followTicker?.cancel();
+      _followTicker = null;
+    }
+    if (!_isFollowing) {
+      return;
+    }
+    final AudioTrackRequest? request = state.request;
+    if (state.status == AudioPlaybackStatus.idle || request == null) {
+      setState(() {
+        _followTeacherId = null;
+        _followRequestKey = null;
+      });
+      return;
+    }
+    if (request.reciterId != _followTeacherId || request.ayahNumber == null) {
+      // تلاوة أخرى من باب آخر: المتابعة تنتهي والصوت يبقى.
+      setState(() {
+        _followTeacherId = null;
+        _followRequestKey = null;
+      });
+      return;
+    }
+    if (state.completed && request.key == _followRequestKey) {
+      final int generation = _followGeneration;
+      _followRequestKey = null;
+      unawaited(_advanceFollow(request, generation));
+      return;
+    }
+    _followRequestKey = request.key;
+    // مزامنة المختارة مع الجارية إن كانت في السورة المفتوحة.
+    if (_surah?.id == request.surahNumber) {
+      for (final Ayah ayah in _ayahs) {
+        if (ayah.ayahNo == request.ayahNumber && ayah.id != _selectedAyahId) {
+          setState(() => _selectedAyahId = ayah.id);
+          _scheduleSaveLastPosition();
+          break;
+        }
+      }
+    }
+    setState(() {});
+  }
+
+  /// تقديم المتابعة بعد اكتمال آية كاملة: التي بعدها في
+  /// السورة، أو أول التي بعدها، وآخر المصحف يقف بسلام.
+  Future<void> _advanceFollow(
+    AudioTrackRequest finished,
+    int generation,
+  ) async {
+    final Reciter? teacher = reciterById(finished.reciterId);
+    if (teacher == null || generation != _followGeneration) {
+      return;
+    }
+    int surahNumber = finished.surahNumber;
+    int ayahNumber = (finished.ayahNumber ?? 0) + 1;
+    Surah? current;
+    for (final Surah item in _surahs) {
+      if (item.id == surahNumber) {
+        current = item;
+        break;
+      }
+    }
+    if (current != null && ayahNumber > current.ayahCount) {
+      surahNumber++;
+      ayahNumber = 1;
+    }
+    if (surahNumber > 114) {
+      if (mounted) {
+        setState(() {
+          _followTeacherId = null;
+          _followRequestKey = null;
+        });
+        _showMessage('أتممت المصحف مع ${teacher.name}، تقبل الله.');
+      }
+      return;
+    }
+    if (_surah?.id != surahNumber) {
+      Surah? next;
+      for (final Surah item in _surahs) {
+        if (item.id == surahNumber) {
+          next = item;
+          break;
+        }
+      }
+      if (next != null) {
+        await _openSurah(next);
+      }
+    }
+    if (!mounted || generation != _followGeneration || !_isFollowing) {
+      return;
+    }
+    final AudioTrackRequest next = AudioTrackRequest.forTeacherAyah(
+      teacher,
+      surahNumber,
+      ayahNumber,
+    );
+    _followRequestKey = next.key;
+    await _ensureGateway().play(next);
+  }
+
+  /// بدء الاستماع والمتابعة مع شيخ من الآية المختارة.
+  void _startFollow(Reciter teacher) {
+    final Surah? surah = _surah;
+    final Ayah? selected = _selectedAyah;
+    if (surah == null || selected == null) {
+      return;
+    }
+    final AudioTrackRequest request = AudioTrackRequest.forTeacherAyah(
+      teacher,
+      surah.id,
+      selected.ayahNo,
+    );
+    setState(() {
+      _followTeacherId = teacher.id;
+      _followRequestKey = request.key;
+      _followGeneration++;
+    });
+    unawaited(_ensureGateway().play(request));
+  }
+
+  void _stopFollow() {
+    setState(() {
+      _followTeacherId = null;
+      _followRequestKey = null;
+      _followGeneration++;
+    });
+    _followTicker?.cancel();
+    _followTicker = null;
+    unawaited(_ensureGateway().stop());
+  }
+
+  /// زر «استمع وتابع» أسفل الصفحة: يفتح لوح المشايخ من
+  /// الأسفل، وإن كانت المتابعة جارية أوقفها.
+  void _onListen() {
+    if (_isFollowing) {
+      _stopFollow();
+      return;
+    }
+    final Surah? surah = _surah;
+    final Ayah? selected = _selectedAyah;
+    if (surah == null || selected == null) {
+      return;
+    }
+    unawaited(
+      showAyahFeatureSheet<void>(
+        context,
+        title: 'استمع وتابع',
+        builder: (BuildContext sheetContext) {
+          final AudioPlaybackState state =
+              _gateway?.playbackState.value ?? const AudioPlaybackState.idle();
+          return ListenSheet(
+            surah: surah,
+            ayah: selected,
+            activeTeacherId: _followTeacherId,
+            isPlaying: state.isPlaying,
+            onChoose: (Reciter teacher) {
+              Navigator.of(sheetContext).pop();
+              _startFollow(teacher);
+            },
+            onPauseResume: () {
+              if (state.isPlaying) {
+                unawaited(_ensureGateway().pause());
+              } else {
+                unawaited(_ensureGateway().resume());
+              }
+            },
+            onStop: () {
+              Navigator.of(sheetContext).pop();
+              _stopFollow();
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// آية المتابعة الجارية في السورة المفتوحة وكلمتها
+  /// وكسر تقدمها، من حالة المشغل وموضعه المستكمل.
+  ({int? ayahId, int wordIndex, double fraction}) get _followView {
+    final AudioPlaybackState? state = _gateway?.playbackState.value;
+    final AudioTrackRequest? request = state?.request;
+    if (!_isFollowing ||
+        state == null ||
+        request == null ||
+        request.ayahNumber == null ||
+        _surah?.id != request.surahNumber) {
+      return (ayahId: null, wordIndex: -1, fraction: 0);
+    }
+    Ayah? ayah;
+    for (final Ayah item in _ayahs) {
+      if (item.ayahNo == request.ayahNumber) {
+        ayah = item;
+        break;
+      }
+    }
+    if (ayah == null) {
+      return (ayahId: null, wordIndex: -1, fraction: 0);
+    }
+    final double fraction =
+        state.duration > Duration.zero ? _smooth.fraction() : state.progress;
+    return (
+      ayahId: ayah.id,
+      wordIndex: wordIndexAt(ayahWords(ayah.textUthmani), fraction),
+      fraction: fraction,
+    );
+  }
+
   void _scheduleSaveLastPosition() {
     _saveDebounce?.cancel();
     _saveDebounce = Timer(
@@ -318,150 +588,125 @@ class _MushafScreenState extends State<MushafScreen>
   }
 
   void _openTafsir() {
-    final surah = _surah;
-    final selected = _selectedAyah;
+    final Surah? surah = _surah;
+    final Ayah? selected = _selectedAyah;
     if (surah == null || selected == null) return;
     unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: AppColors.paper,
-        isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
+      showAyahFeatureSheet<void>(
+        context,
+        title: 'تفسير الآية',
         builder: (_) => TafsirSheet(surah: surah, ayah: selected),
       ),
     );
   }
 
-  /// مشاركة الآية: صورة بهوية الهامش من لوح المشاركة، أو نسخ
-  /// نصي يبقى خياراً ثانياً كما هو.
-  void _share() {
-    final surah = _surah;
-    final selected = _selectedAyah;
+  void _openWordByWord() {
+    final Surah? surah = _surah;
+    final Ayah? selected = _selectedAyah;
     if (surah == null || selected == null) return;
     unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: AppColors.paper,
-          title: Semantics(
-            header: true,
-            child: Text(
-              'مشاركة الآية',
+      showAyahFeatureSheet<void>(
+        context,
+        title: 'كلمة كلمة',
+        builder: (_) => WordByWordSheet(surah: surah, ayah: selected),
+      ),
+    );
+  }
+
+  /// مشاركة الآية من الأسفل ككل ميزة تحتاج مساحة: صورة
+  /// بهوية الهامش من لوح المشاركة، أو نسخ نصي خياراً ثانياً.
+  void _share() {
+    final Surah? surah = _surah;
+    final Ayah? selected = _selectedAyah;
+    if (surah == null || selected == null) return;
+    unawaited(
+      showAyahFeatureSheet<void>(
+        context,
+        title: 'مشاركة الآية',
+        builder: (BuildContext sheetContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              selected.textUthmani,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontWeight: FontWeight.w800,
+                fontFamily: 'Amiri',
+                fontSize: 24,
+                height: 1.9,
                 color: AppColors.ink,
               ),
             ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  selected.textUthmani,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 24,
-                    height: 1.9,
-                    color: AppColors.ink,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
-                  'صفحة ${selected.page}. '
-                  'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 14,
-                    height: 1.6,
-                    color: AppColors.goldDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: FilledButton(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                      unawaited(
-                        showShareAyahSheet(
-                          context,
-                          surah: surah,
-                          ayah: selected,
-                        ),
-                      );
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.mosque,
-                      foregroundColor: AppColors.paper,
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('مشاركة الآية صورة'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(
-                          text: '${selected.textUthmani}\n'
-                              'سورة ${surah.nameAr}، الآية '
-                              '${selected.ayahNo}. '
-                              'نص القرآن الكريم: مشروع Tanzil، '
-                              'https://tanzil.net',
-                        ),
-                      );
-                      if (dialogContext.mounted) {
-                        Navigator.of(dialogContext).pop();
-                      }
-                      _showMessage('نسخت الآية وموضعها، الصقها حيث تشاء.');
-                    },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.mosque,
-                      side: BorderSide(
-                        color: AppColors.mosque,
-                        width: 1.4,
-                      ),
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('انسخ الآية نصاً'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.mosque,
-                      textStyle: const TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('إغلاق'),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 10),
+            Text(
+              'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
+              'صفحة ${selected.page}. '
+              'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                height: 1.6,
+                color: AppColors.goldDark,
+              ),
             ),
-          ),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(
+                    showShareAyahSheet(
+                      context,
+                      surah: surah,
+                      ayah: selected,
+                    ),
+                  );
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.mosque,
+                  foregroundColor: AppColors.paper,
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('مشاركة الآية صورة'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: OutlinedButton(
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: '${selected.textUthmani}\n'
+                          'سورة ${surah.nameAr}، الآية '
+                          '${selected.ayahNo}. '
+                          'نص القرآن الكريم: مشروع Tanzil، '
+                          'https://tanzil.net',
+                    ),
+                  );
+                  if (sheetContext.mounted) {
+                    Navigator.of(sheetContext).pop();
+                  }
+                  _showMessage('نسخت الآية وموضعها، الصقها حيث تشاء.');
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.mosque,
+                  side: BorderSide(color: AppColors.mosque, width: 1.4),
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('انسخ الآية نصاً'),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -536,13 +781,16 @@ class _MushafScreenState extends State<MushafScreen>
           basmalaText: _basmalaText,
           selectedAyahId: _selectedAyahId,
           bookmarkedAyahIds: _bookmarkedAyahIds,
-          showWordByWord: _showWordByWord,
           onSelectAyah: _selectAyah,
           onTafsir: _openTafsir,
-          onToggleWordByWord: () =>
-              setState(() => _showWordByWord = !_showWordByWord),
+          onWordByWord: _openWordByWord,
           onToggleBookmark: () => unawaited(_toggleBookmark()),
           onShare: _share,
+          onListen: _onListen,
+          followAyahId: _followView.ayahId,
+          followWordIndex: _followView.wordIndex,
+          followFraction: _followView.fraction,
+          isListening: _isFollowing,
         ),
       ],
     );
