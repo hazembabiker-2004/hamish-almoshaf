@@ -49,3 +49,10 @@ workflow في `.github/workflows/build-apk.yml` يبني APK وAAB موقعين
   موقع بشهادة CN=Hamish Al-Mushaf نفسها ومتحقق بعد التنزيل،
   وAAB ‏61,584,431 بايت SHA-256
   `550741e37fa8216225e1c1c07f4ee6958a21638f021a0ad50979d7740cc6b703`.
+- Release دائم v0.2.4 ‏2026-12-29:
+  https://github.com/hazembabiker-2004/hamish-almoshaf/releases/tag/v0.2.4
+  تشغيل dispatch أخضر 52566260949، APK arm64 ‏12,574,758 بايت
+  SHA-256 `cfa2b2a2e65a84f30fd5a48ff12b8bd2eaf7d5f9bb3abd7429cc9813644426f8`
+  موقع بشهادة CN=Hamish Al-Mushaf نفسها ومتحقق بعد التنزيل،
+  وAAB ‏61,741,029 بايت SHA-256
+  `d6bbd876db848967f5e72eb86d7f6af4cc9fd7de914a1308d6d303a39774d71c`.
