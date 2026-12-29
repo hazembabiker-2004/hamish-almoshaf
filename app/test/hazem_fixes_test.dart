@@ -374,8 +374,8 @@ void main() {
           reason: 'الشيخ «$sheikh» لا يظهر في تعلّم التلاوة',
         );
       }
-      expect(find.text('تعلّم معه'), findsNWidgets(3),
-          reason: 'لكل شيخ من الثلاثة زر تعلّم واحد واضح');
+      expect(find.bySemanticsLabel(RegExp('تعلّم معه:')), findsNWidgets(3),
+          reason: 'لكل شيخ من الثلاثة دائرة تعلّم واحدة واضحة');
       expectNoLayoutException(tester, 'مشايخ تعلّم التلاوة');
     });
 
@@ -391,7 +391,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await _tapText(tester, 'تعلّم التلاوة');
-      await _tapFinder(tester, find.text('تعلّم معه'));
+      await _tapFinder(tester, find.byType(ReciterCard));
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(find.byType(TeacherSheet), findsOneWidget,
@@ -740,7 +740,8 @@ void main() {
           reason: 'أيقونة الإعدادات صغيرة: $size');
     });
 
-    testWidgets('أيقونتا بطاقة القارئ 28 فأكثر', (WidgetTester tester) async {
+    testWidgets('عنصر القارئ دائرة واسم فقط بلا أيقونات',
+        (WidgetTester tester) async {
       await pumpScreen(
         tester,
         SingleChildScrollView(
@@ -758,9 +759,8 @@ void main() {
         tester,
         within: find.byType(ReciterCard),
       );
-      expect(sizes, isNotEmpty);
-      expect(sizes.reduce(math.min), greaterThanOrEqualTo(28),
-          reason: 'أيقونات بطاقة القارئ صغيرة: $sizes');
+      expect(sizes, isEmpty, reason: 'أيقونات زائدة في عنصر القارئ: $sizes');
+      expect(find.text(kSudaneseReciters.first.name), findsOneWidget);
     });
 
     test('أيقونات الودجت الأصلية 34dp فأكثر', () {
@@ -963,7 +963,7 @@ void main() {
           reason: 'صورة البطاقة ليست مقصوصة دائرة فعلاً: $size');
     });
 
-    testWidgets('ضغط القارئ يفتح لوحاً من الأسفل بصورة كبيرة', (tester) async {
+    testWidgets('ضغط القارئ يفتح لوحاً من الأسفل بدائرة كبيرة', (tester) async {
       final _FakeAudioGateway gateway = _FakeAudioGateway();
       await pumpScreen(
         tester,
@@ -973,7 +973,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      await _tapFinder(tester, find.text('افتح صفحته'));
+      await _tapFinder(tester, find.byType(ReciterCard));
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(find.byType(ReciterSheet), findsOneWidget,
@@ -987,10 +987,11 @@ void main() {
       );
       expect(portrait, findsWidgets);
       final Size portraitSize = tester.getSize(portrait.first);
-      expect(portraitSize.height, greaterThanOrEqualTo(240),
-          reason: 'صورة لوح القارئ ليست كبيرة: $portraitSize');
-      expect(portraitSize.width, greaterThanOrEqualTo(sheet.width * 0.8),
-          reason: 'صورة لوح القارئ ضيقة: $portraitSize داخل $sheet');
+      expect(portraitSize.height, inInclusiveRange(150, 175),
+          reason: 'دائرة لوح القارئ ليست كبيرة: $portraitSize');
+      expect((portraitSize.width - portraitSize.height).abs(),
+          lessThanOrEqualTo(2),
+          reason: 'صورة لوح القارئ ليست دائرة: $portraitSize داخل $sheet');
       expectNoLayoutException(tester, 'لوح القارئ');
     });
 
