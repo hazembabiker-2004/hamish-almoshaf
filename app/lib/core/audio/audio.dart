@@ -17,6 +17,7 @@
 /// أي تبعية خارجية، حماية لسقف 25MB وبناء APK اليدوي.
 library;
 
+export 'package:hamish_almushaf/core/audio/archive_fallback.dart';
 export 'package:hamish_almushaf/core/audio/audio_models.dart';
 export 'package:hamish_almushaf/core/audio/audio_platform.dart';
 export 'package:hamish_almushaf/core/audio/audio_player_service.dart';

@@ -60,21 +60,23 @@ class _WidgetsSectionState extends State<WidgetsSection> {
   Future<void> _loadAppearance() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? styleId = prefs.getString('hamish_widget_style');
-      final String? accentId = prefs.getString('hamish_widget_accent');
+      final String? styleId =
+          prefs.getString(HomeWidgetAppearance.styleStorageKey);
+      final String? accentId =
+          prefs.getString(HomeWidgetAppearance.accentStorageKey);
+      final String? fontFamilyId =
+          prefs.getString(HomeWidgetAppearance.fontFamilyStorageKey);
+      final int? fontScalePercent =
+          prefs.getInt(HomeWidgetAppearance.fontSizeStorageKey);
       if (!mounted) {
         return;
       }
       setState(() {
         _appearance = HomeWidgetAppearance(
-          style: HomeWidgetStyle.values.firstWhere(
-            (HomeWidgetStyle style) => style.id == styleId,
-            orElse: () => HomeWidgetStyle.liquid,
-          ),
-          accent: HomeWidgetAccent.values.firstWhere(
-            (HomeWidgetAccent accent) => accent.id == accentId,
-            orElse: () => HomeWidgetAccent.mosque,
-          ),
+          style: HomeWidgetStyle.fromStorage(styleId),
+          accent: HomeWidgetAccent.fromStorage(accentId),
+          fontFamily: HomeWidgetFontFamily.fromStorage(fontFamilyId),
+          fontSize: HomeWidgetFontSize.fromStorage(fontScalePercent),
         );
       });
     } on Object {
@@ -91,8 +93,22 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     });
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString('hamish_widget_style', next.style.id);
-      await prefs.setString('hamish_widget_accent', next.accent.id);
+      await prefs.setString(
+        HomeWidgetAppearance.styleStorageKey,
+        next.style.id,
+      );
+      await prefs.setString(
+        HomeWidgetAppearance.accentStorageKey,
+        next.accent.id,
+      );
+      await prefs.setString(
+        HomeWidgetAppearance.fontFamilyStorageKey,
+        next.fontFamily.id,
+      );
+      await prefs.setInt(
+        HomeWidgetAppearance.fontSizeStorageKey,
+        next.fontSize.percent,
+      );
       await const MethodChannel('app.hamishalmushaf.quran/widgets')
           .invokeMethod<int>(
         'writeWidgetData',
@@ -101,7 +117,8 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       if (mounted) {
         setState(() {
           _appearanceNote = 'طبقنا مظهر ${next.style.labelAr} بلون '
-              '${next.accent.labelAr} على ودجتاتك.';
+              '${next.accent.labelAr} وبخط ${next.fontFamily.labelAr} '
+              'بحجم ${next.fontSize.labelAr} على ودجتاتك.';
         });
       }
     } on Object {
@@ -168,15 +185,18 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       icon: HamishIcon.reciter,
       name: 'تلاوة سريعة',
       door: 'يفتح باب القراء والتلاوة',
-      small: 'صورة الشيخ وسورة وزر تشغيل في لمسة',
-      medium: 'صورة الشيخ واسمه وسورتك ومتابعة كلمة كلمة عند التشغيل',
-      large: 'صورة الشيخ كبيرة واسمه وسورك المفضلة وآخر تلاوة وقفت عندها',
-      previewSmall: ['سورة تختارها', 'قارئك · تشغيل'],
-      previewMedium: ['سورة وقارئك المفضل', 'متابعة كلمة كلمة'],
+      small: 'الآية الجارية كاملة مظللة وقارئك وسورتك باختصار',
+      medium: 'الآية التي يقرأها القارئ كاملة مظللة متزامنة معه',
+      large: 'الآية الجارية كاملة بخط يكبر مع الودجت وتحكم كامل',
+      previewSmall: ['الآية الجارية كاملة', 'قارئك · السورة · الآية'],
+      previewMedium: [
+        'الآية الجارية كاملة مظللة',
+        'قارئك · السورة · رقم الآية'
+      ],
       previewLarge: [
-        'سورك المفضلة في لمسة',
-        'قارئك المفضل',
-        'أكمل آخر تلاوة من حيث وقفت',
+        'الآية الجارية كاملة مظللة',
+        'قارئك · السورة · رقم الآية',
+        'خطها يكبر كلما كبّرت الودجت',
       ],
     ),
     _HamishWidget(
@@ -506,9 +526,10 @@ class _AppearanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'اختر أسلوباً ولوناً فيطبقان على ودجتاتك كلها بكل '
-            'أحجامها، ولكل ودجت وحده مظهر خاص تختاره من شاشة '
-            'إعداده عند إضافته على شاشتك الرئيسية.',
+            'اختر أسلوباً ولوناً وخطاً وحجم خط فيطبق كلها على '
+            'ودجتاتك بكل أحجامها، ولكل ودجت وحده مظهر خاص '
+            'تختاره من شاشة إعداده عند إضافته على شاشتك '
+            'الرئيسية. اسم التطبيق يبقى بالرقعة دائماً.',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
@@ -536,10 +557,7 @@ class _AppearanceCard extends StatelessWidget {
                   label: style.labelAr,
                   selected: appearance.style == style,
                   swatch: _styleSwatch(style),
-                  onTap: () => onChanged(HomeWidgetAppearance(
-                    style: style,
-                    accent: appearance.accent,
-                  )),
+                  onTap: () => onChanged(appearance.copyWith(style: style)),
                 ),
             ],
           ),
@@ -563,10 +581,58 @@ class _AppearanceCard extends StatelessWidget {
                   label: accent.labelAr,
                   selected: appearance.accent == accent,
                   swatch: _accentColor(accent, dark: false),
-                  onTap: () => onChanged(HomeWidgetAppearance(
-                    style: appearance.style,
-                    accent: accent,
-                  )),
+                  onTap: () => onChanged(appearance.copyWith(accent: accent)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'خط الودجتات',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final HomeWidgetFontFamily family
+                  in HomeWidgetFontFamily.values)
+                _AppearanceChip(
+                  label: family.labelAr,
+                  selected: appearance.fontFamily == family,
+                  fontFamily: family.flutterFamily,
+                  onTap: () =>
+                      onChanged(appearance.copyWith(fontFamily: family)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'حجم خط الودجتات',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final HomeWidgetFontSize size in HomeWidgetFontSize.values)
+                _AppearanceChip(
+                  label: '${size.labelAr} ${size.percentLabelAr}',
+                  selected: appearance.fontSize == size,
+                  fontFamily: appearance.fontFamily.flutterFamily,
+                  fontSize: 14 * size.scale,
+                  onTap: () => onChanged(appearance.copyWith(fontSize: size)),
                 ),
             ],
           ),
@@ -596,13 +662,25 @@ class _AppearanceChip extends StatelessWidget {
   const _AppearanceChip({
     required this.label,
     required this.selected,
-    required this.swatch,
     required this.onTap,
+    this.swatch,
+    this.fontFamily,
+    this.fontSize,
   });
 
   final String label;
   final bool selected;
-  final Color swatch;
+
+  /// عينة لون الأسلوب أو التمييز؛ بلا عينة في رقائق الخط
+  /// وحجمه، إذ يعرض الاسم نفسه بالخط والحجم المختارين.
+  final Color? swatch;
+
+  /// خط عرض الاسم، لرقائق خط الودجتات وحجمه.
+  final String? fontFamily;
+
+  /// حجم عرض الاسم، لرقائق حجم خط الودجتات.
+  final double? fontSize;
+
   final VoidCallback onTap;
 
   @override
@@ -631,16 +709,18 @@ class _AppearanceChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: swatch,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.goldDark, width: 1.2),
+                if (swatch != null) ...<Widget>[
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: swatch,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.goldDark, width: 1.2),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 if (selected) ...<Widget>[
                   HamishIconView(
                     icon: HamishIcon.check,
@@ -654,8 +734,8 @@ class _AppearanceChip extends StatelessWidget {
                     label,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14,
+                      fontFamily: fontFamily ?? 'IBMPlexSansArabic',
+                      fontSize: fontSize ?? 14,
                       fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                       color: selected ? AppColors.paper : AppColors.ink,
                     ),
@@ -674,9 +754,9 @@ class _AppearanceChip extends StatelessWidget {
 Color _styleSwatch(HomeWidgetStyle style) => switch (style) {
       HomeWidgetStyle.liquid => const Color(0xB3FFFFFF),
       HomeWidgetStyle.paper => const Color(0xFFFFFDF4),
-      HomeWidgetStyle.night => const Color(0xFF0B1F2A),
+      HomeWidgetStyle.night => const Color(0xFF122B1E),
       HomeWidgetStyle.mosque => const Color(0xFF17573A),
-      HomeWidgetStyle.sand => const Color(0xFFFFE7B8),
+      HomeWidgetStyle.sand => const Color(0xFFE5DBBF),
       HomeWidgetStyle.transparent => const Color(0x14FFFFFF),
     };
 
@@ -718,7 +798,7 @@ class _WidgetPreview extends StatelessWidget {
     final Color primary =
         dark ? const Color(0xFFFFFDF4) : const Color(0xFF0E3D28);
     final Color secondary =
-        dark ? const Color(0xFFE8E2D2) : const Color(0xFF2B2118);
+        dark ? const Color(0xFFF5ECD7) : const Color(0xFF2B2118);
     final Color accent = _accentColor(appearance.accent, dark: dark);
     // نسبة حقيقية لكل مقاس: ٢×٢ مربع بنصف العرض، ٤×٢
     // عريض بضعف ارتفاعه تقريباً، ٤×٤ مربع بالعرض الكامل.
@@ -737,7 +817,9 @@ class _WidgetPreview extends StatelessWidget {
                 label: 'معاينة ودجت ${widget.name} بمقاس '
                     '${_sizeLabels[sizeIndex]} بمظهر '
                     '${appearance.style.labelAr} ولون '
-                    '${appearance.accent.labelAr}: ${lines.join('، ')}'
+                    '${appearance.accent.labelAr} وبخط '
+                    '${appearance.fontFamily.labelAr} بحجم '
+                    '${appearance.fontSize.labelAr}: ${lines.join('، ')}'
                     '${widget.key == 'recitation' ? '، بصورة الشيخ واسمه' : ''}',
                 child: ExcludeSemantics(
                   // خلفية ملونة خلف المعاينة حتى يقرأ Liquid
@@ -752,101 +834,157 @@ class _WidgetPreview extends StatelessWidget {
                           Color(0xFF7A5A1E),
                         ],
                       ),
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     padding: const EdgeInsets.all(6),
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
+                    // إطار هامش صفحة المواقيت نفسه كما في
+                    // الودجت على الشاشة الرئيسية: حد مسجدي
+                    // بزاوية ١٤ وإطار ذهبي داخلي وشريط نجوم
+                    // وفاصل ذهبي، فالمعاينة هي التصميم نفسه.
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: _styleGradient(appearance.style),
                         border: Border.all(
                           color: appearance.style == HomeWidgetStyle.liquid
                               ? const Color(0xBFFFFFFF)
-                              : AppColors.gold,
-                          width: 1.6,
+                              : AppColors.mosque,
+                          width: 1.4,
                         ),
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
-                            children: [
-                              if (widget.key == 'recitation')
-                                ClipOval(
-                                  child: Image.asset(
-                                    'assets/reciters/'
-                                    'alzain-mohamed-ahmed.webp',
-                                    width: sizeIndex == 2 ? 48 : 38,
-                                    height: sizeIndex == 2 ? 48 : 38,
-                                    fit: BoxFit.cover,
-                                    semanticLabel: 'صورة الشيخ',
-                                    errorBuilder:
-                                        (context, error, stackTrace) =>
-                                            HamishIconView(
-                                      icon: widget.icon,
-                                      size: 34,
-                                      color: accent,
-                                    ),
-                                  ),
-                                )
-                              else
-                                HamishIconView(
-                                  icon: widget.icon,
-                                  size: sizeIndex == 0 ? 30 : 34,
-                                  color: accent,
-                                ),
-                              const SizedBox(width: 8),
-                              if (sizeIndex != 0)
-                                Expanded(
-                                  child: Text(
-                                    widget.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: 'IBMPlexSansArabic',
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      color: primary,
-                                    ),
-                                  ),
-                                ),
-                              const Spacer(),
-                              Flexible(
-                                child: Padding(
-                                  padding: AppFonts.ruqaaNamePadding(15),
-                                  child: Text(
-                                    'هامش المصحف',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.visible,
-                                    style: AppFonts.ruqaaNameStyle(
-                                      fontSize: 15,
-                                      color: accent,
-                                    ),
-                                    strutStyle: AppFonts.ruqaaNameStrut(15),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          for (final line in lines)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              child: Text(
-                                line,
-                                style: TextStyle(
-                                  fontFamily: 'IBMPlexSansArabic',
-                                  fontSize: sizeIndex == 2 ? 18 : 16,
-                                  height: 1.4,
-                                  fontWeight: FontWeight.w800,
-                                  color: secondary,
+                      child: Container(
+                        margin: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: AppColors.gold),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Column(
+                                  children: [
+                                    for (int i = 0; i < 3; i++)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 8),
+                                        child: HamishIconView(
+                                          icon: HamishIcon.star,
+                                          size: 13,
+                                          color: AppColors.gold,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
-                        ],
+                            Container(width: 1, color: AppColors.gold),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (widget.key == 'recitation')
+                                          ClipOval(
+                                            child: Image.asset(
+                                              'assets/reciters/'
+                                              'alzain-mohamed-ahmed.webp',
+                                              width: sizeIndex == 2 ? 48 : 38,
+                                              height: sizeIndex == 2 ? 48 : 38,
+                                              fit: BoxFit.cover,
+                                              semanticLabel: 'صورة الشيخ',
+                                              errorBuilder: (context, error,
+                                                      stackTrace) =>
+                                                  HamishIconView(
+                                                icon: widget.icon,
+                                                size: 34,
+                                                color: accent,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          HamishIconView(
+                                            icon: widget.icon,
+                                            size: sizeIndex == 0 ? 30 : 34,
+                                            color: accent,
+                                          ),
+                                        const SizedBox(width: 8),
+                                        if (sizeIndex != 0)
+                                          Expanded(
+                                            child: Text(
+                                              widget.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: appearance
+                                                    .fontFamily.flutterFamily,
+                                                fontSize: 15 *
+                                                    appearance.fontSize.scale,
+                                                fontWeight: FontWeight.w800,
+                                                color: primary,
+                                              ),
+                                            ),
+                                          ),
+                                        const Spacer(),
+                                        Flexible(
+                                          child: Padding(
+                                            padding:
+                                                AppFonts.ruqaaNamePadding(15),
+                                            child: Text(
+                                              'هامش المصحف',
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              style: AppFonts.ruqaaNameStyle(
+                                                fontSize: 15,
+                                                color: accent,
+                                              ),
+                                              strutStyle:
+                                                  AppFonts.ruqaaNameStrut(15),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    for (int i = 0; i < lines.length; i++)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 2),
+                                        child: Text(
+                                          lines[i],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            // المعاينة بخط الودجتات
+                                            // وحجمه المختارين في
+                                            // الإعدادات كما سيظهران
+                                            // على الشاشة الرئيسية.
+                                            fontFamily: appearance
+                                                .fontFamily.flutterFamily,
+                                            fontSize:
+                                                (sizeIndex == 2 ? 18 : 16) *
+                                                    appearance.fontSize.scale,
+                                            height: 1.4,
+                                            fontWeight: FontWeight.w800,
+                                            color: i == 0 ? primary : secondary,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -871,17 +1009,17 @@ LinearGradient _styleGradient(HomeWidgetStyle style) => switch (style) {
           colors: <Color>[Color(0xFFFFFDF4), Color(0xFFFFFDF4)],
         ),
       HomeWidgetStyle.night => const LinearGradient(
-          colors: <Color>[Color(0xF20B1F2A), Color(0xF20B1F2A)],
+          colors: <Color>[Color(0xFF122B1E), Color(0xFF122B1E)],
         ),
       HomeWidgetStyle.mosque => const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xF217573A), Color(0xF20E3D28)],
+          colors: <Color>[Color(0xFF17573A), Color(0xFF0E3D28)],
         ),
       HomeWidgetStyle.sand => const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFFFFF3D6), Color(0xFFFFE7B8)],
+          colors: <Color>[Color(0xFFFFF8E6), Color(0xFFE5DBBF)],
         ),
       HomeWidgetStyle.transparent => const LinearGradient(
           colors: <Color>[Color(0x14FFFFFF), Color(0x14FFFFFF)],

@@ -60,19 +60,17 @@ import android.content.SharedPreferences
  *   `recitation_updated_at_epoch_millis` (Long، لحظة آخر
  *   نشر للمشغل ليتقدم الموضع المعروض وحده أثناء العمل).
  *   يكتبها المشغل الخلفي نفسه، وتحكمه من الودجت مباشرة.
- * - تتبع التلاوة الحي آية وكلمة وحرف كالمصحف
- *   (WidgetLiveFollow): `recitation_follow_surah` و
- *   `recitation_follow_ayah` (Int، و0 للبسملة) و
- *   `recitation_follow_ayah_text` (نص الآية الجارية من
- *   بذرة المصحف) و`recitation_follow_word_index` (Int) و
- *   `recitation_follow_word_fraction_milli` و
- *   `recitation_follow_segment_fraction_milli` (Int
- *   0..1000) و`recitation_follow_estimated` (Boolean،
- *   تقدير متناسب بلا توقيتات موثقة يعرض «تقريباً»).
- *   يكتبها جسر المشغل مع كل نشر ونبض تتبع كل ٥٠٠ms
- *   أثناء التشغيل وحده، وهي لقطة عرض ما بعد موت
- *   العملية؛ الحساب الحي نفسه من موضع المشغل الفعلي
- *   ونصوص بذرة المصحف وتوقيتات مشايخ آية بآية
+ * - تتبع التلاوة الحي آية كاملة فقط (WidgetLiveFollow):
+ *   `recitation_follow_surah` و`recitation_follow_ayah`
+ *   (Int، و0 للبسملة) و`recitation_follow_ayah_text`
+ *   (نص الآية الجارية كاملاً من بذرة المصحف) و
+ *   `recitation_follow_estimated` (Boolean، تقدير
+ *   متناسب بلا توقيتات موثقة يعرض «تقريباً»). لا مفاتيح
+ *   كلمة/حرف: مسح الحروف في الهاتف وحده، والودجت يظلل
+ *   الآية كلها. يكتبها جسر المشغل مع كل نشر ونبض تزامن
+ *   كل ٥٠٠ms أثناء التشغيل وحده، وهي لقطة عرض ما بعد
+ *   موت العملية؛ الحساب الحي نفسه من موضع المشغل
+ *   الفعلي ونصوص بذرة المصحف وتوقيتات مشايخ آية بآية
  *   المخزنة محلياً، فلا يحتاج فتح التطبيق.
  * - المظهر: `widget_style` و`widget_accent` اختيار عام،
  *   و`widget_style_<id>` و`widget_accent_<id>` لكل ودجت وحده

@@ -5,7 +5,7 @@ library;
 
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 
-/// الفئات الست بترتيب عرضها في شرائح الشاشة.
+/// الفئات الست بترتيب عرضها دوائر في الشاشة.
 const List<AdhkarCategory> kAdhkarCategoryOrder = <AdhkarCategory>[
   AdhkarCategory.morning,
   AdhkarCategory.evening,
@@ -15,7 +15,7 @@ const List<AdhkarCategory> kAdhkarCategoryOrder = <AdhkarCategory>[
   AdhkarCategory.ruqyah,
 ];
 
-/// اسم الفئة مكتوباً كما يظهر في الشريحة، من طبقة البيانات نفسها.
+/// اسم الفئة مكتوباً كما يظهر تحت دائرتها، من طبقة البيانات نفسها.
 String adhkarCategoryLabel(AdhkarCategory category) => category.nameAr;
 
 /// فئة ذكر الوقت وعنوانه بحسب ساعة الجهاز: صباحاً أو مساءً،

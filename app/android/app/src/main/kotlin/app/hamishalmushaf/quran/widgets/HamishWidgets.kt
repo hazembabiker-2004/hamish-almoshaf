@@ -5,7 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
@@ -258,7 +262,19 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
     }
 }
 
-/** تلاوة سريعة — يفتح باب القراء والتلاوة (`reciters`). */
+/**
+ * تلاوة سريعة — يفتح باب القراء والتلاوة (`reciters`).
+ *
+ * العرض بطلب حازم: الآية التي يقرأها القارئ الآن فقط،
+ * كاملة مظللة كلها متزامنة معه (لا مسح حرف/كلمة في
+ * الودجت)، وفوقها سطر مختصر: القارئ · السورة · رقم
+ * الآية، وتحتها تحكم مضغوط. أي حجم ودجت يعرض الآية
+ * كاملة: نصها يأخذ كل المساحة الباقية وخطه يحسب على
+ * أبعاد الودجت الحقيقية فيصغر للطويلة ويكبر عند
+ * تكبير الودجت من أي جهة، والزخارف (صورة/تقدم/اسم
+ * التطبيق/تحكم) تختفي في المساحات الضيقة لتترك
+ * المساحة كلها للآية.
+ */
 class RecitationWidgetProvider : HamishWidgetProvider() {
     override val section = "reciters"
     override val requestCode = 4104
@@ -267,6 +283,30 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         HamishWidgetSize.SMALL -> R.layout.widget_recitation_small
         HamishWidgetSize.MEDIUM -> R.layout.widget_recitation_medium
         HamishWidgetSize.LARGE -> R.layout.widget_recitation_large
+    }
+
+    // إضافة الودجت أو تحجيمه أو تحديثه أثناء التلاوة
+    // يعيد تسليح نبض التزامن فوراً، فلا ينتظر نشراً
+    // قادماً من المشغل ولا يجمد على آية سابقة.
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        WidgetPlayerBridge.publish(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(
+            context, appWidgetManager, appWidgetId, newOptions,
+        )
+        WidgetPlayerBridge.publish(context)
     }
 
     override fun lines(
@@ -282,39 +322,23 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
                 actionLabel = "افتح القراء",
             )
         }
-        val reciter = text(prefs, "recitation_reciter_label")
-        val ayah = text(prefs, "recitation_ayah_label")
-        val progress = text(prefs, "recitation_progress_label")
-        val status = text(prefs, "recitation_status_label")
-        val playing = text(prefs, "recitation_playback_status") ==
-            AudioEngine.STATUS_PLAYING ||
-            text(prefs, "recitation_playback_status") ==
-            AudioEngine.STATUS_LOADING
-        val action = if (playing) "إيقاف مؤقت" else "تشغيل"
-        // التتبع الحي آية وكلمة وحرف يعرض في bindExtra
-        // بنص الآية مظللاً في كل الأحجام؛ الأسطر هنا
-        // سورة وآية جارية وقارئ وحالة وتقدم كما في المشغل.
-        return when (size) {
-            HamishWidgetSize.SMALL -> HamishWidgetLines(
-                primary = join(surah, ayah),
-                secondary = join(reciter, progress),
-                actionLabel = action,
-            )
-            HamishWidgetSize.MEDIUM -> HamishWidgetLines(
-                primary = join(surah, ayah),
-                secondary = reciter,
-                tertiary = join(status, progress),
-                actionLabel = action,
-            )
-            HamishWidgetSize.LARGE -> HamishWidgetLines(
-                primary = join(surah, ayah),
-                secondary = reciter,
-                tertiary = join(status, progress),
-                footer = text(prefs, "recitation_favorites_label")
-                    .ifBlank { text(prefs, "recitation_last_label") },
-                actionLabel = action,
-            )
-        }
+        // سطر مختصر واحد في كل الأحجام: القارئ والسورة
+        // ورقم الآية؛ الآية نفسها كاملة في bindExtra.
+        return HamishWidgetLines(
+            primary = join(
+                text(prefs, "recitation_reciter_label"),
+                surah,
+                text(prefs, "recitation_ayah_label"),
+            ),
+            actionLabel = if (
+                text(prefs, "recitation_playback_status") ==
+                AudioEngine.STATUS_PLAYING
+            ) {
+                "إيقاف مؤقت"
+            } else {
+                "تشغيل"
+            },
+        )
     }
 
     override fun bindExtra(
@@ -323,10 +347,28 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         views: RemoteViews,
         size: HamishWidgetSize,
         appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
     ) {
         val track = AudioEngine.currentTrack
-        views.setViewVisibility(R.id.widget_action, View.GONE)
-        bindLiveFollow(context, prefs, views, size, appWidgetId)
+        // التحكم مدمج في سطر القارئ/السورة/الآية فلا
+        // يزاحم الآية، وفي الضيق تختفي الصورة والسابق/
+        // التالي ويبقى التشغيل وحده، فتترك المساحة كلها
+        // للآية في أي حجم.
+        val showProgress = heightDp >= 150 &&
+            (prefs.getInt("recitation_duration_ms", 0) > 0 ||
+                prefs.getInt("recitation_position_ms", 0) > 0)
+        views.setViewVisibility(
+            R.id.widget_reciter_photo,
+            if (widthDp >= 170) View.VISIBLE else View.GONE,
+        )
+        val sideButtons = if (widthDp >= 215) View.VISIBLE else View.GONE
+        views.setViewVisibility(R.id.widget_previous, sideButtons)
+        views.setViewVisibility(R.id.widget_next, sideButtons)
+        bindLiveFollow(
+            context, prefs, views, size, appWidgetId,
+            widthDp, heightDp, showProgress,
+        )
         views.setImageViewBitmap(
             R.id.widget_reciter_photo,
             ReciterArtwork.bitmap(context, track),
@@ -348,7 +390,7 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         )
         views.setViewVisibility(
             R.id.widget_progress,
-            if (duration > 0 || position > 0) View.VISIBLE else View.GONE,
+            if (showProgress) View.VISIBLE else View.GONE,
         )
         views.setOnClickPendingIntent(
             R.id.widget_previous,
@@ -389,9 +431,11 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
     }
 
     /**
-     * نص الآية الجارية مظللاً كلمة وحرفاً كالمصحف، في كل
-     * الأحجام بنافذة كلمات على قدر المساحة فلا تقص
-     * الكلمة الجارية أبداً. الحساب الحي من موضع المشغل
+     * الآية الجارية كاملة مظللة كلها، بخط محسوب بقياس
+     * عرضها الفعلي على مساحة الودجت الحقيقية الباقية
+     * بعد السطر المختصر والتحكم الظاهر، فتعرض كاملة
+     * بلا قص ولا فيض في أي حجم، ويكبر خطها كلما كبر
+     * الودجت من أي جهة. الحساب الحي من موضع المشغل
      * الفعلي إن كانت العملية حية، وإلا لقطة آخر نشر
      * متوقفة بصدق. لا تتبع مدّعى بلا سورة أو نص آية.
      */
@@ -401,6 +445,9 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         views: RemoteViews,
         size: HamishWidgetSize,
         appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
+        showProgress: Boolean,
     ) {
         val track = AudioEngine.currentTrack
         val live = track?.let {
@@ -416,42 +463,109 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
             text(prefs, "recitation_surah_label").isBlank()
         ) {
             views.setViewVisibility(R.id.widget_follow_text, View.GONE)
-            views.setViewVisibility(R.id.widget_follow_label, View.GONE)
             return
         }
         val playing = text(prefs, "recitation_playback_status") ==
             AudioEngine.STATUS_PLAYING
         val choice = HamishWidgetAppearance.choice(prefs, appWidgetId)
         val dark = choice.style == "night" || choice.style == "mosque"
-        val windowWords = when (size) {
-            HamishWidgetSize.SMALL -> 7
-            HamishWidgetSize.MEDIUM -> 11
-            HamishWidgetSize.LARGE -> 19
-        }
         views.setTextViewText(
             R.id.widget_follow_text,
-            WidgetLiveFollow.spanned(follow, windowWords, dark),
+            WidgetLiveFollow.spanned(follow, dark),
+        )
+        views.setTextViewTextSize(
+            R.id.widget_follow_text,
+            TypedValue.COMPLEX_UNIT_SP,
+            ayahTextSizeSp(context, follow, size, widthDp, heightDp,
+                showProgress),
         )
         views.setTextColor(
             R.id.widget_follow_text,
-            if (dark) android.graphics.Color.rgb(0xE8, 0xE2, 0xD2)
+            if (dark) android.graphics.Color.rgb(0xF5, 0xEC, 0xD7)
             else android.graphics.Color.rgb(0x2B, 0x21, 0x18),
         )
         views.setViewVisibility(R.id.widget_follow_text, View.VISIBLE)
-        views.setTextViewText(
-            R.id.widget_follow_label,
-            WidgetLiveFollow.label(follow, playing),
-        )
-        views.setTextColor(
-            R.id.widget_follow_label,
-            HamishWidgetAppearance.accentColor(choice.accent, dark),
-        )
-        views.setViewVisibility(R.id.widget_follow_label, View.VISIBLE)
         views.setContentDescription(
             R.id.widget_follow_text,
             WidgetLiveFollow.label(follow, playing) + " · " +
                 follow.ayahText,
         )
+    }
+
+    /**
+     * خط الآية على مساحتها الحقيقية: أبعاد الودجت ناقص
+     * حشو التخطيط وسطر القارئ/السورة/الآية والتحكم
+     * والتقدم الظاهرين، بثوابت تطابق تخطيطات
+     * widget_recitation_*، وقياس عرض النص بخط عريض
+     * كتظليله. أبعاد أصغر اتجاهين فما يلائمها يلائم
+     * الاتجاهين، والتحجيم يعيد الحساب فوراً.
+     */
+    private fun ayahTextSizeSp(
+        context: Context,
+        follow: WidgetLiveFollow.State,
+        size: HamishWidgetSize,
+        widthDp: Int,
+        heightDp: Int,
+        showProgress: Boolean,
+    ): Float {
+        val paddingDp = when (size) {
+            HamishWidgetSize.SMALL -> 8
+            HamishWidgetSize.MEDIUM -> 10
+            HamishWidgetSize.LARGE -> 12
+        }
+        // سطر القارئ/السورة/الآية والتحكم المدمج فيه
+        // بارتفاع زر التشغيل، ثم هامش الآية وحشوها.
+        val headerDp = when (size) {
+            HamishWidgetSize.SMALL -> 40
+            HamishWidgetSize.MEDIUM -> 44
+            HamishWidgetSize.LARGE -> 48
+        }
+        // حشو الإطار الخارجي ٤dp من كل جهة فوق حشو المحتوى.
+        var chromeDp = 8 + paddingDp * 2 + headerDp + 4 + 6
+        if (showProgress) chromeDp += 3 + 4
+        // شريط نجوم الهامش ٢٠dp وفاصله ١dp وحشو الإطار
+        // ٨dp وحشو نص الآية ١٢dp تخصم من عرضها.
+        val areaWidth = (widthDp - paddingDp * 2 - 12 - 21 - 8).toFloat()
+        val areaHeight = (heightDp - chromeDp).toFloat()
+        val paint = Paint().apply {
+            // قياس بخط أميري نفسه المعروض في التخطيط،
+            // من أصول التطبيق، فلا يختلف القياس عن الرسم.
+            typeface = amiriTypeface(context)
+            textSize = 100f
+        }
+        val ornament = if (follow.ayah > 0) {
+            "  ﴿${arabicDigits(follow.ayah)}﴾"
+        } else {
+            ""
+        }
+        val widthAt100 = paint.measureText(follow.ayahText + ornament)
+        val longestWordAt100 = follow.ayahText.split(' ')
+            .maxOfOrNull { paint.measureText(it) } ?: widthAt100
+        return WidgetLiveFollow.fitTextSizeSp(
+            widthAt100Sp = widthAt100,
+            longestWordAt100Sp = longestWordAt100,
+            areaWidthDp = areaWidth,
+            areaHeightDp = areaHeight,
+            fontScale = context.resources.configuration.fontScale,
+        )
+    }
+
+    private var cachedAmiri: Typeface? = null
+
+    private fun amiriTypeface(context: Context): Typeface {
+        cachedAmiri?.let { return it }
+        val loaded = listOf(
+            "flutter_assets/assets/fonts/Amiri-Bold.ttf",
+            "assets/fonts/Amiri-Bold.ttf",
+        ).firstNotNullOfOrNull { path ->
+            try {
+                Typeface.createFromAsset(context.assets, path)
+            } catch (_: Throwable) {
+                null
+            }
+        } ?: Typeface.DEFAULT_BOLD
+        cachedAmiri = loaded
+        return loaded
     }
 
     override fun actionPendingIntent(

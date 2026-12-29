@@ -594,7 +594,9 @@ class _PresenceGrid extends StatelessWidget {
                     fontSize: 14,
                     fontWeight: present ? FontWeight.w800 : FontWeight.w600,
                     color: present
-                        ? Colors.white
+                        ? (AppColors.night
+                            ? AppColors.mosqueDark
+                            : Colors.white)
                         : AppColors.ink.withValues(alpha: 0.78),
                   ),
                 ),

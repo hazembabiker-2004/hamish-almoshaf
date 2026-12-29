@@ -1,10 +1,7 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart';
-
 /// وضعية السبحة الكاملة كما يختارها المستخدم ويحفظها: شكل الحلقة
 /// وموضع الشاهد وشرابته يتغيران معاً، والانتقال بين وضعيتين
-/// تموّج ناعم لا قفزة.
+/// تموّج ناعم لا قفزة. السبحة ثابتة في مكانها لا تتبع ميلان
+/// الجهاز، فلا قناة حساسات ولا حركة إلا من لمس المستخدم.
 enum TasbihPosture {
   /// متدلّية: حلقة بيضاوية طويلة والشاهد أسفلها، الوضع المعتمد.
   hanging,
@@ -20,6 +17,18 @@ enum TasbihPosture {
 
   /// مائلة: الحلقة مائلة على جنبها والشرابة تتدلى عمودياً منها.
   tilted,
+
+  /// قلبية: الحلقة على هيئة قلب، فصّاه في الأعلى وطرفه في
+  /// الأسفل يتدلى منه الشاهد.
+  heart,
+
+  /// لانهائية: الحلقة على هيئة علامة اللانهاية بحلقتين
+  /// متقاطعتين في الوسط والشاهد يتدلى بينهما.
+  infinity,
+
+  /// شاهد جانبي: حلقة مستديرة والشاهد بجانبها يميناً وشرابته
+  /// تتدلى منه عمودياً كما في اليد.
+  sideShahid,
 }
 
 /// أسماء الوضعيات المكتوبة بجانب أزرار اختيارها.
@@ -30,6 +39,9 @@ extension TasbihPostureLabel on TasbihPosture {
         TasbihPosture.wide => 'أفقية واسعة',
         TasbihPosture.suspended => 'معلّقة من الأعلى',
         TasbihPosture.tilted => 'مائلة',
+        TasbihPosture.heart => 'قلبية',
+        TasbihPosture.infinity => 'لانهائية',
+        TasbihPosture.sideShahid => 'شاهد جانبي',
       };
 }
 
@@ -78,53 +90,4 @@ extension TasbihDirectionStyle on TasbihDirection {
 
   /// إشارة خطوة العدّ الواحدة في زاوية دوران الحلقة.
   double get sign => this == TasbihDirection.right ? 1 : -1;
-}
-
-/// ميلان الجهاز مطبّعاً: [x] يميناً و[y] نحو المستخدم، وكلاهما
-/// بين ‎-١ و١ تقريباً، وصفر عند استواء الهاتف.
-class TasbihTilt {
-  const TasbihTilt(this.x, this.y);
-
-  static const TasbihTilt zero = TasbihTilt(0, 0);
-
-  final double x;
-  final double y;
-
-  TasbihTilt lerpTo(TasbihTilt other, double t) =>
-      TasbihTilt(x + (other.x - x) * t, y + (other.y - y) * t);
-
-  bool get isNearZero => x.abs() < 0.001 && y.abs() < 0.001;
-}
-
-/// عقد قناة ميلان الجهاز الأصلية، بلا أي تبعية خارجية.
-///
-/// القناة أحداث باسم [channelName]، والمعالج الأصلي (خارج حدود
-/// ملفات السبحة) يرسل خرائط `{x: double, y: double}` من حساس
-/// الجاذبية أو التسارع بعد ترشيح منخفض، مطبّعة بقسمة مركّبتي
-/// الجاذبية على ٩٫٨١، وبمعدل لا يتجاوز نحو ٣٠ إرسالاً بالثانية
-/// ولا يرسل عند ثبات الميلان. إن غاب المعالج أو الحساس وصل
-/// خطأ إلى التيار فتقف السبحة عن التفاعل مع الميلان بهدوء
-/// وتبقى كل وظائفها الأخرى كاملة، ويظهر للمستخدم تنبيه صادق.
-abstract final class TasbihTiltChannel {
-  static const String channelName = 'app.hamishalmushaf.quran/tasbih_tilt';
-
-  static const EventChannel _channel = EventChannel(channelName);
-
-  /// تيار الميلان؛ القيم الشاذة تُهمل، والخطأ يمر كما هو
-  /// ليعرف المستمع أن الحساس غير متاح.
-  static Stream<TasbihTilt> stream() {
-    return _channel.receiveBroadcastStream().map((Object? event) {
-      if (event is Map) {
-        final Object? x = event['x'];
-        final Object? y = event['y'];
-        if (x is num && y is num && x.isFinite && y.isFinite) {
-          return TasbihTilt(
-            x.toDouble().clamp(-1.2, 1.2),
-            y.toDouble().clamp(-1.2, 1.2),
-          );
-        }
-      }
-      return TasbihTilt.zero;
-    });
-  }
 }

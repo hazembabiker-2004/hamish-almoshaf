@@ -469,8 +469,9 @@ void main() {
       expect(wordIndexAt(words, fraction), 1);
       expect(wordIndexAt(words, 0.99), words.length - 1);
 
-      // استكمال واقف عند سقف ٣٠٠ms بعد آخر موضع مبلغ،
-      // فلا يبلغ نهاية المقطع وحده إن انقطعت التحديثات.
+      // استكمال واقف تحت آخر موضع مبلغ بهامش المعايرة،
+      // فلا يسبق الصوت ولا يبلغ نهاية المقطع وحده إن
+      // انقطعت التحديثات.
       final SmoothPosition smooth = SmoothPosition();
       final DateTime at = DateTime.utc(2026);
       smooth.report(
@@ -482,7 +483,7 @@ void main() {
       );
       expect(
         smooth.estimate(at: at.add(const Duration(minutes: 1))),
-        const Duration(milliseconds: 9800),
+        const Duration(milliseconds: 9480),
       );
     });
   });

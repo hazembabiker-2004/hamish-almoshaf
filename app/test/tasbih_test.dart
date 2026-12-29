@@ -10,10 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_counter.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_painter.dart';
+import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_style.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/hamish_harness.dart';
 
 Widget _tasbih({
+  String dhikrText = 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
   int initialTarget = 33,
   int initialCount = 0,
   VoidCallback? onCompleted,
@@ -22,7 +25,7 @@ Widget _tasbih({
   return SingleChildScrollView(
     padding: const EdgeInsets.all(16),
     child: TasbihCounter(
-      dhikrText: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+      dhikrText: dhikrText,
       initialTarget: initialTarget,
       initialCount: initialCount,
       onCompleted: onCompleted,
@@ -200,6 +203,81 @@ void main() {
     expect(find.text('من ٣٣'), findsOneWidget);
   });
 
+  testWidgets('نص ذكر طويل لا يحرك السبحة من مكانها', (tester) async {
+    await pumpScreen(tester, _tasbih());
+    await tester.pump();
+    final Offset shortStage = tester.getTopLeft(_stagePaint());
+    final Finder textArea = find.descendant(
+      of: find.byType(TasbihCounter),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(textArea, findsOneWidget);
+    final double shortAreaHeight = tester.getSize(textArea).height;
+
+    final String longDhikr = List<String>.filled(
+      12,
+      'اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ لَا تَأْخُذُهُ '
+      'سِنَةٌ وَلَا نَوْمٌ',
+    ).join(' ');
+    await pumpScreen(tester, _tasbih(dhikrText: longDhikr));
+    await tester.pump();
+    // منطقة النص ثابتة الارتفاع يتمرر الطويل داخلها، ومسرح
+    // السبحة في موضعه نفسه تماماً كما مع الذكر القصير.
+    expect(tester.getSize(textArea).height, shortAreaHeight);
+    expect(tester.getTopLeft(_stagePaint()), shortStage);
+    expectNoLayoutException(tester, 'سبحة بذكر طويل');
+  });
+
+  testWidgets('ثماني وضعيات منها قلبية ولانهائية وشاهد جانبي وتحفظ',
+      (tester) async {
+    expect(TasbihPosture.values, hasLength(8));
+    expect(
+      TasbihPosture.values.map((TasbihPosture p) => p.label).toSet(),
+      hasLength(8),
+    );
+    await pumpScreen(tester, _tasbih());
+    await tester.ensureVisible(find.text('وضعية السبحة وشكلها واتجاهها'));
+    await tester.tap(find.text('وضعية السبحة وشكلها واتجاهها'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    for (final String label in <String>[
+      'متدلّية',
+      'دائرية',
+      'أفقية واسعة',
+      'معلّقة من الأعلى',
+      'مائلة',
+      'قلبية',
+      'لانهائية',
+      'شاهد جانبي',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: 'وضعية $label غائبة');
+    }
+    // لا ميلان جهاز بعد اليوم: لا مفتاح ولا ذكر له في الواجهة.
+    expect(find.text('التفاعل مع ميلان الجهاز'), findsNothing);
+    expect(find.textContaining('ميّل هاتفك'), findsNothing);
+
+    Future<void> choose(String label, TasbihPosture posture) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(label));
+      // إطارات صغيرة كالجهاز حتى يستقر تموّج الوضعية كاملاً.
+      for (var i = 0; i < 75; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final TasbihPainter painter =
+          tester.widget<CustomPaint>(_stagePaint()).painter! as TasbihPainter;
+      expect(painter.posture, posture, reason: 'وضعية $label لم تطبق');
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('tasbih.style.posture'), posture.name,
+          reason: 'وضعية $label لم تحفظ');
+      expectNoLayoutException(tester, 'وضعية $label');
+    }
+
+    await choose('قلبية', TasbihPosture.heart);
+    await choose('لانهائية', TasbihPosture.infinity);
+    await choose('شاهد جانبي', TasbihPosture.sideShahid);
+  });
+
   testWidgets('لقطة السبحة الذهبية للمعاينة', (tester) async {
     await pumpScreen(
       tester,
@@ -214,9 +292,9 @@ void main() {
           ),
         ),
       ),
-      // 0.2.4: السبحة المتفاعلة بوضعياتها أطول؛ الإطار ارتفع
-      // فوق فيض 61px فتظهر كاملة بلا قص.
-      size: const Size(430, 1180),
+      // منطقة نص الذكر صارت ثابتة الارتفاع (ثلاثة أسطر) فلا
+      // يحرك طوله السبحة؛ الإطار ارتفع لتظهر كاملة بلا قص.
+      size: const Size(430, 1300),
       disableAnimations: true,
     );
     await tester.pump();

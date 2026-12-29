@@ -13,14 +13,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// أوضاع هدف العدّ: هدف الذكر نفسه، أو ٣٣، أو ١٠٠، أو حر بلا حد.
 enum _GoalMode { dhikr, thirtyThree, hundred, free }
 
-/// سبحة ثلاثية الأبعاد متفاعلة مع المستخدم والجهاز: ٣٣ خرزة
-/// مجسّمة على خيط منحنى وشاهد ذهبي وشرابة، تدور بالنقر وبالسحب
-/// بأي اتجاه وبقذف الإصبع فتكمل بقصورها وتعدّ ما تتجاوزه ثم
-/// تستقر بنابض ناعم على الخرزة التالية، وتتمايل شرابتها وإضاءتها
-/// وظلها مع ميلان الهاتف، مع اهتزاز لكل عدّة وأقوى عند الإتمام.
-/// وضعيتها كاملة بيد المستخدم: خمس وضعيات تتموّج بينها، وأشكال
-/// خرز وألوان واتجاه دوران واهتزاز وميلان، وكلها تُحفظ وتعود
-/// كما تركها. أهداف العدّ ٣٣/١٠٠/حر كما هي.
+/// سبحة ثلاثية الأبعاد ثابتة في مكانها لا تتبع ميلان الجهاز:
+/// ٣٣ خرزة مجسّمة على خيط منحنى وشاهد ذهبي وشرابة، تدور بالنقر
+/// وبالسحب بأي اتجاه وبقذف الإصبع فتكمل بقصورها وتعدّ ما
+/// تتجاوزه ثم تستقر بنابض ناعم على الخرزة التالية، وتتمايل
+/// شرابتها مع سرعة دورانها، مع اهتزاز لكل عدّة وأقوى عند
+/// الإتمام. وضعيتها كاملة بيد المستخدم: ثماني وضعيات تتموّج
+/// بينها، وأشكال خرز وألوان واتجاه دوران واهتزاز، وكلها تُحفظ
+/// وتعود كما تركها. نص الذكر فوقها في منطقة ثابتة الارتفاع
+/// يتمرر داخلها فلا يحركها طوله أبداً. أهداف العدّ ٣٣/١٠٠/حر
+/// كما هي.
 ///
 /// كل فعل له زر كبير مكتوب بجانب الإيماءات، فلا تعتمد السبحة على
 /// إيماءة خفية وحدها. عند بلوغ الهدف يُقفل العدّ لحظة ثم يُستدعى
@@ -58,9 +60,9 @@ class TasbihCounter extends StatefulWidget {
 }
 
 class _TasbihCounterState extends State<TasbihCounter>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   static const String _font = 'IBMPlexSansArabic';
-  static const Color _muted = Color(0xFF5C4B36);
+  static Color get _muted => AppColors.goldDark;
 
   late int _count = widget.initialCount;
   late _GoalMode _goalMode =
@@ -72,8 +74,6 @@ class _TasbihCounterState extends State<TasbihCounter>
   TasbihBeadShape _beadShape = TasbihBeadShape.round;
   TasbihDirection _direction = TasbihDirection.right;
   bool _haptics = true;
-  bool _tiltEnabled = true;
-  bool _tiltAvailable = true;
   bool _locked = false;
   bool _stageFocused = false;
   bool _styleTouched = false;
@@ -81,9 +81,9 @@ class _TasbihCounterState extends State<TasbihCounter>
   bool _reduceMotion = false;
 
   /// محرك الحركة: نبضة واحدة تدمج نابض الاستقرار وقصور القذف
-  /// وتمايل الشرابة وتموّج الوضعية وميلان الجهاز بخطوات صغيرة
-  /// ثابتة، فتبقى الحركة سلسة جداً مهما تفاوتت إطارات الجهاز،
-  /// وتقف النبضة تماماً عند السكون فلا تستهلك شيئاً.
+  /// وتمايل الشرابة وتموّج الوضعية بخطوات صغيرة ثابتة، فتبقى
+  /// الحركة سلسة جداً مهما تفاوتت إطارات الجهاز، وتقف النبضة
+  /// تماماً عند السكون فلا تستهلك شيئاً.
   late final Ticker _ticker;
   final ValueNotifier<int> _repaint = ValueNotifier<int>(0);
   double _offset = 0;
@@ -93,12 +93,13 @@ class _TasbihCounterState extends State<TasbihCounter>
   bool _flinging = false;
   bool _dragging = false;
   Duration? _lastTick;
-  TasbihTilt _tilt = TasbihTilt.zero;
-  TasbihTilt _tiltTarget = TasbihTilt.zero;
-  StreamSubscription<TasbihTilt>? _tiltSubscription;
   DateTime _lastBeadHaptic = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _advanceTimer;
   final FocusNode _stageFocus = FocusNode(debugLabel: 'tasbihStage');
+
+  /// تمرير نص الذكر داخل منطقته ثابتة الارتفاع، فيقرأ الطويل
+  /// منه بتمريره وحده ولا تتزحزح السبحة تحته أبداً.
+  final ScrollController _dhikrTextScroll = ScrollController();
 
   Offset _dragStart = Offset.zero;
   double _dragStartOffset = 0;
@@ -125,7 +126,6 @@ class _TasbihCounterState extends State<TasbihCounter>
     _targetOffset = widget.initialCount * TasbihPainter.stepAngle;
     _offset = _targetOffset;
     _ticker = createTicker(_onTick);
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_loadStyle());
   }
 
@@ -141,21 +141,6 @@ class _TasbihCounterState extends State<TasbihCounter>
       _sway = 0;
       _postureBlend = 1;
       _previousPosture = null;
-      _tilt = TasbihTilt.zero;
-      _tiltTarget = TasbihTilt.zero;
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      unawaited(_tiltSubscription?.cancel());
-      _tiltSubscription = null;
-      _tiltTarget = TasbihTilt.zero;
-      _ensureTicker();
-    } else if (state == AppLifecycleState.resumed) {
-      _subscribeTilt();
     }
   }
 
@@ -188,13 +173,9 @@ class _TasbihCounterState extends State<TasbihCounter>
         _direction =
             saved('direction', TasbihDirection.values) ?? TasbihDirection.right;
         _haptics = prefs.getBool('${_prefsPrefix}haptics') ?? true;
-        _tiltEnabled = prefs.getBool('${_prefsPrefix}tilt') ?? true;
       });
     } on Object {
       // غياب التخزين لا يعطّل السبحة: تعمل بالوضعية المعتمدة.
-    }
-    if (mounted) {
-      _subscribeTilt();
     }
   }
 
@@ -214,30 +195,6 @@ class _TasbihCounterState extends State<TasbihCounter>
     }());
   }
 
-  /// يشترك في ميلان الجهاز إن فعّله المستخدم ولم يقلّل الحركة؛
-  /// غياب الحساس أو معالجه الأصلي يصل خطأ فيُعلن بصدق وتقف
-  /// المحاولة، وتبقى السبحة كاملة باللمس والسحب والقذف.
-  void _subscribeTilt() {
-    if (!_tiltEnabled || _reduceMotion || _tiltSubscription != null) {
-      return;
-    }
-    _tiltSubscription = TasbihTiltChannel.stream().listen(
-      (tilt) {
-        _tiltTarget = tilt;
-        _ensureTicker();
-      },
-      onError: (Object _) {
-        unawaited(_tiltSubscription?.cancel());
-        _tiltSubscription = null;
-        _tiltTarget = TasbihTilt.zero;
-        if (mounted && _tiltAvailable) {
-          setState(() => _tiltAvailable = false);
-        }
-        _ensureTicker();
-      },
-    );
-  }
-
   @override
   void didUpdateWidget(TasbihCounter oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -252,15 +209,30 @@ class _TasbihCounterState extends State<TasbihCounter>
       _velocity = 0;
       _flinging = false;
       _repaint.value++;
+      if (_dhikrTextScroll.hasClients) {
+        _dhikrTextScroll.jumpTo(0);
+      }
+    } else if (widget.initialCount != oldWidget.initialCount &&
+        widget.initialCount != _count &&
+        !_locked) {
+      // عدّ تغيّر خارج السبحة (عدّاد ذكر في لوح مجموعته):
+      // تعتمده السبحة في مكانها فلا يتناقض العدّان أبداً.
+      _count = widget.initialCount;
+      _targetOffset = _count * TasbihPainter.stepAngle;
+      if (_reduceMotion) {
+        _offset = _targetOffset;
+        _velocity = 0;
+      }
+      _ensureTicker();
+      _repaint.value++;
     }
   }
 
   @override
   void dispose() {
     _advanceTimer?.cancel();
-    unawaited(_tiltSubscription?.cancel());
-    WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    _dhikrTextScroll.dispose();
     _repaint.dispose();
     _stageFocus.dispose();
     super.dispose();
@@ -298,14 +270,11 @@ class _TasbihCounterState extends State<TasbihCounter>
         (_targetOffset - _offset).abs() < 0.0005 &&
         _velocity.abs() < 0.01 &&
         _postureBlend >= 1 &&
-        (_tilt.x - _tiltTarget.x).abs() < 0.001 &&
-        (_tilt.y - _tiltTarget.y).abs() < 0.001 &&
         _sway.abs() < 0.001;
     if (settled) {
       _offset = _targetOffset;
       _velocity = 0;
       _sway = 0;
-      _tilt = _tiltTarget;
       _ticker.stop();
       _lastTick = null;
       _repaint.value++;
@@ -336,7 +305,6 @@ class _TasbihCounterState extends State<TasbihCounter>
     }
     final swayTarget = (-_velocity * 0.045).clamp(-0.35, 0.35);
     _sway += (swayTarget - _sway) * (1 - math.exp(-10 * dt));
-    _tilt = _tilt.lerpTo(_tiltTarget, 1 - math.exp(-8 * dt));
     if (_postureBlend < 1) {
       _postureBlend = math.min(
           1,
@@ -572,24 +540,6 @@ class _TasbihCounterState extends State<TasbihCounter>
     }
   }
 
-  void _setTiltEnabled(bool enabled) {
-    setState(() {
-      _tiltEnabled = enabled;
-      if (enabled) {
-        _tiltAvailable = true;
-      }
-    });
-    _saveStyle('tilt', enabled);
-    if (enabled) {
-      _subscribeTilt();
-    } else {
-      unawaited(_tiltSubscription?.cancel());
-      _tiltSubscription = null;
-      _tiltTarget = TasbihTilt.zero;
-      _ensureTicker();
-    }
-  }
-
   /// زر الإتمام المكتوب: انتقال فوري للتالي إن وُجد، وإلا بدء جديد.
   void _finishNow() {
     _advanceTimer?.cancel();
@@ -784,22 +734,13 @@ class _TasbihCounterState extends State<TasbihCounter>
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            widget.dhikrText,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Amiri',
-              fontSize: 25,
-              height: 1.8,
-              color: AppColors.ink,
-            ),
-          ),
+          _buildDhikrText(context),
           const SizedBox(height: 6),
           _buildStage(target),
           const SizedBox(height: 2),
-          const Text(
+          Text(
             'المس السبحة للعدّ، أو اسحبها بأي اتجاه واقذفها فتدور '
-            'بسلاسة، وميّل هاتفك فتتمايل معك',
+            'بسلاسة',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: _font,
@@ -865,6 +806,45 @@ class _TasbihCounterState extends State<TasbihCounter>
     );
   }
 
+  /// نص الذكر في منطقة ثابتة الارتفاع (ثلاثة أسطر بمقياس خط
+  /// النظام، بحد أعلى) يتمرر داخلها إن طال، فتبقى السبحة
+  /// تحتها في مكانها تماماً مهما كان طول الذكر، والقصير
+  /// يتوسط المنطقة نفسها.
+  Widget _buildDhikrText(BuildContext context) {
+    final double textScale =
+        (MediaQuery.textScalerOf(context).scale(25) / 25).clamp(1.0, 1.8);
+    final double areaHeight = 25 * 1.8 * 3 * textScale;
+    return SizedBox(
+      height: areaHeight,
+      child: Scrollbar(
+        controller: _dhikrTextScroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _dhikrTextScroll,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: areaHeight),
+            child: Align(
+              alignment: Alignment.center,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  widget.dhikrText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 25,
+                    height: 1.8,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildStage(int? target) {
     return Center(
       child: ConstrainedBox(
@@ -897,7 +877,6 @@ class _TasbihCounterState extends State<TasbihCounter>
                           previousPosture: _previousPosture,
                           postureBlend: _postureBlend,
                           beadShape: _beadShape,
-                          tilt: _reduceMotion ? TasbihTilt.zero : _tilt,
                         ),
                       ),
                     ),
@@ -913,8 +892,14 @@ class _TasbihCounterState extends State<TasbihCounter>
                       TasbihPosture.wide => const Alignment(0, -0.26),
                       TasbihPosture.suspended => const Alignment(0, 0.08),
                       TasbihPosture.round => const Alignment(0, -0.19),
+                      // قلبية: العدّاد في قلب القلب فوق وسطه بقليل،
+                      // ولانهائية: في تقاطع حلقتيها، وشاهد جانبي:
+                      // في وسط حلقتها كالمتدلّية.
+                      TasbihPosture.heart => const Alignment(0, -0.02),
+                      TasbihPosture.infinity => const Alignment(0, -0.34),
                       TasbihPosture.hanging ||
-                      TasbihPosture.tilted =>
+                      TasbihPosture.tilted ||
+                      TasbihPosture.sideShahid =>
                         const Alignment(0, -0.163),
                     },
                     child: ExcludeSemantics(
@@ -929,10 +914,16 @@ class _TasbihCounterState extends State<TasbihCounter>
                               fontWeight: FontWeight.w800,
                               height: 1,
                               color: AppColors.mosqueDark,
-                              shadows: const [
+                              shadows: [
                                 Shadow(
                                   offset: const Offset(0, 2),
-                                  color: const Color(0xE6FFFDF4),
+                                  blurRadius: 8,
+                                  color:
+                                      AppColors.paper.withValues(alpha: 0.95),
+                                ),
+                                Shadow(
+                                  blurRadius: 14,
+                                  color: AppColors.paper.withValues(alpha: 0.8),
                                 ),
                               ],
                             ),
@@ -1199,7 +1190,7 @@ class _TasbihCounterState extends State<TasbihCounter>
     );
   }
 
-  /// وضعية السبحة الكاملة: خمس وضعيات تتموّج بينها وتُحفظ.
+  /// وضعية السبحة الكاملة: ثماني وضعيات تتموّج بينها وتُحفظ.
   Widget _buildPostures() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1245,8 +1236,7 @@ class _TasbihCounterState extends State<TasbihCounter>
     );
   }
 
-  /// اتجاه الدوران عند النقر، ومفتاحا الاهتزاز وميلان الجهاز،
-  /// وكلها تُحفظ. غياب حساس الميلان يُقال بصدق ولا يعطّل شيئاً.
+  /// اتجاه الدوران عند النقر ومفتاح اهتزاز العدّ، وكلاهما يُحفظ.
   Widget _buildDirectionAndToggles() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1271,26 +1261,6 @@ class _TasbihCounterState extends State<TasbihCounter>
           value: _haptics,
           onChanged: _setHaptics,
         ),
-        _ToggleRow(
-          label: 'التفاعل مع ميلان الجهاز',
-          value: _tiltEnabled,
-          onChanged: _setTiltEnabled,
-        ),
-        if (_tiltEnabled && !_tiltAvailable)
-          const Padding(
-            padding: EdgeInsets.only(top: 2),
-            child: Text(
-              'حساس ميلان الجهاز غير متاح هنا، والسبحة تعمل كاملة '
-              'باللمس والسحب والقذف',
-              style: TextStyle(
-                fontFamily: _font,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                height: 1.6,
-                color: _muted,
-              ),
-            ),
-          ),
       ],
     );
   }

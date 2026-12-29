@@ -3,6 +3,7 @@ package app.hamishalmushaf.quran.widgets
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.util.TypedValue
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 
@@ -58,9 +59,110 @@ internal object HamishWidgetAppearance {
     fun clear(context: Context, appWidgetIds: IntArray) {
         val editor = HamishWidgetData.prefs(context).edit()
         appWidgetIds.forEach { id ->
-            editor.remove("widget_style_$id").remove("widget_accent_$id")
+            editor.remove("widget_style_$id")
+                .remove("widget_accent_$id")
+                .remove("widget_font_family_$id")
+                .remove("widget_font_scale_percent_$id")
         }
         editor.apply()
+    }
+
+    /** اختيار خط ودجت: عائلة ومقياس مئوي مقصوص ٨٥..١٣٠. */
+    data class FontChoice(val family: String, val scalePercent: Int)
+
+    /**
+     * عقد خط الودجت من الإعدادات: خاص بالودجت
+     * (`widget_font_family_<id>` و
+     * `widget_font_scale_percent_<id>`) ثم العام ثم
+     * الافتراضي. عائلة غريبة أو غائبة تعني plex، ومقياس
+     * غائب ١٠٠ ويقص خارج ٨٥..١٣٠ لأقرب حد.
+     */
+    fun fontChoice(prefs: SharedPreferences, appWidgetId: Int): FontChoice {
+        val family = prefs.getString("widget_font_family_$appWidgetId", null)
+            ?: prefs.getString("widget_font_family", null)
+        val scale = numberPref(prefs, "widget_font_scale_percent_$appWidgetId")
+            ?: numberPref(prefs, "widget_font_scale_percent")
+            ?: 100
+        return FontChoice(
+            family = family.takeIf { it == "amiri" || it == "ruqaa" }
+                ?: "plex",
+            scalePercent = scale.coerceIn(85, 130),
+        )
+    }
+
+    private fun numberPref(prefs: SharedPreferences, key: String): Int? =
+        (prefs.all[key] as? Number)?.toInt()
+
+    /**
+     * تطبيق العائلة والمقياس على نصوص الودجت: العنوان
+     * والأساسي والثانوي والثالثي والتذييل وزر الإجراء،
+     * واسم التطبيق بالرقعة دائماً (يقاس حجمه وحده).
+     * العائلة بأساليب widget_font_styles عبر
+     * setTextAppearance انعكاساً، وهو ما يدعمه
+     * RemoteViews؛ تعذرها على مشغّل قديم يبقي خط
+     * التخطيط/النظام بهدوء بلا كسر القصاصة. الأحجام
+     * الأساسية قيم التخطيطات نفسها مضروبة في المقياس،
+     * وكل نص مقصوص بسطره وellipsize في التخطيط فلا
+     * فيض عند ١٣٠٪. نص الآية الجارية في ودجت التلاوة
+     * خارج العقد: أميري دائماً وخطه محسوب ليعرض كاملاً.
+     */
+    fun applyFont(
+        views: RemoteViews,
+        prefs: SharedPreferences,
+        appWidgetId: Int,
+        size: HamishWidgetSize,
+        section: String,
+    ) {
+        val choice = fontChoice(prefs, appWidgetId)
+        val style = when (choice.family) {
+            "amiri" -> R.style.WidgetFontAmiri
+            "ruqaa" -> R.style.WidgetFontRuqaa
+            else -> R.style.WidgetFontPlex
+        }
+        val scale = choice.scalePercent / 100f
+        val recitation = section == "reciters"
+        val bases = listOf(
+            R.id.widget_title to 16f,
+            R.id.widget_primary to when {
+                recitation && size == HamishWidgetSize.SMALL -> 13f
+                recitation && size == HamishWidgetSize.MEDIUM -> 14f
+                recitation -> 15f
+                size == HamishWidgetSize.SMALL -> 20f
+                size == HamishWidgetSize.MEDIUM -> 19f
+                else -> 21f
+            },
+            R.id.widget_secondary to when {
+                recitation && size == HamishWidgetSize.SMALL -> 13f
+                recitation && size == HamishWidgetSize.MEDIUM -> 14f
+                recitation -> 15f
+                size == HamishWidgetSize.SMALL -> 14f
+                size == HamishWidgetSize.MEDIUM -> 15f
+                else -> 16f
+            },
+            R.id.widget_tertiary to
+                if (size == HamishWidgetSize.LARGE) 15f else 14f,
+            R.id.widget_footer to 14f,
+            R.id.widget_action to if (section == "adhkar") 15f else 14f,
+        )
+        for ((viewId, baseSp) in bases) {
+            views.setInt(viewId, "setTextAppearance", style)
+            views.setTextViewTextSize(
+                viewId,
+                TypedValue.COMPLEX_UNIT_SP,
+                baseSp * scale,
+            )
+        }
+        // اسم التطبيق رقعة دائماً، يقاس حجمه بالمقياس وحده.
+        views.setInt(
+            R.id.widget_app_name,
+            "setTextAppearance",
+            R.style.WidgetFontRuqaa,
+        )
+        views.setTextViewTextSize(
+            R.id.widget_app_name,
+            TypedValue.COMPLEX_UNIT_SP,
+            15f * scale,
+        )
     }
 
     fun apply(views: RemoteViews, choice: Choice) {
@@ -71,7 +173,8 @@ internal object HamishWidgetAppearance {
         )
         val dark = choice.style == "night" || choice.style == "mosque"
         val primary = if (dark) Color.rgb(0xFF, 0xFD, 0xF4) else Color.rgb(0x0E, 0x3D, 0x28)
-        val secondary = if (dark) Color.rgb(0xE8, 0xE2, 0xD2) else Color.rgb(0x2B, 0x21, 0x18)
+        // قيم HamishPalette نفسها: حبر عاجي ليلي / حبر الورق.
+        val secondary = if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else Color.rgb(0x2B, 0x21, 0x18)
         val accent = accentColor(choice.accent, dark)
         views.setTextColor(R.id.widget_title, accent)
         views.setTextColor(R.id.widget_app_name, accent)

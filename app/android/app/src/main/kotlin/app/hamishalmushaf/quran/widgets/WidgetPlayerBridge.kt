@@ -10,26 +10,30 @@ import app.hamishalmushaf.quran.audio.AudioEngine
 import app.hamishalmushaf.quran.audio.ReciterArtwork
 
 /**
- * جسر المشغل الواحد إلى ودجت التلاوة: بيانات الشيخ والسورة
- * والآية والتقدم والحالة تكتب في عقد الودجتات نفسه، ويبث
- * تحديث ودجت التلاوة وحده. التحكم من الودجت يذهب لخدمة
- * المشغل الأمامية مباشرة، فلا حاجة لفتح واجهة التطبيق.
+ * جسر المشغل الواحد إلى ودجت التلاوة: قارئ وسورة ورقم
+ * آية باختصار والآية الجارية كاملة مظللة كلها تكتب في
+ * عقد الودجتات نفسه، ويبث تحديث ودجت التلاوة وحده.
+ * التحكم من الودجت يذهب لخدمة المشغل الأمامية مباشرة،
+ * فلا حاجة لفتح واجهة التطبيق.
  *
- * التتبع الحي آية وكلمة وحرف (WidgetLiveFollow بنفس منطق
- * المصحف) ينشر مع كل نشر، وبين نشرات المشغل نبض خاص
- * بالودجت كل ٥٠٠ms أثناء التشغيل وحده وبوجود ودجت تلاوة
- * على الشاشة: يعيد حساب الآية والكلمة والحرف الجاري من
- * موضع المشغل الفعلي ويعيد رسم القصاصة عند تبدل مرئي،
- * فلا يجمد التظليل خمس ثوانٍ بين نشرات الحفظ، ويقف
- * النبض فور الإيقاف أو الإكمال أو حذف الودجت فلا كلفة
- * بطارية بلا تلاوة وبلا ودجت. حدود أندرويد بصدق: إعادة
- * رسم قصاصة RemoteViews بخطوات حرف مرئية، لا مسح إطار
- * بإطار كالمصحف، ولا عمل إن قتل النظام العملية أو أوقف
- * المستخدم التطبيق قسرياً حتى يفتحه.
+ * التزامن بلا توقف أثناء التشغيل: نبض خاص بالودجت كل
+ * ٥٠٠ms ما دامت التلاوة تعمل أو تجهز وبوجود ودجت
+ * تلاوة، يعيد حساب الآية الجارية من موضع المشغل
+ * الفعلي ويعيد رسم القصاصة عند تبدل الآية أو ثانية
+ * التقدم، فتتبدل الآية المظللة مع القارئ آية آية.
+ * النبض يعيد تسليح نفسه في finally فلا يقتله خطأ
+ * عابر في نشر واحد، وكل نشر أو إضافة ودجت أو تحجيمه
+ * أثناء التشغيل يعيد تسليحه إن توقف لأي سبب؛ لا يقف
+ * إلا بإيقاف القارئ (إيقاف مؤقت/كامل/انتهاء/خطأ) أو
+ * حذف آخر ودجت تلاوة، فلا كلفة بطارية بلا تلاوة.
+ * حدود أندرويد بصدق: إعادة رسم قصاصة RemoteViews عند
+ * تبدل الآية، ولا عمل إن قتل النظام العملية أو أوقف
+ * المستخدم التطبيق قسرياً حتى يفتحه — وحينها لا تلاوة
+ * تعمل أصلاً، وتعرض اللقطة الأخيرة متوقفة بصدق.
  */
 internal object WidgetPlayerBridge {
 
-    /** فترة نبض التتبع الحي أثناء التشغيل وحده. */
+    /** فترة نبض تزامن الآية أثناء التشغيل وحده. */
     private const val FOLLOW_TICK_MS = 500L
 
     private val handler by lazy { Handler(Looper.getMainLooper()) }
@@ -39,19 +43,44 @@ internal object WidgetPlayerBridge {
 
     private val followTick = object : Runnable {
         override fun run() {
-            val context = appContext ?: run {
+            val context = appContext
+            if (context == null || !shouldTick(context)) {
                 ticking = false
                 return
             }
-            if (AudioEngine.currentStatus != AudioEngine.STATUS_PLAYING ||
-                AudioEngine.currentTrack == null ||
-                widgetIds(context).isEmpty()
-            ) {
-                ticking = false
-                return
+            try {
+                publish(context)
+            } catch (_: Throwable) {
+                // خطأ نشر عابر لا يقتل النبض: إعادة التسليح
+                // في finally ما دامت التلاوة تعمل.
+            } finally {
+                if (shouldTick(context)) {
+                    handler.removeCallbacks(this)
+                    handler.postDelayed(this, FOLLOW_TICK_MS)
+                } else {
+                    ticking = false
+                }
             }
-            publish(context)
-            handler.postDelayed(this, FOLLOW_TICK_MS)
+        }
+    }
+
+    /** النبض يعمل ما دامت التلاوة تعمل أو تجهز وبوجود ودجت. */
+    private fun shouldTick(context: Context): Boolean =
+        (AudioEngine.currentStatus == AudioEngine.STATUS_PLAYING ||
+            AudioEngine.currentStatus == AudioEngine.STATUS_LOADING) &&
+            AudioEngine.currentTrack != null &&
+            widgetIds(context).isNotEmpty()
+
+    /** تسليح النبض إن لم يكن مسلحاً؛ آمن عند كل نشر. */
+    private fun ensureTicking(context: Context) {
+        if (shouldTick(context)) {
+            if (!ticking) {
+                ticking = true
+                handler.removeCallbacks(followTick)
+                handler.postDelayed(followTick, FOLLOW_TICK_MS)
+            }
+        } else {
+            stopTicking()
         }
     }
 
@@ -65,9 +94,9 @@ internal object WidgetPlayerBridge {
             track.surahNumber != null -> "السورة ${track.surahNumber}"
             else -> track.title
         }
-        // التتبع الحي من مصدر المصحف نفسه؛ تحضير نصوص
+        // الآية الجارية من مصدر المصحف نفسه؛ تحضير نصوص
         // السورة أو التوقيتات في الخلفية يعيد النشر عند
-        // حضوره، وقبلها تعرض الآية المعروفة من المقطع.
+        // حضوره، وقبلها يعرض سطر القارئ والسورة والآية.
         val follow = WidgetLiveFollow.compute(
             context,
             track,
@@ -127,22 +156,13 @@ internal object WidgetPlayerBridge {
                 System.currentTimeMillis(),
             )
             .apply()
-        // نبض التتبع الحي يعمل أثناء التشغيل وحده وبوجود
-        // ودجت تلاوة؛ أي حالة أخرى توقفه فوراً فيقف
-        // التظليل عند موضعه بصدق كما في المصحف.
-        if (AudioEngine.currentStatus == AudioEngine.STATUS_PLAYING &&
-            widgetIds(context).isNotEmpty()
-        ) {
-            if (!ticking) {
-                ticking = true
-                handler.postDelayed(followTick, FOLLOW_TICK_MS)
-            }
-        } else {
-            stopTicking()
-        }
-        // إعادة الرسم عند تبدل مرئي (حرف أو كلمة أو آية أو
-        // حالة)، فلا بث كل نبضة بلا تغير يراه المستخدم؛
-        // ثانية التقدم وحدها تبدل البصمة عبر مفتاح الحالة.
+        // نبض التزامن يعمل أثناء التشغيل والتجهيز وحدهما
+        // وبوجود ودجت تلاوة؛ أي إيقاف للقارئ يوقفه فوراً
+        // فتقف الآية المظللة عند موضعها بصدق.
+        ensureTicking(context)
+        // إعادة الرسم عند تبدل مرئي (آية أو حالة أو ثانية
+        // تقدم)، فلا بث كل نبضة بلا تغير يراه المستخدم،
+        // وتبدل الآية يرسم خلال نبضة واحدة (٥٠٠ms).
         val visibleKey = listOf(
             AudioEngine.currentStatus,
             track.id,

@@ -3,12 +3,17 @@
 ///
 /// التوقيتات الموثقة المتاحة هي توقيتات آية بآية للمشايخ
 /// الثلاثة وحدهم (انظر ayah_mirror.dart): بداية كل آية
-/// ونهايتها داخل ملف سورتها. داخل الآية لا توقيت كلمة
-/// موثق، فتوزع مدة الآية على كلماتها بوزن حروف كل كلمة
-/// توزيعاً متناسباً يتحرك مع موضع الصوت الفعلي، فلا يسبق
-/// التظليل الصوت ولا يتأخر عنه إلا بمقدار تفاوت نطق
-/// الكلمات، ويقف عند آخر كلمة حتى تكتمل الآية فعلاً.
-/// لمن لا توقيتات له لا متابعة مدّعاة: تعرض السورة وحدها.
+/// ونهايتها داخل ملف سورتها، ومقاطعها متصلة بلا فجوات
+/// (فحص 2026-12-29 على توقيتات الثلاثة: فجوة صفر بين كل
+/// آيتين، ووسيط مدة الآية 11.4–13.7 ثانية) فوقف ما بين
+/// الآيتين داخل مدة الآية نفسها لا خارجها. داخل الآية لا
+/// توقيت كلمة موثق، فتوزع مدتها على وقف قبل أول كلمة
+/// وكلماتها بوزن حروفها ومدودها وشداتها ووقف بعد آخر
+/// كلمة توزيعاً متناسباً يتحرك مع موضع الصوت الفعلي
+/// متأخراً عنه بهامش معاير ([SmoothPosition.lagMs]) فلا
+/// يسبق التظليل الصوت أبداً، ويقف بوقوفه ويستأنف معه،
+/// ويقف عند آخر كلمة حتى تكتمل الآية فعلاً. لمن لا
+/// توقيتات له تقدير متناسب بوزن الآيات يعرض تقريبياً.
 library;
 
 /// كلمات آية للعرض والمتابعة: تقسيم على المسافات وحده،
@@ -17,33 +22,68 @@ library;
 List<String> ayahWords(String text) =>
     text.split(' ').where((String word) => word.isNotEmpty).toList();
 
-/// وزن كلمة في توزيع مدة الآية: حروفها بلا علامات ضبط
-/// ولا رموز وقف، وحد أدنى حرفان فلا تختفي كلمة قصيرة من
-/// المتابعة ولا تقفز قفزة.
+/// وزن كلمة في توزيع مدة الآية، بوحدة نصف حرف: الحرف
+/// الأساسي 2، وحرف المد الصريح (ا آ ى والألف الخنجرية)
+/// +2 لأنه ينطق ضعف الحرف تقريباً، والواو والياء +1
+/// لأنهما مدّان غالباً، والشدة +2 لأن الحرف المشدد
+/// حرفان، والتنوين +1 لغنة الوقف والوصل، وعلامات
+/// الضبط والوقف وحدها صفر. حد أدنى 4 فلا تختفي كلمة
+/// قصيرة من المتابعة ولا تقفز قفزة. بلا وزن المد والشدة
+/// كانت الكلمات الممدودة تنتهي في التظليل قبل نطقها
+/// فيسبق التتبع القارئ، وهو شكوى حازم 2026-12-29.
 int wordWeight(String word) {
-  int letters = 0;
+  int weight = 0;
   for (final int rune in word.runes) {
-    // الحروف العربية الأساسية والألفات الممدودة، دون
-    // التشكيل وعلامات الوقف والتطويل.
-    if ((rune >= 0x0621 && rune <= 0x064A) ||
+    if (rune == 0x0651) {
+      weight += 2; // الشدة: الحرف حرفان.
+    } else if (rune >= 0x064B && rune <= 0x064D) {
+      weight += 1; // التنوين.
+    } else if (rune == 0x0670) {
+      weight += 2; // الألف الخنجرية مدّ صريح.
+    } else if ((rune >= 0x0621 && rune <= 0x064A) ||
         (rune >= 0x066E && rune <= 0x06D3)) {
-      letters++;
+      weight += 2;
+      if (rune == 0x0627 || rune == 0x0622 || rune == 0x0649) {
+        weight += 2; // ا آ ى: مدّ لا يقل عن حرفين.
+      } else if (rune == 0x0648 || rune == 0x064A) {
+        weight += 1; // و ي: مدّ غالباً.
+      }
     }
   }
-  return letters < 2 ? 2 : letters;
+  return weight < 4 ? 4 : weight;
 }
 
+/// وزن وقف ما قبل أول كلمة في الآية ووقف ما بعد آخرها،
+/// بوحدة [wordWeight] نفسها: مقاطع التوقيتات الموثقة
+/// متصلة بلا فجوة، فتنفس القارئ ووقفه بين الآيتين داخل
+/// مدة الآية، وبلا هذين الوزنين يبدأ التظليل وينتهي قبل
+/// النطق الفعلي. الوقف الأخير أطول من الأول، وآخر كلمة
+/// تطال عند الوقف عليها فتضرب في مرة ونصف.
+const int leadPauseWeight = 8;
+const int tailPauseWeight = 12;
+
 /// حدود كل كلمة ككسر 0..1 من مدة الآية، بترتيب الكلمات:
-/// بداية الكلمة الأولى صفر ونهاية الأخيرة واحد دائماً،
-/// والحدود متزايدة لا ترجع للخلف.
+/// قبل الكلمة الأولى وقف [leadPauseWeight] وبعد الأخيرة
+/// وقف [tailPauseWeight] وآخر كلمة مطالة مرة ونصفاً
+/// للوقف عليها، فبداية الأولى بعد الصفر ونهاية الأخيرة
+/// قبل الواحد، والحدود متزايدة لا ترجع للخلف، فيتحرك
+/// التظليل أبطأ من توزيع الحروف وحده ولا يبلغ آخر كلمة
+/// قبل نطقها.
 List<(double, double)> wordSpans(List<String> words) {
   if (words.isEmpty) {
     return const <(double, double)>[];
   }
-  final List<int> weights = <int>[for (final String w in words) wordWeight(w)];
-  final int total = weights.fold<int>(0, (int sum, int w) => sum + w);
+  final List<int> weights = <int>[
+    for (int i = 0; i < words.length; i++)
+      i == words.length - 1
+          ? (wordWeight(words[i]) * 3 + 1) ~/ 2
+          : wordWeight(words[i]),
+  ];
+  final int total = leadPauseWeight +
+      tailPauseWeight +
+      weights.fold<int>(0, (int sum, int w) => sum + w);
   final List<(double, double)> spans = <(double, double)>[];
-  int done = 0;
+  int done = leadPauseWeight;
   for (final int weight in weights) {
     final double start = done / total;
     done += weight;
@@ -172,13 +212,15 @@ List<double> letterSweep(String word, double wordFraction) {
 }
 
 /// وزن آية كاملة لتقدير موضعها داخل سورتها: مجموع أوزان
-/// كلماتها بوزن الحروف نفسه المستعمل داخل الآية.
+/// كلماتها بوزن الحروف والمدود نفسه المستعمل داخل
+/// الآية، مضافاً إليه وقفا ما قبلها وما بعدها فلا يقدر
+/// حدها قبل وقف القارئ عليها.
 int ayahWeight(String text) {
-  int total = 0;
+  int total = leadPauseWeight + tailPauseWeight;
   for (final String word in ayahWords(text)) {
     total += wordWeight(word);
   }
-  return total < 2 ? 2 : total;
+  return total;
 }
 
 /// كسر تقدم موضع داخل مدة، مقيداً 0..1، وصفر إن لم تعرف
@@ -191,16 +233,37 @@ double progressFraction(Duration position, Duration duration) {
   return value.clamp(0, 1).toDouble();
 }
 
-/// استكمال موضع الصوت بين تحديثات المشغل (كل 250ms من
-/// الأصلي) حتى تتحرك الكلمة وشريط التقدم بسلاسة لا
-/// قفزاً: آخر موضع مبلغ وسرعته ووقت وصوله، والتقدير
-/// لا يتجاوز نهاية المقطع أبداً ولا يرجع للخلف، ولا
-/// يستكمل أكثر من ٣٠٠ms بعد آخر موضع مبلغ (نبض الأصلي
-/// ١٠٠ms والاستطلاع الاحتياطي ٢٥٠ms، فهذا يكفي سلاسة
-/// الإطار ولا يسبق الصوت المبلغ إلا بهذا الحد وحده)؛ إن
-/// توقفت تحديثات المشغل أو بياناته وقف التظليل عند آخر
-/// موضع حقيقي تقريباً بدل أن يجري لنهاية الآية وحده.
+/// موضع التتبع المعاير من موضع الصوت المبلغ: التظليل
+/// متزامن مع القارئ لا أسرع منه (أمر حازم 2026-12-29).
+///
+/// كان الاستكمال القديم يضيف حتى ٣٠٠ms فوق آخر موضع
+/// مبلغ فيسبق التظليل الصوت المسموع فعلاً، لأن الموضع
+/// المبلغ نفسه متقدم على ما يخرج من السماعة بزمن
+/// المخرج والتخزين. المعايرة الآن هامش تأخير ثابت
+/// [lagMs] مللي ثانية جدارية: التقدير هو المبلغ ناقص
+/// الهامش مضافاً إليه ما مضى منذ بلاغه بسرعة التشغيل،
+/// مقيداً ألا يتجاوز المبلغ ناقص [headroomMs] أبداً،
+/// فلا يسبق آخر موضع حقيقي مبلغ فضلاً عن الصوت
+/// المسموع، وإن توقفت تحديثات المشغل وقف عند سقفه
+/// بدل أن يجري لنهاية الآية وحده. يقف بوقوف القارئ
+/// عند موضع تظليله نفسه بلا قفزة للأمام، ويستأنف معه
+/// من حيث وقف، ولا يرتد للخلف أثناء التشغيل، ونقل
+/// صريح أو مقطع جديد وحده يعيد ضبطه. بلوغ المبلغ
+/// نهاية المدة فعلاً يكمل التقدير إليها فلا تبقى آخر
+/// حرفة ناقصة بعد انتهاء الآية.
 class SmoothPosition {
+  /// هامش تأخير التظليل عن الموضع المبلغ، مللي ثانية
+  /// جدارية تضرب في سرعة التشغيل موضعاً: يغطي نبض
+  /// الأصلي (١٠٠ms) واستطلاعه الاحتياطي (٢٥٠ms) وزمن
+  /// خروج الصوت، فيبقى التظليل خلف المسموع لا أمامه.
+  static const int lagMs = 320;
+
+  /// أدنى بقاء تحت آخر موضع مبلغ مهما طال الاستكمال.
+  static const int headroomMs = 20;
+
+  /// سقف استكمال ما مضى منذ آخر بلاغ، مللي ثانية جدارية.
+  static const int maxAdvanceMs = 300;
+
   Duration _reported = Duration.zero;
   Duration _duration = Duration.zero;
   double _speed = 1;
@@ -212,6 +275,22 @@ class SmoothPosition {
   /// كلما وصل موضع مبلغ متأخر قليلاً عن المستكمل. نقل
   /// صريح أو مقطع جديد (قفزة كبيرة) يعيد ضبطه وحده.
   Duration _floor = Duration.zero;
+
+  int get _lagPositionMs => (lagMs * _speed).round();
+
+  /// موضع التظليل لبلاغ [position] بلا استكمال: خلفه
+  /// بالهامش، إلا عند صفره أو بلوغه نهاية المدة فعلاً.
+  Duration _calibrated(Duration position) {
+    if (position <= Duration.zero) {
+      return Duration.zero;
+    }
+    if (_duration > Duration.zero &&
+        position >= _duration - const Duration(milliseconds: 50)) {
+      return _duration;
+    }
+    final Duration value = position - Duration(milliseconds: _lagPositionMs);
+    return _clamped(value);
+  }
 
   /// موضع جديد مبلغ من المشغل الفعلي.
   void report({
@@ -233,27 +312,43 @@ class SmoothPosition {
     _speed = speed <= 0 ? 1 : speed;
     _playing = playing;
     _reportedAt = at ?? DateTime.now();
-    if (!playing || jumped) {
-      // توقف القارئ يقف التظليل عند موضعه بالضبط، وقفزة
-      // النقل أو المقطع الجديد تبدأ من موضعها لا من قبله.
-      _floor = position;
+    if (jumped || !playing) {
+      // قفزة النقل أو المقطع الجديد تبدأ من موضعها
+      // المعاير لا من قبلها، ووقف القارئ يستقر
+      // التظليل خلف موضع وقوفه بالهامش نفسه على الكلمة
+      // التي وقف عندها، بلا قفزة إلى عداد المشغل ولا
+      // جري بعده، ويستأنف من وقفته عند التشغيل.
+      _floor = _calibrated(position);
     }
   }
 
-  /// الموضع المقدر الآن: المبلغ مضافاً إليه ما مضى بسرعة
-  /// التشغيل إن كان الصوت يعمل، مقيداً بحدود المقطع،
-  /// ولا يرجع للخلف عن آخر موضع عرض في المقطع نفسه.
+  /// الموضع المقدر الآن: المبلغ خلفه الهامش مضافاً إليه
+  /// ما مضى بسرعة التشغيل إن كان الصوت يعمل، مقيداً
+  /// بحدود المقطع وبسقف تحت المبلغ، ولا يرجع للخلف عن
+  /// آخر موضع عرض في المقطع نفسه.
   Duration estimate({DateTime? at}) {
     if (!_playing) {
-      return _clamped(_reported);
+      return _clamped(_floor);
+    }
+    if (_duration > Duration.zero &&
+        _reported >= _duration - const Duration(milliseconds: 50)) {
+      _floor = _duration;
+      return _duration;
     }
     final Duration elapsed = (at ?? DateTime.now()).difference(_reportedAt);
-    Duration value = _reported;
+    Duration value = _calibrated(_reported);
     if (elapsed > Duration.zero) {
-      final int cappedMs =
-          elapsed.inMilliseconds > 300 ? 300 : elapsed.inMilliseconds;
-      final int advancedMs = (cappedMs * _speed).round();
-      value = _reported + Duration(milliseconds: advancedMs);
+      final int cappedMs = elapsed.inMilliseconds > maxAdvanceMs
+          ? maxAdvanceMs
+          : elapsed.inMilliseconds;
+      value += Duration(milliseconds: (cappedMs * _speed).round());
+    }
+    // سقف صلب: لا يتجاوز التقدير آخر موضع مبلغ ناقص
+    // هامش الأمان أبداً، بأي سرعة ومهما تأخر البلاغ.
+    final Duration cap =
+        _reported - Duration(milliseconds: (headroomMs * _speed).round());
+    if (value > cap) {
+      value = cap;
     }
     value = _clamped(value);
     if (value < _floor) {

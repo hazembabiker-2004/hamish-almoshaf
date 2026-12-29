@@ -50,6 +50,7 @@ class _QiblaCompassState extends State<QiblaCompass>
     duration: const Duration(milliseconds: 1100),
   );
   Ticker? _ticker;
+  Duration? _lastTick;
   double? _displayHeading;
   double _glow = 0;
 
@@ -89,15 +90,28 @@ class _QiblaCompassState extends State<QiblaCompass>
   void _syncTicker() {
     final bool needed = widget.headingDegrees != null;
     if (needed && _ticker == null) {
-      _ticker = createTicker((_) {
+      _ticker = createTicker((Duration elapsed) {
         final double? target = widget.headingDegrees;
         final double? current = _displayHeading;
         if (target == null || current == null || !mounted) {
+          _lastTick = elapsed;
           return;
         }
-        final double next = smoothHeading(current, target, factor: 0.14);
+        // تنعيم بزمن حقيقي لا بعدد إطارات: ثابت زمني نحو
+        // 90ms فينساب المؤشر بالمعدل نفسه على شاشة 30 أو
+        // 120 هرتز، بلا قفز عند بطء الإطارات ولا اهتزاز
+        // مع ضجيج الحساس، ويبقى مشيراً للقبلة أثناء التحريك
+        // لأن القرص يدور عكس اتجاه الهاتف لحظة بلحظة.
+        final Duration? last = _lastTick;
+        _lastTick = elapsed;
+        final double dtMs =
+            last == null ? 16.7 : (elapsed - last).inMicroseconds / 1000.0;
+        final double clampedDt = dtMs.clamp(1.0, 100.0);
+        final double factor = 1 - math.exp(-clampedDt / 90.0);
+        final double next = smoothHeading(current, target, factor: factor);
         final double glowTarget = _aligned ? 1 : 0;
-        final double nextGlow = _glow + (glowTarget - _glow) * 0.08;
+        final double glowFactor = 1 - math.exp(-clampedDt / 220.0);
+        final double nextGlow = _glow + (glowTarget - _glow) * glowFactor;
         if (shortestAngleDelta(current, next).abs() > 0.01 ||
             (nextGlow - _glow).abs() > 0.005) {
           setState(() {
@@ -110,6 +124,7 @@ class _QiblaCompassState extends State<QiblaCompass>
     } else if (!needed && _ticker != null) {
       _ticker?.dispose();
       _ticker = null;
+      _lastTick = null;
     }
   }
 

@@ -91,6 +91,8 @@ class _QiblaSheetState extends State<QiblaSheet> {
   late City _city = widget.city;
   late bool _usingPrecise = widget.usingPreciseLocation;
   StreamSubscription<HeadingReading>? _headingSubscription;
+  double? _headingLatitude;
+  double? _headingLongitude;
   double? _heading;
   bool _needsCalibration = false;
   bool _sensorUnavailable = false;
@@ -109,6 +111,15 @@ class _QiblaSheetState extends State<QiblaSheet> {
   }
 
   void _listenHeading() {
+    // اشتراك حي للمدينة نفسها يبقى كما هو؛ إعادة البناء
+    // بلا سبب تهز قناة الحساس ولا تضيف شيئاً.
+    if (_headingSubscription != null &&
+        _headingLatitude == _city.latitude &&
+        _headingLongitude == _city.longitude) {
+      return;
+    }
+    _headingLatitude = _city.latitude;
+    _headingLongitude = _city.longitude;
     _headingSubscription?.cancel();
     // الحساس يعمل فقط والورقة مفتوحة مستمعة؛ إغلاقها يوقفه.
     _headingSubscription = widget.locationService
@@ -126,7 +137,23 @@ class _QiblaSheetState extends State<QiblaSheet> {
         if (aligned && !_wasAligned) {
           unawaited(HapticFeedback.lightImpact());
         }
+        final bool calibrationChanged =
+            reading.needsCalibration != _needsCalibration;
+        final bool alignedChanged = aligned != _wasAligned;
         _wasAligned = aligned;
+        // الحساس يرسل عشرات القراءات في الثانية وإعادة
+        // بناء الورقة كلها عند كل واحدة تخنق هاتفاً ضعيفاً
+        // فتبدو البوصلة واقفة؛ نصف درجة خطوة كافية لأن
+        // نبضة البوصلة تنعّم العرض بين القراءات.
+        final double? shown = _heading;
+        final bool moved = shown == null ||
+            shortestAngleDelta(shown, reading.degrees).abs() >= 0.5;
+        if (!moved &&
+            !calibrationChanged &&
+            !alignedChanged &&
+            !_sensorUnavailable) {
+          return;
+        }
         setState(() {
           _heading = reading.degrees;
           _needsCalibration = reading.needsCalibration;
@@ -136,6 +163,8 @@ class _QiblaSheetState extends State<QiblaSheet> {
       onError: (Object _) {
         // لا حساس على هذا الهاتف: تبقى البوصلة ثابتة الشمال
         // والإرشاد مكتوباً بصدق، ولا ادعاء أنها حية.
+        _headingLatitude = null;
+        _headingLongitude = null;
         if (mounted) {
           setState(() {
             _heading = null;
@@ -324,7 +353,15 @@ class _QiblaSheetState extends State<QiblaSheet> {
                   switchOutCurve: Curves.easeInCubic,
                   child: Text(
                     _statusLine,
-                    key: ValueKey<String>(_statusLine),
+                    // المفتاح بحالة الإرشاد لا بنصه المتغير كل
+                    // درجة، وإلا أعيدت حركة التبديل بلا توقف.
+                    key: ValueKey<String>(
+                      _heading == null
+                          ? 'static'
+                          : _aligned
+                              ? 'aligned'
+                              : 'turn',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',

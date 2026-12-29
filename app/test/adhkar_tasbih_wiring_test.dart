@@ -1,9 +1,12 @@
-/// ربط سبحة مريم بشاشة الأذكار: العدّ يحدّث بطاقة الذكر،
-/// والإتمام ينقل السبحة إلى الذكر التالي في فئته.
+/// ربط شاشة الأذكار بالسبحة بالتصميم الجديد: المجموعات وحدها
+/// دوائر في الصفحة والأذكار مخفية، وضغط مجموعة يصعد لوحها من
+/// الأسفل فيه أذكارها وعدّاد لكل ذكر، وعدّ السبحة وإتمامها
+/// وانتقالها للذكر التالي متزامن مع عدّادات اللوح.
 library;
 
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/adhkar/adhkar.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
@@ -29,32 +32,83 @@ String _fixtureJson() {
 }
 
 void main() {
-  testWidgets('عدّ السبحة يحدّث البطاقة وإتمامها ينقل للذكر التالي',
-      (tester) async {
+  testWidgets(
+      'الأذكار مخفية خلف مجموعاتها ولوح المجموعة بعدّاداته '
+      'متزامن مع السبحة', (tester) async {
     final AdhkarRepository repository =
         AdhkarRepository(loader: (_) async => _fixtureJson());
     await pumpScreen(tester, AdhkarScreen(repository: repository));
     await tester.pump(const Duration(milliseconds: 300));
 
+    // الصفحة للمجموعات دوائر كالقراء، ولا شبكة أذكار ظاهرة:
+    // لا ذكر ثانٍ ولا رأس ذكر قابل للفتح قبل اختيار مجموعة.
+    expect(find.text('فئات الأذكار'), findsWidgets);
+    expect(
+      find.bySemanticsLabel(RegExp('افتح فئة أذكار الصباح من الأسفل')),
+      findsWidgets,
+    );
+    expect(find.textContaining('الثاني'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('افتح الذكر كبيراً')), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    // عدّ السبحة وإتمامها ينقلها إلى الذكر التالي في مجموعته.
     final Finder countButton = find.text('عدّ مرة واحدة');
     await tester.ensureVisible(countButton);
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(countButton);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('أنجزت ١ من ٢'), findsWidgets);
 
     await tester.tap(countButton);
     await tester.pump(const Duration(milliseconds: 400));
-    // بطاقة الذكر الأول في السبحة تعكس العدة نفسها.
-    expect(find.textContaining('عددك 1 من 2'), findsWidgets);
+    expect(find.textContaining('أتممت الذكر — تقبل الله'), findsWidgets);
 
-    await tester.tap(countButton);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('أتممت هذا الذكر: 2 من 2'), findsWidgets);
-
-    // مهلة الإتمام في السبحة ثم الانتقال للذكر الثاني في الفئة.
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('الثاني'), findsWidgets);
+
+    // ضغط دائرة المجموعة المختارة يصعد لوحها من الأسفل فيه
+    // أذكارها وعدّاداتها: الأول متم بعدده، والثاني عند صفره.
+    final Finder groupCircle =
+        find.bySemanticsLabel(RegExp('وهي المختارة الآن'));
+    await tester.ensureVisible(groupCircle);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(groupCircle);
+    await tester.pump(const Duration(milliseconds: 700));
+
+    final Finder sheet = find.byType(BottomSheet);
+    expect(sheet, findsWidgets, reason: 'ضغط المجموعة لم يفتح لوحها من الأسفل');
+    final Rect sheetRect = tester.getRect(sheet.first);
+    expect(sheetRect.bottom, greaterThanOrEqualTo(844 - 2),
+        reason: 'لوح المجموعة ليس من الأسفل: $sheetRect');
+    expect(find.textContaining('تقدم '), findsWidgets);
+    expect(find.textContaining('أتممت 1 من 2'), findsWidgets);
     // عدد البطاقة المكتملة لا يمحوه تصفير السبحة بعد الانتقال.
-    expect(find.textContaining('أتممت هذا الذكر: 2 من 2'), findsWidgets);
-    expectNoLayoutException(tester, 'ربط السبحة');
+    expect(find.textContaining('عددك 2 من 2'), findsWidgets);
+    expect(find.textContaining('عددك 0 من 2'), findsWidgets);
+
+    // عدّاد الذكر الثاني يعمل داخل اللوح نفسه، وتراجعه يعمل.
+    final Finder inlineCount = find.descendant(
+      of: sheet.first,
+      matching: find.text('عدّ مرة'),
+    );
+    expect(inlineCount, findsOneWidget);
+    await tester.ensureVisible(inlineCount);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(inlineCount);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('عددك 1 من 2'), findsWidgets);
+    expect(find.textContaining('تقدم '), findsWidgets);
+
+    // إغلاق اللوح: السبحة اعتمدت عدد اللوح لذكرها الحالي.
+    await tester.ensureVisible(find.text('إغلاق'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('إغلاق'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.textContaining('أنجزت ١ من ٢'), findsWidgets,
+        reason: 'عدّ اللوح لم يتزامن مع السبحة');
+    expectNoLayoutException(tester, 'ربط الأذكار والسبحة');
   });
 }

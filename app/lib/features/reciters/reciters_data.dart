@@ -307,6 +307,7 @@ Reciter _archive({
   bool complete = true,
   List<int>? availableSurahs,
   ReciterUrlPattern pattern = ReciterUrlPattern.padded,
+  String? baseUrlOverride,
 }) {
   return Reciter(
     id: id,
@@ -322,7 +323,8 @@ Reciter _archive({
     downloadRights: ReciterDownloadRights.streamOnly,
     rightsNote: _archiveRights,
     availableSurahs: availableSurahs,
-    audioBaseUrl: 'https://archive.org/download/$identifier/',
+    audioBaseUrl:
+        baseUrlOverride ?? 'https://archive.org/download/$identifier/',
     pattern: pattern,
   );
 }
@@ -472,6 +474,15 @@ final List<Reciter> kSudaneseReciters = [
     riwaya: 'حفص عن عاصم، مرتل',
     seed: 12,
     identifier: 'Abdualhaleem-Hussain',
+    // خادم العنصر المباشر لا رابط التحويل: ملفاته أثقل
+    // ملفات الثلاثة (وسم ID3 بصورة مضمنة 1.565MB قبل
+    // أول صوت في كل ملف، ونحو 259kbps، فحص 2026-12-29
+    // الـ114 كلها 206 منه وأسرع نحو ثلاث مرات في أول
+    // بايت) فكان كثير التعطل على الاتصال البطيء. بديله
+    // القانوني يجربه محرك الصوت إن تعذر المباشر،
+    // والتنزيل يبقى بثاً فقط لعدم ترخيص العنصر كما هو.
+    baseUrlOverride: 'https://ia801506.us.archive.org/3/items/'
+        'Abdualhaleem-Hussain/',
   ),
   _archive(
     id: 'hammam-taj-alsir',

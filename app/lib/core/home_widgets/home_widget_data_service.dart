@@ -43,6 +43,7 @@ import 'package:hamish_almushaf/core/data/wird_models.dart';
 import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/core/home_widgets/app_section.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widget_appearance.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// كاتب الخريطة إلى الأصلي؛ يعيد عدد الودجتات التي حدّثت فعلاً.
 typedef HomeWidgetDataWriter = Future<int> Function(
@@ -191,6 +192,7 @@ final class HomeWidgetDataService {
     await _collectWirdAndLastPosition(values, now);
     await _collectDhikr(values, now);
     await _collectAyahOfDay(values, now);
+    await _collectAppearance(values);
     final HomeWidgetExtraCollector? extraCollector = _extraCollector;
     if (extraCollector != null) {
       try {
@@ -200,6 +202,42 @@ final class HomeWidgetDataService {
       }
     }
     return values;
+  }
+
+  /// اختيار مظهر الودجتات العام المحفوظ في الإعدادات (الأسلوب
+  /// واللون والخط وحجمه) يعاد كتابته مع كل فتح، فلو تعذرت
+  /// كتابته لحظة اختياره وصل الودجتات عند الفتح التالي، ولا
+  /// يبقى خط اختاره المستخدم محفوظاً بلا تطبيق. بلا اختيار
+  /// محفوظ لا يكتب شيء، فيبقى اختيار كل ودجت الخاص أو
+  /// الافتراضي الأصلي كما هو.
+  Future<void> _collectAppearance(Map<String, Object?> values) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? styleId =
+          prefs.getString(HomeWidgetAppearance.styleStorageKey);
+      final String? accentId =
+          prefs.getString(HomeWidgetAppearance.accentStorageKey);
+      final String? fontFamilyId =
+          prefs.getString(HomeWidgetAppearance.fontFamilyStorageKey);
+      final int? fontScalePercent =
+          prefs.getInt(HomeWidgetAppearance.fontSizeStorageKey);
+      if (styleId == null &&
+          accentId == null &&
+          fontFamilyId == null &&
+          fontScalePercent == null) {
+        return;
+      }
+      values.addAll(
+        HomeWidgetAppearance(
+          style: HomeWidgetStyle.fromStorage(styleId),
+          accent: HomeWidgetAccent.fromStorage(accentId),
+          fontFamily: HomeWidgetFontFamily.fromStorage(fontFamilyId),
+          fontSize: HomeWidgetFontSize.fromStorage(fontScalePercent),
+        ).toWidgetValues(),
+      );
+    } on Object {
+      // تعذر قراءة المظهر لا يفرغ بقية الودجتات.
+    }
   }
 
   void _collectPrayerAndQibla(

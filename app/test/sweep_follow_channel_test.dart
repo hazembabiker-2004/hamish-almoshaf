@@ -78,7 +78,7 @@ void main() {
       expect(wordSweepAt(words, 0), (wordIndex: 0, wordFraction: 0));
       final ({int wordIndex, double wordFraction}) mid =
           wordSweepAt(words, 0.5);
-      expect(mid.wordIndex, 1);
+      expect(mid.wordIndex, 2);
       expect(mid.wordFraction, greaterThan(0));
       expect(mid.wordFraction, lessThan(1));
       expect(wordSweepAt(words, 1), (wordIndex: 2, wordFraction: 1));
@@ -123,11 +123,11 @@ void main() {
         playing: true,
         at: at,
       );
-      // الاستكمال سقفه ٣٠٠ms بعد آخر موضع مبلغ، فلا يسبق
-      // التظليل الصوت المبلغ أكثر من ذلك أبداً.
+      // الاستكمال خلف آخر موضع مبلغ بهامش المعايرة
+      // وسقفه تحته، فلا يسبق التظليل الصوت أبداً.
       expect(
         smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
-        const Duration(milliseconds: 2300),
+        const Duration(milliseconds: 1980),
       );
       // موضع مبلغ متأخر قليلاً لا يرد التظليل للخلف.
       smooth.report(
@@ -139,9 +139,10 @@ void main() {
       );
       expect(
         smooth.estimate(at: at.add(const Duration(milliseconds: 500))),
-        const Duration(milliseconds: 2300),
+        const Duration(milliseconds: 1980),
       );
-      // وقف القارئ: التظليل يقف عند موضعه بالضبط.
+      // وقف القارئ: التظليل يستقر خلف موضع وقوفه
+      // بهامش المعايرة ولا يجري بعده.
       smooth.report(
         position: const Duration(milliseconds: 2600),
         duration: const Duration(seconds: 10),
@@ -151,7 +152,7 @@ void main() {
       );
       expect(
         smooth.estimate(at: at.add(const Duration(seconds: 9))),
-        const Duration(milliseconds: 2600),
+        const Duration(milliseconds: 2280),
       );
       // نقل للخلف أو مقطع جديد: يبدأ من موضعه لا من قبله.
       smooth.report(
