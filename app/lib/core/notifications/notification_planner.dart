@@ -27,6 +27,20 @@ typedef PrayerInstantsForDay = Map<PrayerKind, DateTime> Function(
 /// ولا إمساك. يحسبه المستدعي من HijriDate وحالة التجربة.
 typedef RamadanDayForDay = int? Function(DateTime day);
 
+/// ذكر كامل يختاره المستدعي من حصن المسلم ليوم ووقت: نصه
+/// ومصدره وعدد تكراره. يظهر كله في جسم الإشعار الغني،
+/// والمصدر والتكرار في سطر بياناته. فارغ يعني نصاً عاماً.
+typedef DhikrForSlot = ({String text, String source, int repeat})? Function(
+  DateTime day,
+  String slot,
+);
+
+/// آية كاملة يختارها المستدعي من المصحف ليوم الورد: نصها
+/// واسم سورتها ورقمها، تظهر كلها في إشعار الورد الغني.
+typedef AyahForDay = ({String text, String surahNameAr, int ayahNo})? Function(
+  DateTime day,
+);
+
 abstract final class NotificationPlanner {
   /// أيام الجدولة المقدمة الافتراضية.
   static const int defaultHorizonDays = 7;
@@ -51,6 +65,8 @@ abstract final class NotificationPlanner {
     required DateTime now,
     PrayerInstantsForDay? prayerInstantsForDay,
     RamadanDayForDay? ramadanDayForDay,
+    DhikrForSlot? dhikrForSlot,
+    AyahForDay? ayahForDay,
     String? cityNameAr,
     int horizonDays = defaultHorizonDays,
   }) {
@@ -73,14 +89,24 @@ abstract final class NotificationPlanner {
             continue;
           }
           final int before = settings.prayerReminderMinutesBefore;
+          final ({String text, String source, int repeat})? dhikr =
+              dhikrForSlot?.call(day, 'afterPrayer${prayer.index}');
           items.add(ScheduledNotificationItem(
             id: _prayerIdBase + dayOffset * 10 + prayer.index,
             category: NotificationCategory.prayer,
             title: before == 0
                 ? 'حان وقت صلاة ${prayer.nameAr}'
                 : 'اقترب وقت صلاة ${prayer.nameAr}',
-            body: _prayerBody(prayer, before, cityNameAr),
+            body: _prayerBody(prayer, before, cityNameAr, instant, dhikr),
             triggerAt: instant.subtract(Duration(minutes: before)),
+            subText: _joinData(<String>[
+              'صلاة ${prayer.nameAr}',
+              _clockAr(instant),
+              if (cityNameAr != null && cityNameAr.isNotEmpty) cityNameAr,
+              if (dhikr != null) dhikr.source,
+            ]),
+            section: 'prayer',
+            snoozeMinutes: 15,
           ));
         }
       }
@@ -99,29 +125,45 @@ abstract final class NotificationPlanner {
       }
 
       if (settings.adhkarEnabled) {
-        items.add(ScheduledNotificationItem(
+        items.add(_adhkarItem(
           id: _adhkarIdBase + dayOffset * 10,
-          category: NotificationCategory.adhkar,
           title: 'أذكار الصباح',
-          body: 'ابدأ يومك بأذكار الصباح من حصن المسلم',
+          fallback: 'ابدأ يومك بأذكار الصباح من حصن المسلم',
+          dhikr: dhikrForSlot?.call(day, 'morning'),
           triggerAt: settings.morningAdhkarTime.onDay(day),
         ));
-        items.add(ScheduledNotificationItem(
+        items.add(_adhkarItem(
           id: _adhkarIdBase + dayOffset * 10 + 1,
-          category: NotificationCategory.adhkar,
           title: 'أذكار المساء',
-          body: 'اختم نهارك بأذكار المساء من حصن المسلم',
+          fallback: 'اختم نهارك بأذكار المساء من حصن المسلم',
+          dhikr: dhikrForSlot?.call(day, 'evening'),
           triggerAt: settings.eveningAdhkarTime.onDay(day),
         ));
       }
 
       if (settings.wirdEnabled) {
+        final ({String text, String surahNameAr, int ayahNo})? ayah =
+            ayahForDay?.call(day);
+        final DateTime triggerAt = settings.wirdTime.onDay(day);
         items.add(ScheduledNotificationItem(
           id: _wirdIdBase + dayOffset * 10,
           category: NotificationCategory.wird,
           title: 'وردك اليومي',
-          body: 'حان وقت وردك من القرآن، ولو آيات قليلة',
-          triggerAt: settings.wirdTime.onDay(day),
+          body: ayah == null
+              ? 'حان وقت وردك من القرآن، ولو آيات قليلة'
+              : '${ayah.text} ﴿سورة ${ayah.surahNameAr}، '
+                  'الآية ${arabicIndicDigits(ayah.ayahNo)}﴾\n'
+                  'حان وقت وردك اليومي من القرآن',
+          triggerAt: triggerAt,
+          subText: _joinData(<String>[
+            if (ayah != null)
+              'سورة ${ayah.surahNameAr} · الآية ${arabicIndicDigits(ayah.ayahNo)}',
+            'الورد اليومي',
+            _clockAr(triggerAt),
+          ]),
+          section: 'mushaf',
+          listenSection: 'reciters',
+          snoozeMinutes: 15,
         ));
       }
     }
@@ -165,6 +207,14 @@ abstract final class NotificationPlanner {
         title: title,
         body: body,
         triggerAt: triggerAt,
+        subText: _joinData(<String>[
+          if (ramadanDay >= 1)
+            'اليوم ${arabicIndicDigits(ramadanDay)} من رمضان',
+          _clockAr(triggerAt),
+          if (cityNameAr != null && cityNameAr.isNotEmpty) cityNameAr,
+        ]),
+        section: 'ramadan',
+        snoozeMinutes: 15,
       ));
     }
 
@@ -175,8 +225,8 @@ abstract final class NotificationPlanner {
         add(
           0,
           'اقترب الإمساك',
-          '$dayLabelالإمساك بعد ${arabicIndicDigits(before)} دقيقة$city، '
-              'آخر وقت للسحور قبل الفجر',
+          '$dayLabelالإمساك بعد ${arabicIndicDigits(before)} دقيقة$city '
+              'عند فجر ${_clockAr(fajr)}، آخر وقت للسحور قبل الفجر',
           fajr.subtract(Duration(minutes: before)),
         );
       }
@@ -184,8 +234,9 @@ abstract final class NotificationPlanner {
         add(
           1,
           'حان الإمساك',
-          '$dayLabelدخل وقت الفجر$city، '
-              'إمساكاً مقبولاً وصياماً مباركاً',
+          '$dayLabelدخل وقت الفجر$city الساعة ${_clockAr(fajr)}، '
+              'إمساكاً مقبولاً وصياماً مباركاً، '
+              'اللهم أعنا على صيامه وقيامه',
           fajr,
         );
       }
@@ -197,8 +248,8 @@ abstract final class NotificationPlanner {
         add(
           2,
           'اقترب الإفطار',
-          '$dayLabelالإفطار بعد ${arabicIndicDigits(before)} دقيقة عند مغرب$city، '
-              'تقبل الله صيامك',
+          '$dayLabelالإفطار بعد ${arabicIndicDigits(before)} دقيقة عند '
+              'مغرب$city الساعة ${_clockAr(maghrib)}، تقبل الله صيامك',
           maghrib.subtract(Duration(minutes: before)),
         );
       }
@@ -206,8 +257,9 @@ abstract final class NotificationPlanner {
         add(
           3,
           'حان الإفطار',
-          '$dayLabelدخل وقت المغرب$city، '
-              'أفطر على خير وتقبل الله صيامك',
+          '$dayLabelدخل وقت المغرب$city الساعة ${_clockAr(maghrib)}، '
+              'أفطر على خير وتقبل الله صيامك، '
+              'اللهم لك الحمد على ما رزقتنا',
           maghrib,
         );
       }
@@ -215,16 +267,68 @@ abstract final class NotificationPlanner {
     return items;
   }
 
+  static ScheduledNotificationItem _adhkarItem({
+    required int id,
+    required String title,
+    required String fallback,
+    required ({String text, String source, int repeat})? dhikr,
+    required DateTime triggerAt,
+  }) {
+    return ScheduledNotificationItem(
+      id: id,
+      category: NotificationCategory.adhkar,
+      title: title,
+      body: dhikr == null ? fallback : '$title\n${dhikr.text}',
+      triggerAt: triggerAt,
+      subText: _joinData(<String>[
+        if (dhikr != null) dhikr.source,
+        if (dhikr != null && dhikr.repeat > 1)
+          'يكرر ${arabicIndicDigits(dhikr.repeat)} مرات',
+        _clockAr(triggerAt),
+      ]),
+      section: 'adhkar',
+      listenSection: 'adhkar',
+      snoozeMinutes: 15,
+    );
+  }
+
   static String _prayerBody(
     PrayerKind prayer,
     int minutesBefore,
     String? cityNameAr,
+    DateTime instant,
+    ({String text, String source, int repeat})? dhikr,
   ) {
     final String city =
         cityNameAr == null || cityNameAr.isEmpty ? '' : ' في $cityNameAr';
-    if (minutesBefore == 0) {
-      return 'دخل وقت صلاة ${prayer.nameAr}$city، حي على الصلاة';
+    final String head = minutesBefore == 0
+        ? 'دخل وقت صلاة ${prayer.nameAr}$city الساعة '
+            '${_clockAr(instant)}، حي على الصلاة'
+        : 'صلاة ${prayer.nameAr}$city بعد '
+            '${arabicIndicDigits(minutesBefore)} دقيقة، '
+            'وقتها ${_clockAr(instant)}';
+    if (dhikr == null) {
+      return head;
     }
-    return 'صلاة ${prayer.nameAr}$city بعد $minutesBefore دقيقة';
+    final String repeat =
+        dhikr.repeat > 1 ? ' (${arabicIndicDigits(dhikr.repeat)} مرات)' : '';
+    return '$head\nمن أذكار بعد الصلاة: ${dhikr.text}$repeat';
   }
+
+  /// ساعة عربية بأرقام مشرقية وصباحاً/مساءً على ساعة الجهاز.
+  static String _clockAr(DateTime moment) {
+    final DateTime local = moment.toLocal();
+    final int hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final String minute = local.minute
+        .toString()
+        .padLeft(2, '0')
+        .split('')
+        .map(arabicIndicDigits)
+        .join();
+    final String suffix = local.hour < 12 ? 'صباحاً' : 'مساءً';
+    return '${arabicIndicDigits(hour12)}:$minute $suffix';
+  }
+
+  static String _joinData(List<String> parts) =>
+      parts.where((String part) => part.isNotEmpty).join(' · ');
 }
