@@ -222,25 +222,19 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'تطبيق مجاني مع ذكر القارئ والمصدر، بلا بيع '
                     'وبلا تغيير في التلاوة.',
               ),
-              const SectionTitle(title: 'Quran.com والتفسير'),
+              const SectionTitle(title: 'التفسير'),
               const _SourceRow(
-                label: 'Quran.com',
-                value: 'قراء Quran.com السبعة عشر بأصواتهم '
-                    'وصورهم، والتفسير آية آية عند طلبك. '
-                    'Quran data provided by Quran Foundation. '
-                    'كل تلاوة منسوبة لقارئها وكل تفسير لمصدره '
-                    'ومؤلفه. الاستماع مباشرة، والتنزيل إلى ذاكرة '
-                    'الهاتف العامة ينتظر إذناً مكتوباً من صاحب '
-                    'الحق، ونص التفسير لا يحفظ على هاتفك أكثر '
-                    'من أسبوع.',
+                label: 'التفسير',
+                value: 'يجهز عبر خادم التطبيق الخاص من مصدره '
+                    'المرخص وبنسبته الصحيحة، ولا تفسير مضمن '
+                    'في التطبيق الآن.',
               ),
               const SectionTitle(title: 'صور القراء المرخصة'),
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'سبع صور من Wikimedia Commons بتراخيصها تحت، '
-                  'وصور قراء Quran.com السبعة عشر من مصدرهم '
-                  'منسوبة إليه. من عداهم بورتريه مرسوم حتى إذن '
+                  'صور مرخصة من Wikimedia Commons بتراخيصها '
+                  'تحت. من عداهم حرف أو بورتريه مرسوم حتى إذن '
                   'مكتوب، ولا صورة مولدة تقدم كحقيقية.',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
