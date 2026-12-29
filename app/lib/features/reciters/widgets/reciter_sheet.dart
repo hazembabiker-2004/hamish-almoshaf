@@ -6,19 +6,33 @@ import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 
-/// صفحة القارئ تفتح من الأسفل: صورة بارزة واسمه وسوره المتاحة
-/// فعلاً في مصدره، وتشغيل وتنزيل مربوطان ببوابة الصوت وحالة
-/// مشغلها الواحدة. من حقوقه بث فقط زر تنزيله معطّل وسببه
-/// مكتوب، ومن لا رابط له بوسم قيد الجمع بلا أزرار كاذبة.
-class ReciterSheet extends StatelessWidget {
+/// صفحة القارئ تفتح من الأسفل: دائرة صورته واسمه وسوره
+/// المتاحة فعلاً في مصدره، وتشغيل وتنزيل مربوطان ببوابة
+/// الصوت وحالة مشغلها الواحدة. من حقوقه بث فقط زر تنزيله
+/// معطّل وسببه مكتوب. كل من في الكتالوج له صوت يعمل.
+class ReciterSheet extends StatefulWidget {
   const ReciterSheet({
     super.key,
     required this.reciter,
     required this.audioGateway,
+    this.favorite = false,
+    this.onToggleFavorite,
   });
 
   final Reciter reciter;
   final ReciterAudioGateway audioGateway;
+  final bool favorite;
+  final VoidCallback? onToggleFavorite;
+
+  @override
+  State<ReciterSheet> createState() => _ReciterSheetState();
+}
+
+class _ReciterSheetState extends State<ReciterSheet> {
+  late bool _favorite = widget.favorite;
+
+  Reciter get reciter => widget.reciter;
+  ReciterAudioGateway get audioGateway => widget.audioGateway;
 
   AudioTrackRequest _request(int surahNumber) =>
       AudioTrackRequest.forReciter(reciter, surahNumber);
@@ -34,6 +48,11 @@ class ReciterSheet extends StatelessWidget {
     } else {
       await audioGateway.play(request);
     }
+  }
+
+  void _toggleFavorite() {
+    setState(() => _favorite = !_favorite);
+    widget.onToggleFavorite?.call();
   }
 
   @override
@@ -58,29 +77,65 @@ class ReciterSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: DrawnPortrait(
-                  seed: reciter.portraitSeed,
-                  photoAsset: reciter.photoAsset,
-                  height: 248,
+              Center(
+                child: Container(
+                  width: 176,
+                  height: 176,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[AppColors.paperWarm, AppColors.mist],
+                    ),
+                    border: Border.all(
+                      color: _favorite ? AppColors.mosque : AppColors.gold,
+                      width: _favorite ? 3.2 : 2.4,
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: AppColors.goldDark.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.goldDark.withValues(alpha: 0.55),
+                        width: 1.2,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: DrawnPortrait(
+                      seed: reciter.portraitSeed,
+                      photoAsset: reciter.photoAsset,
+                      height: 166,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Semantics(
                 header: true,
                 child: Text(
                   reciter.name,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                    fontFamily: 'Amiri',
+                    fontSize: 27,
+                    height: 1.45,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosqueDark,
                   ),
                 ),
               ),
               Text(
                 reciter.note,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -88,17 +143,66 @@ class ReciterSheet extends StatelessWidget {
                   color: AppColors.goldDark,
                 ),
               ),
+              if (widget.onToggleFavorite != null) ...[
+                const SizedBox(height: 10),
+                Center(
+                  child: Semantics(
+                    button: true,
+                    selected: _favorite,
+                    label: _favorite
+                        ? 'إزالة ${reciter.name} من المفضلين'
+                        : 'جعل ${reciter.name} مفضلاً',
+                    onTap: _toggleFavorite,
+                    child: ExcludeSemantics(
+                      child: InkWell(
+                        onTap: _toggleFavorite,
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 56),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _favorite
+                                ? AppColors.mist
+                                : AppColors.paperWarm,
+                            border: Border.all(color: AppColors.goldDark),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              HamishIconView(
+                                icon: HamishIcon.star,
+                                size: 28,
+                                color: _favorite
+                                    ? AppColors.goldDark
+                                    : AppColors.mosque,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _favorite ? 'مفضل' : 'فضّله',
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.goldDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 6),
               Text(
-                reciter.collecting
-                    ? 'تلاواته مختارة قيد الجمع، ولا رابط تشغيل مثبت '
-                        'لها بعد. ${reciter.rightsNote}'
-                    : !reciter.hasPlayableAudio
-                        ? reciter.rightsNote
-                        : '${reciter.completeMushaf ? 'مصحفه الكامل 114 سورة' : 'تلاواته المختارة ${reciter.playableSurahs.length} سورة'} '
-                            'برواية ${reciter.riwaya}. مصدر التلاوة: '
-                            '${reciter.source.label}. '
-                            '${reciter.rightsNote}',
+                '${reciter.completeMushaf ? 'مصحفه الكامل 114 سورة' : 'تلاواته المختارة ${reciter.playableSurahs.length} سورة'} '
+                'برواية ${reciter.riwaya}. مصدر التلاوة: '
+                '${reciter.source.label}. ${reciter.rightsNote}',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -142,28 +246,8 @@ class ReciterSheet extends StatelessWidget {
                 },
               ),
               SectionTitle(
-                title: reciter.hasPlayableAudio
-                    ? 'سوره المتاحة (${reciter.playableSurahs.length})'
-                    : 'سوره',
+                title: 'سوره المتاحة (${reciter.playableSurahs.length})',
               ),
-              if (!reciter.hasPlayableAudio)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    reciter.collecting
-                        ? 'قيد الجمع — تظهر سوره هنا فور ثبوت مصدر '
-                            'مرخص لتلاواته.'
-                        : 'لا تشغيل من داخل التطبيق بعد كما هو '
-                            'موضح أعلاه، فلا أزرار لا صوت خلفها.',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.6,
-                      color: AppColors.goldDark,
-                    ),
-                  ),
-                ),
               ValueListenableBuilder<AudioPlaybackState>(
                 valueListenable: audioGateway.playbackState,
                 builder: (context, playback, _) {
