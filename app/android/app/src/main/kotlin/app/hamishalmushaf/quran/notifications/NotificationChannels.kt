@@ -25,8 +25,11 @@ object NotificationChannels {
     /** قناة رمضان: قبل الإفطار وعنده وقبل الإمساك وعنده. */
     const val RAMADAN = "hamish_ramadan"
 
+    /** قناة المناسبات والتحديثات: دفع Firebase وحده. */
+    const val OCCASIONS = "hamish_occasions"
+
     /** كل القنوات المعروفة؛ ما عداها مرفوض عند الجدولة. */
-    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN)
+    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS)
 
     /**
      * ينشئ القنوات إن لم توجد. آمن للتكرار: إنشاء قناة موجودة
@@ -59,6 +62,13 @@ object NotificationChannels {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "تذكير بورد القرآن اليومي"
+                },
+                NotificationChannel(
+                    OCCASIONS,
+                    "المناسبات والتحديثات",
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = "مناسبات إسلامية وتحديثات التطبيق"
                 },
                 NotificationChannel(
                     RAMADAN,
