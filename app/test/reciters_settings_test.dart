@@ -90,8 +90,8 @@ void main() {
       expect(match, isNotNull, reason: 'سطر version غائب من pubspec');
       expect(match!.group(1), kAppVersion,
           reason: 'المعروض في عن التطبيق يفترق عن إصدار الحزمة');
-      expect(kAppVersion, '0.2.0');
-      expect(match.group(2), '10');
+      expect(kAppVersion, '0.2.1');
+      expect(match.group(2), '11');
     });
 
     testWidgets('عن التطبيق يعرض الإصدار والمصادر وعن المطور', (tester) async {
