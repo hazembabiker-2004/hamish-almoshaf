@@ -389,8 +389,8 @@ class MainActivity : FlutterActivity() {
             "app.hamishalmushaf.quran/download_events"
         const val WIDGETS_CHANNEL = "app.hamishalmushaf.quran/widgets"
         const val PERMISSIONS_CHANNEL =
-        const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
             "app.hamishalmushaf.quran/permissions"
+        const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
 
         /** مقدمو الودجتات السبعة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
