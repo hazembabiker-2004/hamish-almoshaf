@@ -122,6 +122,20 @@ object NotificationScheduler {
             .putExtra(NotificationReceiver.EXTRA_CHANNEL, item.channelId)
             .putExtra(NotificationReceiver.EXTRA_TITLE, item.title)
             .putExtra(NotificationReceiver.EXTRA_BODY, item.body)
+            .putExtra(NotificationReceiver.EXTRA_SUB_TEXT, item.subText)
+            .putExtra(NotificationReceiver.EXTRA_SECTION, item.section)
+            .putExtra(
+                NotificationReceiver.EXTRA_LISTEN_SECTION,
+                item.listenSection,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_SNOOZE_MINUTES,
+                item.snoozeMinutes,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_TRIGGER_AT,
+                item.triggerAtMillis,
+            )
         return PendingIntent.getBroadcast(
             context,
             item.id,
