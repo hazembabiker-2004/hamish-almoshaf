@@ -23,23 +23,20 @@
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
     </LinearLayout>
 
     <ImageView
@@ -103,7 +100,7 @@
 
         <TextView
             android:id="@+id/widget_primary"
-            android:fontFamily="@font/amiri_bold"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"

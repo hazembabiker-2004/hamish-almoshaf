@@ -29,23 +29,20 @@
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
-            android:background="@drawable/widget_ic_star"
-            android:backgroundTint="#A18650" />
+            android:src="@drawable/widget_ic_star_gold" />
     </LinearLayout>
 
     <ImageView
@@ -116,7 +113,7 @@
             android:background="@drawable/widget_button"
             android:contentDescription="السابق"
             android:padding="10dp"
-            android:src="@drawable/ic_audio_previous" />
+            android:src="@drawable/widget_ic_audio_previous" />
 
         <ImageView
             android:id="@+id/widget_play_pause"
@@ -126,7 +123,7 @@
             android:background="@drawable/widget_button"
             android:contentDescription="تشغيل"
             android:padding="12dp"
-            android:src="@drawable/ic_audio_play" />
+            android:src="@drawable/widget_ic_audio_play" />
 
         <ImageView
             android:id="@+id/widget_next"
@@ -136,7 +133,7 @@
             android:background="@drawable/widget_button"
             android:contentDescription="التالي"
             android:padding="10dp"
-            android:src="@drawable/ic_audio_next" />
+            android:src="@drawable/widget_ic_audio_next" />
     </LinearLayout>
 
     <TextView

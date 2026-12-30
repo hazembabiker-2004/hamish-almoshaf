@@ -15,7 +15,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 void main() {
   group('كتالوج المحاضرات', () {
     test('ترتيب المشايخ كما هو في قائمة واحدة', () {
-      expect(lectureSheikhs.length, 18);
+      expect(lectureSheikhs.length, 19);
       expect(
         lectureSheikhs
             .take(9)
@@ -52,6 +52,7 @@ void main() {
           'ياسر ممدوح',
           'علاء حامد',
           'سمير مصطفى',
+          'هشام عصمت',
         ],
       );
       expect(
@@ -162,8 +163,9 @@ void main() {
     Future<void> pumpLectures(
       WidgetTester tester, {
       ValueChanged<int>? onOpenSurah,
+      Size size = const Size(900, 4200),
     }) async {
-      tester.view.physicalSize = const Size(900, 4200);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -181,10 +183,11 @@ void main() {
       WidgetTester tester,
     ) async {
       await pumpLectures(tester);
-      expect(find.text('المحاضرات الدينية'), findsOneWidget);
-      expect(find.text('حلقتان مختارتان'), findsOneWidget);
-      expect(find.textContaining('زينب بنت محمد'), findsOneWidget);
+      // العنوان «المحاضرات» فقط، بلا عناوين أقسام زائدة.
       expect(find.text('المحاضرات'), findsOneWidget);
+      expect(find.text('المحاضرات الدينية'), findsNothing);
+      expect(find.text('حلقتان مختارتان'), findsNothing);
+      expect(find.textContaining('زينب بنت محمد'), findsOneWidget);
       expect(find.text('مشايخ السودان'), findsNothing);
       expect(find.textContaining('السودانيون أولاً'), findsNothing);
       expect(find.text('محمد سيد حاج'), findsOneWidget);
@@ -200,6 +203,48 @@ void main() {
       final double firstTop = tester.getTopLeft(find.text('محمد سيد حاج')).dy;
       final double lastTop = tester.getTopLeft(find.text('سمير مصطفى')).dy;
       expect(firstTop, lessThan(lastTop));
+    });
+
+    testWidgets('دوائر المشايخ شبكة ثلاثة أعمدة في الهاتف لا صفاً أفقياً', (
+      WidgetTester tester,
+    ) async {
+      await pumpLectures(tester, size: const Size(360, 900));
+      await tester.pumpAndSettle();
+      // شبكة عمودية التمرير وحدها، بلا أي تمرير أفقي.
+      expect(find.byType(SliverGrid), findsOneWidget);
+      for (final ScrollableState scrollable
+          in tester.stateList<ScrollableState>(find.byType(Scrollable))) {
+        expect(scrollable.axisDirection, AxisDirection.down);
+      }
+      // أول ثلاثة مشايخ جنب بعضهم في صف واحد (يميناً لليسار)،
+      // والرابع في الصف الذي تحته.
+      final Offset first = tester.getCenter(find.text('محمد سيد حاج'));
+      final Offset second = tester.getCenter(find.text('محمد الأمين إسماعيل'));
+      final Offset third = tester.getCenter(find.text('عبد الحي يوسف'));
+      final Offset fourth = tester.getCenter(find.text('قسم الله عبد الغفار'));
+      expect(second.dy, closeTo(first.dy, 1));
+      expect(third.dy, closeTo(first.dy, 1));
+      expect(first.dx, greaterThan(second.dx));
+      expect(second.dx, greaterThan(third.dx));
+      expect(fourth.dy, greaterThan(first.dy + 40));
+      expect(fourth.dx, closeTo(first.dx, 1));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('شبكة الدوائر تزيد أعمدتها مع اتساع الشاشة', (
+      WidgetTester tester,
+    ) async {
+      await pumpLectures(tester, size: const Size(900, 1200));
+      await tester.pumpAndSettle();
+      // خمسة أعمدة عند هذا العرض: الخامس مع الأول في صف،
+      // والسادس تحته.
+      final Offset first = tester.getCenter(find.text('محمد سيد حاج'));
+      final Offset fifth = tester.getCenter(find.text('آدم إبراهيم الشين'));
+      final Offset sixth = tester.getCenter(find.text('عصام الدين البشير'));
+      expect(fifth.dy, closeTo(first.dy, 1));
+      expect(sixth.dy, greaterThan(first.dy + 40));
+      expect(sixth.dx, closeTo(first.dx, 1));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('ضغط شيخ يفتح محاضراته من الأسفل بمصدره', (

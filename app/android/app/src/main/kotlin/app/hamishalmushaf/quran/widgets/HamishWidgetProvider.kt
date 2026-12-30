@@ -260,7 +260,14 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         heightDp: Int,
     ): RemoteViews {
         val lines = lines(context, prefs, size)
-        return RemoteViews(context.packageName, layoutFor(size)).apply {
+        // عائلة الخط من التخطيط نفسه (نسخ مولدة لكل
+        // عائلة)، لا بانعكاس setTextAppearance الذي
+        // ينهار في عملية المشغّل: انظر layoutForFamily.
+        val layout = HamishWidgetAppearance.layoutForFamily(
+            layoutFor(size),
+            HamishWidgetAppearance.fontChoice(prefs, appWidgetId).family,
+        )
+        return RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.widget_primary, lines.primary)
             bindOptional(R.id.widget_secondary, lines.secondary)
             if (size != HamishWidgetSize.SMALL) {

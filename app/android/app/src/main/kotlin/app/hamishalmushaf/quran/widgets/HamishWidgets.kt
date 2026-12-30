@@ -439,7 +439,7 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
             AudioEngine.STATUS_LOADING
         views.setImageViewResource(
             R.id.widget_play_pause,
-            if (playing) R.drawable.ic_audio_pause else R.drawable.ic_audio_play,
+            if (playing) R.drawable.widget_ic_audio_pause else R.drawable.widget_ic_audio_play,
         )
         views.setContentDescription(
             R.id.widget_play_pause,
