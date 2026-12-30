@@ -19,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
+import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer.dart'
     show CalculationMethod, City, SavedPrayerChoice;
@@ -26,6 +28,7 @@ import 'package:hamish_almushaf/core/data/wird_repository.dart'
     show InMemoryWirdRepository;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_screen.dart';
@@ -70,6 +73,20 @@ Future<GlobalKey> _pumpStore(
   bool dark = false,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  mockHamishAudioChannels();
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockStreamHandler(
+    const EventChannel('app.hamishalmushaf.quran/heading'),
+    MockStreamHandler.inline(
+      onListen: (Object? arguments, MockStreamHandlerEventSink sink) {
+        // اتجاه ثابت لالتقاط البوصلة كما يرسله حساس الجهاز؛
+        // ٤٨٫٢° هي قبلة الخرطوم الافتراضية في التطبيق.
+        sink.success(<String, Object?>{'heading': 48.2, 'accuracy': 3});
+      },
+    ),
+  );
+  addTearDown(AudioPlayerService.resetForTesting);
+  addTearDown(DownloadService.resetForTesting);
   tester.view.physicalSize = _phone;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -127,8 +144,9 @@ Future<void> _waitText(WidgetTester tester, String needle) async {
 Future<void> _capture(
   WidgetTester tester,
   GlobalKey boundaryKey,
-  String fileName,
-) async {
+  String fileName, {
+  String subdir = '',
+}) async {
   // صور القراء المرخصة أصول حقيقية تحمل بزمن فعلي لا وهمي.
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 500)),
@@ -143,7 +161,7 @@ Future<void> _capture(
     expect(image.height, 1920, reason: fileName);
     final ByteData? bytes =
         await image.toByteData(format: ui.ImageByteFormat.png);
-    final Directory dir = Directory('../play/screenshots');
+    final Directory dir = Directory('../play/screenshots$subdir');
     await dir.create(recursive: true);
     await File('${dir.path}/$fileName')
         .writeAsBytes(bytes!.buffer.asUint8List());
@@ -155,6 +173,19 @@ void main() {
   setUpAll(() async {
     final int loaded = await loadRealFontsFromAssets();
     expect(loaded, greaterThan(0), reason: 'الخطوط الحقيقية غير محملة');
+    final File materialIcons = File(
+      '${Platform.environment['HOME']}/workspace/toolchains/flutter/'
+      'bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    );
+    if (materialIcons.existsSync()) {
+      final List<int> bytes = await materialIcons.readAsBytes();
+      final FontLoader loader = FontLoader('MaterialIcons')
+        ..addFont(
+          Future<ByteData>.value(
+              ByteData.view(Uint8List.fromList(bytes).buffer)),
+        );
+      await loader.load();
+    }
     // بذرة Tanzil الحقيقية على المضيف كما في اختبار لوح المعلّم.
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -194,12 +225,18 @@ void main() {
       doorIndex: 1,
     );
     await _waitText(tester, 'سورة الفاتحة');
-    // تمرير حقيقي حتى تظهر صفحة السورة وآياتها لا أدواتها فقط.
+    // لوح الآية المختارة يغطي نص الصفحة؛ إخفاؤه كما يفعل
+    // المستخدم ثم تمرير حقيقي حتى تظهر آيات السورة نفسها.
+    if (find.text('إخفاء').evaluate().isNotEmpty) {
+      await tester.tap(find.text('إخفاء').first);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     await tester.drag(
       find.byType(Scrollable).first,
-      const Offset(0, -640),
+      const Offset(0, -360),
+      warnIfMissed: false,
     );
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
     await _capture(tester, key, '02-mushaf.png');
   });
 
@@ -213,7 +250,7 @@ void main() {
     // تمرير حقيقي حتى تظهر دوائر القراء وأسماؤهم.
     await tester.drag(
       find.byType(Scrollable).first,
-      const Offset(0, -380),
+      const Offset(0, -210),
     );
     await tester.pump(const Duration(milliseconds: 300));
     await _capture(tester, key, '03-reciters.png');
@@ -255,6 +292,12 @@ void main() {
       doorIndex: 4,
     );
     await _waitText(tester, 'الفجر');
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, -180),
+      warnIfMissed: false,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
     await _capture(tester, key, '05-prayer.png');
   });
 
@@ -294,10 +337,33 @@ void main() {
       expect(hasText(tester, needle), isTrue, reason: needle);
     }
 
+    // فهرس الأقسام يقفز لقسمه؛ ثم عنوان القسم المطوي نفسه
+    // يفتحه، وبعدها تمرير حتى معاينات الودجت الحية لا عنوانها فقط.
+    await tester.tap(find.text('الودجتات').first);
+    await tester.pump(const Duration(milliseconds: 800));
     await dragUntil('الودجتات على شاشتك');
-    await tester.tap(find.text('الودجتات على شاشتك'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await dragUntil('الـWidgets على شاشتك الرئيسية');
+    // ضغط الفهرس فتح القسم أصلاً؛ ضغط عنوانه هنا يطويه.
+    await tester.pump(const Duration(milliseconds: 800));
+    await dragUntil('عناصر الشاشة الرئيسية');
+    await tester.ensureVisible(
+      find.text('عناصر الشاشة الرئيسية').first,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    // تجاوز بطاقة المظهر الطويلة حتى معاينات الودجت الحية نفسها.
+    for (int i = 0; i < 24; i++) {
+      final Finder preview = find.textContaining('الصلاة القادمة');
+      if (preview.evaluate().isNotEmpty) {
+        final double dy = tester.getTopLeft(preview.first).dy;
+        if (dy > 40 && dy < 520) break;
+      }
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -520),
+        warnIfMissed: false,
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
     await _capture(tester, key, '07-widgets-focus.png');
   });
 
@@ -308,5 +374,82 @@ void main() {
     );
     await _waitText(tester, 'الإعدادات');
     await _capture(tester, key, '08-settings.png');
+  });
+
+  testWidgets('مرشحة — الأذكار والسبحة بالتصميم الجديد', (tester) async {
+    final GlobalKey key = await _pumpStore(
+      tester,
+      const AdhkarScreen(),
+      doorIndex: 3,
+    );
+    await _waitText(tester, 'فئات الأذكار');
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+      warnIfMissed: false,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await _capture(
+      tester,
+      key,
+      '09-adhkar-tasbih.png',
+      subdir: '/candidates-0.2.5',
+    );
+  });
+
+  testWidgets('مرشحة — بوصلة القبلة الحية والكعبة', (tester) async {
+    final GlobalKey key = await _pumpStore(
+      tester,
+      const PrayerScreen(),
+      doorIndex: 4,
+    );
+    await _waitText(tester, 'الفجر');
+    for (int i = 0;
+        i < 30 && find.text('افتح بوصلة القبلة الحية').evaluate().isEmpty;
+        i++) {
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -360),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.ensureVisible(find.text('افتح بوصلة القبلة الحية').first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('افتح بوصلة القبلة الحية').first);
+    await tester.pump(const Duration(milliseconds: 2200));
+    await _capture(
+      tester,
+      key,
+      '10-qibla-live.png',
+      subdir: '/candidates-0.2.5',
+    );
+  });
+
+  testWidgets('مرشحة — وضع التركيز وحجب التطبيقات', (tester) async {
+    final GlobalKey key = await _pumpStore(
+      tester,
+      SettingsScreen(onBack: () {}),
+    );
+    await _waitText(tester, 'الإعدادات');
+    await tester.tap(find.text('التركيز').first);
+    await tester.pump(const Duration(milliseconds: 1200));
+    for (int i = 0;
+        i < 30 && find.text('وضع التركيز الصارم').evaluate().isEmpty;
+        i++) {
+      await tester.drag(
+        find.byType(Scrollable).first,
+        const Offset(0, -360),
+        warnIfMissed: false,
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await tester.ensureVisible(find.text('وضع التركيز الصارم').first);
+    await tester.pump(const Duration(milliseconds: 800));
+    await _capture(
+      tester,
+      key,
+      '11-focus-blocking.png',
+      subdir: '/candidates-0.2.5',
+    );
   });
 }

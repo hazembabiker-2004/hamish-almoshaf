@@ -17,8 +17,9 @@ abstract interface class NotificationsPlatform {
   /// حالة إذني الإشعارات والمنبهات الدقيقة الآن، بلا طلب.
   Future<NotificationPermissionStatus> permissionStatus();
 
-  /// يطلب إذن الإشعارات من المستخدم؛ لا يستدعى إلا عند
-  /// تفعيله للإشعارات، أبداً عند فتح التطبيق. يعيد المنح.
+  /// يطلب إذن الإشعارات من المستخدم؛ يستدعى عند تفعيله
+  /// للإشعارات، وفي تدفق أذونات أول فتح الذي أمر به صاحب
+  /// التطبيق واحداً واحداً. يعيد المنح.
   Future<bool> requestNotificationPermission();
 
   /// يفتح شاشة منح المنبهات الدقيقة إن لزمت؛ false إن لا
@@ -160,6 +161,12 @@ final class MethodChannelNotificationsPlatform
         listenSection: _asString(map['listenSection']),
         snoozeMinutes: _asInt(map['snoozeMinutes']),
         snoozed: map['snoozed'] == true,
+        repeatEveryMinutes: _asInt(map['repeatEveryMinutes']),
+        quietNight: map['quietNight'] == true,
+        poolIndex: _asInt(map['poolIndex']),
+        adhanFilePath: _asString(map['adhanFilePath']),
+        adhanMuezzinNameAr: _asString(map['adhanMuezzinNameAr']),
+        dhikrPool: _asDhikrPool(map['dhikrPool']),
       ));
     }
     return List<ScheduledNotificationItem>.unmodifiable(items);
@@ -188,3 +195,18 @@ Map<String, Object?> _asMap(Object? value) {
 int _asInt(Object? value) => value is num ? value.toInt() : 0;
 
 String _asString(Object? value) => value is String ? value : '';
+
+List<({String text, String source, int repeat})> _asDhikrPool(Object? raw) {
+  if (raw is! List<Object?>) {
+    return const <({String text, String source, int repeat})>[];
+  }
+  return <({String text, String source, int repeat})>[
+    for (final Object? entry in raw)
+      if (entry is Map<Object?, Object?>)
+        (
+          text: _asString(entry['text']),
+          source: _asString(entry['source']),
+          repeat: _asInt(entry['repeat']),
+        ),
+  ];
+}

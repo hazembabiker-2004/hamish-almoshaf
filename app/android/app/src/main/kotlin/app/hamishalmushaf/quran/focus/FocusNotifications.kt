@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import app.hamishalmushaf.quran.notifications.NotificationVibration
 
 /**
  * إشعارات التركيز المحلية: إشعار الخدمة الأمامية الدائم أثناء
@@ -122,6 +123,7 @@ internal object FocusNotifications {
             .build()
         try {
             manager.notify(ENDED_ID, notification)
+            NotificationVibration.vibrate(context)
         } catch (_: SecurityException) {
             // إذن الإشعارات مسحوب؛ رفع الحظر نفسه لا يتوقف عليه.
         }
@@ -157,6 +159,7 @@ internal object FocusNotifications {
             .setCategory(Notification.CATEGORY_REMINDER)
         try {
             manager.notify(SHIELD_ID, builder.build())
+            NotificationVibration.vibrate(context)
         } catch (_: SecurityException) {
             // بلا إذن إشعارات لا بديل مرئياً؛ تبقى الخدمة والعدّاد.
         }

@@ -117,7 +117,13 @@ final class PreciseLocationResult {
 /// قراءة حساس الاتجاه: الدرجة ودقة الحساس معاً، فلا تعرض
 /// الواجهة اتجاهاً واثقاً والحساس نفسه يقول إنه غير معاير.
 final class HeadingReading {
-  const HeadingReading({required this.degrees, this.accuracy = -1});
+  const HeadingReading({
+    required this.degrees,
+    this.accuracy = -1,
+    this.headingAccuracyDegrees,
+    this.magneticFieldMicroTesla,
+    this.calibrationFlag = false,
+  });
 
   /// اتجاه وجه الهاتف بالدرجات من الشمال الحقيقي [0, 360).
   final double degrees;
@@ -126,8 +132,59 @@ final class HeadingReading {
   /// 2 متوسطة، 3 عالية، و-1 لم يبلغها النظام بعد.
   final int accuracy;
 
-  /// هل يطلب النظام معايرة الحساس (حركة الثمانية)؟
-  bool get needsCalibration => accuracy == 0 || accuracy == 1;
+  /// هامش خطأ الاتجاه بالدرجات كما يقدره متجه الدوران
+  /// الأصلي إن أبلغه، فيعرف المستخدم دقة البوصلة برقم.
+  final double? headingAccuracyDegrees;
+
+  /// قوة المجال المغناطيسي حول الهاتف بالميكروتسلا إن
+  /// أبلغها الأصلي؛ مجال الأرض نحو ٢٥..٦٥، وخارجه يعني
+  /// حديداً أو مغناطيساً قريباً يشوش الاتجاه.
+  final double? magneticFieldMicroTesla;
+
+  /// علامة المعايرة الصريحة من الأصلي (دقة منخفضة أو
+  /// مجال مغناطيسي مضطرب).
+  final bool calibrationFlag;
+
+  /// هل المجال المغناطيسي حول الهاتف مضطرب بقرب حديد؟
+  bool get magneticDisturbance {
+    final double? field = magneticFieldMicroTesla;
+    return field != null && (field < 20 || field > 70);
+  }
+
+  /// هل تطلب المعايرة (حركة الثمانية بعيداً عن الحديد)؟
+  bool get needsCalibration =>
+      calibrationFlag || accuracy == 0 || accuracy == 1 || magneticDisturbance;
+
+  /// سبب طلب المعايرة مكتوباً، أو فارغ إن لم تطلب.
+  String get calibrationReasonAr {
+    if (magneticDisturbance) {
+      return 'المجال المغناطيسي حول هاتفك مضطرب، غالباً '
+          'بقرب حديد أو مغناطيس؛ ابتعد عنه وحرّك الهاتف '
+          'في الهواء على شكل ثمانية مرات وسيستقر الاتجاه.';
+    }
+    if (needsCalibration) {
+      return 'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
+          'عن الحديد والمغناطيس وحرّكه في الهواء على شكل '
+          'ثمانية مرات، وسيستقر الاتجاه.';
+    }
+    return '';
+  }
+
+  /// دقة الحساس مكتوبة للمستخدم، بهامش خطئها إن عرف.
+  String get accuracyLabelAr {
+    final String base = switch (accuracy) {
+      3 => 'دقة الحساس عالية',
+      2 => 'دقة الحساس متوسطة',
+      1 => 'دقة الحساس منخفضة',
+      0 => 'دقة الحساس غير موثوقة بعد',
+      _ => 'دقة الحساس غير مبلغة بعد',
+    };
+    final double? margin = headingAccuracyDegrees;
+    if (margin == null || !margin.isFinite || margin <= 0) {
+      return base;
+    }
+    return '$base، بهامش نحو ${margin.round()} درجة';
+  }
 }
 
 /// ما تحتاجه واجهة القبلة من المنصة؛ تنفيذ وهمي في الاختبارات.
@@ -465,10 +522,17 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
     if (event is Map) {
       final Object? heading = event['heading'];
       final Object? accuracy = event['accuracy'];
+      final Object? margin = event['headingAccuracyDegrees'];
+      final Object? field = event['magneticFieldMicroTesla'];
       if (heading is num && heading.isFinite) {
         return HeadingReading(
           degrees: normalizeDegrees(heading.toDouble()),
           accuracy: accuracy is num ? accuracy.toInt() : -1,
+          headingAccuracyDegrees:
+              margin is num && margin.isFinite ? margin.toDouble() : null,
+          magneticFieldMicroTesla:
+              field is num && field.isFinite ? field.toDouble() : null,
+          calibrationFlag: event['needsCalibration'] == true,
         );
       }
     }

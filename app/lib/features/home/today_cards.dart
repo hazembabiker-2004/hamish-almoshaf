@@ -11,6 +11,7 @@ import 'package:hamish_almushaf/core/home_widgets/home_widget_data_service.dart'
     show ayahOfDayRef;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_card.dart';
@@ -57,7 +58,11 @@ class _MarginCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.paperWarm,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[AppColors.paperWarm, AppColors.paper],
+        ),
         border: Border.all(color: AppColors.gold.withValues(alpha: 0.55)),
         borderRadius: BorderRadius.circular(22),
         boxShadow: <BoxShadow>[
@@ -77,7 +82,27 @@ class _MarginCard extends StatelessWidget {
               top: 0,
               bottom: 0,
               width: 6,
-              child: ColoredBox(color: AppColors.gold),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[AppColors.gold, AppColors.mosque],
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              end: 10,
+              top: 10,
+              child: Opacity(
+                opacity: 0.16,
+                child: HamishIconView(
+                  icon: HamishIcon.star,
+                  size: 34,
+                  color: AppColors.goldDark,
+                ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 24, 18),
@@ -106,7 +131,7 @@ Widget _cardHeading(HamishIcon icon, String title, {Widget? trailing}) {
       ),
       const SizedBox(width: 10),
       Expanded(child: Text(title, style: _cardTitle())),
-      if (trailing != null) trailing,
+      if (trailing != null) Flexible(child: trailing),
     ],
   );
 }
@@ -350,13 +375,22 @@ class _NextPrayerCardState extends State<NextPrayerCard> {
           _cardHeading(
             HamishIcon.minaret,
             'الصلاة القادمة: ${next.name}',
-            trailing: Text(
-              remainingLabel,
-              style: TextStyle(
-                fontFamily: _plex,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppColors.goldDark,
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.mist,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.gold),
+              ),
+              child: Text(
+                remainingLabel,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: _plex,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.mosqueDark,
+                ),
               ),
             ),
           ),
@@ -479,13 +513,32 @@ class _WirdCardState extends State<WirdCard> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(999),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FractionallySizedBox(
-                          widthFactor: progress,
-                          heightFactor: 1,
-                          child: ColoredBox(color: AppColors.mosque),
-                        ),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: progress),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 620),
+                        curve: Curves.easeInOutCubic,
+                        builder: (BuildContext context, double value,
+                            Widget? child) {
+                          return Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FractionallySizedBox(
+                              widthFactor: value,
+                              heightFactor: 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: <Color>[
+                                      AppColors.mosque,
+                                      AppColors.gold,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -681,12 +734,7 @@ class RamadanTodayCard extends StatelessWidget {
   }
 }
 
-String _arabicClock(DateTime at) {
-  final int hour12 = at.hour % 12 == 0 ? 12 : at.hour % 12;
-  final String period = at.hour < 12 ? 'صباحاً' : 'مساءً';
-  return '${_arabicNumber(hour12)}:'
-      '${_arabicNumber(at.minute.toString().padLeft(2, '0'))} $period';
-}
+String _arabicClock(DateTime at) => formatClock12Ar(at);
 
 /// أرقام عربية مشرقية.
 String _arabicNumber(Object value) {

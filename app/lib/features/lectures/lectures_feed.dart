@@ -31,12 +31,16 @@ final class PodcastEpisode {
   final String? publishedLabel;
 }
 
-/// يجلب رابط البودكاست ويعيد حلقاته الأحدث أولاً كما هي
-/// فيه، بسقف [limit] حتى لا يثقل اللوح. يرمي عند تعذر
-/// الجلب لتعرض الواجهة رسالة صادقة وزر إعادة محاولة.
+/// يجلب رابط البودكاست ويعيد حلقاته كلها الأحدث أولاً
+/// كما هي فيه، فلا سقف يخفي حلقات قديمة من «كل
+/// الحلقات». [limit] سقف أمان بعيد فقط. [titleContains]
+/// يصفّي بودكاستاً مشتركاً إلى حلقات شيخ بعينه باسمه
+/// في عنوان الحلقة. يرمي عند تعذر الجلب لتعرض الواجهة
+/// رسالة صادقة وزر إعادة محاولة.
 Future<List<PodcastEpisode>> fetchPodcastEpisodes(
   String feedUrl, {
-  int limit = 30,
+  int limit = 1000,
+  String? titleContains,
 }) async {
   final HttpClient client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15);
@@ -49,7 +53,7 @@ Future<List<PodcastEpisode>> fetchPodcastEpisodes(
       throw HttpException('podcast feed ${response.statusCode}');
     }
     final String xml = await response.transform(utf8.decoder).join();
-    return parsePodcastFeed(xml, limit: limit);
+    return parsePodcastFeed(xml, limit: limit, titleContains: titleContains);
   } finally {
     client.close(force: true);
   }
@@ -57,8 +61,13 @@ Future<List<PodcastEpisode>> fetchPodcastEpisodes(
 
 /// يحلل XML رابط بودكاست إلى حلقاته ذات الصوت المباشر.
 /// حلقة بلا enclosure صوتي تتجاوز، فلا زر تشغيل ميت.
-List<PodcastEpisode> parsePodcastFeed(String xml, {int limit = 30}) {
+List<PodcastEpisode> parsePodcastFeed(
+  String xml, {
+  int limit = 1000,
+  String? titleContains,
+}) {
   final List<PodcastEpisode> episodes = <PodcastEpisode>[];
+  final Set<String> seenAudioUrls = <String>{};
   final RegExp itemPattern = RegExp(r'<item[\s>](.*?)</item>', dotAll: true);
   for (final RegExpMatch item in itemPattern.allMatches(xml)) {
     if (episodes.length >= limit) {
@@ -68,6 +77,12 @@ List<PodcastEpisode> parsePodcastFeed(String xml, {int limit = 30}) {
     final String? title = _tagText(body, 'title');
     final String? audioUrl = _enclosureUrl(body);
     if (title == null || title.isEmpty || audioUrl == null) {
+      continue;
+    }
+    if (titleContains != null && !title.contains(titleContains)) {
+      continue;
+    }
+    if (!seenAudioUrls.add(audioUrl)) {
       continue;
     }
     episodes.add(

@@ -3,10 +3,11 @@
 /// Android. بلا Firebase وبلا Supabase وبلا أي خادم.
 ///
 /// قاعدتا صدق تحكمانها:
-/// - إذن الإشعارات يطلب عند فعل صريح من المستخدم فقط:
+/// - إذن الإشعارات يطلب عند فعل صريح من المستخدم:
 ///   تفعيله فئة ([applySettings] بفئة مفعلة) أو ضغطه زر
-///   تجربة ليرى الإشعار الآن، ولا يطلب أبداً عند فتح
-///   التطبيق أو تجديد الأفق ([refresh]).
+///   تجربة، أو في تدفق أذونات أول فتح الذي أمر به صاحب
+///   التطبيق واحداً واحداً بكلمات بسيطة. تجديد الأفق
+///   ([refresh]) وحده لا يطلب إذناً أبداً.
 /// - غياب إذن المنبهات الدقيقة لا يخفى: حصيلة الجدولة تقول
 ///   كم إشعاراً غير دقيق قد يتأخر، لتعرضه الواجهة للمستخدم.
 library;
@@ -200,8 +201,11 @@ final class NotificationsService {
         snoozeMinutes: 15,
       ));
     }
-    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
-        await _richContent(now);
+    final ({
+      DhikrForSlot dhikr,
+      AyahForDay ayah,
+      List<({String text, String source, int repeat})> pool
+    }) rich = await _richContent(now);
     // عينة الغد بوقت الآن: خطة اليوم بوقت الآن يحذفها
     // المخطط كلها لأن وقتها فات أو ساوى الآن، فكانت التجربة
     // تعرض نصاً عاماً بلا بيانات ولا أزرار. أفق يومين يبقي
@@ -271,8 +275,11 @@ final class NotificationsService {
       return false;
     }
     final DateTime now = _clock();
-    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
-        await _richContent(now);
+    final ({
+      DhikrForSlot dhikr,
+      AyahForDay ayah,
+      List<({String text, String source, int repeat})> pool
+    }) rich = await _richContent(now);
     final ({String text, String source, int repeat})? dhikr =
         rich.dhikr(now, 'dailyDhikr');
     return _platform.showNow(ScheduledNotificationItem(
@@ -300,8 +307,11 @@ final class NotificationsService {
       return false;
     }
     final DateTime now = _clock();
-    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
-        await _richContent(now);
+    final ({
+      DhikrForSlot dhikr,
+      AyahForDay ayah,
+      List<({String text, String source, int repeat})> pool
+    }) rich = await _richContent(now);
     final ({String text, String surahNameAr, int ayahNo})? ayah =
         rich.ayah(now);
     return _platform.showNow(ScheduledNotificationItem(
@@ -322,6 +332,70 @@ final class NotificationsService {
     ));
   }
 
+  /// تشغيل «ذكر كل ٣ دقائق» أو إيقافه أو تغيير هدوئه
+  /// الليلي فوراً من شاشة الأذكار، بلا حاجة لمدينة مواقيت
+  /// ولا مساس ببقية الفئات. التشغيل يطلب إذن الإشعارات إن
+  /// لم يكن ممنوحاً (فعل صريح من المستخدم) ويسلّح أول ذكر
+  /// بعد ٣ دقائق، أو بعد نهاية الهدوء الليلي إن كنا فيه.
+  /// الإيقاف يلغي منبهه وإشعاره المعروض فوراً فلا يأتي بعده
+  /// شيء. يعيد الإعدادات المحفوظة وهل إذن الإشعارات ممنوح.
+  Future<({NotificationSettings settings, bool notificationsGranted})>
+      applyFrequentDhikr({
+    required bool enabled,
+    required bool quietNightEnabled,
+  }) async {
+    final NotificationSettings current = await loadSettings();
+    final NotificationSettings next = current.copyWith(
+      frequentDhikrEnabled: enabled,
+      frequentDhikrQuietNightEnabled: quietNightEnabled,
+    );
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_settingsKey, jsonEncode(next.toJson()));
+    if (!enabled) {
+      await _platform.cancel(
+        const <int>[NotificationPlanner.frequentDhikrId],
+      );
+      final NotificationPermissionStatus status =
+          await _platform.permissionStatus();
+      return (
+        settings: next,
+        notificationsGranted: status.notificationsGranted,
+      );
+    }
+    bool granted = (await _platform.permissionStatus()).notificationsGranted;
+    if (!granted) {
+      await _platform.requestNotificationPermission();
+      granted = (await _platform.permissionStatus()).notificationsGranted;
+    }
+    final DateTime now = _clock();
+    final ({
+      DhikrForSlot dhikr,
+      AyahForDay ayah,
+      List<({String text, String source, int repeat})> pool
+    }) rich = await _richContent(now);
+    final ScheduledNotificationItem? item =
+        NotificationPlanner.frequentDhikrItem(
+      settings: next,
+      now: now,
+      pool: rich.pool,
+    );
+    if (item != null) {
+      await _platform.schedule(<ScheduledNotificationItem>[item]);
+    }
+    return (settings: next, notificationsGranted: granted);
+  }
+
+  /// تشغيل اهتزاز الإشعارات أو إيقافه وحده من الإعدادات:
+  /// يحفظ الاختيار فقط، بلا إعادة جدولة ولا طلب إذن،
+  /// ويقرؤه عارض الإشعارات الأصلي عند كل عرض تالٍ.
+  Future<NotificationSettings> applyVibration(bool enabled) async {
+    final NotificationSettings next =
+        (await loadSettings()).copyWith(vibrationEnabled: enabled);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_settingsKey, jsonEncode(next.toJson()));
+    return next;
+  }
+
   /// حذف إشعار مجدول بمعرفه فوراً؛ يعيد عدد الملغى.
   Future<int> cancelNotification(int id) => _platform.cancel(<int>[id]);
 
@@ -332,17 +406,31 @@ final class NotificationsService {
   /// يتناوب كل يوم، وآية كاملة من المصحف بسورةها ورقمها.
   /// أي تعذر في التحميل يعيد منتقيات فارغة فيستعمل المخطط
   /// نصه العام، ولا يكسر جدولة الإشعارات أبداً.
-  Future<({DhikrForSlot dhikr, AyahForDay ayah})> _richContent(
+  Future<
+      ({
+        DhikrForSlot dhikr,
+        AyahForDay ayah,
+        List<({String text, String source, int repeat})> pool,
+      })> _richContent(
     DateTime now,
   ) async {
     List<Dhikr> morning = const <Dhikr>[];
     List<Dhikr> evening = const <Dhikr>[];
     List<Dhikr> afterPrayer = const <Dhikr>[];
+    List<({String text, String source, int repeat})> pool =
+        const <({String text, String source, int repeat})>[];
     try {
       morning = await _adhkarRepository.byCategory(AdhkarCategory.morning);
       evening = await _adhkarRepository.byCategory(AdhkarCategory.evening);
       afterPrayer =
           await _adhkarRepository.byCategory(AdhkarCategory.afterPrayer);
+      // مجموعة ذكر كل ٣ دقائق: الأذكار القصيرة المقروءة في
+      // إشعار واحد من كل الفئات، بنصها ومصدرها وتكرارها.
+      pool = <({String text, String source, int repeat})>[
+        for (final Dhikr dhikr in await _adhkarRepository.loadAll())
+          if (dhikr.text.length <= 220)
+            (text: dhikr.text, source: dhikr.source, repeat: dhikr.repeat),
+      ];
     } on Object {
       // بلا أذكار محملة يبقى النص العام؛ الجدولة لا تنكسر.
     }
@@ -408,6 +496,7 @@ final class NotificationsService {
             day.difference(DateTime(now.year, now.month, now.day)).inDays;
         return ayahs[offset] ?? ayahs[0];
       },
+      pool: pool,
     );
   }
 
@@ -425,13 +514,17 @@ final class NotificationsService {
       }
     }
     final DateTime now = _clock();
-    final ({DhikrForSlot dhikr, AyahForDay ayah}) rich =
-        await _richContent(now);
+    final ({
+      DhikrForSlot dhikr,
+      AyahForDay ayah,
+      List<({String text, String source, int repeat})> pool
+    }) rich = await _richContent(now);
     final List<ScheduledNotificationItem> plan = NotificationPlanner.plan(
       settings: settings,
       now: now,
       dhikrForSlot: rich.dhikr,
       ayahForDay: rich.ayah,
+      frequentDhikrPool: rich.pool,
       prayerInstantsForDay: prayerInstantsForDay(
         city: city,
         method: method,
@@ -453,6 +546,17 @@ final class NotificationsService {
     final Set<int> preservedIds = <int>{
       for (final ScheduledNotificationItem old in oldItems)
         if (old.snoozed && old.triggerAt.isAfter(now)) old.id,
+      // سلسلة ذكر كل ٣ دقائق الجارية تبقى بموعدها التالي كما
+      // هي عند تجديد الأفق، فلا يصفّر فتح التطبيق عدّها
+      // الثلاثي ولا يستبدل ذكرها؛ تغيير مفتاحها أو هدوئها
+      // صراحة يمر بـ[applyFrequentDhikr] فيعيد تسليحها فوراً.
+      for (final ScheduledNotificationItem old in oldItems)
+        if (old.id == NotificationPlanner.frequentDhikrId &&
+            settings.frequentDhikrEnabled &&
+            old.repeatEveryMinutes > 0 &&
+            old.quietNight == settings.frequentDhikrQuietNightEnabled &&
+            old.triggerAt.isAfter(now))
+          old.id,
     };
     final Set<int> planIds = <int>{
       for (final ScheduledNotificationItem item in plan) item.id,

@@ -744,6 +744,13 @@ abstract final class BackupFormat {
         'dailyDhikrTime',
         'dailyAyahEnabled',
         'dailyAyahTime',
+        'frequentDhikrEnabled',
+        'frequentDhikrQuietNightEnabled',
+        'vibrationEnabled',
+        'adhanEnabled',
+        'adhanMuezzinId',
+        'adhanFilePath',
+        'adhanMuezzinNameAr',
       },
       'إعدادات الإشعارات',
     );
@@ -766,11 +773,27 @@ abstract final class BackupFormat {
       'ramadanEnabled',
       'dailyDhikrEnabled',
       'dailyAyahEnabled',
+      'frequentDhikrEnabled',
+      'frequentDhikrQuietNightEnabled',
+      'vibrationEnabled',
+      'adhanEnabled',
     ]) {
       if (json.containsKey(key) && json[key] is! bool) {
         throw const BackupException(
           'إعداد إشعار في النسخة غير سليم، لم يتغير شيء على هاتفك.',
           code: 'invalid_notification_flag',
+        );
+      }
+    }
+    for (final String key in const <String>[
+      'adhanMuezzinId',
+      'adhanFilePath',
+      'adhanMuezzinNameAr',
+    ]) {
+      if (json.containsKey(key) && json[key] is! String) {
+        throw const BackupException(
+          'إعداد أذان في النسخة غير سليم، لم يتغير شيء على هاتفك.',
+          code: 'invalid_adhan_setting',
         );
       }
     }

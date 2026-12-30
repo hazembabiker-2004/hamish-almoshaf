@@ -8,6 +8,10 @@ import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_tts.dart';
+import 'package:hamish_almushaf/features/adhkar/dhikr_share_sheet.dart';
+import 'package:hamish_almushaf/features/adhkar/frequent_dhikr_card.dart';
+import 'package:hamish_almushaf/features/adhkar/hisn_al_muslim_sheet.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_counter.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
@@ -22,15 +26,26 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 /// كبيراً بعدّاده كاملاً وتصفيره الآمن. وتحت المجموعات سبحة
 /// كاملة ثابتة في مكانها بعدّاد يعمل وأهداف وتصفير آمن.
 /// البيانات حقيقية من أصل محلي على الهاتف، والعدّ محفوظ في
-/// الجلسة متزامناً بين اللوح والسبحة.
+/// الجلسة متزامناً بين اللوح والسبحة. كل ذكر يستمع إليه
+/// صوتياً بنطق الهاتف العربي ويشارك وينزّل صورة، وبطاقة
+/// «ذكر كل ٣ دقائق» تشغّل إشعاره المتكرر وتوقفه وهدوءه
+/// الليلي من هنا.
 class AdhkarScreen extends StatefulWidget {
-  const AdhkarScreen({super.key, this.repository, this.onOpenNamesDuas});
+  const AdhkarScreen({
+    super.key,
+    this.repository,
+    this.onOpenNamesDuas,
+    this.ttsController,
+  });
 
   /// مستودع الأذكار الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
   final AdhkarRepository? repository;
 
   /// فتح أسماء الله الحسنى والأدعية والرقية، يمرره الهيكل.
   final VoidCallback? onOpenNamesDuas;
+
+  /// متحكم استماع الأذكار؛ بلا تمرير ينشأ هنا لعمر الشاشة.
+  final AdhkarTtsController? ttsController;
 
   @override
   State<AdhkarScreen> createState() => _AdhkarScreenState();
@@ -48,6 +63,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   Dhikr? _tasbihDhikr;
   final Map<Object, int> _cardCounts = <Object, int>{};
   final ScrollController _scrollController = ScrollController();
+  late final AdhkarTtsController _tts =
+      widget.ttsController ?? AdhkarTtsController();
+  late final bool _ownsTts = widget.ttsController == null;
   final GlobalKey _tasbihKey = GlobalKey();
 
   /// ذكر أتمّته السبحة للتو: تصفيرها التلقائي بعد الانتقال لا
@@ -57,6 +75,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    if (_ownsTts) {
+      _tts.dispose();
+    }
     super.dispose();
   }
 
@@ -221,6 +242,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         },
         onOpenDhikr: _openDhikrSheet,
         onSendToTasbih: _sendToTasbih,
+        tts: _tts,
       ),
     );
   }
@@ -246,6 +268,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           }
         },
         onSendToTasbih: () => _sendToTasbih(item),
+        tts: _tts,
       ),
     );
   }
@@ -343,6 +366,31 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               _categoryTile(category),
           ],
         ),
+        const SizedBox(height: 18),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: FilledButton.icon(
+            onPressed: () => unawaited(showHisnAlMuslimSheet(context)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.mosque,
+              foregroundColor: AppColors.paper,
+              textStyle: const TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            icon: HamishIconView(
+              icon: HamishIcon.mushaf,
+              size: 26,
+              color: AppColors.paper,
+            ),
+            label: const Text(
+              'حصن المسلم كاملاً: أبوابه الـ132، وقف لله تعالى',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
         if (widget.onOpenNamesDuas != null) ...[
           const SizedBox(height: 18),
           ConstrainedBox(
@@ -373,6 +421,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 18),
+        const FrequentDhikrCard(),
+        _TtsNote(controller: _tts),
       ],
     );
 
@@ -659,6 +710,7 @@ class _CategorySheet extends StatefulWidget {
     required this.onCountChanged,
     required this.onOpenDhikr,
     required this.onSendToTasbih,
+    required this.tts,
   });
 
   final AdhkarCategory category;
@@ -670,6 +722,9 @@ class _CategorySheet extends StatefulWidget {
   final void Function(Dhikr item, int count) onCountChanged;
   final void Function(Dhikr item) onOpenDhikr;
   final void Function(Dhikr item) onSendToTasbih;
+
+  /// متحكم الاستماع المشترك مع الشاشة.
+  final AdhkarTtsController tts;
 
   @override
   State<_CategorySheet> createState() => _CategorySheetState();
@@ -766,6 +821,46 @@ class _CategorySheetState extends State<_CategorySheet> {
                   valueColor: AlwaysStoppedAnimation<Color>(AppColors.mosque),
                 ),
               ),
+              const SizedBox(height: 14),
+              if (items.isNotEmpty)
+                ListenableBuilder(
+                  listenable: widget.tts,
+                  builder: (BuildContext context, Widget? child) {
+                    final bool speaking = widget.tts.speakingCategory;
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            unawaited(widget.tts.speakCategory(items)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.mosqueDark,
+                          backgroundColor:
+                              speaking ? AppColors.mist : AppColors.paperWarm,
+                          side: BorderSide(
+                            color: AppColors.mosque,
+                            width: 1.4,
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        icon: Icon(
+                          speaking
+                              ? Icons.stop_circle_outlined
+                              : Icons.volume_up_outlined,
+                        ),
+                        label: Text(
+                          speaking
+                              ? 'أوقف الاستماع'
+                              : 'استمع لأذكار هذه المجموعة',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              _TtsNote(controller: widget.tts),
               const SizedBox(height: 18),
               if (items.isEmpty)
                 Text(
@@ -1059,8 +1154,161 @@ class _CategorySheetState extends State<_CategorySheet> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          _DhikrListenShareRow(item: item, tts: widget.tts),
         ],
       ),
+    );
+  }
+}
+
+/// صف استماع الذكر ومشاركته صورة وتنزيلها، في بطاقة الذكر
+/// ولوحه الكبير معاً.
+class _DhikrListenShareRow extends StatelessWidget {
+  const _DhikrListenShareRow({required this.item, required this.tts});
+
+  final Dhikr item;
+  final AdhkarTtsController tts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: ListenableBuilder(
+            listenable: tts,
+            builder: (BuildContext context, Widget? child) {
+              final bool speaking = tts.speakingDhikrId == item.id;
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: OutlinedButton.icon(
+                  onPressed: () => unawaited(tts.toggleDhikr(item)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.mosqueDark,
+                    backgroundColor: speaking ? AppColors.mist : null,
+                    side: BorderSide(color: AppColors.mosque, width: 1.4),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  icon: Icon(
+                    speaking
+                        ? Icons.stop_circle_outlined
+                        : Icons.volume_up_outlined,
+                  ),
+                  label: Text(speaking ? 'أوقف الصوت' : 'استمع للذكر'),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  unawaited(showDhikrShareSheet(context, dhikr: item)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.mosqueDark,
+                side: BorderSide(color: AppColors.goldDark, width: 1.4),
+                textStyle: const TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('مشاركة وتنزيل صورة'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// رسالة الاستماع الصادقة وزر إيقاف الصوت وإعدادات النطق
+/// عند غياب صوت عربي، تظهر حيث ضغط المستخدم الاستماع.
+class _TtsNote extends StatelessWidget {
+  const _TtsNote({required this.controller});
+
+  final AdhkarTtsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? child) {
+        final String? message = controller.message;
+        if (message == null && !controller.isSpeaking) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (message != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14.5,
+                      height: 1.7,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.clay,
+                    ),
+                  ),
+                ),
+              if (controller.arabicVoiceMissing) ...[
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton(
+                    onPressed: () => unawaited(controller.openTtsSettings()),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.mosqueDark,
+                      side: BorderSide(color: AppColors.mosque, width: 1.4),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    child: const Text('فتح إعدادات النطق في النظام'),
+                  ),
+                ),
+              ],
+              if (controller.isSpeaking) ...[
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton.icon(
+                    onPressed: () => unawaited(controller.stop()),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.clay,
+                      side: BorderSide(color: AppColors.clay, width: 1.4),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: const Text('أوقف الصوت'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1076,6 +1324,7 @@ class _DhikrSheet extends StatefulWidget {
     required this.inTasbih,
     required this.onCountChanged,
     required this.onSendToTasbih,
+    required this.tts,
   });
 
   final Dhikr item;
@@ -1083,6 +1332,9 @@ class _DhikrSheet extends StatefulWidget {
   final bool inTasbih;
   final void Function(int count) onCountChanged;
   final VoidCallback onSendToTasbih;
+
+  /// متحكم الاستماع المشترك مع الشاشة.
+  final AdhkarTtsController tts;
 
   @override
   State<_DhikrSheet> createState() => _DhikrSheetState();
@@ -1327,6 +1579,9 @@ class _DhikrSheetState extends State<_DhikrSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              _DhikrListenShareRow(item: item, tts: widget.tts),
+              _TtsNote(controller: widget.tts),
               const SizedBox(height: 10),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),

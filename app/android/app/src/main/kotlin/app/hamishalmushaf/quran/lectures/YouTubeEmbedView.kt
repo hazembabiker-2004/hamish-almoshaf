@@ -79,7 +79,7 @@ private class YouTubeEmbedView(
                 </style>
                 </head>
                 <body>
-                <iframe src="$embedUrl" title="YouTube video player"
+                <iframe src="$embedUrl" title="مشغل فيديو يوتيوب"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
                 </body>

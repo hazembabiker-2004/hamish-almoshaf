@@ -103,7 +103,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
     return null;
   }
 
-  /// عدد آيات السورة الحالية من بذرة Tanzil، وجدول المرآة
+  /// عدد آيات السورة الحالية من مصحفك على هاتفك، وجدول المرآة
   /// احتياط قبل اكتمال التحميل لعرض التقدم وحده.
   int get _ayahCount => _surah?.ayahCount ?? kSurahAyahCounts[_surahNumber - 1];
 
@@ -536,7 +536,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                 marginLabel: 'الآية ${_ayahIndex + 1}',
                 child: !_hasAyah
                     ? Text(
-                        'جارٍ تحميل الآية من بذرة Tanzil، لحظة هادئة…',
+                        'جارٍ تحميل الآية من مصحفك على هاتفك، لحظة هادئة…',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
@@ -846,7 +846,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     )
                   else if (_loadFailed && _surahs.isEmpty) ...[
                     Text(
-                      'تعذر تحميل نص المصحف من بذرة Tanzil الآن؛ '
+                      'تعذر تحميل نص المصحف من هاتفك الآن؛ '
                       'النص على هاتفك، حاول مرة أخرى.',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
@@ -1098,7 +1098,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
                     const SizedBox(height: 8),
                     if (_loadingAyahs)
                       Text(
-                        'جارٍ تحميل آيات السورة من بذرة Tanzil، '
+                        'جارٍ تحميل آيات السورة من مصحفك على هاتفك، '
                         'لحظة هادئة…',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',

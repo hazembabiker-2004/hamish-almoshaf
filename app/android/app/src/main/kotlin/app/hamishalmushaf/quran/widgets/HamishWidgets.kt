@@ -516,7 +516,7 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         val playing = text(prefs, "recitation_playback_status") ==
             AudioEngine.STATUS_PLAYING
         val choice = HamishWidgetAppearance.choice(prefs, appWidgetId)
-        val dark = choice.style == "night" || choice.style == "mosque"
+        val dark = HamishWidgetAppearance.isDark(choice.style)
         views.setTextViewText(
             R.id.widget_follow_text,
             WidgetLiveFollow.spanned(follow, dark),
@@ -524,8 +524,10 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         views.setTextViewTextSize(
             R.id.widget_follow_text,
             TypedValue.COMPLEX_UNIT_SP,
-            ayahTextSizeSp(context, follow, size, widthDp, heightDp,
-                showProgress),
+            ayahTextSizeSp(
+                context, follow, size, widthDp, heightDp, showProgress,
+                choice.mode,
+            ),
         )
         views.setTextColor(
             R.id.widget_follow_text,
@@ -555,6 +557,7 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         widthDp: Int,
         heightDp: Int,
         showProgress: Boolean,
+        mode: String,
     ): Float {
         val paddingDp = when (size) {
             HamishWidgetSize.SMALL -> 8
@@ -571,9 +574,17 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         // حشو الإطار الخارجي ٤dp من كل جهة فوق حشو المحتوى.
         var chromeDp = 8 + paddingDp * 2 + headerDp + 4 + 6
         if (showProgress) chromeDp += 3 + 4
-        // شريط نجوم الهامش ٢٠dp وفاصله ١dp وحشو الإطار
-        // ٨dp وحشو نص الآية ١٢dp تخصم من عرضها.
-        val areaWidth = (widthDp - paddingDp * 2 - 12 - 21 - 8).toFloat()
+        // شريط نجوم الهامش ١٨dp وفاصله ١dp وحشو الإطار
+        // ٨dp وحشو نص الآية ١٢dp تخصم من عرضها، وفي
+        // وضعية تخفي الشريط تعود مساحته للآية كلها.
+        val ornamentDp =
+            if (mode == "hamish") {
+                19
+            } else {
+                0
+            }
+        val areaWidth =
+            (widthDp - paddingDp * 2 - 12 - ornamentDp - 8).toFloat()
         val areaHeight = (heightDp - chromeDp).toFloat()
         val paint = Paint().apply {
             // قياس بخط أميري نفسه المعروض في التخطيط،

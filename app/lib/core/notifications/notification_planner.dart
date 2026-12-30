@@ -53,6 +53,87 @@ abstract final class NotificationPlanner {
   static const int _wirdIdBase = 300000;
   static const int _ramadanIdBase = 400000;
 
+  /// معرفات منبهات الأذان المستقلة حين يكون تذكير الصلاة
+  /// قبل وقتها أو تنبيهها مغلقاً والأذان مفعّلاً؛ الأذان
+  /// عند الوقت نفسه دائماً لا قبل التذكير أبداً.
+  static const int _adhanIdBase = 150000;
+
+  /// معرف «ذكر كل ٣ دقائق» الواحد: منبه واحد يدور ذاتياً
+  /// عند Android ويستبدل إشعاره المعروض نفسه كل مرة، فلا
+  /// تكدس في الدرج ولا آلاف المنبهات المجدولة مقدماً.
+  static const int frequentDhikrId = 210000;
+
+  /// كل كم دقيقة يأتي ذكر جديد بلا وقت ثابت.
+  static const int frequentDhikrEveryMinutes = 3;
+
+  /// بداية الهدوء الليلي ونهايته على ساعة الجهاز.
+  static const int quietNightStartHour = 23;
+  static const int quietNightEndHour = 5;
+
+  /// هل اللحظة داخل الهدوء الليلي ٢٣:٠٠–٠٥:٠٠؟
+  static bool isQuietNight(DateTime moment) {
+    final int hour = moment.toLocal().hour;
+    return hour >= quietNightStartHour || hour < quietNightEndHour;
+  }
+
+  /// أول لحظة يجوز فيها ذكر متكرر عند [candidate] أو بعدها:
+  /// داخل الهدوء الليلي تؤجل إلى ٠٥:٠٠، وخارجه كما هي.
+  static DateTime nextFrequentTrigger(
+    DateTime candidate, {
+    required bool quietNight,
+  }) {
+    if (!quietNight || !isQuietNight(candidate)) {
+      return candidate;
+    }
+    final DateTime local = candidate.toLocal();
+    final DateTime endToday = DateTime(
+      local.year,
+      local.month,
+      local.day,
+      quietNightEndHour,
+    );
+    return local.hour >= quietNightStartHour
+        ? endToday.add(const Duration(days: 1))
+        : endToday;
+  }
+
+  /// عنصر «ذكر كل ٣ دقائق» الأول من [pool]، أو null إن
+  /// أوقف أو خلت المجموعة. الذكر يختار بموضع يدور مع
+  /// الزمن، وAndroid يكمل الدوران بذكر جديد كل مرة.
+  static ScheduledNotificationItem? frequentDhikrItem({
+    required NotificationSettings settings,
+    required DateTime now,
+    required List<({String text, String source, int repeat})> pool,
+  }) {
+    if (!settings.frequentDhikrEnabled || pool.isEmpty) {
+      return null;
+    }
+    final int index =
+        (now.millisecondsSinceEpoch ~/ (frequentDhikrEveryMinutes * 60000)) %
+            pool.length;
+    final ({String text, String source, int repeat}) dhikr = pool[index];
+    return ScheduledNotificationItem(
+      id: frequentDhikrId,
+      category: NotificationCategory.adhkar,
+      title: 'ذكر',
+      body: dhikr.text,
+      triggerAt: nextFrequentTrigger(
+        now.add(const Duration(minutes: frequentDhikrEveryMinutes)),
+        quietNight: settings.frequentDhikrQuietNightEnabled,
+      ),
+      subText: _joinData(<String>[
+        dhikr.source,
+        if (dhikr.repeat > 1) 'يكرر ${arabicIndicDigits(dhikr.repeat)} مرات',
+      ]),
+      section: 'adhkar',
+      listenSection: 'adhkar',
+      repeatEveryMinutes: frequentDhikrEveryMinutes,
+      quietNight: settings.frequentDhikrQuietNightEnabled,
+      dhikrPool: pool,
+      poolIndex: index,
+    );
+  }
+
   /// يبني خطة الإشعارات من [now] لأفق [horizonDays] يوماً.
   ///
   /// [prayerInstantsForDay] مطلوب إن كانت المواقيت أو رمضان
@@ -67,6 +148,8 @@ abstract final class NotificationPlanner {
     RamadanDayForDay? ramadanDayForDay,
     DhikrForSlot? dhikrForSlot,
     AyahForDay? ayahForDay,
+    List<({String text, String source, int repeat})> frequentDhikrPool =
+        const <({String text, String source, int repeat})>[],
     String? cityNameAr,
     int horizonDays = defaultHorizonDays,
   }) {
@@ -77,11 +160,12 @@ abstract final class NotificationPlanner {
     for (int dayOffset = 0; dayOffset < horizonDays; dayOffset++) {
       final DateTime day = firstDay.add(Duration(days: dayOffset));
 
-      final Map<PrayerKind, DateTime>? instants =
-          (settings.prayerEnabled || settings.ramadanEnabled) &&
-                  prayerInstantsForDay != null
-              ? prayerInstantsForDay(day)
-              : null;
+      final Map<PrayerKind, DateTime>? instants = (settings.prayerEnabled ||
+                  settings.ramadanEnabled ||
+                  settings.adhanActive) &&
+              prayerInstantsForDay != null
+          ? prayerInstantsForDay(day)
+          : null;
       if (settings.prayerEnabled && instants != null) {
         for (final PrayerKind prayer in PrayerKind.values) {
           final DateTime? instant = instants[prayer];
@@ -107,6 +191,46 @@ abstract final class NotificationPlanner {
             ]),
             section: 'prayer',
             snoozeMinutes: 15,
+            // الأذان يلحق بتنبيه الوقت نفسه فقط؛ التذكير
+            // المبكر لا يؤذن قبله أبداً وله منبه أذان مستقل.
+            adhanFilePath: before == 0 && settings.adhanActive
+                ? settings.adhanFilePath
+                : '',
+            adhanMuezzinNameAr: before == 0 && settings.adhanActive
+                ? settings.adhanMuezzinNameAr
+                : '',
+          ));
+        }
+      }
+
+      if (settings.adhanActive &&
+          instants != null &&
+          (!settings.prayerEnabled ||
+              settings.prayerReminderMinutesBefore > 0)) {
+        for (final PrayerKind prayer in PrayerKind.values) {
+          final DateTime? instant = instants[prayer];
+          if (instant == null) {
+            continue;
+          }
+          items.add(ScheduledNotificationItem(
+            id: _adhanIdBase + dayOffset * 10 + prayer.index,
+            category: NotificationCategory.prayer,
+            title: 'حان وقت صلاة ${prayer.nameAr}',
+            body: 'دخل وقت صلاة ${prayer.nameAr}'
+                '${cityNameAr == null || cityNameAr.isEmpty ? '' : ' في $cityNameAr'} '
+                'الساعة ${_clockAr(instant)}، حي على الصلاة'
+                '${settings.adhanMuezzinNameAr.isEmpty ? '' : '، بأذان ${settings.adhanMuezzinNameAr}'}',
+            triggerAt: instant,
+            subText: _joinData(<String>[
+              'صلاة ${prayer.nameAr}',
+              _clockAr(instant),
+              if (cityNameAr != null && cityNameAr.isNotEmpty) cityNameAr,
+              if (settings.adhanMuezzinNameAr.isNotEmpty)
+                'أذان ${settings.adhanMuezzinNameAr}',
+            ]),
+            section: 'prayer',
+            adhanFilePath: settings.adhanFilePath,
+            adhanMuezzinNameAr: settings.adhanMuezzinNameAr,
           ));
         }
       }
@@ -205,6 +329,14 @@ abstract final class NotificationPlanner {
       }
     }
 
+    final ScheduledNotificationItem? frequent = frequentDhikrItem(
+      settings: settings,
+      now: now,
+      pool: frequentDhikrPool,
+    );
+    if (frequent != null) {
+      items.add(frequent);
+    }
     items.removeWhere(
       (ScheduledNotificationItem item) => !item.triggerAt.isAfter(now),
     );
@@ -235,8 +367,11 @@ abstract final class NotificationPlanner {
     final String dayLabel = ramadanDay >= 1
         ? 'اليوم ${arabicIndicDigits(ramadanDay)} من رمضان · '
         : '';
+    // تنبيه «عنده» لا يكرر إن غطى اللحظة نفسها تنبيه صلاة
+    // عند وقتها أو منبه أذان مستقل أو ملحق بها.
     final bool prayerAtTime =
-        settings.prayerEnabled && settings.prayerReminderMinutesBefore == 0;
+        (settings.prayerEnabled && settings.prayerReminderMinutesBefore == 0) ||
+            settings.adhanActive;
     void add(int slot, String title, String body, DateTime triggerAt) {
       items.add(ScheduledNotificationItem(
         id: _ramadanIdBase + dayOffset * 10 + slot,

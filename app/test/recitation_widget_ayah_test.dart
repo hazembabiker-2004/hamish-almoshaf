@@ -98,18 +98,37 @@ void main() {
   });
 
   test('هوية واحدة كصفحة المواقيت في كل الودجتات والمعاينة', () {
-    // إطار هامش: زاوية ١٤ وحد مسجدي وإطار ذهبي داخلي
-    // بقيم HamishPalette نفسها، وشريط نجوم في التخطيطات.
+    // بطاقة واقعية: زاوية ٢٤ كودجتات سامسونج وحد مسجدي
+    // وإطار ذهبي داخلي بزاوية ١٩ موازية، وشريط نجوم
+    // الهامش بمعرّف يخفيه بحسب الوضعية في التخطيطات.
     final String background =
         _read('android/app/src/main/res/drawable/widget_background.xml');
-    expect(background, contains('android:radius="14dp"'));
+    expect(background, contains('android:radius="24dp"'));
+    expect(background, contains('android:radius="19dp"'));
     expect(background, contains('#FFFDF4'));
     expect(background, contains('#17573A'));
     expect(background, contains('#A18650'));
     final String night = _read(
       'android/app/src/main/res/drawable/widget_background_night.xml',
     );
-    expect(night, contains('#122B1E'));
+    expect(night, contains('#0B1F2A'));
+    // تصاميم جديدة ووضعياتها البسيطة بلا إطار داخلي.
+    for (final String design in <String>['mihrab', 'zellij', 'dawn']) {
+      final String framed = _read(
+        'android/app/src/main/res/drawable/'
+        'widget_background_$design.xml',
+      );
+      expect(framed, contains('android:radius="24dp"'), reason: design);
+      final String plain = _read(
+        'android/app/src/main/res/drawable/'
+        'widget_background_${design}_plain.xml',
+      );
+      expect(plain, isNot(contains('android:left="5dp"')), reason: design);
+    }
+    final String mihrab = _read(
+      'android/app/src/main/res/drawable/widget_background_mihrab.xml',
+    );
+    expect(mihrab, contains('android:topLeftRadius="120dp"'));
     for (final String kind in <String>[
       'prayer',
       'wird',
@@ -125,6 +144,7 @@ void main() {
         );
         expect(layout, contains('شريط هامش صفحة المواقيت'), reason: kind);
         expect(layout, contains('@drawable/widget_ic_star'), reason: kind);
+        expect(layout, contains('@+id/widget_ornament"'), reason: kind);
         expect(
           layout,
           contains('@font/ibm_plex_sans_arabic_bold'),
@@ -145,10 +165,39 @@ void main() {
     // معاينة الإعدادات بالتصميم الجديد ونص الآية الكاملة.
     final String preview =
         _read('lib/features/settings/widgets/widgets_section.dart');
-    expect(preview, contains('إطار هامش صفحة المواقيت نفسه'));
+    expect(preview, contains('بطاقة الودجت نفسها كما على الشاشة'));
     expect(preview, contains('الآية الجارية كاملة مظللة'));
     expect(preview, isNot(contains('متابعة كلمة كلمة')));
     expect(preview, isNot(contains('0xFF0B1F2A')));
+  });
+
+  test('عقد وضعيات الودجت: اختيار وحفظ وإخفاء بلا انعكاس جديد', () {
+    final String appearance = _read('$_widgetsDir/HamishWidgetAppearance.kt');
+    for (final String mode in <String>['hamish', 'glass', 'hero', 'compact']) {
+      expect(appearance, contains('"$mode" to'), reason: mode);
+    }
+    for (final String design in <String>['mihrab', 'zellij', 'dawn']) {
+      expect(appearance, contains('"$design" to'), reason: design);
+      expect(
+        appearance,
+        contains('R.drawable.widget_background_${design}_plain'),
+        reason: design,
+      );
+    }
+    expect(appearance, contains(r'widget_mode_$appWidgetId'));
+    expect(appearance, contains(r'remove("widget_mode_$id")'));
+    expect(appearance, contains('fun clearChoice('));
+    expect(appearance, contains('setViewVisibility(viewId, View.GONE)'));
+    expect(appearance, contains('R.id.widget_ornament'));
+    // شاشة الإعداد تختار الكل لهذا الودجت وحده وتحفظه.
+    final String configure = _read(
+      '$_widgetsDir/HamishWidgetConfigureActivity.kt',
+    );
+    expect(configure, contains('HamishWidgetAppearance.MODES'));
+    expect(configure, contains('HamishWidgetAppearance.FONT_FAMILIES'));
+    expect(configure, contains('HamishWidgetAppearance.saveFont('));
+    expect(configure, contains('HamishWidgetAppearance.clearChoice('));
+    expect(configure, contains('مختار'));
   });
 
   test('عقد خط الودجت: عائلة ومقياس بأسبقية خاصة وحذف نظيف', () {

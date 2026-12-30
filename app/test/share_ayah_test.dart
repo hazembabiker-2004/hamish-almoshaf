@@ -269,7 +269,7 @@ void main() {
         expect(find.text(_ikhlasOne.textUthmani), findsOneWidget);
         expect(find.text('سورة الإخلاص'), findsOneWidget);
         expect(find.text('سورة الإخلاص · الآية 1'), findsOneWidget);
-        expect(find.text('نص القرآن الكريم: مشروع Tanzil'), findsOneWidget);
+        expect(find.text('نص القرآن الكريم: مشروع تنزيل'), findsOneWidget);
         expect(find.text('هامش المصحف'), findsOneWidget);
         final Size cardSize = tester.getSize(find.byType(AyahImageCard));
         expect(cardSize, format.designSize);
@@ -477,7 +477,7 @@ void main() {
       expect(platform.sharedTitle, 'مشاركة الآية صورة');
       expect(platform.sharedText, contains(_ikhlasOne.textUthmani));
       expect(platform.sharedText, contains('سورة الإخلاص، الآية 1'));
-      expect(platform.sharedText, contains('مشروع Tanzil'));
+      expect(platform.sharedText, contains('مشروع تنزيل، https://tanzil.net'));
       expect(find.textContaining('فتحت مشاركة الصورة'), findsOneWidget);
     });
 

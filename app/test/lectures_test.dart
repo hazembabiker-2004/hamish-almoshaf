@@ -15,7 +15,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 void main() {
   group('كتالوج المحاضرات', () {
     test('ترتيب المشايخ كما هو في قائمة واحدة', () {
-      expect(lectureSheikhs.length, 19);
+      expect(lectureSheikhs.length, 20);
       expect(
         lectureSheikhs
             .take(9)
@@ -52,6 +52,7 @@ void main() {
           'ياسر ممدوح',
           'علاء حامد',
           'سمير مصطفى',
+          'أحمد العربي',
           'هشام عصمت',
         ],
       );
@@ -112,7 +113,13 @@ void main() {
       }
     });
 
-    test('تدبر أمجد سمير مربوط بسوره الموثقة وحدها', () {
+    test('تدبر أمجد سمير مربوط بالسور الـ114 كلها', () {
+      for (int surah = 1; surah <= 114; surah++) {
+        expect(amjadTafsirForSurah(surah), isNotNull, reason: 'سورة $surah');
+        expect(amjadTafsirForSurah(surah)!.surahNumber, surah);
+      }
+      expect(amjadTafsirForSurah(0), isNull);
+      expect(amjadTafsirForSurah(115), isNull);
       expect(amjadTafsirForSurah(1)?.playlistId, 'PLfXwNzxm6Q0U');
       expect(
         amjadTafsirForSurah(49)?.playlistId,
@@ -120,7 +127,12 @@ void main() {
       );
       expect(amjadTafsirForSurah(85)?.youtubeId, 'hIok9sT3Zck');
       expect(amjadTafsirForSurah(109)?.youtubeId, 'Sszx7GLkWcg');
-      expect(amjadTafsirForSurah(2), isNull);
+      // سورة بلا حلقة موثقة بعد: بودكاسته الرسمي كله بعنوان صادق.
+      expect(amjadTafsirForSurah(3)?.id, 'amjad-surah-3-podcast');
+      expect(
+        amjadTafsirForSurah(3)?.title,
+        contains('لا حلقة تدبر موثقة'),
+      );
       expect(
         lecturesForSurah(109).map((Lecture lecture) => lecture.id),
         contains('amjad-kafirun'),

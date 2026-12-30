@@ -39,6 +39,8 @@ final class Lecture {
     this.playlistId,
     this.surahNumber,
     this.seriesLabel,
+    this.downloadAllowed = false,
+    this.episodeFilter,
   });
 
   /// معرف ثابت فريد في الكتالوج كله.
@@ -70,6 +72,17 @@ final class Lecture {
 
   /// اسم السلسلة إن وجدت، مثل «اهدنا | تدبر سورة الفاتحة».
   final String? seriesLabel;
+
+  /// هل يجوز تنزيل صوتها إلى ذاكرة الهاتف العامة بحقوق
+  /// مصدرها؟ الصوت والبودكاست المنشور للاستماع والتنزيل
+  /// الشخصي وحدهما `true`؛ يوتيوب وصفحة المصدر `false`
+  /// دائماً فلا تنزيل من يوتيوب ولا إعادة رفع لمحمي.
+  final bool downloadAllowed;
+
+  /// نص يصفّي حلقات بودكاست مشترك إلى حلقات هذا الشيخ
+  /// وحده (مثل حلقاته ضيفاً في «فاهم»)، و`null` لكل
+  /// حلقات الرابط كما نشرها صاحبها.
+  final String? episodeFilter;
 
   /// رابط المشاهدة عند المصدر للفيديو والقائمة.
   String? get watchUrl {

@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import app.hamishalmushaf.quran.adhkar.AdhkarTtsChannelHandler
 import app.hamishalmushaf.quran.appicon.AppIconChannelHandler
 import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
@@ -28,6 +29,7 @@ import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
 import app.hamishalmushaf.quran.push.PushChannelHandler
 import app.hamishalmushaf.quran.share.ShareAyahChannelHandler
+import app.hamishalmushaf.quran.prayer.AdhanChannelHandler
 import app.hamishalmushaf.quran.prayer.CompassChannelHandler
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
 import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
@@ -97,6 +99,8 @@ class MainActivity : FlutterActivity() {
         PreciseLocationChannelHandler(this)
     }
     private val compassHandler by lazy { CompassChannelHandler(this) }
+    private val permissionsHandler by lazy { PermissionsChannelHandler(this) }
+    private val adhkarTtsHandler by lazy { AdhkarTtsChannelHandler(this) }
     private var widgetsChannel: MethodChannel? = null
 
     /** قسم فتح التطبيق من نقر ودجت، يستهلكه Dart مرة واحدة. */
@@ -164,6 +168,8 @@ class MainActivity : FlutterActivity() {
                 .setMethodCallHandler(preciseLocationHandler)
             EventChannel(messenger, CompassChannelHandler.CHANNEL)
                 .setStreamHandler(compassHandler)
+            MethodChannel(messenger, AdhanChannelHandler.CHANNEL)
+                .setMethodCallHandler(AdhanChannelHandler(this))
         }
         guarded {
             // روابط عن المطور المباشرة: https وmailto المعلنة فقط.
@@ -191,7 +197,12 @@ class MainActivity : FlutterActivity() {
         }
         guarded {
             MethodChannel(messenger, PERMISSIONS_CHANNEL)
-                .setMethodCallHandler(PermissionsChannelHandler(this))
+                .setMethodCallHandler(permissionsHandler)
+        }
+        guarded {
+            // نطق الأذكار بمحرك هاتف المستخدم العربي الأصلي.
+            MethodChannel(messenger, AdhkarTtsChannelHandler.CHANNEL)
+                .setMethodCallHandler(adhkarTtsHandler)
         }
         guarded {
             MethodChannel(messenger, BackupChannelHandler.CHANNEL)
@@ -363,6 +374,9 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (preciseLocationHandler.onPermissionResult(requestCode, grantResults)) {
+            return
+        }
+        if (permissionsHandler.onPermissionResult(requestCode)) {
             return
         }
         if (downloadHandler.onPermissionResult(requestCode, grantResults)) {
@@ -1038,9 +1052,31 @@ private class DownloadHandler(
 private class PermissionsChannelHandler(
     private val activity: Activity,
 ) : MethodChannel.MethodCallHandler {
+
+    /** نتيجة طلب إذن أول فتح الجاري، تكمل عند رد المستخدم. */
+    private var pendingRequest: MethodChannel.Result? = null
+    private var pendingPermission: String? = null
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getPermissionStatus" -> result.success(permissionStatuses())
+            "requestPermission" -> {
+                // أذونات أول فتح واحداً واحداً: الموقع والملفات
+                // بنافذة النظام هنا، وبقية الأذونات بقنواتها.
+                val permission = call.argument<String>("permission")
+                if (permission == "preciseLocation" ||
+                    permission == "publicStorage"
+                ) {
+                    requestRuntimePermission(permission, result)
+                } else {
+                    result.error(
+                        "bad_args",
+                        "requestPermission يحتاج preciseLocation " +
+                            "أو publicStorage",
+                        null,
+                    )
+                }
+            }
             "openPermissionSettings" -> {
                 val permission = call.argument<String>("permission")
                 if (permission in KNOWN_PERMISSIONS) {
@@ -1062,8 +1098,79 @@ private class PermissionsChannelHandler(
             "publicStorage" to publicStorageStatus(),
             "orientationSensor" to orientationSensorStatus(),
             "preciseLocation" to preciseLocationStatus(),
+            // منح صريح لتدفق أول فتح: حالة publicStorage
+            // notRequired للكتابة من Android 10 لكن قراءة
+            // الصوتيات إذنها قائم ويطلب في أول فتح.
+            "publicStorageGranted" to runtimeGranted("publicStorage"),
+            "preciseLocationGranted" to runtimeGranted("preciseLocation"),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
+    }
+
+    /** أذونات النظام لخطوة أول فتح بحسب نسخة الهاتف. */
+    private fun runtimePermissions(permission: String): Array<String> {
+        return when (permission) {
+            "preciseLocation" -> arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            )
+            else -> when {
+                Build.VERSION.SDK_INT >= 33 ->
+                    arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
+                Build.VERSION.SDK_INT >= 29 ->
+                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                else -> arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                )
+            }
+        }
+    }
+
+    private fun runtimeGranted(permission: String): Boolean {
+        val permissions = runtimePermissions(permission)
+        // الموقع: التقريبي وحده منح كافٍ ليتخطى الطلب،
+        // والمستخدم يرقّيه للدقيق من زر موقعه متى شاء.
+        return if (permission == "preciseLocation") {
+            permissions.any { hasPermission(it) }
+        } else {
+            permissions.all { hasPermission(it) }
+        }
+    }
+
+    private fun requestRuntimePermission(
+        permission: String,
+        result: MethodChannel.Result,
+    ) {
+        if (runtimeGranted(permission)) {
+            result.success(true)
+            return
+        }
+        if (pendingRequest != null) {
+            result.success(false)
+            return
+        }
+        pendingRequest = result
+        pendingPermission = permission
+        activity.requestPermissions(
+            runtimePermissions(permission),
+            REQUEST_FIRST_OPEN,
+        )
+    }
+
+    /** يكمل طلب أول فتح؛ يعيد true إن كان الطلب لنا. */
+    fun onPermissionResult(requestCode: Int): Boolean {
+        if (requestCode != REQUEST_FIRST_OPEN) {
+            return false
+        }
+        val pending = pendingRequest
+        val permission = pendingPermission
+        pendingRequest = null
+        pendingPermission = null
+        if (pending != null && permission != null) {
+            pending.success(runtimeGranted(permission))
+        }
+        return true
     }
 
     private fun status(state: String, detail: String): Map<String, String> {
@@ -1087,7 +1194,7 @@ private class PermissionsChannelHandler(
                         "بلا إذن كتابة على هاتفك؛ قراءة ما نُزّل من " +
                         "تثبيت سابق تحتاج إذن قراءة الصوتيات وهو " +
                         (if (readGranted) "ممنوح الآن." else
-                            "غير ممنوح الآن، ويُطلب عند الحاجة فقط."),
+                            "غير ممنوح الآن، ويُطلب في أول فتح أو عند الحاجة."),
                 )
             }
             sdk >= 29 -> {
@@ -1099,7 +1206,7 @@ private class PermissionsChannelHandler(
                         "بلا إذن كتابة على هاتفك؛ قراءة ما نُزّل من " +
                         "تثبيت سابق تحتاج إذن قراءة التخزين وهو " +
                         (if (readGranted) "ممنوح الآن." else
-                            "غير ممنوح الآن، ويُطلب عند الحاجة فقط."),
+                            "غير ممنوح الآن، ويُطلب في أول فتح أو عند الحاجة."),
                 )
             }
             else -> {
@@ -1120,7 +1227,7 @@ private class PermissionsChannelHandler(
                         "على نسخة هاتفك تحتاج الكتابة إلى " +
                             "Music/هامش المصحف إذن كتابة التخزين " +
                             "العام وقراءته، وهو غير مكتمل الآن؛ " +
-                            "يُطلب عند التنزيل فقط.",
+                            "يُطلب في أول فتح أو عند التنزيل.",
                     )
                 }
             }
@@ -1166,8 +1273,8 @@ private class PermissionsChannelHandler(
             )
             else -> status(
                 "denied",
-                "الموقع غير ممنوح الآن، ولا يطلب إلا بضغطك زر " +
-                    "«استخدم موقعي الدقيق»؛ مدينتك اليدوية بديل كامل.",
+                "الموقع غير ممنوح الآن؛ يطلب في أول فتح أو بضغطك " +
+                    "زر «استخدم موقعي الدقيق»، ومدينتك اليدوية بديل كامل.",
             )
         }
     }
@@ -1188,6 +1295,7 @@ private class PermissionsChannelHandler(
     }
 
     private companion object {
+        const val REQUEST_FIRST_OPEN = 18442
         val KNOWN_PERMISSIONS = setOf(
             "publicStorage",
             "orientationSensor",

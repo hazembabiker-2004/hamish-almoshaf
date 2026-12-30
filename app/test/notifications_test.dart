@@ -1,6 +1,6 @@
 /// اختبارات الإشعارات المحلية: مخطط نقي، إعدادات، عقد
 /// MethodChannel بقناة وهمية، وخدمة بمنصة وهمية تثبت أن
-/// الإذن يطلب عند التفعيل فقط ولا يطلب عند التجديد.
+/// الإذن يطلب عند التفعيل أو أول فتح ولا يطلب عند التجديد.
 library;
 
 import 'dart:io';
@@ -331,9 +331,28 @@ void main() {
   });
 
   group('الإعدادات', () {
-    test('الافتراضي مغلق كله فلا إشعار ولا طلب إذن', () {
+    test('الافتراضي: ذكر كل ٣ دقائق وهدوؤه الليلي يعملان وحدهما', () {
       const NotificationSettings settings = NotificationSettings();
-      expect(settings.anyEnabled, isFalse);
+      expect(settings.frequentDhikrEnabled, isTrue);
+      expect(settings.frequentDhikrQuietNightEnabled, isTrue);
+      expect(settings.prayerEnabled, isFalse);
+      expect(settings.adhkarEnabled, isFalse);
+      expect(settings.wirdEnabled, isFalse);
+      expect(settings.anyEnabled, isTrue);
+      expect(settings.isEnabled(NotificationCategory.adhkar), isTrue);
+      // محفوظ قديم بلا الحقلين يأخذ الافتراضي الجديد،
+      // وإيقاف صريح محفوظ يبقى موقفاً.
+      expect(
+        NotificationSettings.fromJson(const <String, Object?>{})
+            .frequentDhikrEnabled,
+        isTrue,
+      );
+      expect(
+        NotificationSettings.fromJson(
+          const <String, Object?>{'frequentDhikrEnabled': false},
+        ).frequentDhikrEnabled,
+        isFalse,
+      );
     });
 
     test('حفظ وقراءة JSON بلا فقد', () {
@@ -505,8 +524,9 @@ void main() {
     });
 
     test('إغلاق كل شيء لا يطلب إذناً ويلغي الفئات والتجديد صامت', () async {
+      // إغلاق كل شيء يشمل ذكر كل ٣ دقائق العامل افتراضياً.
       await service.applySettings(
-        const NotificationSettings(),
+        const NotificationSettings(frequentDhikrEnabled: false),
         city: _khartoum,
       );
       expect(platform.permissionRequests, 0);

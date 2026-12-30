@@ -12,7 +12,8 @@
     android:padding="4dp">
     <!-- شريط هامش صفحة المواقيت نفسه: نجوم ذهبية وفاصل ذهبي. -->
     <LinearLayout
-        android:layout_width="20dp"
+        android:id="@+id/widget_ornament"
+        android:layout_width="18dp"
         android:layout_height="match_parent"
         android:gravity="center_horizontal"
         android:orientation="vertical"
@@ -20,26 +21,27 @@
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_marginBottom="8dp"
             android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_marginBottom="8dp"
             android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:src="@drawable/widget_ic_star_gold" />
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/widget_ornament_divider"
         android:contentDescription="@null"
         android:layout_width="1dp"
         android:layout_height="match_parent"
@@ -52,7 +54,7 @@
         android:gravity="center_vertical"
         android:layoutDirection="rtl"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="12dp">
 
 
     <LinearLayout
@@ -63,8 +65,8 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:contentDescription="@string/widget_ramadan_name"
             android:src="@drawable/widget_ic_ramadan" />
 
@@ -108,8 +110,9 @@
             android:gravity="start"
             android:maxLines="3"
             android:textColor="#0E3D28"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:lineSpacingMultiplier="1.12" />
         <TextView
             android:id="@+id/widget_secondary"
             android:fontFamily="@font/ibm_plex_sans_arabic_bold"
@@ -121,14 +124,25 @@
             android:maxLines="2"
             android:textColor="#2B2118"
             android:textSize="14sp"
-            android:textStyle="normal" />
+            android:textStyle="normal"
+            android:lineSpacingMultiplier="1.15" />
         <TextView
             android:id="@+id/widget_action"
             android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:visibility="gone" android:maxLines="1"
+            android:layout_gravity="start"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/widget_button"
             android:ellipsize="end"
-            />
+            android:gravity="center"
+            android:maxLines="1"
+            android:minHeight="48dp"
+            android:paddingLeft="18dp"
+            android:paddingRight="18dp"
+            android:textColor="#FFFDF4"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

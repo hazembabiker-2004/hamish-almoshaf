@@ -1,9 +1,11 @@
 /// مظهر ودجتات الشاشة الرئيسية القابل للتعديل.
 ///
 /// الاختيار الخاص بكل ودجت يتم من شاشة إعداده على الشاشة
-/// الرئيسية نفسها بلا فتح التطبيق؛ هذه القيم اختيار عام
-/// اختياري تكتبه الواجهة إن أرادت، ويرجع إليه ودجت بلا اختيار
-/// خاص. الأساليب والألوان تطابق HamishWidgetAppearance.kt.
+/// الرئيسية نفسها بلا فتح التطبيق (التصميم والوضعية واللون
+/// والخط وحجمه، وزر يرجعه لاختيار التطبيق العام)؛ هذه
+/// القيم اختيار عام تكتبه الواجهة، ويرجع إليه ودجت بلا
+/// اختيار خاص. التصاميم والوضعيات والألوان تطابق
+/// HamishWidgetAppearance.kt حرفياً.
 ///
 /// عقد خط الودجتات للجانب الأصلي (Kotlin خارج حدود هذه
 /// الشريحة، ينفذه وكيل الودجتات الأصلية):
@@ -32,10 +34,13 @@ library;
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 
 enum HomeWidgetStyle {
-  liquid('liquid', 'Liquid زجاجي'),
+  liquid('liquid', 'زجاجي سائل'),
   paper('paper', 'ورقي دافئ'),
   night('night', 'ليلي'),
   mosque('mosque', 'مسجدي'),
+  mihrab('mihrab', 'محراب'),
+  zellij('zellij', 'زليج'),
+  dawn('dawn', 'فجر'),
   sand('sand', 'رملي'),
   transparent('transparent', 'شفاف');
 
@@ -47,6 +52,36 @@ enum HomeWidgetStyle {
   static HomeWidgetStyle fromStorage(String? value) => values.firstWhere(
         (HomeWidgetStyle style) => style.id == value,
         orElse: () => HomeWidgetStyle.liquid,
+      );
+
+  /// خلفية داكنة يكتب عليها بالعاجي، كما في الأصلي
+  /// (HamishWidgetAppearance.isDark).
+  bool get isDark =>
+      this == HomeWidgetStyle.night ||
+      this == HomeWidgetStyle.mosque ||
+      this == HomeWidgetStyle.mihrab ||
+      this == HomeWidgetStyle.zellij;
+}
+
+/// وضعيات عرض الودجتات: هامش مؤطر بشريط نجومه، زجاجي
+/// بسيط بلا إطار ولا شريط، بطل كبير يخفي الثانوي ويكبر
+/// الأساسي، ومدمج يخفي اسم التطبيق والشريط. تختار من
+/// الإعدادات اختياراً عاماً أو لكل ودجت وحده من شاشة
+/// إعداده على الشاشة الرئيسية، وتحفظ في الحالين.
+enum HomeWidgetMode {
+  hamish('hamish', 'هامش'),
+  glass('glass', 'زجاجي بسيط'),
+  hero('hero', 'بطل كبير'),
+  compact('compact', 'مدمج');
+
+  const HomeWidgetMode(this.id, this.labelAr);
+
+  final String id;
+  final String labelAr;
+
+  static HomeWidgetMode fromStorage(String? value) => values.firstWhere(
+        (HomeWidgetMode mode) => mode.id == value,
+        orElse: () => HomeWidgetMode.hamish,
       );
 }
 
@@ -126,6 +161,7 @@ final class HomeWidgetAppearance {
   const HomeWidgetAppearance({
     this.style = HomeWidgetStyle.liquid,
     this.accent = HomeWidgetAccent.mosque,
+    this.mode = HomeWidgetMode.hamish,
     this.fontFamily = HomeWidgetFontFamily.plex,
     this.fontSize = HomeWidgetFontSize.normal,
   });
@@ -134,33 +170,41 @@ final class HomeWidgetAppearance {
   /// وهي غير مفاتيح عقد الودجت الأصلي في [toWidgetValues].
   static const String styleStorageKey = 'hamish_widget_style';
   static const String accentStorageKey = 'hamish_widget_accent';
+  static const String modeStorageKey = 'hamish_widget_mode';
   static const String fontFamilyStorageKey = 'hamish_widget_font_family';
   static const String fontSizeStorageKey = 'hamish_widget_font_scale_percent';
 
   final HomeWidgetStyle style;
   final HomeWidgetAccent accent;
+  final HomeWidgetMode mode;
   final HomeWidgetFontFamily fontFamily;
   final HomeWidgetFontSize fontSize;
 
   HomeWidgetAppearance copyWith({
     HomeWidgetStyle? style,
     HomeWidgetAccent? accent,
+    HomeWidgetMode? mode,
     HomeWidgetFontFamily? fontFamily,
     HomeWidgetFontSize? fontSize,
   }) {
     return HomeWidgetAppearance(
       style: style ?? this.style,
       accent: accent ?? this.accent,
+      mode: mode ?? this.mode,
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
     );
   }
 
-  /// خريطة عقد الودجت الأصلي كاملة: الأسلوب واللون والخط
-  /// وحجمه، تكتب معاً دائماً فلا يصل الودجت نصف اختيار.
+  /// خريطة عقد الودجت الأصلي كاملة: التصميم واللون
+  /// والوضعية والخط وحجمه، تكتب معاً دائماً فلا يصل
+  /// الودجت نصف اختيار. مفاتيحها العامة، ولكل ودجت
+  /// وحده مفاتيحها مع `_<appWidgetId>` من شاشة إعداده
+  /// تسبق العامة في الأصلي.
   Map<String, Object?> toWidgetValues() => <String, Object?>{
         'widget_style': style.id,
         'widget_accent': accent.id,
+        'widget_mode': mode.id,
         'widget_font_family': fontFamily.id,
         'widget_font_scale_percent': fontSize.percent,
       };

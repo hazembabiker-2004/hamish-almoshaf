@@ -7,6 +7,9 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/prayer/precise_location.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/adhan_picker_sheet.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/prayer_clock.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/prayer_times_layouts.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/prayer_widget_card.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_compass.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/qibla_sheet.dart';
@@ -52,6 +55,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
   static const String _methodKey = 'hamish_prayer_method';
   static const String _asrKey = 'hamish_prayer_asr_factor';
   static const String _alertsKey = 'hamish_prayer_alerts';
+  static const String _clockDesignKey = 'hamish_prayer_clock_design';
+  static const String _timesLayoutKey = 'hamish_prayer_times_layout';
 
   late final CitiesRepository _citiesRepository =
       widget.citiesRepository ?? createCitiesRepository();
@@ -64,6 +69,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
   double? _headingLongitude;
   double? _heading;
   bool _needsCalibration = false;
+  HeadingReading? _headingReading;
+  PrayerClockDesign _clockDesign = PrayerClockDesign.kiswaDial;
+  PrayerTimesLayout _timesLayout = PrayerTimesLayout.rows;
+  PreciseLocationStatus? _lastLocationStatus;
   bool _screenVisible = false;
   DateTime _now = DateTime.now();
   bool _loading = true;
@@ -135,11 +144,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
         }
         final double? shown = _heading;
         final bool moved = shown == null ||
-            shortestAngleDelta(shown, reading.degrees).abs() >= 1;
-        if (moved || reading.needsCalibration != _needsCalibration) {
+            shortestAngleDelta(shown, reading.degrees).abs() >= 0.3;
+        if (moved ||
+            reading.needsCalibration != _needsCalibration ||
+            reading.accuracy != _headingReading?.accuracy) {
           setState(() {
             _heading = reading.degrees;
             _needsCalibration = reading.needsCalibration;
+            _headingReading = reading;
           });
         }
       },
@@ -153,6 +165,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
           setState(() {
             _heading = null;
             _needsCalibration = false;
+            _headingReading = null;
           });
         }
       },
@@ -176,6 +189,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
       String? savedCity;
       String? savedMethod;
       int? savedAsr;
+      String? savedClockDesign;
+      String? savedTimesLayout;
       double? preciseLatitude;
       double? preciseLongitude;
       try {
@@ -184,6 +199,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
         savedCity = prefs.getString(_cityKey);
         savedMethod = prefs.getString(_methodKey);
         savedAsr = prefs.getInt(_asrKey);
+        savedClockDesign = prefs.getString(_clockDesignKey);
+        savedTimesLayout = prefs.getString(_timesLayoutKey);
         preciseLatitude = prefs.getDouble(PrayerChoiceKeys.preciseLatitude);
         preciseLongitude = prefs.getDouble(PrayerChoiceKeys.preciseLongitude);
         final List<String>? savedAlerts = prefs.getStringList(_alertsKey);
@@ -223,6 +240,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
           orElse: () => CalculationMethod.egyptian,
         );
         _asrFactor = savedAsr == 2 ? 2 : 1;
+        _clockDesign = PrayerClockDesign.fromStorage(savedClockDesign);
+        _timesLayout = PrayerTimesLayout.fromStorage(savedTimesLayout);
         _loading = false;
         _failed = cities.isEmpty;
       });
@@ -278,17 +297,11 @@ class _PrayerScreenState extends State<PrayerScreen> {
       await prefs.setString(_methodKey, _method.name);
       await prefs.setInt(_asrKey, _asrFactor);
       await prefs.setStringList(_alertsKey, _alertsOn.toList());
+      await prefs.setString(_clockDesignKey, _clockDesign.name);
+      await prefs.setString(_timesLayoutKey, _timesLayout.name);
     } on Object {
       // الحفظ تعذر هذه المرة؛ الاختيار يعمل في الجلسة.
     }
-  }
-
-  String _countdownLabel(Duration remaining) {
-    final hours = remaining.inHours;
-    final minutes = remaining.inMinutes % 60;
-    final seconds = remaining.inSeconds % 60;
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${two(hours)}:${two(minutes)}:${two(seconds)}';
   }
 
   Future<void> _chooseCity() async {
@@ -355,6 +368,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
     if (!mounted) {
       return;
     }
+    _lastLocationStatus = result.status;
     final City? preciseCity = result.toCity();
     if (preciseCity != null) {
       await _applyPreciseLocation(preciseCity, result);
@@ -495,8 +509,32 @@ class _PrayerScreenState extends State<PrayerScreen> {
       asrFactor: _asrFactor,
     );
     final next = nextPrayerEntry(_now, today, tomorrow);
-    final remaining = next.at.difference(_now);
     final qiblaDegrees = qiblaDegreesFor(city);
+    // تقدم الوقت من الصلاة السابقة إلى القادمة لقوس المحراب.
+    PrayerEntry? previousPrayer;
+    for (final PrayerEntry entry in today.where((e) => e.isPrayer)) {
+      if (entry.at.isBefore(_now)) {
+        previousPrayer = entry;
+      }
+    }
+    double? clockProgress;
+    if (previousPrayer != null) {
+      final int span = next.at.difference(previousPrayer.at).inSeconds;
+      if (span > 0) {
+        clockProgress = (_now.difference(previousPrayer.at).inSeconds / span)
+            .clamp(0.0, 1.0);
+      }
+    }
+    void toggleAlert(PrayerEntry entry) {
+      setState(() {
+        if (_alertsOn.contains(entry.name)) {
+          _alertsOn.remove(entry.name);
+        } else {
+          _alertsOn.add(entry.name);
+        }
+      });
+      unawaited(_remember());
+    }
 
     final settingsCard = PrayerWidgetCard(
       title: 'المدينة وطريقة الحساب',
@@ -585,6 +623,28 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 height: 1.7,
                 fontWeight: FontWeight.w800,
                 color: AppColors.mosque,
+              ),
+            ),
+          ],
+          if (_lastLocationStatus == PreciseLocationStatus.deniedForever ||
+              _lastLocationStatus == PreciseLocationStatus.serviceOff) ...[
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: OutlinedButton(
+                onPressed: () => unawaited(
+                  _locationService.openLocationSettings(),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.mosque,
+                  side: BorderSide(color: AppColors.mosque, width: 1.4),
+                  textStyle: const TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('فتح إعدادات الموقع في هاتفي'),
               ),
             ),
           ],
@@ -692,25 +752,27 @@ class _PrayerScreenState extends State<PrayerScreen> {
             ),
           ),
         ),
-        for (final entry in today)
-          _PrayerRow(
-            entry: entry,
-            isNext: entry.name == next.name && entry.at.day == _now.day,
-            passed: entry.at.isBefore(_now),
-            alertOn: _alertsOn.contains(entry.name),
-            onShare: () => _sharePrayers(context, today, next, entry),
-            onToggleAlert: entry.isPrayer
-                ? () {
-                    setState(() {
-                      if (_alertsOn.contains(entry.name)) {
-                        _alertsOn.remove(entry.name);
-                      } else {
-                        _alertsOn.add(entry.name);
-                      }
-                    });
-                    unawaited(_remember());
-                  }
-                : null,
+        if (_timesLayout == PrayerTimesLayout.rows)
+          for (final entry in today)
+            _PrayerRow(
+              entry: entry,
+              isNext: entry.name == next.name && entry.at.day == _now.day,
+              passed: entry.at.isBefore(_now),
+              alertOn: _alertsOn.contains(entry.name),
+              onShare: () => _sharePrayers(context, today, next, entry),
+              onToggleAlert: entry.isPrayer ? () => toggleAlert(entry) : null,
+            )
+        else
+          PrayerTimesView(
+            layout: _timesLayout,
+            entries: today,
+            now: _now,
+            nextName: next.name,
+            nextIsToday: next.at.day == _now.day,
+            alertsOn: _alertsOn,
+            onToggleAlert: toggleAlert,
+            onShare: (PrayerEntry entry) =>
+                _sharePrayers(context, today, next, entry),
           ),
       ],
     );
@@ -742,11 +804,25 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 headingDegrees: _heading,
                 size: 196,
               ),
+              if (_headingReading != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _headingReading!.accuracyLabelAr,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ],
               if (_needsCalibration) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'حساس الاتجاه يحتاج معايرة: حرّك الهاتف على '
-                  'شكل ثمانية بعيداً عن الحديد والمغناطيس.',
+                  _headingReading?.calibrationReasonAr ??
+                      'حساس الاتجاه يحتاج معايرة: حرّك الهاتف على '
+                          'شكل ثمانية بعيداً عن الحديد والمغناطيس.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -834,49 +910,22 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     title: 'الصلاة القادمة',
                     child: Column(
                       children: [
-                        Text(
-                          next.name,
-                          style: TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 52,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.mosqueDark,
-                          ),
+                        PrayerClock(
+                          design: _clockDesign,
+                          now: _now,
+                          next: next,
+                          entries: today,
+                          progress: clockProgress,
                         ),
+                        const SizedBox(height: 6),
                         Text(
-                          'عند الساعة ${next.clockLabel} في ${city.nameAr}',
-                          style: TextStyle(
-                            fontFamily: 'IBMPlexSansArabic',
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.goldDark,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Semantics(
-                          // الاسم الدلالي بالدقائق فلا يتغير كل ثانية
-                          // تحت قارئ الشاشة، والثواني مرئية فقط.
-                          label: 'المتبقي على ${next.name} نحو '
-                              '${remaining.inHours} ساعة و'
-                              '${remaining.inMinutes % 60} دقيقة',
-                          child: ExcludeSemantics(
-                            child: Text(
-                              _countdownLabel(remaining),
-                              style: TextStyle(
-                                fontFamily: 'IBMPlexSansArabic',
-                                fontSize: 44,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          'المتبقي من ساعة هاتفك الآن',
+                          'في ${city.nameAr} · ساعة بنظام ١٢ '
+                          'بتصميم ${_clockDesign.nameAr}',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.goldDark,
                           ),
                         ),
@@ -886,6 +935,66 @@ class _PrayerScreenState extends State<PrayerScreen> {
                           nextName: next.name,
                           nextDay: next.at.day,
                           now: _now,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _DisplayChooserCard(
+                    clockDesign: _clockDesign,
+                    timesLayout: _timesLayout,
+                    now: _now,
+                    next: next,
+                    entries: today,
+                    progress: clockProgress,
+                    onClockDesign: (PrayerClockDesign design) {
+                      setState(() => _clockDesign = design);
+                      unawaited(_remember());
+                    },
+                    onTimesLayout: (PrayerTimesLayout layout) {
+                      setState(() => _timesLayout = layout);
+                      unawaited(_remember());
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  PrayerWidgetCard(
+                    title: 'أذان وقت الصلاة',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'اختر مؤذناً من ثلاثين مؤذناً، ينزّل صوته '
+                          'مرة واحدة إلى هاتفك ثم يؤذن عند دخول وقت '
+                          'كل صلاة بلا إنترنت نهائياً، مع اهتزاز '
+                          'إشعار الصلاة. مصدر كل صوت وحقوقه مكتوبة '
+                          'عند اختياره.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            height: 1.7,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () => showAdhanPickerSheet(
+                            context,
+                            city: city,
+                            method: _method,
+                            asrFactor: _asrFactor,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.mosque,
+                            minimumSize: const Size.fromHeight(54),
+                            textStyle: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          child: const Text('اختيار المؤذن وتفعيل الأذان'),
                         ),
                       ],
                     ),
@@ -1495,6 +1604,227 @@ class _PrayerRow extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// بطاقة تخصيص العرض: تصميم الساعة بمعاينة حقيقية مصغرة
+/// لكل تصميم، ووضعية مواقيت اليوم بشرائح مكتوبة، وكل
+/// اختيار يحفظ على هاتف المستخدم فور لمسه فيعود كما تركه.
+class _DisplayChooserCard extends StatelessWidget {
+  const _DisplayChooserCard({
+    required this.clockDesign,
+    required this.timesLayout,
+    required this.now,
+    required this.next,
+    required this.entries,
+    required this.progress,
+    required this.onClockDesign,
+    required this.onTimesLayout,
+  });
+
+  final PrayerClockDesign clockDesign;
+  final PrayerTimesLayout timesLayout;
+  final DateTime now;
+  final PrayerEntry next;
+  final List<PrayerEntry> entries;
+  final double? progress;
+  final ValueChanged<PrayerClockDesign> onClockDesign;
+  final ValueChanged<PrayerTimesLayout> onTimesLayout;
+
+  @override
+  Widget build(BuildContext context) {
+    return PrayerWidgetCard(
+      title: 'شكل الساعة ووضعية المواقيت',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'تصميم الساعة، وكلها بنظام ١٢ ساعة وصباحاً/مساءً. '
+            'المس تصميماً فيتغير فوراً ويحفظ على هاتفك.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              height: 1.7,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final PrayerClockDesign design
+                    in PrayerClockDesign.values) ...[
+                  _ClockDesignOption(
+                    design: design,
+                    selected: clockDesign == design,
+                    now: now,
+                    next: next,
+                    entries: entries,
+                    progress: progress,
+                    onTap: () => onClockDesign(design),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'وضعية مواقيت اليوم. المدار المتحرك حركته سلسة '
+            'جداً: علامة الآن تنساب حول الصلوات وقوس التقدم '
+            'يمتلئ لحظة بلحظة.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14,
+              height: 1.7,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final PrayerTimesLayout layout in PrayerTimesLayout.values)
+                _ChoiceChip(
+                  label: layout.nameAr,
+                  selected: timesLayout == layout,
+                  onTap: () => onTimesLayout(layout),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AnimatedSwitcher(
+            duration: HamishMotion.durationFor(
+              context,
+              const Duration(milliseconds: 450),
+            ),
+            switchInCurve: HamishMotion.curve,
+            switchOutCurve: HamishMotion.reverseCurve,
+            child: Text(
+              '${clockDesign.nameAr}: ${clockDesign.descriptionAr}. '
+              '${timesLayout.nameAr}: ${timesLayout.descriptionAr}.',
+              key: ValueKey<String>(
+                '${clockDesign.name}-${timesLayout.name}',
+              ),
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 13.5,
+                height: 1.7,
+                fontWeight: FontWeight.w600,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// خيار تصميم ساعة بمعاينته الحقيقية المصغرة الثابتة،
+/// واسمه مكتوباً، واختياره مميز بحد واسم دلالي.
+class _ClockDesignOption extends StatelessWidget {
+  const _ClockDesignOption({
+    required this.design,
+    required this.selected,
+    required this.now,
+    required this.next,
+    required this.entries,
+    required this.progress,
+    required this.onTap,
+  });
+
+  final PrayerClockDesign design;
+  final bool selected;
+  final DateTime now;
+  final PrayerEntry next;
+  final List<PrayerEntry> entries;
+  final double? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'تصميم الساعة ${design.nameAr}، ${design.descriptionAr}'
+          '${selected ? '، مختار الآن' : ''}',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: AnimatedContainer(
+            duration: HamishMotion.durationFor(
+              context,
+              const Duration(milliseconds: 450),
+            ),
+            curve: HamishMotion.curve,
+            width: 132,
+            padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.mist : AppColors.paper,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected ? AppColors.mosque : AppColors.gold,
+                width: selected ? 2.2 : 1.3,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 108,
+                  child: Center(
+                    child: PrayerClock(
+                      design: design,
+                      now: now,
+                      next: next,
+                      entries: entries,
+                      progress: progress,
+                      animate: false,
+                      compact: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (selected) ...[
+                      HamishIconView(
+                        icon: HamishIcon.check,
+                        size: 18,
+                        color: AppColors.mosque,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        design.nameAr,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14.5,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w700,
+                          color: AppColors.mosqueDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

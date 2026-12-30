@@ -978,7 +978,7 @@ class _MushafScreenState extends State<MushafScreen>
             Text(
               'سورة ${surah.nameAr}، الآية ${selected.ayahNo}، '
               'صفحة ${selected.page}. '
-              'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net',
+              'نص القرآن الكريم: مشروع تنزيل، https://tanzil.net',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
@@ -1022,7 +1022,7 @@ class _MushafScreenState extends State<MushafScreen>
                       text: '${selected.textUthmani}\n'
                           'سورة ${surah.nameAr}، الآية '
                           '${selected.ayahNo}. '
-                          'نص القرآن الكريم: مشروع Tanzil، '
+                          'نص القرآن الكريم: مشروع تنزيل، '
                           'https://tanzil.net',
                     ),
                   );

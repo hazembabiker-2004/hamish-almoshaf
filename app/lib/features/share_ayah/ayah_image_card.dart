@@ -500,7 +500,7 @@ class AyahImageCard extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                'نص القرآن الكريم: مشروع Tanzil',
+                'نص القرآن الكريم: مشروع تنزيل',
                 maxLines: 1,
                 softWrap: false,
                 textAlign: TextAlign.center,

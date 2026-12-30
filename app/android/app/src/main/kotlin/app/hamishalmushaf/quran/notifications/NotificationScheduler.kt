@@ -109,11 +109,25 @@ object NotificationScheduler {
         val stored = NotificationStore.loadAll(context)
         var rearmed = 0
         for (item in stored) {
-            if (item.triggerAtMillis > now) {
-                schedule(context, item)
-                rearmed++
-            } else {
-                NotificationStore.remove(context, item.id)
+            when {
+                item.triggerAtMillis > now -> {
+                    schedule(context, item)
+                    rearmed++
+                }
+                // سلسلة «ذكر كل ٣ دقائق» فات موعدها والجهاز
+                // مطفأ أو الساعة تبدلت: تستأنف بذكر جديد بعد
+                // فترتها من الآن، مؤجلة لنهاية الهدوء الليلي،
+                // فلا تموت حتى يفتح التطبيق.
+                item.repeatEveryMinutes > 0 -> {
+                    val next = item.nextInChain(now)
+                    if (next != null) {
+                        schedule(context, next)
+                        rearmed++
+                    } else {
+                        NotificationStore.remove(context, item.id)
+                    }
+                }
+                else -> NotificationStore.remove(context, item.id)
             }
         }
         return rearmed
@@ -157,6 +171,22 @@ object NotificationScheduler {
             .putExtra(
                 NotificationReceiver.EXTRA_TRIGGER_AT,
                 item.triggerAtMillis,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_REPEAT_EVERY,
+                item.repeatEveryMinutes,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_QUIET_NIGHT,
+                item.quietNight,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_ADHAN_FILE,
+                item.adhanFilePath,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_ADHAN_MUEZZIN,
+                item.adhanMuezzinNameAr,
             )
         return PendingIntent.getBroadcast(
             context,

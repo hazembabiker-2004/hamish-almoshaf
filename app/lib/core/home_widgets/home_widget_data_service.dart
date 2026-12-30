@@ -204,8 +204,8 @@ final class HomeWidgetDataService {
     return values;
   }
 
-  /// اختيار مظهر الودجتات العام المحفوظ في الإعدادات (الأسلوب
-  /// واللون والخط وحجمه) يعاد كتابته مع كل فتح، فلو تعذرت
+  /// اختيار مظهر الودجتات العام المحفوظ في الإعدادات (التصميم
+  /// واللون والوضعية والخط وحجمه) يعاد كتابته مع كل فتح، فلو تعذرت
   /// كتابته لحظة اختياره وصل الودجتات عند الفتح التالي، ولا
   /// يبقى خط اختاره المستخدم محفوظاً بلا تطبيق. بلا اختيار
   /// محفوظ لا يكتب شيء، فيبقى اختيار كل ودجت الخاص أو
@@ -217,12 +217,15 @@ final class HomeWidgetDataService {
           prefs.getString(HomeWidgetAppearance.styleStorageKey);
       final String? accentId =
           prefs.getString(HomeWidgetAppearance.accentStorageKey);
+      final String? modeId =
+          prefs.getString(HomeWidgetAppearance.modeStorageKey);
       final String? fontFamilyId =
           prefs.getString(HomeWidgetAppearance.fontFamilyStorageKey);
       final int? fontScalePercent =
           prefs.getInt(HomeWidgetAppearance.fontSizeStorageKey);
       if (styleId == null &&
           accentId == null &&
+          modeId == null &&
           fontFamilyId == null &&
           fontScalePercent == null) {
         return;
@@ -231,6 +234,7 @@ final class HomeWidgetDataService {
         HomeWidgetAppearance(
           style: HomeWidgetStyle.fromStorage(styleId),
           accent: HomeWidgetAccent.fromStorage(accentId),
+          mode: HomeWidgetMode.fromStorage(modeId),
           fontFamily: HomeWidgetFontFamily.fromStorage(fontFamilyId),
           fontSize: HomeWidgetFontSize.fromStorage(fontScalePercent),
         ).toWidgetValues(),
@@ -459,10 +463,13 @@ final class HomeWidgetDataService {
     }
   }
 
+  /// ساعة الودجت بنظام ١٢ دائماً مع صباحاً/مساءً، كالتطبيق
+  /// والإشعارات؛ يطابقها الأصلي في HamishWidgetNativeData.
   String _clockLabel(DateTime at) {
-    final String hour = at.hour.toString().padLeft(2, '0');
+    final int hour12 = at.hour % 12 == 0 ? 12 : at.hour % 12;
     final String minute = at.minute.toString().padLeft(2, '0');
-    return arabicDigits('$hour:$minute');
+    final String period = at.hour < 12 ? 'صباحاً' : 'مساءً';
+    return '${arabicDigits(hour12)}:${arabicDigits(minute)} $period';
   }
 
   String _remainingLabel(Duration remaining) {

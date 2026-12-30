@@ -16,6 +16,7 @@ import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_screen.dart';
 import 'package:hamish_almushaf/features/backup/backup_screen.dart';
 import 'package:hamish_almushaf/features/calendar/calendar_screen.dart';
+import 'package:hamish_almushaf/features/first_open/first_open_permissions.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_screen.dart';
@@ -47,6 +48,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// الإنترو كامل أول مرة ومختصر بعدها، والحالة محفوظة دائماً عبر
 /// shared_preferences التي وفرها عماد البنية. إن تعذرت القراءة لأي سبب
 /// رجعنا إلى ذاكرة الجلسة ([_introSeenInSession]) دون أن يتعطل البدء.
+/// بعد إنترو أول مرة مباشرة تطلب أذونات التطبيق كلها واحداً
+/// واحداً بكلمات بسيطة ([showFirstOpenPermissions])، بلا حجب
+/// «اليوم» ولا التهيئات الخلفية وبلا كسر بدء عند أي تعذر.
 class HamishShell extends StatefulWidget {
   const HamishShell({super.key, this.previousCrash});
 
@@ -393,12 +397,36 @@ class _HamishShellState extends State<HamishShell> {
     if (mounted) {
       setState(() => _introDone = true);
       _startBackgroundAfterToday();
+      _maybeShowFirstOpenPermissions();
       final AppSection? pending = _pendingSection;
       _pendingSection = null;
       if (pending != null) {
         _routeSection(pending);
       }
     }
+  }
+
+  /// أذونات أول فتح بعد الإنترو مباشرة: مهلة قصيرة حتى
+  /// تسجل قنوات المنصة المؤجلة، وكل خطوة محروسة فتعذرها
+  /// لا يكسر البدء ولا يوقف «اليوم» خلفها. مستخدم قديم
+  /// حدّث التطبيق لا يعرض له، ومن بدأه ولم يتمه يستأنفه.
+  void _maybeShowFirstOpenPermissions() {
+    final bool fullIntroShown = _fullIntro ?? false;
+    _after(const Duration(milliseconds: 1200), () {
+      unawaited(() async {
+        try {
+          final bool show = await FirstOpenPermissionsState.shouldShow(
+            fullIntroShown: fullIntroShown,
+          );
+          if (show && mounted) {
+            await showFirstOpenPermissions(context);
+          }
+        } on Object {
+          // تعذر عرض الأذونات لا يكسر بدء التطبيق أبداً؛
+          // تمنح لاحقاً من الإعدادات متى شاء المستخدم.
+        }
+      }());
+    });
   }
 
   Future<void> _rememberIntroSeen() async {

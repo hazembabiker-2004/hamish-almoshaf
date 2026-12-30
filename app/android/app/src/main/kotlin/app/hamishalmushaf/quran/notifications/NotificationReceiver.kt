@@ -19,6 +19,9 @@ import app.hamishalmushaf.quran.R
  * يعرض الإشعار الغني عند إطلاق منبهه، ثم يحذفه من المخزن لأنه
  * إشعار مرة واحدة؛ الجدولة التالية مسؤولية Dart عند فتح
  * التطبيق أو تغيير الإعدادات (أفق أيام معلوم في العقد).
+ * استثناء «ذكر كل ٣ دقائق»: يعيد تسليح نفسه هنا بذكر جديد
+ * من مجموعته المحفوظة، ويصمت في الهدوء الليلي إن فعّل،
+ * حتى يوقفه المستخدم من التطبيق فيلغى منبهه ومخزنه.
  *
  * زر «ذكر لاحقاً» يصل هنا أيضاً فيعيد جدولة الإشعار نفسه بعد
  * دقائقه ويغلق المعروض، بلا فتح التطبيق وبلا إزعاج.
@@ -63,7 +66,44 @@ class NotificationReceiver : BroadcastReceiver() {
             manager.cancel(id)
             return
         }
-        NotificationStore.remove(context, id)
+        val repeatEvery = intent.getIntExtra(EXTRA_REPEAT_EVERY, 0)
+        val quietNight = intent.getBooleanExtra(EXTRA_QUIET_NIGHT, false)
+        if (repeatEvery > 0) {
+            // السلسلة أولاً حتى لا تموت إن تعذر العرض: التالي
+            // بذكر جديد من المخزن نفسه، وإن غاب المخزن وقفت
+            // بصدق حتى يفتح التطبيق فيعيد Dart تسليحها.
+            val stored = NotificationStore.loadAll(context)
+                .firstOrNull { it.id == id }
+            val next = stored?.nextInChain(System.currentTimeMillis())
+            if (next != null) {
+                NotificationScheduler.schedule(context, next)
+            } else {
+                NotificationStore.remove(context, id)
+            }
+            if (quietNight &&
+                ScheduledNotification.isQuietNight(
+                    System.currentTimeMillis(),
+                )
+            ) {
+                return
+            }
+        } else {
+            NotificationStore.remove(context, id)
+        }
+        // الأذان عند دخول الوقت: خدمة أمامية تشغّل ملف
+        // المؤذن المنزّل كاملاً بلا إنترنت، ولو كان التطبيق
+        // مغلقاً؛ بدءها من منبه دقيق مستثنى من قيود بدء
+        // الخدمات الأمامية في الخلفية. فشل البدء لا يمنع
+        // الإشعار والاهتزاز أبداً.
+        val adhanFile = intent.getStringExtra(EXTRA_ADHAN_FILE) ?: ""
+        if (adhanFile.isNotEmpty()) {
+            AdhanPlaybackService.start(
+                context,
+                adhanFile,
+                intent.getStringExtra(EXTRA_ADHAN_MUEZZIN) ?: "",
+                title,
+            )
+        }
         NotificationPoster.show(
             context,
             id,
@@ -88,6 +128,10 @@ class NotificationReceiver : BroadcastReceiver() {
         const val EXTRA_LISTEN_SECTION = "hamish_notification_listen"
         const val EXTRA_SNOOZE_MINUTES = "hamish_notification_snooze"
         const val EXTRA_TRIGGER_AT = "hamish_notification_trigger_at"
+        const val EXTRA_REPEAT_EVERY = "hamish_notification_repeat_every"
+        const val EXTRA_QUIET_NIGHT = "hamish_notification_quiet_night"
+        const val EXTRA_ADHAN_FILE = "hamish_notification_adhan_file"
+        const val EXTRA_ADHAN_MUEZZIN = "hamish_notification_adhan_muezzin"
         const val ACTION_SNOOZE = "app.hamishalmushaf.quran.SNOOZE"
     }
 }
@@ -214,6 +258,9 @@ object NotificationPoster {
             )
         }
         manager.notify(id, builder.build())
+        // اهتزاز مع كل إشعار يعرض فعلاً، بمفتاح إيقافه في
+        // إعدادات الإشعارات؛ المحظور قناته لا يصل هنا أصلاً.
+        NotificationVibration.vibrate(context)
         return true
     }
 

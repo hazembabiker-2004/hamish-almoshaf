@@ -455,7 +455,7 @@ class _RecitersScreenState extends State<RecitersScreen> {
                           Semantics(
                             liveRegion: true,
                             child: Text(
-                              'السودان أولاً، ثم العالم من mp3quran: '
+                              'السودان أولاً، ثم العالم من مصدر المصاحف الصوتية المفتوح: '
                               '${kAllSheikhs.length} قارئاً، '
                               '${kAllReciters.length} مصحفاً.',
                               style: TextStyle(

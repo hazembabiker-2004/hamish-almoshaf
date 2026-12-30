@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/focus/focus.dart';
@@ -433,6 +434,8 @@ class _FocusSectionState extends State<FocusSection>
             ),
           ),
         ),
+        const _FocusShieldPreview(),
+        const SizedBox(height: 14),
         MarginFrame(
           marginLabel: 'التركيز',
           child: Column(
@@ -449,7 +452,7 @@ class _FocusSectionState extends State<FocusSection>
                     color: AppColors.mosque,
                   ),
                   Text(
-                    'مدة التركيز',
+                    '١ · مدة التركيز',
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
                       fontSize: 17,
@@ -476,7 +479,7 @@ class _FocusSectionState extends State<FocusSection>
               ),
               const SizedBox(height: 18),
               Text(
-                'التطبيقات المشتتة التي تحجب أثناء التركيز',
+                '٢ · التطبيقات المشتتة التي تحجب أثناء التركيز',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 16,
@@ -599,6 +602,16 @@ class _FocusSectionState extends State<FocusSection>
                   ),
                 ),
               ] else if (_step == null) ...<Widget>[
+                Text(
+                  '٣ · ابدأ والتزم حتى ينتهي الوقت',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
                 Text(
                   'التزامك: بمجرد أن تبدأ يستمر حجب التطبيقات '
                   'المختارة ${FocusDurations.labelAr(_minutes)} '
@@ -1118,4 +1131,324 @@ class _BlockedRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// معاينة حية لشاشة الحجب كما ستظهر فوق التطبيق المحجوب:
+/// طبلات قفل ثلاث تدور بمنظور ثلاثي الأبعاد ثم تصطف
+/// أسنانها وتغلق الحلقة تماماً، بنجمة الهامش في القلب
+/// وألوان التطبيق المختار. حركة واحدة قصيرة تعاد بلمسة،
+/// وتقف ثابتة مكتملة مع تقليل حركة النظام.
+class _FocusShieldPreview extends StatefulWidget {
+  const _FocusShieldPreview();
+
+  @override
+  State<_FocusShieldPreview> createState() => _FocusShieldPreviewState();
+}
+
+class _FocusShieldPreviewState extends State<_FocusShieldPreview>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1;
+      } else {
+        _controller.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _replay() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'معاينة شاشة الحجب: طبلات قفل تدور ثم تغلق، '
+          'المس لإعادة المعاينة',
+      onTap: _replay,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _replay,
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[AppColors.paperWarm, AppColors.paper],
+                ),
+                border: Border.all(color: AppColors.gold, width: 1.6),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(44),
+                  bottom: Radius.circular(22),
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.ink.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 9),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: <Widget>[
+                  AnimatedBuilder(
+                    animation: _controller,
+                    builder: (BuildContext context, Widget? child) {
+                      final double t =
+                          Curves.easeOutCubic.transform(_controller.value);
+                      // منظور ثلاثي الأبعاد خفيف: البطاقة
+                      // تستقيم من ميلانها كما تدخل شاشة الحجب.
+                      return Transform(
+                        alignment: Alignment.center,
+                        transform: Matrix4.identity()
+                          ..setEntry(3, 2, 0.0016)
+                          ..rotateX(0.22 * (1 - t))
+                          ..scaleByDouble(
+                            0.94 + 0.06 * t,
+                            0.94 + 0.06 * t,
+                            1,
+                            1,
+                          ),
+                        child: SizedBox.square(
+                          dimension: 132,
+                          child: CustomPaint(
+                            painter: _DrumLockPainter(
+                              progress: t,
+                              primary: AppColors.mosque,
+                              heading: AppColors.mosqueDark,
+                              gold: AppColors.gold,
+                              goldText: AppColors.goldDark,
+                              paper: AppColors.paper,
+                              mist: AppColors.mist,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'هكذا تغلق شاشة الحجب فوق التطبيق المشتت',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15.5,
+                      height: 1.6,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                  Text(
+                    'المس المعاينة لترى الطبلات تدور وتغلق من جديد',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 13.5,
+                      height: 1.6,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// رسم طبلات القفل: ثلاث حلقات مسننة بمنظور مائل تدور
+/// باتجاهات متعاكسة وسرعات مختلفة ثم تصطف علاماتها عند
+/// القمة، وحلقة القفل تنزل وتغلق في الثلث الأخير، ونجمة
+/// الهامش الثمانية في القلب تكبر مع الاستقرار.
+class _DrumLockPainter extends CustomPainter {
+  const _DrumLockPainter({
+    required this.progress,
+    required this.primary,
+    required this.heading,
+    required this.gold,
+    required this.goldText,
+    required this.paper,
+    required this.mist,
+  });
+
+  final double progress;
+  final Color primary;
+  final Color heading;
+  final Color gold;
+  final Color goldText;
+  final Color paper;
+  final Color mist;
+
+  double _segment(double start, double end) =>
+      ((progress - start) / (end - start)).clamp(0.0, 1.0);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width / 2, size.height * 0.56);
+    final double unit = size.shortestSide / 200;
+
+    // ظل الأرضية يقترب ويشتد مع استقرار القفل.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(center.dx, size.height * 0.94),
+        width: 120 * unit * (0.8 + 0.2 * progress),
+        height: 16 * unit,
+      ),
+      Paint()..color = heading.withValues(alpha: 0.16 + 0.12 * progress),
+    );
+
+    // حلقة القفل العليا تنزل وتغلق في الثلث الأخير تماماً.
+    final double close = Curves.easeOutCubic.transform(_segment(0.55, 1));
+    final double shackleLift = (1 - close) * 26 * unit;
+    final Paint shackle = Paint()
+      ..color = goldText
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 11 * unit
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: Offset(center.dx, center.dy - 34 * unit - shackleLift),
+        width: 92 * unit,
+        height: 104 * unit,
+      ),
+      math.pi,
+      math.pi,
+      false,
+      shackle,
+    );
+    for (final double side in <double>[-1, 1]) {
+      canvas.drawLine(
+        Offset(
+          center.dx + side * 46 * unit,
+          center.dy - 34 * unit - shackleLift,
+        ),
+        Offset(
+          center.dx + side * 46 * unit,
+          center.dy - 6 * unit - shackleLift * 0.35,
+        ),
+        shackle,
+      );
+    }
+
+    // الطبلات الثلاث بمنظور مائل: إهليجيات مسننة تدور
+    // متعاكسة ثم تصطف علامة كل منها عند القمة.
+    const List<double> radii = <double>[74, 57, 40];
+    const List<double> turns = <double>[1.6, -2.3, 3.1];
+    for (int ring = 0; ring < 3; ring++) {
+      final double settle =
+          Curves.easeOutCubic.transform(_segment(ring * 0.12, 0.82));
+      final double angle = (1 - settle) * turns[ring] * math.pi;
+      final double radius = radii[ring] * unit;
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(1, 0.9);
+      canvas.drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..color = ring == 1 ? mist : paper
+          ..style = PaintingStyle.fill,
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        radius,
+        Paint()
+          ..color = ring == 1 ? gold : primary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (ring == 0 ? 7 : 5.5) * unit,
+      );
+      // أسنان الطبلة حول الحلقة تدور معها.
+      final Paint tooth = Paint()
+        ..color = ring == 1 ? goldText : heading
+        ..strokeWidth = 4.5 * unit
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < 12; i++) {
+        final double a = angle + i * math.pi / 6;
+        canvas.drawLine(
+          Offset(
+            (radius - 9 * unit) * math.cos(a),
+            (radius - 9 * unit) * math.sin(a),
+          ),
+          Offset(radius * math.cos(a), radius * math.sin(a)),
+          tooth,
+        );
+      }
+      // علامة الاصطفاف الذهبية تستقر عند القمة عند الإغلاق.
+      final Offset mark = Offset(
+        radius * math.cos(angle - math.pi / 2),
+        radius * math.sin(angle - math.pi / 2),
+      );
+      canvas.drawCircle(mark, 6.5 * unit, Paint()..color = gold);
+      canvas.drawCircle(
+        mark,
+        6.5 * unit,
+        Paint()
+          ..color = paper
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2 * unit,
+      );
+      canvas.restore();
+    }
+
+    // نجمة الهامش في القلب تكبر وتستقيم مع الإغلاق.
+    final double starScale = 0.55 + 0.45 * close;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate((1 - close) * 0.5);
+    canvas.scale(starScale, starScale * 0.9);
+    final Path star = Path();
+    for (int i = 0; i < 16; i++) {
+      final double radius = (i.isEven ? 25 : 13) * unit;
+      final double a = i * math.pi / 8 - math.pi / 2;
+      final Offset point = Offset(radius * math.cos(a), radius * math.sin(a));
+      if (i == 0) {
+        star.moveTo(point.dx, point.dy);
+      } else {
+        star.lineTo(point.dx, point.dy);
+      }
+    }
+    star.close();
+    canvas.drawPath(star, Paint()..color = primary);
+    canvas.drawCircle(Offset.zero, 6 * unit, Paint()..color = gold);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DrumLockPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.primary != primary ||
+      oldDelegate.heading != heading ||
+      oldDelegate.gold != gold ||
+      oldDelegate.goldText != goldText ||
+      oldDelegate.paper != paper ||
+      oldDelegate.mist != mist;
 }

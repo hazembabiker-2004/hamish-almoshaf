@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
@@ -47,6 +49,8 @@ class ReciterSheet extends StatefulWidget {
 class _ReciterSheetState extends State<ReciterSheet> {
   late Reciter _selected = widget.reciter;
   late bool _favorite = widget.favorite;
+  bool _downloadingAll = false;
+  String? _downloadAllMessage;
 
   Reciter get reciter => _selected;
   ReciterAudioGateway get audioGateway => widget.audioGateway;
@@ -89,6 +93,60 @@ class _ReciterSheetState extends State<ReciterSheet> {
     } else {
       setState(() => _favorite = !_favorite);
       widget.onToggleFavorite?.call();
+    }
+  }
+
+  /// تنزيل سور الرواية المختارة كلها تباعاً إلى ذاكرة
+  /// الهاتف العامة، لمن سمح مصدره وحده. المنزّلة
+  /// والجارية تتجاوز، وخطأ سورة لا يوقف الباقي.
+  Future<void> _downloadAll() async {
+    if (_downloadingAll || !reciter.downloadAllowed) {
+      return;
+    }
+    setState(() {
+      _downloadingAll = true;
+      _downloadAllMessage = null;
+    });
+    int done = 0;
+    int failed = 0;
+    for (final int surah in reciter.playableSurahs) {
+      if (!mounted) {
+        return;
+      }
+      final AudioTrackRequest request = _request(surah);
+      final AudioDownloadState state =
+          audioGateway.downloadStates.value[request.key] ??
+              const AudioDownloadState.notDownloaded();
+      if (state.status == AudioDownloadStatus.downloaded ||
+          state.status == AudioDownloadStatus.downloading) {
+        done++;
+        continue;
+      }
+      await audioGateway.download(request);
+      final AudioDownloadState after =
+          audioGateway.downloadStates.value[request.key] ??
+              const AudioDownloadState.notDownloaded();
+      if (after.status == AudioDownloadStatus.downloaded) {
+        done++;
+      } else {
+        failed++;
+      }
+      if (mounted) {
+        setState(() {
+          _downloadAllMessage =
+              'نزّلت $done من ${reciter.playableSurahs.length} سورة'
+              '${failed == 0 ? '' : '، وتعذرت $failed'}…';
+        });
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _downloadingAll = false;
+        _downloadAllMessage = failed == 0
+            ? 'اكتمل تنزيل سوره كلها ($done) في Music/هامش المصحف.'
+            : 'نزّلت $done سورة وتعذرت $failed، أعد المحاولة '
+                'للباقي من أزرار سورها.';
+      });
     }
   }
 
@@ -302,6 +360,50 @@ class _ReciterSheetState extends State<ReciterSheet> {
               SectionTitle(
                 title: 'سوره المتاحة (${reciter.playableSurahs.length})',
               ),
+              if (reciter.downloadAllowed) ...[
+                OutlinedButton.icon(
+                  onPressed:
+                      _downloadingAll ? null : () => unawaited(_downloadAll()),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(56),
+                    side: BorderSide(color: AppColors.gold, width: 1.5),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: HamishIconView(
+                    icon: HamishIcon.download,
+                    size: 24,
+                    color: AppColors.mosque,
+                  ),
+                  label: Text(
+                    _downloadingAll
+                        ? 'جارٍ تنزيل سوره كلها…'
+                        : 'تنزيل سوره كلها (${reciter.playableSurahs.length}) '
+                            'إلى ذاكرة الهاتف',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                ),
+                if (_downloadAllMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _downloadAllMessage!,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14.5,
+                      height: 1.8,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+              ],
               ValueListenableBuilder<AudioPlaybackState>(
                 valueListenable: audioGateway.playbackState,
                 builder: (context, playback, _) {

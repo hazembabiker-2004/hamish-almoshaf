@@ -413,6 +413,8 @@ void main() {
     expect(find.textContaining('التزامك: بمجرد أن تبدأ'), findsOneWidget);
     expect(find.textContaining('لا يوجد زر إنهاء مبكر'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('تطبيق التواصل'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تطبيق التواصل'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('ابدأ التركيز ٣٠ دقيقة'));

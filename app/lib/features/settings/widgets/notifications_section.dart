@@ -8,13 +8,14 @@ import 'package:hamish_almushaf/core/push/push_service.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
 import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// إعدادات الإشعارات المحلية: مفاتيح مواقيت وأذكار وذكر اليوم
-/// وورد وآية اليوم ورمضان
+/// وذكر كل ٣ دقائق وهدوئه الليلي وورد وآية اليوم ورمضان
 /// (قبل الإفطار وعنده وقبل الإمساك وعنده) وأوقاتها ودقائق
 /// التذكير قبلها، تستعمل [NotificationsService]
 /// باختيار المواقيت المحفوظ نفسه. إذن الإشعارات يطلب عند تفعيل
@@ -209,6 +210,35 @@ class _NotificationsSectionState extends State<NotificationsSection>
     }
   }
 
+  /// اهتزاز الإشعارات وحده: حفظ فوري بلا إعادة جدولة
+  /// ولا حاجة لمدينة مواقيت.
+  Future<void> _applyVibration(bool value) async {
+    final NotificationSettings? previous = _settings;
+    if (previous == null) {
+      return;
+    }
+    setState(() {
+      _settings = previous.copyWith(vibrationEnabled: value);
+      _note = value
+          ? 'سيهتز هاتفك مع كل إشعار من التطبيق.'
+          : 'أوقفنا اهتزاز إشعارات التطبيق، وتبقى الإشعارات '
+              'تظهر بصوتها كما هي.';
+    });
+    try {
+      final NotificationSettings saved = await _service.applyVibration(value);
+      if (mounted) {
+        setState(() => _settings = saved);
+      }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _settings = previous;
+          _note = 'تعذر حفظ اختيار الاهتزاز الآن، حاول مرة أخرى.';
+        });
+      }
+    }
+  }
+
   /// تفعيل دفع Firebase أو إيقافه: الإذن يطلب عند التفعيل
   /// فقط، والاشتراك في مواضيع المناسبات والتحديثات.
   Future<void> _applyPush(bool value) async {
@@ -255,6 +285,12 @@ class _NotificationsSectionState extends State<NotificationsSection>
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
+      // منتقي الوقت بنظام ١٢ دائماً كساعات التطبيق كلها،
+      // لا يتبع إعداد ٢٤ في نظام الهاتف.
+      builder: (BuildContext context, Widget? child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
     if (picked == null || !mounted) {
       return;
@@ -323,11 +359,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
     await _reloadStatus();
   }
 
-  String _timeLabel(DayTime time) {
-    final String hour = time.hour.toString().padLeft(2, '0');
-    final String minute = time.minute.toString().padLeft(2, '0');
-    return arabicDigits('$hour:$minute');
-  }
+  String _timeLabel(DayTime time) =>
+      formatClock12ArParts(time.hour, time.minute);
 
   @override
   Widget build(BuildContext context) {
@@ -483,6 +516,37 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       _dailyTestButton(dhikr: true),
                     ],
                     _categoryRow(
+                      icon: HamishIcon.tasbih,
+                      title: 'ذكر كل ٣ دقائق',
+                      explanation: 'إشعار بلا وقت ثابت يأتيك كل '
+                          '٣ دقائق بذكر جديد من القرآن والسنة '
+                          'بمصدره، ويستبدل نفسه فلا تكدس في '
+                          'الدرج. يعمل من أول فتح للتطبيق، '
+                          'وأوقفه متى شئت من هنا أو من شاشة '
+                          'الأذكار.',
+                      enabled: settings.frequentDhikrEnabled,
+                      onChanged: (bool value) => unawaited(_apply(
+                        settings.copyWith(frequentDhikrEnabled: value),
+                        enabling: value,
+                      )),
+                    ),
+                    if (settings.frequentDhikrEnabled)
+                      _categoryRow(
+                        icon: HamishIcon.star,
+                        title: 'الهدوء الليلي لذكر كل ٣ دقائق',
+                        explanation: 'لا ذكر من ١١ ليلاً إلى '
+                            '٥ فجراً على ساعة هاتفك، ويستأنف '
+                            'وحده بعدها. أوقفه إن أردت الذكر '
+                            'ليلاً أيضاً.',
+                        enabled: settings.frequentDhikrQuietNightEnabled,
+                        onChanged: (bool value) => unawaited(_apply(
+                          settings.copyWith(
+                            frequentDhikrQuietNightEnabled: value,
+                          ),
+                          enabling: false,
+                        )),
+                      ),
+                    _categoryRow(
                       icon: HamishIcon.bookmark,
                       title: 'الورد اليومي',
                       explanation: 'تذكير لطيف بوردك اليومي في وقت '
@@ -568,6 +632,19 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                       _testButton(NotificationCategory.ramadan),
                     ],
+                    _categoryRow(
+                      icon: HamishIcon.tasbih,
+                      title: 'اهتزاز الإشعارات',
+                      explanation: 'يهتز هاتفك اهتزازاً قصيراً '
+                          'مع كل إشعار من التطبيق: المواقيت '
+                          'والأذكار وذكر كل ٣ دقائق والورد '
+                          'ورمضان والمناسبات وانتهاء التركيز. '
+                          'أوقفه من هنا متى شئت وتبقى '
+                          'الإشعارات تظهر كما هي.',
+                      enabled: settings.vibrationEnabled,
+                      onChanged: (bool value) =>
+                          unawaited(_applyVibration(value)),
+                    ),
                     _categoryRow(
                       icon: HamishIcon.star,
                       title: 'المناسبات والتحديثات',
