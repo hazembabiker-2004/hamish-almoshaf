@@ -139,7 +139,7 @@ class _ShareAyahSheetState extends State<ShareAyahSheet> {
   String get _shareText {
     return '${widget.ayah.textUthmani}\n'
         'سورة ${widget.surah.nameAr}، الآية ${widget.ayah.ayahNo}. '
-        'نص القرآن الكريم: مشروع Tanzil، https://tanzil.net';
+        'نص القرآن الكريم: مشروع تنزيل، https://tanzil.net';
   }
 
   Future<void> _save() async {

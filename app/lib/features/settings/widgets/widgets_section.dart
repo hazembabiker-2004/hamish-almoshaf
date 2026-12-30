@@ -64,6 +64,8 @@ class _WidgetsSectionState extends State<WidgetsSection> {
           prefs.getString(HomeWidgetAppearance.styleStorageKey);
       final String? accentId =
           prefs.getString(HomeWidgetAppearance.accentStorageKey);
+      final String? modeId =
+          prefs.getString(HomeWidgetAppearance.modeStorageKey);
       final String? fontFamilyId =
           prefs.getString(HomeWidgetAppearance.fontFamilyStorageKey);
       final int? fontScalePercent =
@@ -75,6 +77,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
         _appearance = HomeWidgetAppearance(
           style: HomeWidgetStyle.fromStorage(styleId),
           accent: HomeWidgetAccent.fromStorage(accentId),
+          mode: HomeWidgetMode.fromStorage(modeId),
           fontFamily: HomeWidgetFontFamily.fromStorage(fontFamilyId),
           fontSize: HomeWidgetFontSize.fromStorage(fontScalePercent),
         );
@@ -102,6 +105,10 @@ class _WidgetsSectionState extends State<WidgetsSection> {
         next.accent.id,
       );
       await prefs.setString(
+        HomeWidgetAppearance.modeStorageKey,
+        next.mode.id,
+      );
+      await prefs.setString(
         HomeWidgetAppearance.fontFamilyStorageKey,
         next.fontFamily.id,
       );
@@ -116,9 +123,12 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       ).timeout(const Duration(seconds: 2));
       if (mounted) {
         setState(() {
-          _appearanceNote = 'طبقنا مظهر ${next.style.labelAr} بلون '
-              '${next.accent.labelAr} وبخط ${next.fontFamily.labelAr} '
-              'بحجم ${next.fontSize.labelAr} على ودجتاتك.';
+          _appearanceNote = 'طبقنا تصميم ${next.style.labelAr} '
+              'بوضعية ${next.mode.labelAr} ولون ${next.accent.labelAr} '
+              'وبخط ${next.fontFamily.labelAr} بحجم '
+              '${next.fontSize.labelAr} على ودجتاتك. ودجت له مظهر '
+              'خاص من شاشة إعداده يبقى على خاصه حتى ترجعه '
+              'لاختيار التطبيق من هناك.';
         });
       }
     } on Object {
@@ -255,10 +265,10 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle(
-          title: 'الـWidgets على شاشتك الرئيسية',
+          title: 'عناصر الشاشة الرئيسية',
           subtitle: 'سبع قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
-              'بمظهر Liquid زجاجي وألوان تختارها، ولمسها على '
-              'شاشتك يفتح بابها.',
+              'بتسعة تصاميم وأربع وضعيات وألوان وخطوط تختارها '
+              'وتحفظ، ولمسها على شاشتك يفتح بابها.',
         ),
         _AppearanceCard(
           appearance: _appearance,
@@ -526,10 +536,12 @@ class _AppearanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'اختر أسلوباً ولوناً وخطاً وحجم خط فيطبق كلها على '
-            'ودجتاتك بكل أحجامها، ولكل ودجت وحده مظهر خاص '
-            'تختاره من شاشة إعداده عند إضافته على شاشتك '
-            'الرئيسية. اسم التطبيق يبقى بالرقعة دائماً.',
+            'اختر تصميماً ووضعية ولوناً وخطاً وحجم خط فيطبق '
+            'كلها فوراً على ودجتاتك بكل أحجامها ويحفظ. ولكل '
+            'ودجت وحده مظهر خاص تختاره من شاشة إعداده عند '
+            'إضافته أو إعادة إعداده على شاشتك الرئيسية، '
+            'ومنها زر يرجعه لاختيار التطبيق هذا. اسم '
+            'التطبيق يبقى بالرقعة دائماً.',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
@@ -539,7 +551,7 @@ class _AppearanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'الأسلوب',
+            'التصميم',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 15,
@@ -558,6 +570,40 @@ class _AppearanceCard extends StatelessWidget {
                   selected: appearance.style == style,
                   swatch: _styleSwatch(style),
                   onTap: () => onChanged(appearance.copyWith(style: style)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'وضعية العرض',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'هامش بإطاره وشريط نجومه، زجاجي بسيط بلا إطار، '
+            'بطل كبير يقرأ بلمحة، ومدمج أهدأ وأصغر.',
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 13,
+              height: 1.6,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final HomeWidgetMode mode in HomeWidgetMode.values)
+                _AppearanceChip(
+                  label: mode.labelAr,
+                  selected: appearance.mode == mode,
+                  onTap: () => onChanged(appearance.copyWith(mode: mode)),
                 ),
             ],
           ),
@@ -756,6 +802,9 @@ Color _styleSwatch(HomeWidgetStyle style) => switch (style) {
       HomeWidgetStyle.paper => const Color(0xFFFFFDF4),
       HomeWidgetStyle.night => const Color(0xFF122B1E),
       HomeWidgetStyle.mosque => const Color(0xFF17573A),
+      HomeWidgetStyle.mihrab => const Color(0xFF0E3D28),
+      HomeWidgetStyle.zellij => const Color(0xFF0F5E63),
+      HomeWidgetStyle.dawn => const Color(0xFFF0C9B8),
       HomeWidgetStyle.sand => const Color(0xFFE5DBBF),
       HomeWidgetStyle.transparent => const Color(0x14FFFFFF),
     };
@@ -793,8 +842,8 @@ class _WidgetPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = widget.previewFor(sizeIndex);
-    final bool dark = appearance.style == HomeWidgetStyle.night ||
-        appearance.style == HomeWidgetStyle.mosque;
+    final bool dark = appearance.style.isDark;
+    final bool ornamentVisible = appearance.mode == HomeWidgetMode.hamish;
     final Color primary =
         dark ? const Color(0xFFFFFDF4) : const Color(0xFF0E3D28);
     final Color secondary =
@@ -815,8 +864,9 @@ class _WidgetPreview extends StatelessWidget {
               aspectRatio: sizeIndex == 1 ? 1.85 : 1,
               child: Semantics(
                 label: 'معاينة ودجت ${widget.name} بمقاس '
-                    '${_sizeLabels[sizeIndex]} بمظهر '
-                    '${appearance.style.labelAr} ولون '
+                    '${_sizeLabels[sizeIndex]} بتصميم '
+                    '${appearance.style.labelAr} ووضعية '
+                    '${appearance.mode.labelAr} ولون '
                     '${appearance.accent.labelAr} وبخط '
                     '${appearance.fontFamily.labelAr} بحجم '
                     '${appearance.fontSize.labelAr}: ${lines.join('، ')}'
@@ -836,52 +886,67 @@ class _WidgetPreview extends StatelessWidget {
                       ),
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    padding: const EdgeInsets.all(6),
-                    // إطار هامش صفحة المواقيت نفسه كما في
-                    // الودجت على الشاشة الرئيسية: حد مسجدي
-                    // بزاوية ١٤ وإطار ذهبي داخلي وشريط نجوم
-                    // وفاصل ذهبي، فالمعاينة هي التصميم نفسه.
+                    padding: const EdgeInsets.all(10),
+                    // بطاقة الودجت نفسها كما على الشاشة
+                    // الرئيسية: زاوية ٢٤ كودجتات سامسونج
+                    // الواقعية، وإطار ذهبي داخلي وشريط نجوم
+                    // في وضعية هامش وحدها، وسطح نظيف بلا
+                    // إطار في زجاجي بسيط، وقوس محراب داخلي
+                    // في تصميم محراب. المعاينة هي التصميم.
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: _styleGradient(appearance.style),
                         border: Border.all(
                           color: appearance.style == HomeWidgetStyle.liquid
                               ? const Color(0xBFFFFFFF)
-                              : AppColors.mosque,
+                              : AppColors.gold,
                           width: 1.4,
                         ),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(24),
                       ),
                       child: Container(
-                        margin: const EdgeInsets.all(4),
+                        margin: EdgeInsets.all(
+                          appearance.mode == HomeWidgetMode.glass ? 0 : 5,
+                        ),
                         decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.gold),
-                          borderRadius: BorderRadius.circular(10),
+                          border: appearance.mode == HomeWidgetMode.glass
+                              ? null
+                              : Border.all(color: AppColors.gold),
+                          borderRadius:
+                              appearance.style == HomeWidgetStyle.mihrab &&
+                                      appearance.mode != HomeWidgetMode.glass
+                                  ? const BorderRadius.vertical(
+                                      top: Radius.circular(120),
+                                      bottom: Radius.circular(18),
+                                    )
+                                  : BorderRadius.circular(19),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SizedBox(
-                              width: 20,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Column(
-                                  children: [
-                                    for (int i = 0; i < 3; i++)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 8),
-                                        child: HamishIconView(
-                                          icon: HamishIcon.star,
-                                          size: 13,
-                                          color: AppColors.gold,
+                            if (ornamentVisible)
+                              SizedBox(
+                                width: 18,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Column(
+                                    children: [
+                                      for (int i = 0; i < 3; i++)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 8),
+                                          child: HamishIconView(
+                                            icon: HamishIcon.star,
+                                            size: 13,
+                                            color: AppColors.gold,
+                                          ),
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            Container(width: 1, color: AppColors.gold),
+                            if (ornamentVisible)
+                              Container(width: 1, color: AppColors.gold),
                             Expanded(
                               child: Padding(
                                 padding: const EdgeInsets.all(10),
@@ -911,13 +976,41 @@ class _WidgetPreview extends StatelessWidget {
                                             ),
                                           )
                                         else
-                                          HamishIconView(
-                                            icon: widget.icon,
-                                            size: sizeIndex == 0 ? 30 : 34,
-                                            color: accent,
+                                          // ميدالية مقوسة كأيقونة
+                                          // الودجت الأصلية: ترى على
+                                          // الفاتح والداكن معاً.
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              gradient: const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: <Color>[
+                                                  Color(0xFF1B6B4A),
+                                                  Color(0xFF0E3D28),
+                                                ],
+                                              ),
+                                              border: Border.all(
+                                                color: AppColors.gold,
+                                              ),
+                                              borderRadius:
+                                                  const BorderRadius.vertical(
+                                                top: Radius.circular(999),
+                                                bottom: Radius.circular(10),
+                                              ),
+                                            ),
+                                            child: HamishIconView(
+                                              icon: widget.icon,
+                                              size: 24,
+                                              color: const Color(0xFFFFF6DE),
+                                            ),
                                           ),
                                         const SizedBox(width: 8),
-                                        if (sizeIndex != 0)
+                                        if (sizeIndex != 0 &&
+                                            appearance.mode !=
+                                                HomeWidgetMode.hero)
                                           Expanded(
                                             child: Text(
                                               widget.name,
@@ -934,28 +1027,35 @@ class _WidgetPreview extends StatelessWidget {
                                             ),
                                           ),
                                         const Spacer(),
-                                        Flexible(
-                                          child: Padding(
-                                            padding:
-                                                AppFonts.ruqaaNamePadding(15),
-                                            child: Text(
-                                              'هامش المصحف',
-                                              maxLines: 1,
-                                              softWrap: false,
-                                              overflow: TextOverflow.visible,
-                                              style: AppFonts.ruqaaNameStyle(
-                                                fontSize: 15,
-                                                color: accent,
+                                        if (appearance.mode !=
+                                            HomeWidgetMode.compact)
+                                          Flexible(
+                                            child: Padding(
+                                              padding:
+                                                  AppFonts.ruqaaNamePadding(15),
+                                              child: Text(
+                                                'هامش المصحف',
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                style: AppFonts.ruqaaNameStyle(
+                                                  fontSize: 15,
+                                                  color: accent,
+                                                ),
+                                                strutStyle:
+                                                    AppFonts.ruqaaNameStrut(15),
                                               ),
-                                              strutStyle:
-                                                  AppFonts.ruqaaNameStrut(15),
                                             ),
                                           ),
-                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
-                                    for (int i = 0; i < lines.length; i++)
+                                    for (int i = 0;
+                                        i < lines.length &&
+                                            !(appearance.mode ==
+                                                    HomeWidgetMode.hero &&
+                                                i >= 2);
+                                        i++)
                                       Padding(
                                         padding:
                                             const EdgeInsets.only(bottom: 2),
@@ -970,9 +1070,15 @@ class _WidgetPreview extends StatelessWidget {
                                             // على الشاشة الرئيسية.
                                             fontFamily: appearance
                                                 .fontFamily.flutterFamily,
-                                            fontSize:
-                                                (sizeIndex == 2 ? 18 : 16) *
-                                                    appearance.fontSize.scale,
+                                            fontSize: (sizeIndex == 2
+                                                    ? 18
+                                                    : 16) *
+                                                appearance.fontSize.scale *
+                                                (i == 0 &&
+                                                        appearance.mode ==
+                                                            HomeWidgetMode.hero
+                                                    ? 1.24
+                                                    : 1),
                                             height: 1.4,
                                             fontWeight: FontWeight.w800,
                                             color: i == 0 ? primary : secondary,
@@ -1015,6 +1121,21 @@ LinearGradient _styleGradient(HomeWidgetStyle style) => switch (style) {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: <Color>[Color(0xFF17573A), Color(0xFF0E3D28)],
+        ),
+      HomeWidgetStyle.mihrab => const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: <Color>[Color(0xFF1B6B4A), Color(0xFF07281A)],
+        ),
+      HomeWidgetStyle.zellij => const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: <Color>[Color(0xFF14707A), Color(0xFF07333F)],
+        ),
+      HomeWidgetStyle.dawn => const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: <Color>[Color(0xFFFFF6DE), Color(0xFFF0C9B8)],
         ),
       HomeWidgetStyle.sand => const LinearGradient(
           begin: Alignment.topRight,
@@ -1105,7 +1226,7 @@ class _AddStepsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = <String>[
       'اضغط مطولاً على مكان فارغ في شاشتك الرئيسية حتى تظهر خياراتها.',
-      'اختر «الودجتات» أو «Widgets» بحسب هاتفك.',
+      'اختر «العناصر» أو ما يقابلها بلغة هاتفك.',
       'ابحث عن «هامش المصحف» واختر ودجت «${widget.name}».',
       'اسحبه إلى مكانه، وكبّره أو صغّره من حوافه بين ٢×٢ و٤×٢ و٤×٤.',
     ];

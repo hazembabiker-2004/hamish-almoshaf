@@ -3,6 +3,8 @@
 /// القبلة مكتوبة بالعربية فلا يعتمد المعنى على رمز وحده.
 library;
 
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
+
 /// موعد واحد في يوم محسوب: صلاة، أو الشروق علامة وقت لا صلاة.
 class PrayerEntry {
   const PrayerEntry({
@@ -17,11 +19,9 @@ class PrayerEntry {
   /// الشروق علامة وقت لا صلاة، فيعامل بلا جرس تنبيه صلاة.
   final bool isPrayer;
 
-  String get clockLabel {
-    final h = at.hour.toString().padLeft(2, '0');
-    final m = at.minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
+  /// ساعة الموعد بنظام ١٢ دائماً: «٦:٣٠ مساءً» لا «١٨:٣٠»،
+  /// وهي الصيغة نفسها في الودجت والإشعار وبطاقة المشاركة.
+  String get clockLabel => formatClock12Ar(at);
 }
 
 /// الصلاة القادمة من مواقيت اليوم، وإن مضت صلوات اليوم ففجر الغد

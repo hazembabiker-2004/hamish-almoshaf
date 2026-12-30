@@ -94,6 +94,8 @@ class DailyWirdSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              const WirdBodyText('١ · اختر وحدة وردك', muted: true),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -110,7 +112,9 @@ class DailyWirdSection extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
+              const WirdBodyText('٢ · اختر مقدارك كل يوم', muted: true),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -142,6 +146,45 @@ class DailyWirdSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              Wrap(
+                spacing: 16,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  WirdProgressRing(
+                    fraction: goal == 0 ? 0 : done / goal,
+                    centerLabel:
+                        '${wirdArabicNumber(goal == 0 ? 0 : (done / goal * 100).round().clamp(0, 100))}٪',
+                    semanticLabel: 'أنجزت من ورد اليوم '
+                        '${wirdArabicNumber(goal == 0 ? 0 : (done / goal * 100).round().clamp(0, 100))} بالمئة',
+                  ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: <Widget>[
+                      WirdStatTile(
+                        label: 'إنجاز اليوم',
+                        value: byAyahs
+                            ? wirdAyahPhrase(done)
+                            : wirdPagePhrase(done),
+                      ),
+                      WirdStatTile(
+                        label: 'هدفك',
+                        value: byAyahs
+                            ? wirdAyahPhrase(goal)
+                            : wirdPagePhrase(goal),
+                      ),
+                      WirdStatTile(
+                        label: 'بقي عليك',
+                        value: byAyahs
+                            ? wirdAyahPhrase((goal - done).clamp(0, goal))
+                            : wirdPagePhrase((goal - done).clamp(0, goal)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               WirdBodyText('موضعك الآن: $positionLabel'),
               const SizedBox(height: 4),
               Text(
@@ -315,6 +358,25 @@ class KhatmaSection extends StatelessWidget {
               WirdBodyText(
                 'مقدار اليوم ${wirdAyahPhrase(amount)}، '
                 'نحو ${wirdPagePhrase(plan.dailyPages)} في اليوم.',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  WirdStatTile(
+                    label: 'مقدار كل يوم',
+                    value: wirdAyahPhrase(amount),
+                  ),
+                  WirdStatTile(
+                    label: 'نحو',
+                    value: '${wirdPagePhrase(plan.dailyPages)} يومياً',
+                  ),
+                  WirdStatTile(
+                    label: 'أيام الختمة',
+                    value: wirdDayPhrase(plan.totalDays),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Wrap(

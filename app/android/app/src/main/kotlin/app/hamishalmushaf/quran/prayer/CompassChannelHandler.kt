@@ -15,6 +15,7 @@ import android.view.Surface
 import io.flutter.plugin.common.EventChannel
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * بوصلة القبلة الحية وحدها: قناة أحداث [CHANNEL] ترسل
@@ -62,6 +63,9 @@ class CompassChannelHandler(
     private var lastSentAtMs = 0L
     private var sensorAccuracy = -1
     private var lastSentAccuracy = -2
+    private var headingAccuracyDegrees: Double? = null
+    private var magneticFieldMicroTesla: Double? = null
+    private var lastSentCalibration = false
     private var lastRotationVectorAtMs = 0L
     private var hasMagnetic = false
     private val gravity = FloatArray(3)
@@ -75,6 +79,9 @@ class CompassChannelHandler(
         lastSentHeading = null
         lastSentAccuracy = -2
         sensorAccuracy = -1
+        headingAccuracyDegrees = null
+        magneticFieldMicroTesla = null
+        lastSentCalibration = false
         lastRotationVectorAtMs = 0L
         hasGravity = false
         hasGeomagnetic = false
@@ -118,6 +125,18 @@ class CompassChannelHandler(
                             return
                         }
                         lastRotationVectorAtMs = SystemClock.elapsedRealtime()
+                        // القيمة الخامسة في متجه الدوران هامش
+                        // خطأ الاتجاه بالراديان إن أبلغه الجهاز،
+                        // فيصل الواجهة برقم دقة صادق لا ادعاء.
+                        headingAccuracyDegrees =
+                            if (event.values.size >= 5 &&
+                                event.values[4] >= 0f &&
+                                event.values[4].isFinite()
+                            ) {
+                                Math.toDegrees(event.values[4].toDouble())
+                            } else {
+                                null
+                            }
                         val matrix = FloatArray(9)
                         SensorManager.getRotationMatrixFromVector(
                             matrix,
@@ -131,8 +150,16 @@ class CompassChannelHandler(
                         sendFromGravityAndMagnetic()
                     }
                     Sensor.TYPE_MAGNETIC_FIELD -> {
-                        // دقة المغناطيسي هي إشارة المعايرة الحقيقية.
+                        // دقة المغناطيسي هي إشارة المعايرة الحقيقية،
+                        // وقوة المجال تكشف حديداً أو مغناطيساً
+                        // قريباً: مجال الأرض نحو ٢٥..٦٥ ميكروتسلا.
                         sensorAccuracy = event.accuracy
+                        val x = event.values[0].toDouble()
+                        val y = event.values[1].toDouble()
+                        val z = event.values[2].toDouble()
+                        val field = sqrt(x * x + y * y + z * z)
+                        magneticFieldMicroTesla =
+                            if (field.isFinite()) field else null
                         lowPass(geomagnetic, event.values, hasGeomagnetic)
                         hasGeomagnetic = true
                         sendFromGravityAndMagnetic()
@@ -258,21 +285,32 @@ class CompassChannelHandler(
         var delta = if (last == null) 180.0 else abs(heading - last)
         if (delta > 180.0) delta = 360.0 - delta
         val accuracyChanged = sensorAccuracy != lastSentAccuracy
+        val field = magneticFieldMicroTesla
+        val disturbed = field != null && (field < 20.0 || field > 70.0)
+        val needsCalibration =
+            sensorAccuracy == 0 || sensorAccuracy == 1 || disturbed
+        val calibrationChanged = needsCalibration != lastSentCalibration
         // نبضة كل ثانية على الأقل كي يعرف Dart أن الحساس
         // حي ولو ثبت الهاتف، وإرسال فوري عند تغير الدقة
-        // كي يظهر طلب المعايرة أو يختفي في وقته.
-        if (last != null && !accuracyChanged &&
-            delta < 0.3 && now - lastSentAtMs < 1_000L
+        // أو المعايرة كي يظهر طلبها أو يختفي في وقته.
+        // عتبة الإرسال ٠٫١٥ درجة فيتبع الاتجاه تحريك
+        // الهاتف بدقة، وتنعيم العرض في Dart يمنع الارتجاف.
+        if (last != null && !accuracyChanged && !calibrationChanged &&
+            delta < 0.15 && now - lastSentAtMs < 1_000L
         ) {
             return
         }
         lastSentHeading = heading
         lastSentAtMs = now
         lastSentAccuracy = sensorAccuracy
+        lastSentCalibration = needsCalibration
         sink.success(
             mapOf(
                 "heading" to heading,
                 "accuracy" to sensorAccuracy,
+                "headingAccuracyDegrees" to headingAccuracyDegrees,
+                "magneticFieldMicroTesla" to magneticFieldMicroTesla,
+                "needsCalibration" to needsCalibration,
             ),
         )
     }
@@ -346,7 +384,7 @@ class CompassChannelHandler(
 
     companion object {
         const val CHANNEL = "app.hamishalmushaf.quran/heading"
-        private const val LOW_PASS_ALPHA = 0.18f
+        private const val LOW_PASS_ALPHA = 0.25f
         private const val ROTATION_VECTOR_SILENCE_MS = 600L
     }
 }

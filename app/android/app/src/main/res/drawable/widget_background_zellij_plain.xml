@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- زليج: فيروزي بلاط زليج بحد ذهبي — وضعية زجاجي بسيط: بلا إطار داخلي
+     ولا شريط هامش، سطح واحد نظيف بزاوية ٢٤dp
+     ولمعة علوية كودجتات الشاشة الرئيسية الواقعية. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:startColor="#14707A" android:endColor="#07333F" android:angle="135" />
+            <stroke android:width="1.4dp" android:color="#C9A45C" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:startColor="#2EFFFFFF" android:endColor="#00FFFFFF" android:angle="270" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,4 +1,17 @@
-/// كتالوج المحاضرات الموثق حياً في 2026-12-30.
+/// كتالوج المحاضرات الموثق حياً في 2026-12-30 (0.2.7).
+///
+/// بإذن حازم الكامل الموثق في 2026-12-30 دخلت محاضرات
+/// كل شيخ وبودكاسته بكل ما وثق رسمياً: لكل شيخ مدخل
+/// «كل محاضراته» إلى قناته أو مكتبته الرسمية فلا يحصر
+/// في مختاراتنا، وبودكاست RSS حيث ثبت رابطه باسمه
+/// (محمد سيد حاج وأمجد سمير وعلاء حامد وسمير مصطفى
+/// وأحمد العربي، وحلقات أمجد وأحمد ضيفين في «فاهم»
+/// مصفاة باسميهما)، ودخل أحمد العربي شيخاً جديداً.
+/// التنزيل إلى ذاكرة الهاتف للصوت والبودكاست المنشور
+/// للاستماع الشخصي وحده؛ يوتيوب يعرض بمشغله الرسمي
+/// ولا ينزّل، وصفحة المصدر تفتح عند صاحبها. المصدر
+/// والحقوق مكتوبان في كل محاضرة كما هما، بلا ترخيص
+/// مخترع وبلا إعادة رفع لمحتوى محمي.
 ///
 /// التحقق: كل رابط فتح أو بحث عنه في يومه فظهر حياً
 /// بعنوانه وقناته، والحلقتان المطلوبتان بمعرفيهما،
@@ -26,6 +39,10 @@ const String _youtubeRights =
 const String _taybaRights =
     'من قناة طيبة الفضائية السودانية على يوتيوب، يعرض بمشغل '
     'يوتيوب الرسمي والحقوق للقناة.';
+const String _podcastRights = 'حلقات تجلب حية من رابط البودكاست المنشور باسمه، '
+    'تسمع وتنزّل لاستماعك الشخصي والحقوق لصاحبها.';
+const String _channelRights = 'كل محاضراته عند مصدره الرسمي، يعرض هناك والحقوق '
+    'لصاحبها.';
 const String _islamwebRights =
     'من مكتبة إسلام ويب الصوتية للاستماع والتنزيل عندها، '
     'والحقوق لأصحابها.';
@@ -49,6 +66,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين بين منازل إياك نعبد وإياك نستعين',
       ),
       Lecture(
@@ -59,6 +77,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين بين منازل إياك نعبد وإياك نستعين',
       ),
       Lecture(
@@ -77,6 +96,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين بين منازل إياك نعبد وإياك نستعين',
       ),
       Lecture(
@@ -87,6 +107,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين',
       ),
       Lecture(
@@ -97,6 +118,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين',
       ),
       Lecture(
@@ -107,6 +129,7 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'بودكاست مدارج السالكين',
         rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
             'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
         seriesLabel: 'مدارج السالكين',
       ),
       Lecture(
@@ -134,6 +157,69 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         youtubeId: 'A7gR-fQTYco',
         sourceLabel: 'القناة الرسمية للشيخ محمد سيد حاج',
         rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'sayed-haj-madarij-05',
+        title: 'مدارج السالكين: تابع منزلة التوبة (5)',
+        kind: LectureKind.audio,
+        url: 'https://archive.org/download/Hajj-madarij/05.mp3',
+        seriesLabel: 'مدارج السالكين',
+        sourceLabel: 'بودكاست مدارج السالكين',
+        rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
+            'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'sayed-haj-madarij-06',
+        title: 'مدارج السالكين: تابع منزلة التوبة (6)',
+        kind: LectureKind.audio,
+        url: 'https://archive.org/download/Hajj-madarij/06.mp3',
+        seriesLabel: 'مدارج السالكين',
+        sourceLabel: 'بودكاست مدارج السالكين',
+        rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
+            'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'sayed-haj-madarij-07',
+        title: 'مدارج السالكين: تابع منزلة التوبة (7)',
+        kind: LectureKind.audio,
+        url: 'https://archive.org/download/Hajj-madarij/07.mp3',
+        seriesLabel: 'مدارج السالكين',
+        sourceLabel: 'بودكاست مدارج السالكين',
+        rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
+            'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'sayed-haj-madarij-08',
+        title: 'مدارج السالكين: تابع منزلة التوبة (8)',
+        kind: LectureKind.audio,
+        url: 'https://archive.org/download/Hajj-madarij/08.mp3',
+        seriesLabel: 'مدارج السالكين',
+        sourceLabel: 'بودكاست مدارج السالكين',
+        rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
+            'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'sayed-haj-madarij-09',
+        title: 'مدارج السالكين: تابع منزلة التوبة (9)',
+        kind: LectureKind.audio,
+        url: 'https://archive.org/download/Hajj-madarij/09.mp3',
+        seriesLabel: 'مدارج السالكين',
+        sourceLabel: 'بودكاست مدارج السالكين',
+        rightsNote: 'حقوق البودكاست المعلنة: © لكل مسلم ومسلمة، '
+            'فيسمع وينزّل داخل التطبيق.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'sayed-haj-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@msayedhaj',
+        sourceLabel: 'القناة الرسمية للشيخ محمد سيد حاج',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -215,6 +301,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'قناته الرسمية على يوتيوب',
         rightsNote: _youtubeRights,
       ),
+      Lecture(
+        id: 'alamin-all-channel',
+        title: 'كل محاضراته وخطبه في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@DrMohAlamin',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -282,6 +376,22 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         youtubeId: 'hnRlNMt5Mn8',
         sourceLabel: 'قناته الرسمية على يوتيوب',
         rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'abdulhay-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@AbdulhayYousif',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+      Lecture(
+        id: 'abdulhay-all-islamweb',
+        title: 'كل مواده الصوتية في صوتيات إسلام ويب',
+        kind: LectureKind.sourcePage,
+        url: 'https://audio.islamweb.net/audio/lectures/read/929',
+        sourceLabel: 'صوتيات إسلام ويب',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -381,6 +491,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         rightsNote: _youtubeRights,
         seriesLabel: 'رياض الصالحين',
       ),
+      Lecture(
+        id: 'adam-all-channel',
+        title: 'كل خطبه ودروسه في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@Dr.AdamIbrahimELsheein',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -431,6 +549,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'قناته الرسمية على يوتيوب',
         rightsNote: _youtubeRights,
         seriesLabel: 'درر الشيخ عصام البشير',
+      ),
+      Lecture(
+        id: 'issam-all-channel',
+        title: 'كل محاضراته في قناته على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@sheekh_esaam_albaheer',
+        sourceLabel: 'قناة الشيخ عصام البشير على يوتيوب',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -495,6 +621,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         rightsNote: _youtubeRights,
         seriesLabel: 'الأدب المفرد',
       ),
+      Lecture(
+        id: 'mahran-all-channel',
+        title: 'كل خطبه ودروسه في قناته على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@MahranMahirTV',
+        sourceLabel: 'قناة د. مهران ماهر عثمان على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -555,6 +689,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         youtubeId: 'TIUiNNSgMSI',
         sourceLabel: 'يوتيوب، أعلنتها قناته على تيليجرام',
         rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'mustafa-all-telegram',
+        title: 'كل دروسه في قناته على تيليجرام',
+        kind: LectureKind.sourcePage,
+        url: 'https://t.me/mohmed_mostafa_abdalgader',
+        sourceLabel: 'قناته على تيليجرام',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -617,6 +759,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'قناة الشيخ مزمل فقيري على يوتيوب',
         rightsNote: _youtubeRights,
       ),
+      Lecture(
+        id: 'muzammil-all-channel',
+        title: 'كل محاضراته وخطبه في قناته على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/channel/UCH1kx2NJqOWbUzDNka1QCQA',
+        sourceLabel: 'قناة الشيخ مزمل فقيري على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -633,8 +783,8 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         kind: LectureKind.podcastFeed,
         url: 'https://anchor.fm/s/105b13b94/podcast/rss',
         sourceLabel: 'البودكاست الرسمي المرتبط بموقعه',
-        rightsNote: 'حلقات تجلب حية من رابطه الرسمي، تسمع وتنزّل '
-            'داخل التطبيق والحقوق لصاحبها.',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
       ),
       Lecture(
         id: 'amjad-kafirun',
@@ -717,6 +867,110 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         youtubeId: '0HN-lJIH0d8',
         sourceLabel: 'قناته الرسمية على يوتيوب',
         rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'amjad-fahem-podcast',
+        title: 'حلقاته ضيفاً في بودكاست فاهم: سلسلة لازم تتحرر وغيرها',
+        kind: LectureKind.podcastFeed,
+        url: 'https://feeds.simplecast.com/flyig0Ev',
+        seriesLabel: 'لازم تتحرر',
+        sourceLabel: 'بودكاست فاهم الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+        episodeFilter: 'أمجد سمير',
+      ),
+      Lecture(
+        id: 'amjad-anfal-audio',
+        title: 'يوم الفرقان | تأملات في سورة الأنفال',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/116488806/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2026-2-6%2F58f28c57-c551-ef7a-b243-e41061529829.mp3',
+        surahNumber: 8,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-hadid-audio',
+        title: 'دين ودنيا | تأملات في سورة الحديد',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/111933385/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2025-11-3%2F7c01a233-2d29-83b6-f3bd-8842aad31cbe.mp3',
+        surahNumber: 57,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-insan-audio',
+        title: 'سؤال المعنى | تدبر صدر سورة الإنسان',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/121391038/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2026-5-12%2Fd83d3e54-517d-31e1-c3a7-eee945d4f2bf.mp3',
+        surahNumber: 76,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-takathur-audio',
+        title: 'ألهاكم التكاثر | تدبر سورة التكاثر',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/127592474/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2026-9-16%2Fc4162014-3461-e7a2-83dd-0a22e5cd45cd.mp3',
+        surahNumber: 102,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-asr-audio',
+        title: 'والعصر | تأملات في سورة العصر',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/108575710/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2025-8-20%2Fbe1a8c1b-a2be-df7e-ce70-9681f7989c0b.mp3',
+        surahNumber: 103,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-ikhlas-audio',
+        title: 'إني أحبها | تأملات في سورة الإخلاص',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/106647955/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2025-7-9%2Fe14f46b6-4453-fea8-509a-3090b4e0ac93.mp3',
+        surahNumber: 112,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-ayat-alkursi-audio',
+        title: 'أعظم آية | تأملات في آية الكرسي من سورة البقرة',
+        kind: LectureKind.audio,
+        url:
+            'https://anchor.fm/s/105b13b94/podcast/play/110491237/https%3A%2F%2Fd3ctxlq1ktw2nl.cloudfront.net%2Fstaging%2F2025-9-31%2F8319f4fc-ed0e-b16b-d576-6ccb7055fdc5.mp3',
+        surahNumber: 2,
+        sourceLabel: 'بودكاست الشيخ أمجد سمير الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'amjad-all-channel',
+        title: 'كل حلقاته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@amgad_samir',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+      Lecture(
+        id: 'amjad-all-site',
+        title: 'كل دروسه في موقعه الرسمي',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.amgadsamir.com',
+        sourceLabel: 'الموقع الرسمي amgadsamir.com',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -833,6 +1087,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'قناته الرسمية على يوتيوب',
         rightsNote: _youtubeRights,
       ),
+      Lecture(
+        id: 'omar-all-channel',
+        title: 'كل دروسه وخطبه في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@abdelkafytube',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -902,6 +1164,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         url: 'https://soundcloud.com/almukaddem',
         sourceLabel: 'حسابه الرسمي على ساوندكلاود، يسميه موقعه الرسمي',
         rightsNote: 'يستمع عند مصدره الرسمي، والحقوق لصاحبها.',
+      ),
+      Lecture(
+        id: 'mukaddem-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@almukaddem',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -1002,6 +1272,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'حساب البودكاست الرسمي على سبوتيفاي',
         rightsNote: 'يستمع عند مصدره الرسمي على سبوتيفاي، والحقوق لأصحابها.',
         seriesLabel: 'إيه المشكلة؟',
+      ),
+      Lecture(
+        id: 'ghaleez-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@Mohelghaleez',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
       ),
     ],
   ),
@@ -1182,6 +1460,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         rightsNote: 'يستمع عند مصدره الرسمي على سبوتيفاي، والحقوق لأصحابها.',
         seriesLabel: 'إيه المشكلة؟',
       ),
+      Lecture(
+        id: 'yasser-all-channel',
+        title: 'كل حلقاته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@YasserMamdouh',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -1273,6 +1559,23 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         rightsNote: _youtubeRights,
         seriesLabel: 'مدرسة قد سمع',
       ),
+      Lecture(
+        id: 'alaa-podcast',
+        title: 'بودكاست المهندس علاء حامد: كل دروسه صوتاً',
+        kind: LectureKind.podcastFeed,
+        url: 'https://anchor.fm/s/1022903e4/podcast/rss',
+        sourceLabel: 'بودكاست دروسه المنشور باسمه',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'alaa-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@3laaHamed',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -1351,6 +1654,96 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         sourceLabel: 'يوتيوب، قناة الراشدين للمرئيات الإسلامية',
         rightsNote: _youtubeRights,
       ),
+      Lecture(
+        id: 'samir-podcast',
+        title: 'بودكاست قناة الشيخ سمير مصطفى: كل حلقاته صوتاً',
+        kind: LectureKind.podcastFeed,
+        url: 'https://storage.googleapis.com/cvsender/cv/podcast_feed.xml',
+        sourceLabel: 'بودكاست منشور باسمه',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'samir-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@samirmoustafa',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+    ],
+  ),
+  LectureSheikh(
+    id: 'ahmed-alaraby',
+    name: 'أحمد العربي',
+    sudanese: false,
+    tagline: 'داعية مصري، فقه القلب وتذوق العبادات ورحلة الخلود',
+    sourceLabel: 'قناته الرسمية على يوتيوب @Drahmedelarabyofficial',
+    sourceUrl: 'https://www.youtube.com/@Drahmedelarabyofficial',
+    lectures: <Lecture>[
+      Lecture(
+        id: 'ahmed-alaraby-podcast',
+        title: 'بودكاست د. أحمد العربي: كل حلقاته صوتاً',
+        kind: LectureKind.podcastFeed,
+        url: 'https://anchor.fm/s/11bbaf59c/podcast/rss',
+        sourceLabel: 'بودكاسته الرسمي باسمه',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-fahem',
+        title: 'حلقاته ضيفاً في بودكاست فاهم: تذوق العبادات ورحلة الخلود',
+        kind: LectureKind.podcastFeed,
+        url: 'https://feeds.simplecast.com/flyig0Ev',
+        seriesLabel: 'تذوق العبادات ورحلة الخلود',
+        sourceLabel: 'بودكاست فاهم الرسمي',
+        rightsNote: _podcastRights,
+        downloadAllowed: true,
+        episodeFilter: 'أحمد العربي',
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-tadhawwuq',
+        title: 'سلسلة تذوق العبادات كاملة: الصلاة والقرآن والدعاء والذكر',
+        kind: LectureKind.playlist,
+        playlistId: 'PLSFJcWy6euuDj6XSqBM-MmKhCyrXK_ywv',
+        seriesLabel: 'تذوق العبادات',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-rihlat-alkhulud-1',
+        title: 'رحلة الخلود (1): الموت',
+        kind: LectureKind.video,
+        youtubeId: 'r02p3K4Fhw0',
+        seriesLabel: 'رحلة الخلود',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-dua-nabi',
+        title: 'أعوذ بك من الهم والحزن | علاج الهم والحزن من دعاء النبي ﷺ',
+        kind: LectureKind.video,
+        youtubeId: 'ZyVIctM01lQ',
+        seriesLabel: 'دعاء النبي ﷺ',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-all-channel',
+        title: 'كل محاضراته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@Drahmedelarabyofficial',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+      Lecture(
+        id: 'ahmed-alaraby-telegram',
+        title: 'قناته الرسمية على تيليجرام: دروسه وإعلاناته',
+        kind: LectureKind.sourcePage,
+        url: 'https://t.me/Ahmed_Elaraby',
+        sourceLabel: 'قناته الرسمية على تيليجرام',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
   LectureSheikh(
@@ -1405,6 +1798,14 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
         rightsNote: _youtubeRights,
         seriesLabel: 'بنحكى عنه من عنده',
       ),
+      Lecture(
+        id: 'hesham-all-channel',
+        title: 'كل حلقاته في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@DrHeshamEsmat',
+        sourceLabel: 'قناته الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
     ],
   ),
 ];
@@ -1443,9 +1844,13 @@ LectureSheikh? lectureSheikhById(String id) {
   return null;
 }
 
-/// حلقة تدبر أمجد سمير لسورة برقمها إن وثقت، لربط
-/// المصحف بالمحاضرات: من سورة في المصحف إلى حلقتها.
-Lecture? amjadTafsirForSurah(int surahNumber) {
+/// حلقة تدبر أمجد سمير الموثقة لسورة برقمها إن وجدت
+/// فعلاً في قناته أو بودكاسته الرسمي، وإلا `null`.
+/// الموثق اليوم (2026-12-30) سور: الفاتحة والبقرة
+/// (آية الكرسي) والأنفال والنمل والحجرات والحديد
+/// والإنسان والبروج والتكاثر والعصر والكافرون
+/// والإخلاص؛ لا يدّعى له تفسير لكل سورة لم ينشره.
+Lecture? amjadDocumentedTafsirForSurah(int surahNumber) {
   final LectureSheikh? amjad = lectureSheikhById('amjad-samir');
   if (amjad == null) {
     return null;
@@ -1458,11 +1863,55 @@ Lecture? amjadTafsirForSurah(int surahNumber) {
   return null;
 }
 
-/// كل محاضرات الكتالوج المرتبطة بسورة برقمها.
+/// أرقام السور التي لأمجد سمير حلقة تدبر موثقة فيها.
+Set<int> get amjadTafsirSurahs => <int>{
+      for (final Lecture lecture
+          in lectureSheikhById('amjad-samir')?.lectures ?? const <Lecture>[])
+        if (lecture.surahNumber != null) lecture.surahNumber!,
+    };
+
+/// مدخل تدبر أمجد سمير من أي سورة من السور الـ114
+/// ذهاباً وعودة: حلقته الموثقة لتلك السورة إن وجدت،
+/// وإلا مدخل صادق إلى بودكاسته الرسمي كله بعنوان يقول
+/// إنه لا حلقة موثقة لهذه السورة بعد، فلا حلقة مخترعة
+/// ولا زر ميت. [surahNumber] خارج 1..114 يعيد `null`.
+/// من المحاضرات عودة إلى السورة بزر `surahNumber` نفسه
+/// في لوح المحاضرة.
+Lecture? amjadTafsirForSurah(int surahNumber) {
+  if (surahNumber < 1 || surahNumber > 114) {
+    return null;
+  }
+  final Lecture? documented = amjadDocumentedTafsirForSurah(surahNumber);
+  if (documented != null) {
+    return documented;
+  }
+  return Lecture(
+    id: 'amjad-surah-$surahNumber-podcast',
+    title: 'لا حلقة تدبر موثقة لأمجد سمير في هذه السورة بعد: '
+        'كل حلقات بودكاسته الرسمي',
+    kind: LectureKind.podcastFeed,
+    url: 'https://anchor.fm/s/105b13b94/podcast/rss',
+    surahNumber: surahNumber,
+    seriesLabel: 'تدبر أمجد سمير',
+    sourceLabel: 'البودكاست الرسمي المرتبط بموقعه amgadsamir.com',
+    rightsNote: _podcastRights,
+    downloadAllowed: true,
+  );
+}
+
+/// كل محاضرات الكتالوج المرتبطة بسورة برقمها، ومدخل
+/// أمجد سمير لها آخرها إن لم تكن حلقته الموثقة فيها
+/// فلكل سورة من الـ114 مدخل ذهاباً وعودة.
 List<Lecture> lecturesForSurah(int surahNumber) {
-  return <Lecture>[
+  final List<Lecture> documented = <Lecture>[
     for (final LectureSheikh sheikh in lectureSheikhs)
       for (final Lecture lecture in sheikh.lectures)
         if (lecture.surahNumber == surahNumber) lecture,
   ];
+  final Lecture? amjad = amjadTafsirForSurah(surahNumber);
+  if (amjad != null &&
+      !documented.any((Lecture lecture) => lecture.id == amjad.id)) {
+    documented.add(amjad);
+  }
+  return documented;
 }

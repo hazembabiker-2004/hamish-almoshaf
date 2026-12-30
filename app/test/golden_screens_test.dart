@@ -34,12 +34,13 @@ void main() {
   Future<void> golden(
     WidgetTester tester,
     Widget screen,
-    String fileName,
-  ) async {
+    String fileName, {
+    Size size = phone,
+  }) async {
     await pumpScreen(
       tester,
       screen,
-      size: phone,
+      size: size,
       disableAnimations: true,
     );
     await settleLoading(tester);
@@ -57,10 +58,14 @@ void main() {
   }
 
   testWidgets('لقطة اليوم — هاتف', (tester) async {
+    // إطار أقصر عمداً: بطاقة الصلاة القادمة أسفله تتغير كل
+    // دقيقة (المتبقي) فلا تصلح في لقطة ذهبية ثابتة، وتختبر
+    // نصياً في اختبارات اليوم والمواقيت.
     await golden(
       tester,
       TodayScreen(onOpenReciters: () {}, onOpenSettings: () {}),
       'today_phone.png',
+      size: const Size(390, 740),
     );
   });
 

@@ -584,7 +584,7 @@ void main() {
       expect(find.text('٤×٤'), findsNWidgets(7));
       // مظهر Liquid وكل الأساليب والألوان، وصورة الشيخ في التلاوة.
       expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
-      expect(find.text('Liquid زجاجي'), findsOneWidget);
+      expect(find.text('زجاجي سائل'), findsOneWidget);
       expect(find.text('ورقي دافئ'), findsOneWidget);
       expect(find.text('شفاف'), findsOneWidget);
       expect(find.text('أخضر المسجد'), findsOneWidget);
@@ -634,11 +634,11 @@ void main() {
       );
       expect(find.text('ذكر اليوم'), findsOneWidget);
       expect(find.text('وقت ذكر اليوم'), findsOneWidget);
-      expect(find.text('١٠:٣٠'), findsOneWidget);
+      expect(find.text('١٠:٣٠ صباحاً'), findsOneWidget);
       expect(find.text('تجربة تنبيه ذكر اليوم'), findsOneWidget);
       expect(find.text('آية اليوم'), findsOneWidget);
       expect(find.text('وقت آية اليوم'), findsOneWidget);
-      expect(find.text('٠٧:١٥'), findsOneWidget);
+      expect(find.text('٧:١٥ صباحاً'), findsOneWidget);
       expect(find.text('تجربة تنبيه آية اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

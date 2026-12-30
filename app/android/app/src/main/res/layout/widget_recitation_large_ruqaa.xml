@@ -19,7 +19,8 @@
     android:padding="4dp">
     <!-- شريط هامش صفحة المواقيت نفسه: نجوم ذهبية وفاصل ذهبي. -->
     <LinearLayout
-        android:layout_width="20dp"
+        android:id="@+id/widget_ornament"
+        android:layout_width="18dp"
         android:layout_height="match_parent"
         android:gravity="center_horizontal"
         android:orientation="vertical"
@@ -27,26 +28,27 @@
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_marginBottom="8dp"
             android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:layout_marginBottom="8dp"
             android:src="@drawable/widget_ic_star_gold" />
 
         <ImageView
             android:contentDescription="@null"
-            android:layout_width="13dp"
-            android:layout_height="13dp"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
             android:src="@drawable/widget_ic_star_gold" />
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/widget_ornament_divider"
         android:contentDescription="@null"
         android:layout_width="1dp"
         android:layout_height="match_parent"
@@ -104,7 +106,8 @@
             android:maxLines="2"
             android:textColor="#0E3D28"
             android:textSize="15sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:lineSpacingMultiplier="1.12" />
 
         <ImageView
             android:id="@+id/widget_previous"
@@ -147,7 +150,8 @@
             android:gravity="start"
         android:maxLines="2"
         android:textColor="#2B2118"
-        android:textSize="15sp" />
+        android:textSize="15sp"
+            android:lineSpacingMultiplier="1.15" />
 
     <TextView
         android:id="@+id/widget_follow_text"

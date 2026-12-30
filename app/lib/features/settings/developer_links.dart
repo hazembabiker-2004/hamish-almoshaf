@@ -66,7 +66,7 @@ const List<DeveloperLink> kDeveloperLinks = <DeveloperLink>[
   DeveloperLink(
     id: 'facebook',
     label: 'فيسبوك',
-    display: 'Hazem Babiker Algiely',
+    display: 'حازم بابكر الجيلي',
     url: 'https://www.facebook.com/profile.php?id=100079613217318',
     icon: DeveloperLinkIcon.facebook,
   ),
@@ -95,14 +95,14 @@ const List<DeveloperLink> kDeveloperLinks = <DeveloperLink>[
   ),
   DeveloperLink(
     id: 'github',
-    label: 'GitHub',
+    label: 'غيت هاب',
     display: '@hazembabiker-2004',
     url: 'https://github.com/hazembabiker-2004',
     icon: DeveloperLinkIcon.github,
   ),
   DeveloperLink(
     id: 'linkedin',
-    label: 'LinkedIn',
+    label: 'لينكدإن',
     display: 'hazem-babiker',
     url: 'https://www.linkedin.com/in/hazem-babiker/',
     icon: DeveloperLinkIcon.linkedin,

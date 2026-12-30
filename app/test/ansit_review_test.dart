@@ -73,7 +73,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
-    expect(find.text('Liquid زجاجي'), findsOneWidget);
+    expect(find.text('زجاجي سائل'), findsOneWidget);
     await _golden(tester, 'widgets_phone');
   });
 

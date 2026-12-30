@@ -72,10 +72,15 @@ import android.content.SharedPreferences
  *   موت العملية؛ الحساب الحي نفسه من موضع المشغل
  *   الفعلي ونصوص بذرة المصحف وتوقيتات مشايخ آية بآية
  *   المخزنة محلياً، فلا يحتاج فتح التطبيق.
- * - المظهر: `widget_style` و`widget_accent` اختيار عام،
- *   و`widget_style_<id>` و`widget_accent_<id>` لكل ودجت وحده
- *   من شاشة إعداده: liquid/paper/night/mosque/sand/transparent
- *   ولون mosque/gold/clay/night/rose/teal.
+ * - المظهر: `widget_style` و`widget_accent` و`widget_mode`
+ *   و`widget_font_family` و`widget_font_scale_percent`
+ *   اختيار عام من إعدادات التطبيق، وبالمفاتيح نفسها مع
+ *   `_<id>` لكل ودجت وحده من شاشة إعداده على الشاشة
+ *   الرئيسية، والخاص يسبق العام: تصميم
+ *   liquid/paper/night/mosque/mihrab/zellij/dawn/sand/
+ *   transparent، ووضعية hamish/glass/hero/compact، ولون
+ *   mosque/gold/clay/night/rose/teal، وخط
+ *   plex/amiri/ruqaa بحجم ٨٥..١٣٠.
  * - آية اليوم: `ayah_text`، `ayah_ref_label`،
  *   `ayah_explanation_label`، وبذرة دورتها
  *   `ayah_rotation_count` (Int) ولكل موضع N:

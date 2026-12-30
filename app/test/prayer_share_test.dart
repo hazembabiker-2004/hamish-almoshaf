@@ -124,13 +124,13 @@ void main() {
       final PrayerShareData data = _data();
       final String day = data.shareTextFor();
       expect(day, contains('مواقيت الصلاة في الخرطوم، السودان'));
-      expect(day, contains('الفجر: 05:12'));
-      expect(day, contains('العشاء: 19:14'));
+      expect(day, contains('الفجر: ٥:١٢ صباحاً'));
+      expect(day, contains('العشاء: ٧:١٤ مساءً'));
       expect(day, contains(data.hijriLabel));
       expect(day, contains('طريقة الحساب: الهيئة المصرية العامة للمساحة'));
 
       final String single = data.shareTextFor(entry: data.entries[4]);
-      expect(single, contains('صلاة المغرب في الخرطوم، السودان: 17:52'));
+      expect(single, contains('صلاة المغرب في الخرطوم، السودان: ٥:٥٢ مساءً'));
       expect(single, isNot(contains('الفجر')));
     });
   });
@@ -175,7 +175,7 @@ void main() {
         );
         expect(tester.takeException(), isNull, reason: palette.id);
         expect(find.text('صلاة المغرب'), findsOneWidget);
-        expect(find.text('17:52'), findsOneWidget);
+        expect(find.text('٥:٥٢ مساءً'), findsOneWidget);
         expect(find.text('في الخرطوم، السودان'), findsOneWidget);
         expect(find.text(_data().hijriLabel), findsOneWidget);
         expect(find.text(_data().gregorianLabel), findsOneWidget);
@@ -308,7 +308,7 @@ void main() {
       await openSheet(tester, platform, initialEntry: _entries()[3]);
       expect(find.byType(PrayerSingleImageCard), findsOneWidget);
       expect(find.text('صلاة العصر'), findsOneWidget);
-      expect(find.text('15:29'), findsWidgets);
+      expect(find.text('٣:٢٩ مساءً'), findsWidgets);
     });
   });
 }

@@ -911,6 +911,7 @@ final class _AudioItem {
     required this.artist,
     required this.url,
     required this.fileName,
+    required this.downloadAllowed,
   });
 
   factory _AudioItem.fromLecture(Lecture lecture, {String? sheikhName}) {
@@ -921,12 +922,14 @@ final class _AudioItem {
       artist: artist,
       url: lecture.url ?? '',
       fileName: '$artist - ${lecture.title}',
+      downloadAllowed: lecture.downloadAllowed,
     );
   }
 
   factory _AudioItem.fromEpisode(
     PodcastEpisode episode, {
     required String artist,
+    required bool downloadAllowed,
   }) {
     return _AudioItem(
       id: 'lecture:podcast:${episode.audioUrl.hashCode}',
@@ -934,6 +937,7 @@ final class _AudioItem {
       artist: artist,
       url: episode.audioUrl,
       fileName: '$artist - ${episode.title}',
+      downloadAllowed: downloadAllowed,
     );
   }
 
@@ -945,6 +949,9 @@ final class _AudioItem {
   /// اسم ملف التنزيل المقترح، تنظفه خدمة التنزيل وتضمن
   /// امتداده قبل الحفظ في Music/هامش المصحف.
   final String fileName;
+
+  /// بوابة حقوق التنزيل من مصدر المحاضرة أو البودكاست.
+  final bool downloadAllowed;
 
   AudioTrack get remoteTrack => AudioTrack.remote(
         id: id,
@@ -1077,7 +1084,8 @@ class _AudioLectureControlsState extends State<_AudioLectureControls> {
           if (progress.status == DownloadStatus.completed) {
             _downloading = false;
             _downloaded = progress.file;
-            _message = 'نزّلت إلى Music/هامش المصحف، وتسمع الآن '
+            _message =
+                'نزّلت إلى مجلد الموسيقى في هاتفك داخل «هامش المصحف»، وتسمع الآن '
                 'من ذاكرة الهاتف.';
           } else if (progress.status == DownloadStatus.error ||
               progress.status == DownloadStatus.cancelled) {
@@ -1253,7 +1261,7 @@ class _AudioLectureControlsState extends State<_AudioLectureControls> {
               const SizedBox(height: 8),
               Text(
                 _downloadFraction == null
-                    ? 'جارٍ التنزيل إلى Music/هامش المصحف…'
+                    ? 'جارٍ التنزيل إلى مجلد الموسيقى في هاتفك داخل «هامش المصحف»…'
                     : 'جارٍ التنزيل: '
                         '${(_downloadFraction! * 100).round()}٪',
                 style: TextStyle(
@@ -1274,7 +1282,7 @@ class _AudioLectureControlsState extends State<_AudioLectureControls> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'منزّلة في Music/هامش المصحف',
+                      'منزّلة في مجلد الموسيقى في هاتفك داخل «هامش المصحف»',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14.5,
@@ -1300,6 +1308,18 @@ class _AudioLectureControlsState extends State<_AudioLectureControls> {
                     ),
                   ),
                 ],
+              )
+            else if (!widget.item.downloadAllowed)
+              Text(
+                'التنزيل إلى ذاكرة الهاتف غير متاح لهذا المصدر: '
+                'يستمع داخل التطبيق، والحقوق لصاحبها.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14.5,
+                  height: 1.8,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink.withValues(alpha: 0.8),
+                ),
               )
             else
               OutlinedButton.icon(
@@ -1377,7 +1397,10 @@ class _PodcastFeedViewState extends State<_PodcastFeedView> {
   late Future<List<PodcastEpisode>> _episodes = _fetch();
 
   Future<List<PodcastEpisode>> _fetch() {
-    return fetchPodcastEpisodes(widget.lecture.url ?? '');
+    return fetchPodcastEpisodes(
+      widget.lecture.url ?? '',
+      titleContains: widget.lecture.episodeFilter,
+    );
   }
 
   void _retry() {
@@ -1456,14 +1479,20 @@ class _PodcastFeedViewState extends State<_PodcastFeedView> {
         final String artist = widget.sheikhName ?? widget.lecture.sourceLabel;
         final List<_AudioItem> queue = <_AudioItem>[
           for (final PodcastEpisode episode in episodes)
-            _AudioItem.fromEpisode(episode, artist: artist),
+            _AudioItem.fromEpisode(
+              episode,
+              artist: artist,
+              downloadAllowed: widget.lecture.downloadAllowed,
+            ),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Text(
-              'أحدث ${episodes.length} حلقة من الرابط الرسمي، '
-              'اضغط حلقة لتسمعها وتنزّلها بمشغل التطبيق.',
+              'كل الحلقات (${episodes.length}) من رابط '
+              'البودكاست المنشور، الأحدث أولاً. اضغط حلقة '
+              'لتسمعها${widget.lecture.downloadAllowed ? ' وتنزّلها' : ''} '
+              'بمشغل التطبيق.',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14.5,

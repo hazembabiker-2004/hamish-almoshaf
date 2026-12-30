@@ -253,7 +253,7 @@ class _SourcesEntry extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'نص المصحف وبياناته من مشروع Tanzil بنسبته '
+                  'نص المصحف وبياناته من مشروع تنزيل بنسبته '
                   'وإشعاري حقوقه كاملين، ومصادر تلاوات القراء '
                   'وحقوق تنزيلها وصورهم المرخصة، والأذكار من '
                   'القرآن الكريم وكتب السنة بمصدر كل ذكر '
@@ -354,7 +354,7 @@ class _DeveloperCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'مطور برمجيات متكامل · MERN Stack · '
+                      'مطور برمجيات متكامل · تطوير الويب الكامل · '
                       'مهندس برمجيات، من السودان',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
@@ -387,16 +387,16 @@ class _DeveloperCard extends StatelessWidget {
           const _DetailRow(
             icon: HamishIcon.settings,
             title: 'مجالاته وتقنياته',
-            value: 'تطوير الويب بـReact وNext.js، والخادم '
-                'وقواعد البيانات بـNode.js وSupabase، وتطبيقات '
-                'الهاتف بـFlutter، وأنظمة تعمل دون إنترنت '
+            value: 'تطوير الويب برياكت ونكست، والخادم '
+                'وقواعد البيانات بنود وسوبابيس، وتطبيقات '
+                'الهاتف بفلاتر، وأنظمة تعمل دون إنترنت '
                 'وتزامن عند عودة الاتصال.',
           ),
           const _DetailRow(
             icon: HamishIcon.bookmark,
             title: 'من أعماله الأخرى',
             value: '«مدرستي» لإدارة المدارس، و«تطبيق صيدليتي» '
-                'لإدارة الصيدليات، وCareFlow للعيادات، إلى جانب '
+                'لإدارة الصيدليات، و«كير فلو» للعيادات، إلى جانب '
                 '«هامش المصحف» هذا.',
           ),
           const SizedBox(height: 4),

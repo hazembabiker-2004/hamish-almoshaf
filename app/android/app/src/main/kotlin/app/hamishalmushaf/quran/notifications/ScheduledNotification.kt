@@ -1,6 +1,7 @@
 package app.hamishalmushaf.quran.notifications
 
 import android.content.Context
+import java.util.Calendar
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,7 +27,59 @@ data class ScheduledNotification(
      * يبقى كما هو عند تجديد Dart لأفق الجدولة.
      */
     val snoozed: Boolean = false,
+    /**
+     * تكرار ذاتي كل كم دقيقة؛ صفر يعني مرة واحدة. «ذكر كل
+     * ٣ دقائق» وحده يستعمله: المستقبِل يعرض ثم يسلّح التالي
+     * بذكر جديد من [dhikrPool] بنفس المعرف، فلا تكدس ولا
+     * آلاف المنبهات.
+     */
+    val repeatEveryMinutes: Int = 0,
+    /** مع التكرار: لا عرض ٢٣:٠٠–٠٥:٠٠ على ساعة الجهاز. */
+    val quietNight: Boolean = false,
+    /** موضع الذكر الحالي داخل [dhikrPool]. */
+    val poolIndex: Int = 0,
+    /** أذكار الدوران بنصها ومصدرها وتكرارها. */
+    val dhikrPool: List<PoolDhikr> = emptyList(),
+    /**
+     * ملف صوت الأذان المنزّل على الهاتف؛ غير فارغ يعني أن
+     * المستقبِل يشغّل الأذان كاملاً عند إطلاق هذا المنبه
+     * ولو كان التطبيق مغلقاً وبلا إنترنت.
+     */
+    val adhanFilePath: String = "",
+    /** اسم المؤذن كما يعرض أثناء الأذان. */
+    val adhanMuezzinNameAr: String = "",
 ) {
+    /** ذكر واحد في مجموعة دوران «ذكر كل ٣ دقائق». */
+    data class PoolDhikr(
+        val text: String,
+        val source: String,
+        val repeat: Int,
+    )
+
+    /**
+     * العنصر التالي في سلسلة التكرار بذكر جديد مختلف عن
+     * الحالي، بعد [repeatEveryMinutes] من الآن أو من موعده
+     * أيهما أبعد، مؤجلاً لنهاية الهدوء الليلي إن لزم. null
+     * إن لا تكرار أو خلت المجموعة فتقف السلسلة بصدق.
+     */
+    fun nextInChain(nowMillis: Long): ScheduledNotification? {
+        if (repeatEveryMinutes <= 0 || dhikrPool.isEmpty()) {
+            return null
+        }
+        val step = if (dhikrPool.size > 1) 37 else 0
+        val nextIndex = (poolIndex + step) % dhikrPool.size
+        val dhikr = dhikrPool[nextIndex]
+        val base = maxOf(triggerAtMillis, nowMillis) +
+            repeatEveryMinutes * 60_000L
+        return copy(
+            body = dhikr.text,
+            triggerAtMillis = nextAllowed(base, quietNight),
+            subText = poolSubText(dhikr),
+            snoozed = false,
+            poolIndex = nextIndex,
+        )
+    }
+
     fun toJson(): JSONObject = JSONObject()
         .put(KEY_ID, id)
         .put(KEY_CHANNEL, channelId)
@@ -38,6 +91,24 @@ data class ScheduledNotification(
         .put(KEY_LISTEN_SECTION, listenSection)
         .put(KEY_SNOOZE_MINUTES, snoozeMinutes)
         .put(KEY_SNOOZED, snoozed)
+        .put(KEY_REPEAT_EVERY, repeatEveryMinutes)
+        .put(KEY_QUIET_NIGHT, quietNight)
+        .put(KEY_POOL_INDEX, poolIndex)
+        .put(KEY_ADHAN_FILE, adhanFilePath)
+        .put(KEY_ADHAN_MUEZZIN, adhanMuezzinNameAr)
+        .put(
+            KEY_DHIKR_POOL,
+            JSONArray().also { array ->
+                dhikrPool.forEach { dhikr ->
+                    array.put(
+                        JSONObject()
+                            .put("text", dhikr.text)
+                            .put("source", dhikr.source)
+                            .put("repeat", dhikr.repeat),
+                    )
+                }
+            },
+        )
 
     companion object {
         private const val KEY_ID = "id"
@@ -50,6 +121,55 @@ data class ScheduledNotification(
         private const val KEY_LISTEN_SECTION = "listenSection"
         private const val KEY_SNOOZE_MINUTES = "snoozeMinutes"
         private const val KEY_SNOOZED = "snoozed"
+        private const val KEY_REPEAT_EVERY = "repeatEveryMinutes"
+        private const val KEY_QUIET_NIGHT = "quietNight"
+        private const val KEY_POOL_INDEX = "poolIndex"
+        private const val KEY_DHIKR_POOL = "dhikrPool"
+        private const val KEY_ADHAN_FILE = "adhanFilePath"
+        private const val KEY_ADHAN_MUEZZIN = "adhanMuezzinNameAr"
+
+        /** هل اللحظة داخل الهدوء الليلي ٢٣:٠٠–٠٥:٠٠ محلياً؟ */
+        fun isQuietNight(millis: Long): Boolean {
+            val hour = Calendar.getInstance()
+                .apply { timeInMillis = millis }
+                .get(Calendar.HOUR_OF_DAY)
+            return hour >= 23 || hour < 5
+        }
+
+        /** أول لحظة مسموحة عند [millis] أو بعدها مع الهدوء. */
+        fun nextAllowed(millis: Long, quietNight: Boolean): Long {
+            if (!quietNight || !isQuietNight(millis)) {
+                return millis
+            }
+            val calendar = Calendar.getInstance()
+                .apply { timeInMillis = millis }
+            if (calendar.get(Calendar.HOUR_OF_DAY) >= 23) {
+                calendar.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            calendar.set(Calendar.HOUR_OF_DAY, 5)
+            calendar.set(Calendar.MINUTE, 0)
+            calendar.set(Calendar.SECOND, 0)
+            calendar.set(Calendar.MILLISECOND, 0)
+            return calendar.timeInMillis
+        }
+
+        /** سطر بيانات ذكر المجموعة: مصدره وتكراره إن زاد. */
+        fun poolSubText(dhikr: PoolDhikr): String {
+            val source = dhikr.source.trim()
+            val repeat = if (dhikr.repeat > 1) {
+                "يكرر " + dhikr.repeat.toString()
+                    .map { digit -> "٠١٢٣٤٥٦٧٨٩"[digit - '0'] }
+                    .joinToString("") + " مرات"
+            } else {
+                ""
+            }
+            // اسم التطبيق يسبقه Dart في أول عنصر؛ هنا يعاد
+            // بناؤه كما في عقد القناة حتى لا يختفي بعد أول ذكر.
+            return listOf("هامش المصحف", source, repeat)
+                .filter { it.isNotEmpty() }
+                .joinToString(" · ")
+                .let { if (it.startsWith("\u200F")) it else "\u200F$it" }
+        }
 
         /** يحلل عنصراً من Dart أو من المخزن؛ null إن نقص أو فسد. */
         fun fromJson(json: JSONObject): ScheduledNotification? {
@@ -80,7 +200,34 @@ data class ScheduledNotification(
                 json.optString(KEY_LISTEN_SECTION),
                 json.optInt(KEY_SNOOZE_MINUTES, 0),
                 json.optBoolean(KEY_SNOOZED, false),
+                json.optInt(KEY_REPEAT_EVERY, 0),
+                json.optBoolean(KEY_QUIET_NIGHT, false),
+                json.optInt(KEY_POOL_INDEX, 0),
+                parsePool(json.optJSONArray(KEY_DHIKR_POOL)),
+                json.optString(KEY_ADHAN_FILE),
+                json.optString(KEY_ADHAN_MUEZZIN),
             )
+        }
+        private fun parsePool(array: JSONArray?): List<PoolDhikr> {
+            if (array == null) {
+                return emptyList()
+            }
+            val pool = mutableListOf<PoolDhikr>()
+            for (index in 0 until array.length()) {
+                val obj = array.optJSONObject(index) ?: continue
+                val text = obj.optString("text")
+                if (text.isBlank()) {
+                    continue
+                }
+                pool.add(
+                    PoolDhikr(
+                        text,
+                        obj.optString("source"),
+                        obj.optInt("repeat", 1),
+                    ),
+                )
+            }
+            return pool
         }
     }
 }

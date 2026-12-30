@@ -182,15 +182,27 @@ class _HeroSlideState extends State<HeroSlide> {
       children: <Widget>[
         // صورة حقيقية مرخصة من الأصل المحلي إن وُضعت، وإلا
         // البورتريه المرسوم في الموضع والحجم نفسيهما.
-        Image.asset(
-          reciter.photoAsset,
-          fit: BoxFit.cover,
-          semanticLabel: 'بورتريه الشيخ ${reciter.name}',
-          errorBuilder:
-              (BuildContext context, Object error, StackTrace? stackTrace) =>
-                  ReciterPortrait(
-            seed: reciter.seed,
+        // اقتراب بصري بطيء مرة واحدة مع كل شيخ، يقف مع
+        // تقليل الحركة، فلا صورة جامدة ولا حركة متكررة.
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: _reduceMotion ? 1 : 1.045, end: 1),
+          duration: _reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 2400),
+          curve: Curves.easeOutCubic,
+          builder: (BuildContext context, double scale, Widget? child) {
+            return Transform.scale(scale: scale, child: child);
+          },
+          child: Image.asset(
+            reciter.photoAsset,
+            fit: BoxFit.cover,
             semanticLabel: 'بورتريه الشيخ ${reciter.name}',
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stackTrace) =>
+                    ReciterPortrait(
+              seed: reciter.seed,
+              semanticLabel: 'بورتريه الشيخ ${reciter.name}',
+            ),
           ),
         ),
         const _WhiteMist(),
@@ -199,19 +211,32 @@ class _HeroSlideState extends State<HeroSlide> {
           right: 16,
           // الاسم مرفوع قليلاً عن القاع كما اعتمد حازم.
           bottom: 56,
-          child: Text(
-            reciter.name,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Amiri',
-              fontSize: 37,
-              height: 1.35,
-              fontWeight: FontWeight.w700,
-              color: AppColors.mosqueDark,
-              shadows: const <Shadow>[
-                Shadow(color: Colors.white, blurRadius: 18),
-                Shadow(color: Colors.white, blurRadius: 34),
-              ],
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.paper.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.gold, width: 1.6),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.mosqueDark.withValues(alpha: 0.22),
+                    blurRadius: 22,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Text(
+                reciter.name,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 37,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
             ),
           ),
         ),

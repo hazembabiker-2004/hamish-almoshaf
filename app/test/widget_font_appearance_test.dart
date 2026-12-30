@@ -19,6 +19,7 @@ void main() {
       expect(appearance.toWidgetValues(), <String, Object?>{
         'widget_style': 'liquid',
         'widget_accent': 'mosque',
+        'widget_mode': 'hamish',
         'widget_font_family': 'plex',
         'widget_font_scale_percent': 100,
       });
@@ -45,6 +46,27 @@ void main() {
           AppFonts.ruqaa,
         ],
       );
+    });
+
+    test('كل تصميم ووضعية يصلان العقد بقيمهما الثابتة', () {
+      for (final HomeWidgetStyle style in HomeWidgetStyle.values) {
+        for (final HomeWidgetMode mode in HomeWidgetMode.values) {
+          final Map<String, Object?> values = HomeWidgetAppearance(
+            style: style,
+            mode: mode,
+          ).toWidgetValues();
+          expect(values['widget_style'], style.id);
+          expect(values['widget_mode'], mode.id);
+        }
+      }
+      expect(
+        HomeWidgetStyle.values.map((HomeWidgetStyle s) => s.id),
+        containsAll(<String>['mihrab', 'zellij', 'dawn']),
+      );
+      expect(HomeWidgetMode.fromStorage('وضعية-غريبة'), HomeWidgetMode.hamish);
+      expect(HomeWidgetMode.fromStorage(null), HomeWidgetMode.hamish);
+      expect(HomeWidgetStyle.mihrab.isDark, isTrue);
+      expect(HomeWidgetStyle.dawn.isDark, isFalse);
     });
 
     test('قيم محفوظة غريبة تعود للافتراضي ولا تكسر شيئاً', () {
@@ -105,6 +127,12 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.text('وضعية العرض'), findsOneWidget);
+    expect(find.text('هامش'), findsOneWidget);
+    expect(find.text('زجاجي بسيط'), findsOneWidget);
+    expect(find.text('محراب'), findsOneWidget);
+    expect(find.text('زليج'), findsOneWidget);
+    expect(find.text('فجر'), findsOneWidget);
     expect(find.text('خط الودجتات'), findsOneWidget);
     expect(find.text('حجم خط الودجتات'), findsOneWidget);
     expect(find.text('خط الواجهة'), findsOneWidget);
@@ -117,6 +145,12 @@ void main() {
     await tester.ensureVisible(find.text('أكبر ١٣٠٪'));
     await tester.tap(find.text('أكبر ١٣٠٪'));
     await tester.pump();
+    await tester.ensureVisible(find.text('بطل كبير'));
+    await tester.tap(find.text('بطل كبير'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('محراب'));
+    await tester.tap(find.text('محراب'));
+    await tester.pump();
 
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     expect(
@@ -127,8 +161,18 @@ void main() {
     expect(writes, isNotEmpty);
     expect(writes.last['widget_font_family'], 'amiri');
     expect(writes.last['widget_font_scale_percent'], 130);
-    expect(writes.last['widget_style'], 'liquid');
+    expect(writes.last['widget_style'], 'mihrab');
+    expect(writes.last['widget_mode'], 'hero');
     expect(writes.last['widget_accent'], 'mosque');
+    expect(
+      prefs.getString(HomeWidgetAppearance.modeStorageKey),
+      'hero',
+    );
+    expect(
+      prefs.getString(HomeWidgetAppearance.styleStorageKey),
+      'mihrab',
+    );
+    expect(find.textContaining('بوضعية بطل كبير'), findsOneWidget);
     expect(find.textContaining('بخط أميري بحجم أكبر'), findsOneWidget);
   });
 

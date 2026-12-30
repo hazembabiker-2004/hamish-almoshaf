@@ -23,8 +23,8 @@ import org.json.JSONObject
  * MainActivity بنفسه احتراماً لحدود الوكلاء.
  *
  * إذن الإشعارات لا يطلب إلا حين يستدعي Dart
- * requestNotificationPermission، وهو لا يستدعيه إلا عند
- * تفعيل المستخدم للإشعارات، لا عند فتح التطبيق.
+ * requestNotificationPermission: عند تفعيل المستخدم
+ * للإشعارات، أو في تدفق أذونات أول فتح واحداً واحداً.
  */
 class NotificationsPlugin private constructor(
     private val activity: Activity,
@@ -60,6 +60,18 @@ class NotificationsPlugin private constructor(
                         "listenSection" to item.listenSection,
                         "snoozeMinutes" to item.snoozeMinutes,
                         "snoozed" to item.snoozed,
+                        "repeatEveryMinutes" to item.repeatEveryMinutes,
+                        "quietNight" to item.quietNight,
+                        "poolIndex" to item.poolIndex,
+                        "adhanFilePath" to item.adhanFilePath,
+                        "adhanMuezzinNameAr" to item.adhanMuezzinNameAr,
+                        "dhikrPool" to item.dhikrPool.map { dhikr ->
+                            mapOf(
+                                "text" to dhikr.text,
+                                "source" to dhikr.source,
+                                "repeat" to dhikr.repeat,
+                            )
+                        },
                     )
                 },
             )

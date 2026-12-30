@@ -114,8 +114,10 @@ final class DayTime {
       '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 }
 
-/// إعدادات الإشعارات كما يضبطها المستخدم؛ كل فئة مغلقة
-/// افتراضياً فلا إشعار ولا طلب إذن حتى يفعّل هو بنفسه.
+/// إعدادات الإشعارات كما يضبطها المستخدم؛ الفئات ذات الوقت
+/// مغلقة افتراضياً، و«ذكر كل ٣ دقائق» وحده يعمل افتراضياً
+/// بأمر صاحب التطبيق ويوقف من شاشة الأذكار أو الإعدادات،
+/// وهدوؤه الليلي يعمل افتراضياً فلا يزعج ليلاً.
 @immutable
 final class NotificationSettings {
   const NotificationSettings({
@@ -133,6 +135,13 @@ final class NotificationSettings {
     this.dailyDhikrTime = const DayTime(10, 0),
     this.dailyAyahEnabled = false,
     this.dailyAyahTime = const DayTime(7, 0),
+    this.frequentDhikrEnabled = true,
+    this.frequentDhikrQuietNightEnabled = true,
+    this.vibrationEnabled = true,
+    this.adhanEnabled = false,
+    this.adhanMuezzinId = '',
+    this.adhanFilePath = '',
+    this.adhanMuezzinNameAr = '',
   })  : assert(
           prayerReminderMinutesBefore >= 0 && prayerReminderMinutesBefore <= 60,
           'التذكير قبل الصلاة 0..60 دقيقة',
@@ -158,6 +167,11 @@ final class NotificationSettings {
       return raw is int ? raw.clamp(0, 60) : fallback;
     }
 
+    String text(String key) {
+      final Object? raw = json[key];
+      return raw is String ? raw : '';
+    }
+
     return NotificationSettings(
       prayerEnabled: json['prayerEnabled'] == true,
       adhkarEnabled: json['adhkarEnabled'] == true,
@@ -175,6 +189,17 @@ final class NotificationSettings {
       dailyDhikrTime: time('dailyDhikrTime', defaults.dailyDhikrTime),
       dailyAyahEnabled: json['dailyAyahEnabled'] == true,
       dailyAyahTime: time('dailyAyahTime', defaults.dailyAyahTime),
+      // غياب الحقل في محفوظ قديم يعني الافتراضي الجديد:
+      // ذكر كل ٣ دقائق يعمل وهدوؤه الليلي يعمل، حتى يوقفهما
+      // المستخدم صراحة فيحفظ false.
+      frequentDhikrEnabled: json['frequentDhikrEnabled'] != false,
+      frequentDhikrQuietNightEnabled:
+          json['frequentDhikrQuietNightEnabled'] != false,
+      vibrationEnabled: json['vibrationEnabled'] != false,
+      adhanEnabled: json['adhanEnabled'] == true,
+      adhanMuezzinId: text('adhanMuezzinId'),
+      adhanFilePath: text('adhanFilePath'),
+      adhanMuezzinNameAr: text('adhanMuezzinNameAr'),
     );
   }
 
@@ -224,6 +249,44 @@ final class NotificationSettings {
   /// وقت الآية الإضافية على ساعة الجهاز.
   final DayTime dailyAyahTime;
 
+  /// إشعار ذكر بلا وقت ثابت يأتي كل ٣ دقائق بذكر جديد من
+  /// الأذكار، على قناة الأذكار وبمعرف واحد يستبدل نفسه فلا
+  /// تكدس في الدرج. يعمل افتراضياً ويوقف من شاشة الأذكار
+  /// ومن إعدادات الإشعارات.
+  final bool frequentDhikrEnabled;
+
+  /// هدوء ليلي لذكر كل ٣ دقائق: لا إشعار من ٢٣:٠٠ إلى
+  /// ٠٥:٠٠ على ساعة الجهاز، ويستأنف وحده بعدها. يعمل
+  /// افتراضياً ويوقف وحده إن أراد المستخدم الذكر ليلاً.
+  final bool frequentDhikrQuietNightEnabled;
+
+  /// اهتزاز الهاتف مع كل إشعار يعرضه التطبيق: مواقيت
+  /// وأذكار وذكر كل ٣ دقائق وورد ورمضان ومناسبات وانتهاء
+  /// تركيز. يعمل افتراضياً ويوقف من إعدادات الإشعارات.
+  /// ينفذه التطبيق عند العرض لا قناة النظام، لأن أندرويد
+  /// لا يغير اهتزاز قناة موجودة؛ بذلك يعمل الإيقاف على
+  /// الأجهزة المثبتة أصلاً أيضاً.
+  final bool vibrationEnabled;
+
+  /// أذان صوتي عند دخول وقت كل صلاة بصوت مؤذن اختاره
+  /// المستخدم ونزّل صوته إلى هاتفه؛ مغلق افتراضياً حتى
+  /// يختار وينزّل، وبعد التنزيل يعمل بلا إنترنت نهائياً.
+  /// الكتالوج وحقوق كل صوت في features/prayer/adhan_catalog.dart.
+  final bool adhanEnabled;
+
+  /// معرف المؤذن المختار في الكتالوج، فارغ قبل الاختيار.
+  final String adhanMuezzinId;
+
+  /// مسار ملف صوت المؤذن المنزّل على الهاتف؛ فارغ يعني لا
+  /// ملف فلا أذان ولو كان المفتاح مفعّلاً، بصدق.
+  final String adhanFilePath;
+
+  /// اسم المؤذن كما يعرض في إشعار الأذان.
+  final String adhanMuezzinNameAr;
+
+  /// هل الأذان جاهز فعلاً: مفعّل وملفه على الهاتف؟
+  bool get adhanActive => adhanEnabled && adhanFilePath.isNotEmpty;
+
   /// هل أي فئة مفعلة؟
   bool get anyEnabled =>
       prayerEnabled ||
@@ -231,14 +294,17 @@ final class NotificationSettings {
       wirdEnabled ||
       ramadanEnabled ||
       dailyDhikrEnabled ||
-      dailyAyahEnabled;
+      dailyAyahEnabled ||
+      frequentDhikrEnabled ||
+      adhanActive;
 
   /// هل على قناة الفئة أي تنبيه مفعل؟ ذكر اليوم على قناة
   /// الأذكار وآية اليوم على قناة الورد، فتفعيل أي منهما وحده
   /// يبقي قناته حية ولا تلغى جدولة تنبيهه اليومي.
   bool isEnabled(NotificationCategory category) => switch (category) {
-        NotificationCategory.prayer => prayerEnabled,
-        NotificationCategory.adhkar => adhkarEnabled || dailyDhikrEnabled,
+        NotificationCategory.prayer => prayerEnabled || adhanActive,
+        NotificationCategory.adhkar =>
+          adhkarEnabled || dailyDhikrEnabled || frequentDhikrEnabled,
         NotificationCategory.wird => wirdEnabled || dailyAyahEnabled,
         NotificationCategory.ramadan => ramadanEnabled,
         // المناسبات دفع Firebase لا جدولة محلية، وإغلاقها من
@@ -263,6 +329,13 @@ final class NotificationSettings {
     DayTime? dailyDhikrTime,
     bool? dailyAyahEnabled,
     DayTime? dailyAyahTime,
+    bool? frequentDhikrEnabled,
+    bool? frequentDhikrQuietNightEnabled,
+    bool? vibrationEnabled,
+    bool? adhanEnabled,
+    String? adhanMuezzinId,
+    String? adhanFilePath,
+    String? adhanMuezzinNameAr,
   }) {
     return NotificationSettings(
       prayerEnabled: prayerEnabled ?? this.prayerEnabled,
@@ -280,6 +353,14 @@ final class NotificationSettings {
       dailyDhikrTime: dailyDhikrTime ?? this.dailyDhikrTime,
       dailyAyahEnabled: dailyAyahEnabled ?? this.dailyAyahEnabled,
       dailyAyahTime: dailyAyahTime ?? this.dailyAyahTime,
+      frequentDhikrEnabled: frequentDhikrEnabled ?? this.frequentDhikrEnabled,
+      frequentDhikrQuietNightEnabled:
+          frequentDhikrQuietNightEnabled ?? this.frequentDhikrQuietNightEnabled,
+      vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
+      adhanEnabled: adhanEnabled ?? this.adhanEnabled,
+      adhanMuezzinId: adhanMuezzinId ?? this.adhanMuezzinId,
+      adhanFilePath: adhanFilePath ?? this.adhanFilePath,
+      adhanMuezzinNameAr: adhanMuezzinNameAr ?? this.adhanMuezzinNameAr,
     );
   }
 
@@ -298,6 +379,13 @@ final class NotificationSettings {
         'dailyDhikrTime': dailyDhikrTime.toJson(),
         'dailyAyahEnabled': dailyAyahEnabled,
         'dailyAyahTime': dailyAyahTime.toJson(),
+        'frequentDhikrEnabled': frequentDhikrEnabled,
+        'frequentDhikrQuietNightEnabled': frequentDhikrQuietNightEnabled,
+        'vibrationEnabled': vibrationEnabled,
+        'adhanEnabled': adhanEnabled,
+        'adhanMuezzinId': adhanMuezzinId,
+        'adhanFilePath': adhanFilePath,
+        'adhanMuezzinNameAr': adhanMuezzinNameAr,
       };
 
   @override
@@ -316,10 +404,17 @@ final class NotificationSettings {
       other.dailyDhikrEnabled == dailyDhikrEnabled &&
       other.dailyDhikrTime == dailyDhikrTime &&
       other.dailyAyahEnabled == dailyAyahEnabled &&
-      other.dailyAyahTime == dailyAyahTime;
+      other.dailyAyahTime == dailyAyahTime &&
+      other.frequentDhikrEnabled == frequentDhikrEnabled &&
+      other.frequentDhikrQuietNightEnabled == frequentDhikrQuietNightEnabled &&
+      other.vibrationEnabled == vibrationEnabled &&
+      other.adhanEnabled == adhanEnabled &&
+      other.adhanMuezzinId == adhanMuezzinId &&
+      other.adhanFilePath == adhanFilePath &&
+      other.adhanMuezzinNameAr == adhanMuezzinNameAr;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
         prayerEnabled,
         adhkarEnabled,
         wirdEnabled,
@@ -334,7 +429,14 @@ final class NotificationSettings {
         dailyDhikrTime,
         dailyAyahEnabled,
         dailyAyahTime,
-      );
+        frequentDhikrEnabled,
+        frequentDhikrQuietNightEnabled,
+        vibrationEnabled,
+        adhanEnabled,
+        adhanMuezzinId,
+        adhanFilePath,
+        adhanMuezzinNameAr,
+      ]);
 }
 
 /// إشعار واحد جاهز للجدولة: معرف ثابت وفئة ونص ووقت إطلاق.
@@ -352,6 +454,12 @@ final class ScheduledNotificationItem {
     this.listenSection = '',
     this.snoozeMinutes = 0,
     this.snoozed = false,
+    this.repeatEveryMinutes = 0,
+    this.quietNight = false,
+    this.dhikrPool = const <({String text, String source, int repeat})>[],
+    this.poolIndex = 0,
+    this.adhanFilePath = '',
+    this.adhanMuezzinNameAr = '',
   });
 
   /// معرف ثابت؛ إعادة جدولة المعرف نفسه تستبدل القديم.
@@ -389,6 +497,32 @@ final class ScheduledNotificationItem {
   /// أن يظهر في وقته المؤجل.
   final bool snoozed;
 
+  /// تكرار ذاتي كل كم دقيقة؛ صفر يعني إشعار مرة واحدة.
+  /// ذكر كل ٣ دقائق وحده يستعمله: منبه واحد في كل مرة،
+  /// ومستقبِل Android يعرضه ثم يسلّح التالي بذكر جديد من
+  /// [dhikrPool]، فلا آلاف المنبهات ولا أفق ينفد.
+  final int repeatEveryMinutes;
+
+  /// مع التكرار: لا عرض من ٢٣:٠٠ إلى ٠٥:٠٠ على ساعة
+  /// الجهاز، والمنبه التالي يؤجل إلى نهاية الهدوء.
+  final bool quietNight;
+
+  /// مجموعة الأذكار التي يدور عليها التكرار، نصاً ومصدراً
+  /// وعدد تكرار، تحفظ مع المجدول عند Android فيستمر الدوران
+  /// والتطبيق مغلق وبعد إعادة الإقلاع.
+  final List<({String text, String source, int repeat})> dhikrPool;
+
+  /// موضع الذكر الحالي داخل [dhikrPool].
+  final int poolIndex;
+
+  /// ملف صوت الأذان المنزّل على الهاتف؛ غير فارغ يعني أن
+  /// مستقبِل المنبه يشغّل الأذان كاملاً عند إطلاق هذا
+  /// الإشعار، ولو كان التطبيق مغلقاً وبلا إنترنت.
+  final String adhanFilePath;
+
+  /// اسم المؤذن كما يعرض أثناء الأذان.
+  final String adhanMuezzinNameAr;
+
   /// اسم التطبيق كما يظهر في رأس إشعار الهاتف وسطر بياناته.
   static const String appNameAr = 'هامش المصحف';
 
@@ -419,6 +553,20 @@ final class ScheduledNotificationItem {
         'listenSection': listenSection,
         'snoozeMinutes': snoozeMinutes,
         'snoozed': snoozed,
+        'repeatEveryMinutes': repeatEveryMinutes,
+        'quietNight': quietNight,
+        'poolIndex': poolIndex,
+        'adhanFilePath': adhanFilePath,
+        'adhanMuezzinNameAr': rtlFirst(adhanMuezzinNameAr),
+        'dhikrPool': <Map<String, Object?>>[
+          for (final ({String text, String source, int repeat}) dhikr
+              in dhikrPool)
+            <String, Object?>{
+              'text': rtlFirst(dhikr.text),
+              'source': rtlFirst(dhikr.source),
+              'repeat': dhikr.repeat,
+            },
+        ],
       };
 
   @override
@@ -433,7 +581,13 @@ final class ScheduledNotificationItem {
       other.section == section &&
       other.listenSection == listenSection &&
       other.snoozeMinutes == snoozeMinutes &&
-      other.snoozed == snoozed;
+      other.snoozed == snoozed &&
+      other.repeatEveryMinutes == repeatEveryMinutes &&
+      other.quietNight == quietNight &&
+      other.poolIndex == poolIndex &&
+      other.adhanFilePath == adhanFilePath &&
+      other.adhanMuezzinNameAr == adhanMuezzinNameAr &&
+      listEquals(other.dhikrPool, dhikrPool);
 
   @override
   int get hashCode => Object.hash(
@@ -447,6 +601,12 @@ final class ScheduledNotificationItem {
         listenSection,
         snoozeMinutes,
         snoozed,
+        repeatEveryMinutes,
+        quietNight,
+        poolIndex,
+        adhanFilePath,
+        adhanMuezzinNameAr,
+        Object.hashAll(dhikrPool),
       );
 }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ليلي: سماء ليل مسجدية عميقة وذهب هادئ — وضعية زجاجي بسيط: بلا إطار داخلي
+     ولا شريط هامش، سطح واحد نظيف بزاوية ٢٤dp
+     ولمعة علوية كودجتات الشاشة الرئيسية الواقعية. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:startColor="#1C4030" android:endColor="#0B1F2A" android:angle="135" />
+            <stroke android:width="1.4dp" android:color="#B59E6B" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:startColor="#2EFFFFFF" android:endColor="#00FFFFFF" android:angle="270" />
+        </shape>
+    </item>
+</layer-list>

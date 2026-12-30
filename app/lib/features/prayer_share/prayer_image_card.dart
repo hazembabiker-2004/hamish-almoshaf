@@ -257,21 +257,26 @@ class PrayerDayImageCard extends StatelessWidget {
                 ),
               ),
             ],
-            const Spacer(),
-            Text(
-              entry.clockLabel,
-              maxLines: 1,
-              softWrap: false,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                fontFamily: AppFonts.plexArabic,
-                fontSize: 27,
-                height: 1.4,
-                fontWeight: FontWeight.w800,
-                color: nameColor,
-                fontFeatures: const <FontFeature>[
-                  FontFeature.tabularFigures(),
-                ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  entry.clockLabel,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontFamily: AppFonts.plexArabic,
+                    fontSize: 27,
+                    height: 1.4,
+                    fontWeight: FontWeight.w800,
+                    color: nameColor,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -367,7 +372,6 @@ class PrayerSingleImageCard extends StatelessWidget {
                         entry.clockLabel,
                         maxLines: 1,
                         softWrap: false,
-                        textDirection: TextDirection.ltr,
                         style: TextStyle(
                           fontFamily: AppFonts.plexArabic,
                           fontSize: 96,

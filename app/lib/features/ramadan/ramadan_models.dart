@@ -12,6 +12,7 @@ import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
 import 'package:hamish_almushaf/core/data/prayer/prayer_calculator.dart';
 import 'package:hamish_almushaf/core/data/wird_models.dart'
     show kTotalPages, wirdDayKey;
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 
 /// شهر رمضان في التقويم الهجري.
 const int kRamadanMonth = 9;
@@ -205,12 +206,7 @@ String formatRemainingAr(Duration remaining) {
 }
 
 /// ساعة مكتوبة بأرقام عربية وصباحاً/مساءً، مثل «٦:٠٥ مساءً».
-String formatClockAr(DateTime moment) {
-  final int hour12 = moment.hour % 12 == 0 ? 12 : moment.hour % 12;
-  final String minute = moment.minute.toString().padLeft(2, '0');
-  final String period = moment.hour < 12 ? 'صباحاً' : 'مساءً';
-  return '${arabicIndicDigits(hour12)}:${arabicIndicDigits(minute)} $period';
-}
+String formatClockAr(DateTime moment) => formatClock12Ar(moment);
 
 /// علامة يوم في تتبع الصيام: صائم، أو معذور، أو بلا تسجيل.
 /// لا علامة عقاب ولا تصفير؛ ما لم يسجل يبقى هادئاً كما هو.

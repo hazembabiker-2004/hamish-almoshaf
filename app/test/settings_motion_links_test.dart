@@ -37,7 +37,7 @@ void main() {
       final Map<String, DeveloperLink> byId = <String, DeveloperLink>{
         for (final DeveloperLink link in kDeveloperLinks) link.id: link,
       };
-      expect(byId['facebook']!.display, 'Hazem Babiker Algiely');
+      expect(byId['facebook']!.display, 'حازم بابكر الجيلي');
       expect(
         byId['facebook']!.url,
         'https://www.facebook.com/profile.php?id=100079613217318',
@@ -93,7 +93,7 @@ void main() {
           find.text(
               '+249 925 385 818'), // secret_scan:allow رقم واتساب عام بأمر حازم
           findsOneWidget); // secret_scan:allow رقم واتساب عام بأمر حازم في عن المطور
-      expect(find.text('Hazem Babiker Algiely'), findsOneWidget);
+      expect(find.text('حازم بابكر الجيلي'), findsOneWidget);
       expect(find.text('@hazem_babiker_algiely'), findsOneWidget);
       expect(
         find.byType(DeveloperLinkIconView),

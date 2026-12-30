@@ -3,9 +3,12 @@
 /// أهداف لمس لا تقل عن 56، وتجاوب من 280 إلى الشاشات الواسعة.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 
@@ -50,8 +53,22 @@ class WirdSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        HamishIconView(icon: icon, size: 26, color: AppColors.mosque),
-        const SizedBox(width: 9),
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[AppColors.paperWarm, AppColors.mist],
+            ),
+            border: Border.all(color: AppColors.gold, width: 1.7),
+          ),
+          alignment: Alignment.center,
+          child: HamishIconView(icon: icon, size: 25, color: AppColors.mosque),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Semantics(
             header: true,
@@ -83,9 +100,13 @@ class WirdMarginCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.paperWarm,
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
-        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[AppColors.paperWarm, AppColors.paper],
+        ),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: AppColors.ink.withValues(alpha: 0.08),
@@ -95,7 +116,7 @@ class WirdMarginCard extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: <Widget>[
             PositionedDirectional(
@@ -103,7 +124,27 @@ class WirdMarginCard extends StatelessWidget {
               top: 0,
               bottom: 0,
               width: 6,
-              child: ColoredBox(color: AppColors.gold),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[AppColors.gold, AppColors.mosque],
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              end: 10,
+              top: 10,
+              child: Opacity(
+                opacity: 0.15,
+                child: HamishIconView(
+                  icon: HamishIcon.star,
+                  size: 32,
+                  color: AppColors.goldDark,
+                ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 18, 24, 18),
@@ -137,7 +178,8 @@ class WirdBodyText extends StatelessWidget {
   }
 }
 
-/// شريط تقدم هادئ بلون مسجدي على ضباب ذهبي.
+/// شريط تقدم هادئ ينساب لقيمته الجديدة بلا قفز، بتدرج
+/// مسجدي إلى ذهبي وسنّ نور عند رأسه.
 class WirdProgressBar extends StatelessWidget {
   const WirdProgressBar({
     super.key,
@@ -155,7 +197,7 @@ class WirdProgressBar extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       child: Container(
-        height: 12,
+        height: 13,
         decoration: BoxDecoration(
           color: AppColors.mist,
           borderRadius: BorderRadius.circular(999),
@@ -163,15 +205,215 @@ class WirdProgressBar extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(999),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FractionallySizedBox(
-              widthFactor: clamped,
-              heightFactor: 1,
-              child: ColoredBox(color: AppColors.mosque),
-            ),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: clamped),
+            duration: HamishMotion.durationFor(context, HamishMotion.progress),
+            curve: HamishMotion.curve,
+            builder: (BuildContext context, double value, Widget? child) {
+              return Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FractionallySizedBox(
+                  widthFactor: value,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: <Color>[AppColors.mosque, AppColors.gold],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// حلقة تقدم الورد والختمة: قوس مذهّب يمتلئ بحركة هادئة
+/// حول النسبة المكتوبة، فترى العين مقدارك من أول نظرة
+/// بلا حساب. النسبة نصاً داخلها دائماً فلا معنى باللون وحده.
+class WirdProgressRing extends StatelessWidget {
+  const WirdProgressRing({
+    super.key,
+    required this.fraction,
+    required this.centerLabel,
+    required this.semanticLabel,
+    this.size = 118,
+  });
+
+  final double fraction;
+  final String centerLabel;
+  final String semanticLabel;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final double clamped = fraction.clamp(0.0, 1.0);
+    return Semantics(
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: clamped),
+            duration: HamishMotion.durationFor(context, HamishMotion.progress),
+            curve: HamishMotion.curve,
+            builder: (BuildContext context, double value, Widget? child) {
+              return CustomPaint(
+                painter: _WirdRingPainter(
+                  fraction: value,
+                  trackColor: AppColors.mist,
+                  startColor: AppColors.mosque,
+                  endColor: AppColors.gold,
+                  borderColor: AppColors.gold.withValues(alpha: 0.55),
+                ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      centerLabel,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppFonts.plexArabic,
+                        fontSize: 21,
+                        height: 1.35,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WirdRingPainter extends CustomPainter {
+  const _WirdRingPainter({
+    required this.fraction,
+    required this.trackColor,
+    required this.startColor,
+    required this.endColor,
+    required this.borderColor,
+  });
+
+  final double fraction;
+  final Color trackColor;
+  final Color startColor;
+  final Color endColor;
+  final Color borderColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final double radius = size.shortestSide / 2 - 8;
+    final Rect rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius + 5,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    canvas.drawArc(
+      rect,
+      0,
+      math.pi * 2,
+      false,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round,
+    );
+    if (fraction > 0) {
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        math.pi * 2 * fraction,
+        false,
+        Paint()
+          ..shader = SweepGradient(
+            startAngle: -math.pi / 2,
+            endAngle: math.pi * 1.5,
+            colors: <Color>[startColor, endColor],
+          ).createShader(rect)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 11
+          ..strokeCap = StrokeCap.round,
+      );
+      final double angle = -math.pi / 2 + math.pi * 2 * fraction;
+      canvas.drawCircle(
+        Offset(
+          center.dx + radius * math.cos(angle),
+          center.dy + radius * math.sin(angle),
+        ),
+        6,
+        Paint()..color = endColor,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WirdRingPainter oldDelegate) =>
+      oldDelegate.fraction != fraction ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.startColor != startColor ||
+      oldDelegate.endColor != endColor ||
+      oldDelegate.borderColor != borderColor;
+}
+
+/// بلاطة رقم صغيرة للورد والختمة: عنوان فوق وقيمة بارزة
+/// تحت، في صف يلتف عند الضيق وخط النظام المكبّر.
+class WirdStatTile extends StatelessWidget {
+  const WirdStatTile({super.key, required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 128),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppColors.mist.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: AppFonts.plexArabic,
+              fontSize: 13.5,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.goldDark,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: AppFonts.plexArabic,
+              fontSize: 17.5,
+              height: 1.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.mosqueDark,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -198,47 +440,62 @@ class WirdChoiceChip extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: Material(
-          color: selected ? AppColors.mosque : AppColors.paperWarm,
-          shape: RoundedRectangleBorder(
+        child: AnimatedContainer(
+          duration: HamishMotion.durationFor(context, HamishMotion.small),
+          curve: HamishMotion.curve,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.mosque : AppColors.paperWarm,
             borderRadius: BorderRadius.circular(999),
-            side: BorderSide(color: AppColors.gold, width: 1.5),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  if (selected) ...<Widget>[
-                    HamishIconView(
-                      icon: HamishIcon.check,
-                      size: 20,
-                      color: AppColors.paperWarm,
+            border: Border.all(color: AppColors.gold, width: 1.5),
+            boxShadow: selected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: AppColors.mosque.withValues(alpha: 0.32),
+                      blurRadius: 13,
+                      offset: const Offset(0, 6),
                     ),
-                    const SizedBox(width: 6),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AppFonts.plexArabic,
-                        fontSize: 15.5,
-                        height: 1.5,
-                        fontWeight:
-                            selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected
-                            ? AppColors.paperWarm
-                            : AppColors.mosqueDark,
+                  ]
+                : const <BoxShadow>[],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 56, minWidth: 56),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    if (selected) ...<Widget>[
+                      HamishIconView(
+                        icon: HamishIcon.check,
+                        size: 20,
+                        color: AppColors.paperWarm,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppFonts.plexArabic,
+                          fontSize: 15.5,
+                          height: 1.5,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected
+                              ? AppColors.paperWarm
+                              : AppColors.mosqueDark,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -434,7 +691,7 @@ class WirdActionButton extends StatelessWidget {
         child: Material(
           color: primary ? AppColors.mosque : AppColors.paper,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             side: BorderSide(
               color: primary ? AppColors.mosque : AppColors.gold,
               width: 1.5,

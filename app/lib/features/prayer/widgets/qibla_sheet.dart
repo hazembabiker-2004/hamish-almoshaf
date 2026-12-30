@@ -95,6 +95,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
   double? _headingLongitude;
   double? _heading;
   bool _needsCalibration = false;
+  HeadingReading? _headingReading;
   bool _sensorUnavailable = false;
   bool _wasAligned = false;
   bool _busy = false;
@@ -138,7 +139,10 @@ class _QiblaSheetState extends State<QiblaSheet> {
           unawaited(HapticFeedback.lightImpact());
         }
         final bool calibrationChanged =
-            reading.needsCalibration != _needsCalibration;
+            reading.needsCalibration != _needsCalibration ||
+                reading.accuracy != _headingReading?.accuracy ||
+                reading.magneticDisturbance !=
+                    (_headingReading?.magneticDisturbance ?? false);
         final bool alignedChanged = aligned != _wasAligned;
         _wasAligned = aligned;
         // الحساس يرسل عشرات القراءات في الثانية وإعادة
@@ -147,7 +151,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
         // نبضة البوصلة تنعّم العرض بين القراءات.
         final double? shown = _heading;
         final bool moved = shown == null ||
-            shortestAngleDelta(shown, reading.degrees).abs() >= 0.5;
+            shortestAngleDelta(shown, reading.degrees).abs() >= 0.3;
         if (!moved &&
             !calibrationChanged &&
             !alignedChanged &&
@@ -157,6 +161,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
         setState(() {
           _heading = reading.degrees;
           _needsCalibration = reading.needsCalibration;
+          _headingReading = reading;
           _sensorUnavailable = false;
         });
       },
@@ -169,6 +174,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
           setState(() {
             _heading = null;
             _needsCalibration = false;
+            _headingReading = null;
             _sensorUnavailable = true;
             _wasAligned = false;
           });
@@ -388,6 +394,8 @@ class _QiblaSheetState extends State<QiblaSheet> {
                     ),
                     if (_remainingLabel != null)
                       _FactChip(label: _remainingLabel!),
+                    if (_headingReading != null)
+                      _FactChip(label: _headingReading!.accuracyLabelAr),
                   ],
                 ),
                 if (_needsCalibration) ...[
@@ -402,9 +410,10 @@ class _QiblaSheetState extends State<QiblaSheet> {
                       ),
                     ),
                     child: Text(
-                      'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
-                      'عن الحديد والمغناطيس وحرّكه في الهواء على '
-                      'شكل ثمانية مرات، وسيستقر الاتجاه.',
+                      _headingReading?.calibrationReasonAr ??
+                          'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
+                              'عن الحديد والمغناطيس وحرّكه في الهواء على '
+                              'شكل ثمانية مرات، وسيستقر الاتجاه.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',

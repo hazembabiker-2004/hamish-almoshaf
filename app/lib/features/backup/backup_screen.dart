@@ -10,6 +10,7 @@ import 'package:hamish_almushaf/core/home_widgets/home_widget_data_service.dart'
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 
 /// شاشة النسخ الاحتياطي والاستيراد بالتصميم المعتمد: تصدير
 /// ملف ببصمة إلى ذاكرة الهاتف العامة، وقائمة النسخ المحفوظة،
@@ -219,10 +220,8 @@ class _BackupScreenState extends State<BackupScreen> {
   String _dateText(DateTime moment) {
     final DateTime local = moment.toLocal();
     String two(int value) => value.toString().padLeft(2, '0');
-    return arabicDigits(
-      '${two(local.day)}/${two(local.month)}/${local.year} '
-      '${two(local.hour)}:${two(local.minute)}',
-    );
+    return '${arabicDigits('${two(local.day)}/${two(local.month)}/'
+        '${local.year}')} ${formatClock12Ar(local)}';
   }
 
   String _sizeText(int bytes) {

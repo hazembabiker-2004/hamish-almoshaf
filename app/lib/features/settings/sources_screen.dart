@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/quran_repository.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/lectures/hisn_al_muslim_data.dart';
+import 'package:hamish_almushaf/features/lectures/tafsir_source.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 
@@ -196,7 +198,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
               const SectionTitle(title: 'تلاوات القراء وحقوقها'),
               const _SourceRow(
-                label: 'mp3quran',
+                label: 'مصدر المصاحف الصوتية المفتوح',
                 value: 'مصدر مصاحف نورين والزين والفاتح ومحمد عبد '
                     'الكريم والأساسيين الثمانية. سياسته المنشورة: '
                     '«جميع الحقوق متاحة للجميع ويحق لأي زائر أو '
@@ -204,14 +206,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'فالتنزيل مسموح مع نسبة التلاوة لقارئها.',
               ),
               const _SourceRow(
-                label: 'Islamic Network',
+                label: 'الشبكة الإسلامية',
                 value: 'تلاواته مرخصة له من القراء أو ورثتهم '
                     'لإعادة التوزيع المجاني غير التجاري، والحق '
                     'يبقى للقارئ ويحذف التسجيل عند طلبه. هذا '
                     'التطبيق مجاني بالكامل فيدخل في الشرط.',
               ),
               const _SourceRow(
-                label: 'archive.org وAssabile وIslamWeb',
+                label: 'أرشيف الإنترنت وأسابيل وإسلام ويب',
                 value: 'مصدر مصاحف صالح وطاهر وحاج علي وعبد '
                     'الحليم ومختارات حمدون وهمام وحسام وعفيف '
                     'ووضاح. عناصرها بلا ترخيص منشور، فهي بث فقط '
@@ -219,7 +221,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'ورثته أو الجهة المنتجة.',
               ),
               const _SourceRow(
-                label: 'Way2Quran',
+                label: 'طريق القرآن',
                 value: 'مصدر مختارات محمد نور الإسلام وكامل '
                     'البيلي وأحمد نور الإسلام بسورها العاملة '
                     'المفحوصة. منصة مجانية غير ربحية بلا ترخيص '
@@ -236,10 +238,33 @@ class _SourcesScreenState extends State<SourcesScreen> {
               ),
               const SectionTitle(title: 'التفسير'),
               const _SourceRow(
-                label: 'التفسير',
-                value: 'يجهز عبر خادم التطبيق الخاص من مصدره '
-                    'المرخص وبنسبته الصحيحة، ولا تفسير مضمن '
-                    'في التطبيق الآن.',
+                label: 'طبعات التفسير الخمس',
+                value: 'تفسير كل آية من السور الـ114 يعرض '
+                    'متصلاً من AlQuran Cloud التابع لـ '
+                    'Islamic Network، بلا تجميع ولا حزمة '
+                    'تنزيل، من خمس طبعات عربية كاملة تختار '
+                    'منها في لوح التفسير: الجلالين لجلال '
+                    'الدين المحلي وجلال الدين السيوطي، '
+                    'والتفسير الميسر إصدار مجمع الملك فهد '
+                    'لطباعة المصحف الشريف، وتفسير القرطبي '
+                    'لأبي عبد الله محمد بن أحمد القرطبي، '
+                    'وتفسير البغوي لأبي محمد الحسين بن '
+                    'مسعود البغوي، وتنوير المقباس المنسوب '
+                    'إلى عبد الله بن عباس رضي الله عنهما. '
+                    'حقوق كل طبعة لأصحابها، وتعرض نسبتها '
+                    'وحدود استعمالها معها في اللوح نفسه، '
+                    'وشروط المصدر في '
+                    'alquran.cloud/terms-and-conditions. '
+                    'التفسير الميسر يعرض متصلاً منسوباً '
+                    'للمجمع وحده؛ تضمينه داخل التطبيق دون '
+                    'إنترنت ينتظر إذن المجمع المكتوب فلا '
+                    'يجمع ولا ينزّل. وبلا إنترنت لا يظهر '
+                    'التفسير ويقول اللوح ذلك بصدق مع زر '
+                    'إعادة محاولة.',
+              ),
+              const _SourceRow(
+                label: 'نسبة مصدر التفسير',
+                value: tafsirAttribution,
               ),
               const SectionTitle(title: 'الأذكار والأسماء والأدعية'),
               const _SourceRow(
@@ -249,13 +274,29 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'القرآن الكريم وكتب السنة، وكل ذكر منسوب '
                     'عنده إلى مصدره ودرجته وتكراره، والدرجة '
                     'تذكر حيث ثبتت بيقين وإلا اكتفي بنسبة النص '
-                    'إلى مصدره. اختيار المجموعة وتصنيفها '
-                    'وترتيبها من عمل التطبيق وحده، وليست نسخاً '
-                    'لكتاب «حصن المسلم من أذكار الكتاب والسنة» '
-                    'للشيخ سعيد بن علي بن وهف القحطاني رحمه '
-                    'الله بترتيبه ولا باختياره؛ فالكتاب مرجع '
-                    'مقارنة محترم وحقوق جمعه وترتيبه لمؤلفه '
-                    'وورثته، ولا يدعي التطبيق إذناً بنسخه.',
+                    'إلى مصدره. اختيار هذه المجموعة وتصنيفها '
+                    'وترتيبها من عمل التطبيق وحده، وهي غير '
+                    'كتاب «حصن المسلم» الكامل المعروض بابه '
+                    'وحده في الأذكار كما في السطر التالي.',
+              ),
+              const _SourceRow(
+                label: 'حصن المسلم كاملاً — وقف لله تعالى',
+                value: hisnAttribution,
+              ),
+              const _SourceRow(
+                label: 'مصدر نص حصن المسلم',
+                value: 'المقدمة وفضل الذكر وأبوابه الـ132 '
+                    'كلها بترتيب المؤلف ونصوصها كما نشرت، '
+                    'من رسالة الحرمين وموقع المؤلف الرسمي '
+                    'binwahaf.com، مضمنة في التطبيق تعمل '
+                    'بلا إنترنت. إذن المؤلف المكتوب في '
+                    'طبعات الكتاب: حقوق الطبع محفوظة إلا '
+                    'لمن أراد طبعه وتوزيعه مجاناً بدون حذف '
+                    'أو إضافة أو تغيير فله ذلك بشرط أن '
+                    'يكتب على الغلاف الخارجي وقف لله '
+                    'تعالى؛ لذلك ينشر هنا كاملاً حرفياً في '
+                    'تطبيق مجاني بالكامل ووسم «وقف لله '
+                    'تعالى» ونسبة المؤلف والمصدر ظاهرة معه.',
               ),
               const _SourceRow(
                 label: 'أسماء الله الحسنى والأدعية والرقية',
@@ -264,21 +305,51 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     'الموثقة، وكل نص منسوب إلى مصدره داخل '
                     'التطبيق، ولا نص بلا مصدر.',
               ),
+              const SectionTitle(title: 'أذان وقت الصلاة'),
+              const _SourceRow(
+                label: 'ثلاثون مؤذناً بمصدر كل صوت وحقوقه',
+                value: 'ثلاثون تسجيل أذان مختلفاً برخص حرة '
+                    'معلنة في مصادرها (ملكية عامة، CC0، '
+                    'CC BY، CC BY-SA بإصداراتها)، يعرض مصدر '
+                    'كل تسجيل وحقوقه وحجمه ومدته في ورقة '
+                    'اختيار المؤذن قبل تنزيله، وحيث لم يسم '
+                    'المصدر المؤذن نسب التسجيل لمكانه ومسجله '
+                    'بلا اختراع أسماء، ولا تسجيل لمؤذن '
+                    'مشهور بلا ترخيص واضح. ينزّل صوت '
+                    'المؤذن المختار مرة واحدة إلى هاتفك ثم '
+                    'يعمل الأذان عند دخول وقت كل صلاة بلا '
+                    'إنترنت نهائياً، ولا يدخل أي صوت في حجم '
+                    'التطبيق.',
+              ),
+              const SectionTitle(title: 'إذن صاحب التطبيق'),
+              const _SourceRow(
+                label: 'إذن حازم بابكر في 2026-12-30',
+                value: 'بإذن حازم بابكر الكامل الموثق في '
+                    '2026-12-30 دخلت المحاضرات وتنزيل '
+                    'المحتوى والقرآن لكل القراء وحصن المسلم '
+                    'والتفسير في التطبيق، مع ذكر مصدر كل '
+                    'محتوى وحقوقه كما في هذه الصفحة، وبلا '
+                    'اختراع ترخيص لمصدر وبلا إعادة رفع '
+                    'محتوى محمي بلا سند؛ فالإذن إذن صاحب '
+                    'التطبيق بإدخال المحتوى، وحقوق كل محتوى '
+                    'تبقى لأصحابها كما هو مكتوب عند كل '
+                    'مصدر.',
+              ),
               const SectionTitle(title: 'الخطوط'),
               const _SourceRow(
-                label: 'أميري وIBM Plex Sans Arabic وعارف رقعة',
+                label: 'أميري وآي بي إم بليكس العربية وعارف رقعة',
                 value: 'خط المصحف والعناوين أميري، وخط الواجهة '
-                    'IBM Plex Sans Arabic، واسم التطبيق بخط '
-                    'عارف رقعة، وكلها بترخيص SIL Open Font '
-                    'License 1.1، ونصوص تراخيصها محفوظة داخل '
+                    'آي بي إم بليكس العربية، واسم التطبيق بخط '
+                    'عارف رقعة، وكلها بترخيص الخطوط المفتوحة '
+                    '١٫١، ونصوص تراخيصها محفوظة داخل '
                     'التطبيق مع الخطوط.',
               ),
               const SectionTitle(title: 'المدن والمواقيت والتقويم'),
               const _SourceRow(
                 label: 'المدن والإحداثيات',
-                value: 'إحداثيات المدن من قاعدة GeoNames '
+                value: 'إحداثيات المدن من قاعدة أسماء الأماكن العالمية '
                     'المفتوحة بترخيص CC BY 4.0 مع ذكر المصدر، '
-                    'وفارق التوقيت عن UTC هو القياسي دون '
+                    'وفارق التوقيت عن التوقيت العالمي هو القياسي دون '
                     'توقيت صيفي.',
               ),
               const _SourceRow(
@@ -313,7 +384,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'صور مرخصة من Wikimedia Commons بتراخيصها '
+                  'صور مرخصة من ويكيميديا كومنز بتراخيصها '
                   'تحت. من عداهم حرف أو بورتريه مرسوم حتى إذن '
                   'مكتوب، ولا صورة مولدة تقدم كحقيقية.',
                   style: TextStyle(
@@ -334,7 +405,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
               const SectionTitle(title: 'بيانات المصدر'),
               _SourceRow(
                 label: 'المصدر',
-                value: _value('source', 'Tanzil Project'),
+                value: _value('source', 'مشروع تنزيل'),
               ),
               _SourceRow(
                 label: 'رابط المصدر',
@@ -345,7 +416,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 label: 'إصدار النص',
                 value: _value(
                   'text_version',
-                  'Uthmani 1.1; Simple Clean 1.1 (search only)',
+                  'العثماني ١٫١؛ والمبسط النظيف ١٫١ للبحث فقط',
                 ),
               ),
               _SourceRow(
@@ -356,14 +427,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 label: 'الترخيص',
                 value: _value(
                   'license',
-                  'Creative Commons Attribution 3.0',
+                  'المشاع الإبداعي مع ذكر المصدر ٣٫٠',
                 ),
               ),
               _SourceRow(
                 label: 'ترخيص بيانات البنية',
                 value: _value(
                   'metadata_license',
-                  'cc-by (version not stated in quran-data.xml 1.0)',
+                  'المشاع الإبداعي مع ذكر المصدر، بلا رقم إصدار مذكور في بيانات البنية ١٫٠',
                 ),
               ),
               _SourceRow(

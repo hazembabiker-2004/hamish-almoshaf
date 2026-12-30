@@ -4,26 +4,75 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 
 /**
  * مظهر كل ودجت على حدة، ويختار عند إضافته أو إعادة إعداده من
- * الشاشة الرئيسية بلا فتح التطبيق: Liquid زجاجي، ورقي، ليلي،
- * مسجدي، رملي، شفاف، مع لون تمييز قابل للتبديل. غياب اختيار
- * خاص يرجع لاختيار عام كتبه التطبيق، ثم للورقي المعتمد.
+ * الشاشة الرئيسية بلا فتح التطبيق أو من إعدادات التطبيق
+ * اختياراً عاماً: تسعة تصاميم (Liquid زجاجي، ورقي، ليلي،
+ * مسجدي، محراب، زليج، فجر، رملي، شفاف)، وأربع وضعيات عرض
+ * (هامش مؤطر بشريط نجومه، زجاجي بسيط بلا إطار ولا شريط،
+ * بطل كبير يخفي الثانوي ويكبر الأساسي، مدمج يخفي اسم
+ * التطبيق والشريط ويصغر قليلاً)، ولون تمييز، وخط وحجمه.
+ * غياب اختيار خاص يرجع لاختيار عام كتبه التطبيق، ثم
+ * للافتراضي: Liquid زجاجي بوضعية هامش، كما في إعدادات
+ * التطبيق تماماً فلا يختلف أول ودجت عن معاينته.
+ *
+ * التصميم أصلي بهوية هامش المصحف، مستلهم أنماطاً عامة من
+ * ودجتات الشاشة الرئيسية الواقعية (بطاقة تملأ خليتها بزاوية
+ * كبيرة نحو ٢٤dp، حشوة مريحة، بطل واحد يقرأ بلمحة، سطح
+ * مادي بلمعة علوية، أيقونة ميدالية مقوسة ترى على الفاتح
+ * والداكن) ومن واجهات إسلامية معاصرة (قوس محراب، ذهب على
+ * أخضر عميق، زخرفة هندسية عند الحافة لا رسوم كرتونية)،
+ * بلا نسخ أي تصميم أو أصل بصري.
  */
 internal object HamishWidgetAppearance {
-    data class Choice(val style: String, val accent: String)
+    data class Choice(
+        val style: String,
+        val accent: String,
+        val mode: String = "hamish",
+    )
 
     val STYLES = listOf(
-        "liquid" to "Liquid زجاجي",
+        "liquid" to "زجاجي سائل",
         "paper" to "ورقي دافئ",
         "night" to "ليلي",
         "mosque" to "مسجدي",
+        "mihrab" to "محراب",
+        "zellij" to "زليج",
+        "dawn" to "فجر",
         "sand" to "رملي",
         "transparent" to "شفاف",
     )
+
+    /** وضعيات العرض: ترتيبها كما في إعدادات التطبيق. */
+    val MODES = listOf(
+        "hamish" to "هامش",
+        "glass" to "زجاجي بسيط",
+        "hero" to "بطل كبير",
+        "compact" to "مدمج",
+    )
+
+    /** خطوط الودجت كما في إعدادات التطبيق. */
+    val FONT_FAMILIES = listOf(
+        "plex" to "خط الواجهة",
+        "amiri" to "أميري",
+        "ruqaa" to "رقعة",
+    )
+
+    val FONT_SCALES = listOf(
+        85 to "صغير ٨٥٪",
+        100 to "عادي ١٠٠٪",
+        115 to "كبير ١١٥٪",
+        130 to "أكبر ١٣٠٪",
+    )
+
+    /** تصاميم خلفيتها داكنة فيكتب عليها بالعاجي. */
+    fun isDark(style: String): Boolean =
+        style == "night" || style == "mosque" ||
+            style == "mihrab" || style == "zellij"
 
     val ACCENTS = listOf(
         "mosque" to "أخضر المسجد",
@@ -37,15 +86,20 @@ internal object HamishWidgetAppearance {
     fun choice(prefs: SharedPreferences, appWidgetId: Int): Choice {
         val style = HamishWidgetData.text(prefs, "widget_style_$appWidgetId")
             .ifBlank { HamishWidgetData.text(prefs, "widget_style") }
-            .ifBlank { "paper" }
+            .ifBlank { "liquid" }
         val accent = HamishWidgetData.text(prefs, "widget_accent_$appWidgetId")
             .ifBlank { HamishWidgetData.text(prefs, "widget_accent") }
             .ifBlank { "mosque" }
+        val mode = HamishWidgetData.text(prefs, "widget_mode_$appWidgetId")
+            .ifBlank { HamishWidgetData.text(prefs, "widget_mode") }
+            .ifBlank { "hamish" }
         return Choice(
             style = style.takeIf { candidate -> STYLES.any { it.first == candidate } }
-                ?: "paper",
+                ?: "liquid",
             accent = accent.takeIf { candidate -> ACCENTS.any { it.first == candidate } }
                 ?: "mosque",
+            mode = mode.takeIf { candidate -> MODES.any { it.first == candidate } }
+                ?: "hamish",
         )
     }
 
@@ -53,6 +107,34 @@ internal object HamishWidgetAppearance {
         HamishWidgetData.prefs(context).edit()
             .putString("widget_style_$appWidgetId", choice.style)
             .putString("widget_accent_$appWidgetId", choice.accent)
+            .putString("widget_mode_$appWidgetId", choice.mode)
+            .apply()
+    }
+
+    /** حفظ خط هذا الودجت وحده من شاشة إعداده. */
+    fun saveFont(context: Context, appWidgetId: Int, font: FontChoice) {
+        HamishWidgetData.prefs(context).edit()
+            .putString("widget_font_family_$appWidgetId", font.family)
+            .putInt(
+                "widget_font_scale_percent_$appWidgetId",
+                font.scalePercent.coerceIn(85, 130),
+            )
+            .apply()
+    }
+
+    /**
+     * مسح اختيار هذا الودجت الخاص وحده فيرجع لاختيار
+     * التطبيق العام، من زر شاشة إعداده. بلا هذا يبدو
+     * تغيير الإعدادات العامة وكأنه لا يعمل على ودجت
+     * له اختيار خاص قديم.
+     */
+    fun clearChoice(context: Context, appWidgetId: Int) {
+        HamishWidgetData.prefs(context).edit()
+            .remove("widget_style_$appWidgetId")
+            .remove("widget_accent_$appWidgetId")
+            .remove("widget_mode_$appWidgetId")
+            .remove("widget_font_family_$appWidgetId")
+            .remove("widget_font_scale_percent_$appWidgetId")
             .apply()
     }
 
@@ -61,6 +143,7 @@ internal object HamishWidgetAppearance {
         appWidgetIds.forEach { id ->
             editor.remove("widget_style_$id")
                 .remove("widget_accent_$id")
+                .remove("widget_mode_$id")
                 .remove("widget_font_family_$id")
                 .remove("widget_font_scale_percent_$id")
         }
@@ -186,6 +269,7 @@ internal object HamishWidgetAppearance {
         section: String,
     ) {
         val choice = fontChoice(prefs, appWidgetId)
+        val mode = choice(prefs, appWidgetId).mode
         val scale = choice.scalePercent / 100f
         val recitation = section == "reciters"
         // لا فعل RemoteViews على معرّف غائب من التخطيط
@@ -201,9 +285,9 @@ internal object HamishWidgetAppearance {
                 recitation && size == HamishWidgetSize.SMALL -> 13f
                 recitation && size == HamishWidgetSize.MEDIUM -> 14f
                 recitation -> 15f
-                size == HamishWidgetSize.SMALL -> 20f
-                size == HamishWidgetSize.MEDIUM -> 19f
-                else -> 21f
+                size == HamishWidgetSize.SMALL -> 22f
+                size == HamishWidgetSize.MEDIUM -> 21f
+                else -> 23f
             },
             R.id.widget_secondary to when {
                 recitation && size == HamishWidgetSize.SMALL -> 13f
@@ -219,10 +303,23 @@ internal object HamishWidgetAppearance {
             R.id.widget_action to if (section == "adhkar") 15f else 14f,
         ).filter { (viewId, _) -> viewId in present }
         for ((viewId, baseSp) in bases) {
+            // وضعية البطل تكبر الأساسي وحده فيقرأ بلمحة،
+            // والمدمج يصغر الكل قليلاً ليترك متنفساً،
+            // والزجاجي البسيط يكبر الأساسي درجة واحدة
+            // بعد زوال الشريط والإطار. التلاوة خارج
+            // التكبير: خط آيتها محسوب على مساحتها.
+            val modeScale = when {
+                recitation -> 1f
+                mode == "hero" && viewId == R.id.widget_primary -> 1.24f
+                mode == "hero" && viewId == R.id.widget_secondary -> 1.06f
+                mode == "glass" && viewId == R.id.widget_primary -> 1.07f
+                mode == "compact" -> 0.92f
+                else -> 1f
+            }
             views.setTextViewTextSize(
                 viewId,
                 TypedValue.COMPLEX_UNIT_SP,
-                baseSp * scale,
+                baseSp * scale * modeScale,
             )
         }
         // اسم التطبيق رقعة في التخطيط دائماً، يقاس
@@ -241,6 +338,10 @@ internal object HamishWidgetAppearance {
             R.id.widget_app_name,
             R.id.widget_primary,
             R.id.widget_secondary,
+            // شريط هامش النجوم وفاصله في التخطيطات
+            // الكاملة كلها، يخفيان بحسب الوضعية.
+            R.id.widget_ornament,
+            R.id.widget_ornament_divider,
         )
         if (section != "reciters") {
             ids += R.id.widget_title
@@ -271,9 +372,9 @@ internal object HamishWidgetAppearance {
         views.setInt(
             R.id.widget_root,
             "setBackgroundResource",
-            backgroundFor(choice.style),
+            backgroundFor(choice.style, choice.mode),
         )
-        val dark = choice.style == "night" || choice.style == "mosque"
+        val dark = isDark(choice.style)
         val primary = if (dark) Color.rgb(0xFF, 0xFD, 0xF4) else Color.rgb(0x0E, 0x3D, 0x28)
         // قيم HamishPalette نفسها: حبر عاجي ليلي / حبر الورق.
         val secondary = if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else Color.rgb(0x2B, 0x21, 0x18)
@@ -299,6 +400,54 @@ internal object HamishWidgetAppearance {
             )
             views.setTextColor(R.id.widget_action, Color.WHITE)
         }
+        applyModeVisibility(views, choice.mode, present, section)
+    }
+
+    /**
+     * وضعية العرض بالإظهار والإخفاء وحدهما
+     * (`setViewVisibility` الرسمي) على معرّفات حاضرة
+     * فعلاً: زجاجي بسيط يخفي شريط الهامش وفاصله،
+     * بطل كبير يخفي الشريط والعنوان والثالثي والتذييل
+     * فيبقى الأساسي والثانوي والفعل، ومدمج يخفي
+     * الشريط واسم التطبيق. هامش يظهر الكل كما في
+     * التخطيط. التلاوة لا تخفي عنواناً ولا فعلاً
+     * (غائبان أصلاً) ولا اسم تطبيق في البطل حتى لا
+     * تزاحم آيتها، وشريطها يخفي في غير هامش.
+     * الإخفاء بعد ربط النصوص في المزود، فلا يمس
+     * محتوى ولا نقراً: زر الفعل باقٍ في الوضعيات كلها.
+     */
+    private fun applyModeVisibility(
+        views: RemoteViews,
+        mode: String,
+        present: Set<Int>,
+        section: String,
+    ) {
+        val hide = mutableSetOf<Int>()
+        when (mode) {
+            "glass" -> {
+                hide += R.id.widget_ornament
+                hide += R.id.widget_ornament_divider
+            }
+            "hero" -> {
+                hide += R.id.widget_ornament
+                hide += R.id.widget_ornament_divider
+                if (section != "reciters") {
+                    hide += R.id.widget_title
+                    hide += R.id.widget_tertiary
+                    hide += R.id.widget_footer
+                }
+            }
+            "compact" -> {
+                hide += R.id.widget_ornament
+                hide += R.id.widget_ornament_divider
+                hide += R.id.widget_app_name
+            }
+        }
+        for (viewId in hide) {
+            if (viewId in present) {
+                views.setViewVisibility(viewId, View.GONE)
+            }
+        }
     }
 
     fun accentColor(accent: String, darkBackground: Boolean = false): Int =
@@ -311,14 +460,38 @@ internal object HamishWidgetAppearance {
             else -> if (darkBackground) Color.rgb(0xA8, 0xD8, 0xBC) else Color.rgb(0x17, 0x57, 0x3A)
         }
 
-    private fun backgroundFor(style: String): Int = when (style) {
-        "liquid" -> R.drawable.widget_background_liquid
-        "night" -> R.drawable.widget_background_night
-        "mosque" -> R.drawable.widget_background_mosque
-        "sand" -> R.drawable.widget_background_sand
-        "transparent" -> R.drawable.widget_background_transparent
-        else -> R.drawable.widget_background
-    }
+    /**
+     * خلفية التصميم، وبنسختها البسيطة بلا إطار داخلي
+     * في وضعية زجاجي بسيط وحدها. كلها shape/layer-list
+     * من القائمة البيضاء، وتصل بانعكاس
+     * setBackgroundResource المضمون وحده.
+     */
+    internal fun backgroundFor(style: String, mode: String): Int =
+        if (mode == "glass") {
+            when (style) {
+                "liquid" -> R.drawable.widget_background_liquid_plain
+                "night" -> R.drawable.widget_background_night_plain
+                "mosque" -> R.drawable.widget_background_mosque_plain
+                "mihrab" -> R.drawable.widget_background_mihrab_plain
+                "zellij" -> R.drawable.widget_background_zellij_plain
+                "dawn" -> R.drawable.widget_background_dawn_plain
+                "sand" -> R.drawable.widget_background_sand_plain
+                "transparent" -> R.drawable.widget_background_transparent_plain
+                else -> R.drawable.widget_background_plain
+            }
+        } else {
+            when (style) {
+                "liquid" -> R.drawable.widget_background_liquid
+                "night" -> R.drawable.widget_background_night
+                "mosque" -> R.drawable.widget_background_mosque
+                "mihrab" -> R.drawable.widget_background_mihrab
+                "zellij" -> R.drawable.widget_background_zellij
+                "dawn" -> R.drawable.widget_background_dawn
+                "sand" -> R.drawable.widget_background_sand
+                "transparent" -> R.drawable.widget_background_transparent
+                else -> R.drawable.widget_background
+            }
+        }
 
     private fun buttonFor(accent: String): Int = when (accent) {
         "gold" -> R.drawable.widget_button_gold
