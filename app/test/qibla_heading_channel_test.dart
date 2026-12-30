@@ -26,10 +26,11 @@ class _NativeHeadingMock {
         },
       );
 
-  void send(double heading, {int accuracy = 3}) {
+  void send(double heading, {int accuracy = 3, double? tiltDegrees}) {
     sink?.success(<String, Object?>{
       'heading': heading,
       'accuracy': accuracy,
+      'tiltDegrees': tiltDegrees,
     });
   }
 }
@@ -155,6 +156,21 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
     expect(seen, contains(55));
+    await sub.cancel();
+  });
+
+  test('قيام الهاتف يصل مع الاتجاه لتتفاعل الكعبة مع ميله', () async {
+    final PlatformPreciseLocationService service =
+        PlatformPreciseLocationService();
+    final List<HeadingReading> seen = <HeadingReading>[];
+    final StreamSubscription<HeadingReading> sub =
+        service.headingStream(latitude: 15.5, longitude: 32.5).listen(seen.add);
+    await settle();
+    native.send(48, tiltDegrees: 82);
+    await settle();
+    expect(seen, hasLength(1));
+    expect(seen.single.degrees, 48);
+    expect(seen.single.tiltDegrees, 82);
     await sub.cancel();
   });
 

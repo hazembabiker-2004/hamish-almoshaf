@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -211,6 +213,12 @@ class MainActivity : FlutterActivity() {
         guarded {
             MethodChannel(messenger, ShareAyahChannelHandler.CHANNEL)
                 .setMethodCallHandler(shareAyahHandler)
+        }
+        guarded {
+            // سماعات وحجم صوت الوسائط وإعدادات بلوتوث
+            // (lib/core/casting/headphones_platform.dart).
+            MethodChannel(messenger, CASTING_CHANNEL)
+                .setMethodCallHandler(CastingChannelHandler(this))
         }
         guarded {
             widgetsChannel = MethodChannel(messenger, WIDGETS_CHANNEL).also { channel ->
@@ -420,6 +428,7 @@ class MainActivity : FlutterActivity() {
         const val PERMISSIONS_CHANNEL =
             "app.hamishalmushaf.quran/permissions"
         const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
+        const val CASTING_CHANNEL = "app.hamishalmushaf.quran/casting"
 
         /** مقدمو الودجتات السبعة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
@@ -558,6 +567,11 @@ private class DownloadHandler(
         val fileName = call.argument<String>("fileName") ?: ""
         val title = call.argument<String>("title")
         val artist = call.argument<String>("artist")
+        // ترويسات المصدر عند حاجته (Referer عند IslamWeb
+        // لتلاوات وضاح): بدونها يرد المصدر صفحة لا صوتاً.
+        @Suppress("UNCHECKED_CAST")
+        val headers = (call.argument<Map<String, String>>("headers")
+            ?: emptyMap()).filterKeys { it.isNotBlank() }
         if (downloadId.isBlank() || url.isBlank() || fileName.isBlank()) {
             result.error("download_failed", null, null)
             return
@@ -569,7 +583,7 @@ private class DownloadHandler(
         val task = DownloadTask(downloadId, fileName, result)
         tasks[downloadId] = task
         val begin = {
-            executor.execute { runDownload(task, url, title, artist) }
+            executor.execute { runDownload(task, url, title, artist, headers) }
         }
         if (Build.VERSION.SDK_INT < 29 &&
             !hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -594,11 +608,12 @@ private class DownloadHandler(
         url: String,
         title: String?,
         artist: String?,
+        headers: Map<String, String> = emptyMap(),
     ) {
         var mediaStoreUri: Uri? = null
         var legacyPartFile: File? = null
         try {
-            val connection = openConnection(task, url)
+            val connection = openConnection(task, url, headers)
             val totalBytes = connection.contentLengthLong
             val input = connection.inputStream
             val output: OutputStream
@@ -717,7 +732,11 @@ private class DownloadHandler(
         }
     }
 
-    private fun openConnection(task: DownloadTask, url: String): HttpURLConnection {
+    private fun openConnection(
+        task: DownloadTask,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpURLConnection {
         var current = url
         repeat(MAX_REDIRECTS + 1) {
             val connection = URL(current).openConnection() as HttpURLConnection
@@ -726,6 +745,11 @@ private class DownloadHandler(
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("User-Agent", USER_AGENT)
+            for ((name, value) in headers) {
+                if (!name.equals("User-Agent", ignoreCase = true)) {
+                    connection.setRequestProperty(name, value)
+                }
+            }
             connection.connect()
             val code = connection.responseCode
             if (code in 301..308 && code != 304) {
@@ -736,6 +760,15 @@ private class DownloadHandler(
                 }
                 current = URL(URL(current), location).toString()
             } else if (code in 200..299) {
+                // صفحة خطأ أو حماية ربط ساخن ليست تلاوة:
+                // لا تحفظ أبداً على أنها ملف صوت منزّل.
+                val type = connection.contentType?.lowercase().orEmpty()
+                if (type.startsWith("text/") ||
+                    type.startsWith("application/json")
+                ) {
+                    connection.disconnect()
+                    throw IOException("not audio: $type")
+                }
                 return connection
             } else {
                 connection.disconnect()
@@ -1301,5 +1334,172 @@ private class PermissionsChannelHandler(
             "orientationSensor",
             "preciseLocation",
         )
+    }
+}
+
+/**
+ * جسر السماعات وحجم صوت الوسائط لقسم الأجهزة والمزامنة،
+ * بعقد lib/core/casting/headphones_platform.dart حرفياً:
+ * getHeadphoneStatus وsetMediaVolume وadjustMediaVolume
+ * وopenBluetoothSettings على قناة casting.
+ *
+ * حدود صادقة: الاقتران والتبديل وبطارية السماعة بيد إعدادات
+ * بلوتوث النظام، فلا بطارية مدعاة هنا أبداً (batteryPercent
+ * غائب). اسم سماعة بلوتوث يحتاج إذن BLUETOOTH_CONNECT من
+ * أندرويد 12، وهو غير مطلوب من التطبيق، فبلا منحه يبقى
+ * الاسم فارغاً ويعرف نوع المخرج وحده. ضبط الحجم على
+ * STREAM_MUSIC وحده بلا واجهة نظام منبثقة.
+ */
+private class CastingChannelHandler(
+    private val activity: Activity,
+) : MethodChannel.MethodCallHandler {
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "getHeadphoneStatus" -> result.success(headphoneStatus())
+                "setMediaVolume" -> {
+                    val fraction = (call.argument<Number>("fraction"))
+                        ?.toDouble()
+                    result.success(
+                        fraction != null && setMediaVolume(fraction),
+                    )
+                }
+                "adjustMediaVolume" -> {
+                    val steps = call.argument<Number>("steps")?.toInt()
+                    result.success(steps != null && adjustMediaVolume(steps))
+                }
+                "openBluetoothSettings" ->
+                    result.success(openBluetoothSettings())
+                else -> result.notImplemented()
+            }
+        } catch (_: Throwable) {
+            // تعذر الجسر لا يقتل التطبيق؛ Dart يعرض غيابه بصدق.
+            when (call.method) {
+                "getHeadphoneStatus" -> result.success(
+                    mapOf<String, Any?>(
+                        "connected" to false,
+                        "name" to "",
+                        "kindLabel" to "",
+                        "volumeFraction" to null,
+                        "muted" to false,
+                        "note" to "تعذر قراءة مخرج الصوت الآن؛ " +
+                            "أزرار سماعتك تعمل مع التلاوة، وحجم " +
+                            "الصوت من أزرار الهاتف والسماعة.",
+                    ),
+                )
+                else -> result.success(false)
+            }
+        }
+    }
+
+    private fun audioManager(): AudioManager? =
+        activity.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private fun headphoneStatus(): Map<String, Any?> {
+        val manager = audioManager()
+            ?: return mapOf(
+                "connected" to false,
+                "name" to "",
+                "kindLabel" to "",
+                "volumeFraction" to null,
+                "muted" to false,
+                "note" to "تعذر قراءة مخرج الصوت الآن.",
+            )
+        val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        // أولوية المخرج الخارجي: بلوتوث ثم BLE ثم USB ثم سلكية.
+        val priority = listOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        )
+        val device = priority.firstNotNullOfOrNull { type ->
+            outputs.firstOrNull { it.type == type }
+        }
+        val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val volume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val kindLabel = when (device?.type) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "سماعة بلوتوث"
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> "سماعة بلوتوث حديثة"
+            AudioDeviceInfo.TYPE_USB_HEADSET -> "سماعة USB"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET -> "سماعة سلكية"
+            else -> ""
+        }
+        return mapOf(
+            "connected" to (device != null),
+            "name" to deviceName(device),
+            "kindLabel" to kindLabel,
+            "volumeFraction" to if (maxVolume > 0) {
+                volume.toDouble() / maxVolume.toDouble()
+            } else {
+                null
+            },
+            "muted" to (manager.isStreamMute(AudioManager.STREAM_MUSIC) ||
+                volume == 0),
+            // batteryPercent غائب عمداً: لا تعلنه سماعات بلوتوث
+            // لتطبيق عادي، وبطاريتها في إعدادات النظام.
+            "note" to if (device != null) {
+                "الاقتران والتبديل وبطارية السماعة من إعدادات " +
+                    "بلوتوث النظام، وأزرار سماعتك تتحكم بالتلاوة."
+            } else {
+                "الصوت على سماعة الهاتف الآن؛ صل سماعتك " +
+                    "وتظهر هنا، والاقتران من إعدادات بلوتوث."
+            },
+        )
+    }
+
+    private fun deviceName(device: AudioDeviceInfo?): String {
+        if (device == null) return ""
+        val isBluetooth = device.type ==
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        // اسم بلوتوث من أندرويد 12 يحتاج BLUETOOTH_CONNECT،
+        // وهو غير مطلوب هنا، فبلا منحه الاسم فارغ بصدق.
+        if (isBluetooth && Build.VERSION.SDK_INT >=
+            Build.VERSION_CODES.S &&
+            activity.checkSelfPermission(
+                Manifest.permission.BLUETOOTH_CONNECT,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return ""
+        }
+        return try {
+            device.productName?.toString()?.trim().orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun setMediaVolume(fraction: Double): Boolean {
+        val manager = audioManager() ?: return false
+        val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (maxVolume <= 0) return false
+        val target = (fraction.coerceIn(0.0, 1.0) * maxVolume)
+            .let { kotlin.math.round(it).toInt() }
+            .coerceIn(0, maxVolume)
+        manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        return true
+    }
+
+    private fun adjustMediaVolume(steps: Int): Boolean {
+        val manager = audioManager() ?: return false
+        val maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (maxVolume <= 0) return false
+        val current = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val target = (current + steps).coerceIn(0, maxVolume)
+        manager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        return true
+    }
+
+    private fun openBluetoothSettings(): Boolean {
+        return try {
+            activity.startActivity(
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/data/wird_models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/wird/wird_widgets.dart';
@@ -89,7 +90,18 @@ class DailyWirdSection extends StatelessWidget {
           'مقدار ثابت كل يوم، وفوات يوم لا يصفّر شيئاً.',
           muted: true,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        HamishEntrance(
+          index: 0,
+          child: WirdDawamHero(
+            presence: state.presenceLast28(today),
+            today: today,
+            done: done,
+            goal: goal,
+            unitLabel: byAyahs ? 'آية' : 'صفحة',
+          ),
+        ),
+        const SizedBox(height: 14),
         WirdMarginCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

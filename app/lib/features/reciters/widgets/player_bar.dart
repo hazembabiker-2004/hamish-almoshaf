@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/ayah_feature_sheet.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
@@ -183,17 +185,14 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
     final AudioTrackRequest? request = state.request;
     final bool visible =
         request != null && state.status != AudioPlaybackStatus.idle;
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
     return AnimatedSize(
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+      duration: HamishMotion.durationFor(context, HamishMotion.overlap),
+      curve: HamishMotion.enterCurve,
       alignment: Alignment.bottomCenter,
       child: AnimatedSwitcher(
-        duration:
-            reduceMotion ? Duration.zero : const Duration(milliseconds: 420),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
+        duration: HamishMotion.durationFor(context, HamishMotion.overlap),
+        switchInCurve: HamishMotion.enterCurve,
+        switchOutCurve: HamishMotion.exitCurve,
         transitionBuilder: (Widget child, Animation<double> animation) {
           return FadeTransition(
             opacity: animation,
@@ -320,6 +319,14 @@ class _GlobalPlayerBarState extends State<GlobalPlayerBar>
                     ),
                   ),
                   const SizedBox(width: 6),
+                  // موجات صوت حية تنبض مع التلاوة وتسكن
+                  // بانسياب عند الإيقاف، فترى العين أن
+                  // الصوت يعمل قبل أن تقرأ الحالة.
+                  _Equalizer(
+                    playing: state.isPlaying && !state.buffering,
+                    height: 22,
+                  ),
+                  const SizedBox(width: 8),
                   // زر واحد في كل حالة: إيقاف أثناء التشغيل أو
                   // التجهيز، واستئناف أو إعادة محاولة بعدهما؛
                   // لا يختفي عند التحميل أو الخطأ فيترك
@@ -374,23 +381,26 @@ class _StopControl extends StatelessWidget {
       label: 'إيقاف التلاوة وإغلاق المشغل',
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.goldDark, width: 1.2),
-            ),
-            child: Center(
-              child: Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: AppColors.mosque,
-                  borderRadius: BorderRadius.circular(3),
+        child: HamishPressable(
+          haptic: true,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.goldDark, width: 1.2),
+              ),
+              child: Center(
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: AppColors.mosque,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
               ),
             ),
@@ -459,35 +469,66 @@ class _RoundControl extends StatelessWidget {
       label: enabled ? label : '$label، غير متاح الآن',
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            constraints: BoxConstraints(minWidth: size, minHeight: size),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: filled && enabled ? AppColors.mosque : AppColors.paperWarm,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: enabled ? AppColors.goldDark : AppColors.gold,
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                HamishIconView(
-                  icon: icon,
-                  size: size * 0.44,
-                  flipHorizontal: flipIcon,
-                  color: filled && enabled
-                      ? AppColors.paper
-                      : enabled
-                          ? AppColors.mosque
-                          : AppColors.goldDark,
+        child: HamishPressable(
+          haptic: enabled,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: AnimatedContainer(
+              duration: HamishMotion.durationFor(context, HamishMotion.small),
+              curve: HamishMotion.enterCurve,
+              constraints: BoxConstraints(minWidth: size, minHeight: size),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color:
+                    filled && enabled ? AppColors.mosque : AppColors.paperWarm,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: enabled ? AppColors.goldDark : AppColors.gold,
+                  width: 1.2,
                 ),
-              ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // تبديل التشغيل/الإيقاف ينقلب بانسياب:
+                  // الأيقونة القديمة تصغر وتتلاشى والجديدة
+                  // تكبر مكانها، فلا قفزة بصرية عند النقر.
+                  AnimatedSwitcher(
+                    duration:
+                        HamishMotion.durationFor(context, HamishMotion.small),
+                    switchInCurve: HamishMotion.enterCurve,
+                    switchOutCurve: HamishMotion.exitCurve,
+                    transitionBuilder:
+                        (Widget child, Animation<double> animation) {
+                      return FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.55, end: 1)
+                              .animate(animation),
+                          child: RotationTransition(
+                            turns: Tween<double>(begin: -0.06, end: 0)
+                                .animate(animation),
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
+                    child: HamishIconView(
+                      key: ValueKey<HamishIcon>(icon),
+                      icon: icon,
+                      size: size * 0.44,
+                      flipHorizontal: flipIcon,
+                      color: filled && enabled
+                          ? AppColors.paper
+                          : enabled
+                              ? AppColors.mosque
+                              : AppColors.goldDark,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -646,7 +687,20 @@ class _PlayerPanelState extends State<PlayerPanel>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: _Portrait(request: request, size: 72)),
+        Center(
+          child: _PulsingPortrait(
+            request: request,
+            playing: state.isPlaying && !state.buffering,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: _Equalizer(
+            playing: state.isPlaying && !state.buffering,
+            height: 26,
+            bars: 7,
+          ),
+        ),
         const SizedBox(height: 12),
         Semantics(
           header: true,
@@ -676,26 +730,52 @@ class _PlayerPanelState extends State<PlayerPanel>
         Semantics(
           label: 'تقدم التلاوة: ${formatPlayerTime(shownPosition)} '
               'من ${formatPlayerTime(state.duration)}',
-          child: Slider(
-            value: fraction.clamp(0, 1).toDouble(),
-            onChanged: state.duration > Duration.zero
-                ? (double value) => setState(() => _dragFraction = value)
-                : null,
-            onChangeEnd: state.duration > Duration.zero
-                ? (double value) {
-                    setState(() => _dragFraction = null);
-                    unawaited(
-                      widget.gateway.seek(
-                        Duration(
-                          milliseconds:
-                              (state.duration.inMilliseconds * value).round(),
+          child: TweenAnimationBuilder<double>(
+            // مقبض النقل يكبر بانسياب تحت الإصبع عند
+            // السحب ويصغر عند الإفلات، والمسار يسمك معه،
+            // فيشعر المستخدم أنه يمسك الموضع فعلاً.
+            tween: Tween<double>(
+              begin: 11,
+              end: _dragFraction == null ? 11 : 16,
+            ),
+            duration: HamishMotion.durationFor(context, HamishMotion.press),
+            curve: HamishMotion.enterCurve,
+            builder: (BuildContext context, double thumb, Widget? child) {
+              return SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  thumbShape: RoundSliderThumbShape(
+                    enabledThumbRadius: thumb,
+                    elevation: _dragFraction == null ? 1 : 4,
+                  ),
+                  overlayShape: RoundSliderOverlayShape(
+                    overlayRadius: thumb + 12,
+                  ),
+                  trackHeight: _dragFraction == null ? 4 : 7,
+                ),
+                child: child!,
+              );
+            },
+            child: Slider(
+              value: fraction.clamp(0, 1).toDouble(),
+              onChanged: state.duration > Duration.zero
+                  ? (double value) => setState(() => _dragFraction = value)
+                  : null,
+              onChangeEnd: state.duration > Duration.zero
+                  ? (double value) {
+                      setState(() => _dragFraction = null);
+                      unawaited(
+                        widget.gateway.seek(
+                          Duration(
+                            milliseconds:
+                                (state.duration.inMilliseconds * value).round(),
+                          ),
                         ),
-                      ),
-                    );
-                  }
-                : null,
-            activeColor: AppColors.mosque,
-            inactiveColor: AppColors.mist,
+                      );
+                    }
+                  : null,
+              activeColor: AppColors.mosque,
+              inactiveColor: AppColors.mist,
+            ),
           ),
         ),
         Row(
@@ -833,28 +913,34 @@ class _SpeedChip extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 88),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.mosque : AppColors.paperWarm,
-              border: Border.all(
-                color: selected ? AppColors.mosqueDark : AppColors.goldDark,
-                width: 1.2,
+        child: HamishPressable(
+          haptic: true,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: AnimatedContainer(
+              duration: HamishMotion.durationFor(context, HamishMotion.small),
+              curve: HamishMotion.enterCurve,
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 88),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.mosque : AppColors.paperWarm,
+                border: Border.all(
+                  color: selected ? AppColors.mosqueDark : AppColors.goldDark,
+                  width: 1.2,
+                ),
+                borderRadius: BorderRadius.circular(999),
               ),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: selected ? AppColors.paper : AppColors.ink,
+              child: AnimatedDefaultTextStyle(
+                duration: HamishMotion.durationFor(context, HamishMotion.small),
+                curve: HamishMotion.enterCurve,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? AppColors.paper : AppColors.ink,
+                ),
+                child: Text(label, textAlign: TextAlign.center),
               ),
             ),
           ),
@@ -906,6 +992,210 @@ class _PanelButton extends StatelessWidget {
               ),
               child: Text(label),
             ),
+    );
+  }
+}
+
+/// موجات صوت حية للمشغل: أعمدة ذهبية/مسجدية ترقص
+/// بموجات جيبية متداخلة أثناء التلاوة، وتسكن بانسياب
+/// إلى خط هادئ عند الإيقاف أو التجهيز، فترى العين حالة
+/// الصوت من أول نظرة. مع تقليل الحركة تبقى ساكنة.
+class _Equalizer extends StatefulWidget {
+  const _Equalizer({
+    required this.playing,
+    this.height = 22,
+    this.bars = 5,
+  });
+
+  final bool playing;
+  final double height;
+  final int bars;
+
+  @override
+  State<_Equalizer> createState() => _EqualizerState();
+}
+
+class _EqualizerState extends State<_Equalizer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Equalizer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final bool reduce = MediaQuery.disableAnimationsOf(context);
+    if (widget.playing && !reduce) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: AnimatedOpacity(
+        opacity: widget.playing ? 1 : 0.4,
+        duration: HamishMotion.durationFor(context, HamishMotion.small),
+        curve: HamishMotion.enterCurve,
+        child: SizedBox(
+          height: widget.height,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (BuildContext context, Widget? child) {
+              final double phase = _controller.value * math.pi * 2;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  for (int i = 0; i < widget.bars; i++) ...<Widget>[
+                    if (i > 0) const SizedBox(width: 3),
+                    _bar(i, phase),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(int index, double phase) {
+    // موجتان متداخلتان بترددين مختلفين لكل عمود حتى لا
+    // تتحرك الأعمدة كتلة واحدة مملة، وسكونها عند الإيقاف
+    // ارتفاع أدنى موحد ينساب إليه المشهد كله.
+    final double wave = widget.playing
+        ? 0.5 +
+            0.32 * math.sin(phase * 2 + index * 1.35) +
+            0.18 * math.sin(phase * 3.7 + index * 2.1)
+        : 0.16;
+    final double fraction = wave.clamp(0.12, 1.0);
+    return AnimatedContainer(
+      duration: HamishMotion.durationFor(
+        context,
+        widget.playing ? const Duration(milliseconds: 90) : HamishMotion.small,
+      ),
+      curve: HamishMotion.enterCurve,
+      width: 4,
+      height: widget.height * fraction,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: <Color>[AppColors.mosque, AppColors.gold],
+        ),
+        borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+}
+
+/// صورة الشيخ في لوح المشغل بحلقة نور تنبض حولها أثناء
+/// التلاوة وتسكن عند الإيقاف، كنبض الصوت نفسه.
+class _PulsingPortrait extends StatefulWidget {
+  const _PulsingPortrait({required this.request, required this.playing});
+
+  final AudioTrackRequest request;
+  final bool playing;
+
+  @override
+  State<_PulsingPortrait> createState() => _PulsingPortraitState();
+}
+
+class _PulsingPortraitState extends State<_PulsingPortrait>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_PulsingPortrait oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final bool reduce = MediaQuery.disableAnimationsOf(context);
+    if (widget.playing && !reduce) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else if (_controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: 104,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (BuildContext context, Widget? child) {
+          final double t = widget.playing ? _controller.value : 0;
+          return Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              for (final double offset in const <double>[0, 0.5])
+                Builder(
+                  builder: (BuildContext context) {
+                    final double wave = (t + offset) % 1.0;
+                    return Opacity(
+                      opacity: widget.playing ? (1 - wave) * 0.45 : 0,
+                      child: Container(
+                        width: 76 + 26 * wave,
+                        height: 76 + 26 * wave,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.gold,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              child!,
+            ],
+          );
+        },
+        child: _Portrait(request: widget.request, size: 72),
+      ),
     );
   }
 }

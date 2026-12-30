@@ -1,4 +1,4 @@
-/// اختبارات الأذان الصوتي: كتالوج ثلاثين مؤذناً بمصادر
+/// اختبارات الأذان الصوتي: كتالوج أربعة عشر مؤذناً مختاراً بمصادر
 /// وحقوق، وتخطيط الأذان عند الوقت نفسه في كل الحالات،
 /// وتنزيل الصوت والتحقق منه، وورقة الاختيار.
 library;
@@ -18,11 +18,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('كتالوج المؤذنين', () {
-    test('ثلاثون مؤذناً بمعرفات فريدة ومصدر وحقوق لكل صوت', () {
-      expect(adhanCatalog, hasLength(30));
+    test('أربعة عشر مؤذناً بمعرفات فريدة ومصدر وحقوق لكل صوت', () {
+      expect(adhanCatalog, hasLength(14));
       expect(
         adhanCatalog.map((AdhanMuezzin m) => m.id).toSet(),
-        hasLength(30),
+        hasLength(14),
       );
       for (final AdhanMuezzin muezzin in adhanCatalog) {
         expect(muezzin.nameAr, isNotEmpty, reason: muezzin.id);
@@ -44,6 +44,50 @@ void main() {
           reason: muezzin.id,
         );
       }
+    });
+
+    test('مكة والمدينة والقدس أولاً ثم صيغ متعددة حديثة', () {
+      expect(
+        adhanCatalog.take(3).map((AdhanMuezzin m) => m.id).toList(),
+        <String>[
+          'makkah-haram',
+          'madinah-prophet-mosque',
+          'jerusalem-old-city'
+        ],
+      );
+      expect(
+        adhanCatalog.take(3).every(
+              (AdhanMuezzin m) => m.groupAr == 'مكة والمدينة والقدس',
+            ),
+        isTrue,
+      );
+      final Set<String> formulas =
+          adhanCatalog.map((AdhanMuezzin m) => m.formulaAr).toSet();
+      expect(
+        formulas,
+        containsAll(<String>[
+          'أذان عام',
+          'أذان فجر',
+          'أذان جمعة أول',
+          'أذان مغرب',
+          'أذان مساء',
+        ]),
+      );
+      // القديم والمشوش والقصير حذفوا من القائمة.
+      final Set<String> ids =
+          adhanCatalog.map((AdhanMuezzin m) => m.id).toSet();
+      expect(
+        ids.intersection(<String>{
+          'sabah-fakhry',
+          'patara-fajr',
+          'plovdiv',
+          'istanbul-pigeons',
+          'aishatu',
+          'doha-dhuhr',
+        }),
+        isEmpty,
+      );
+      expect(ids, contains('aswan-2026'));
     });
   });
 
@@ -258,8 +302,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('مؤذن الأذان'), findsOneWidget);
-    expect(find.text('أذان جميل'), findsOneWidget);
-    expect(find.textContaining('CC0 1.0'), findsWidgets);
+    expect(find.text('مكة والمدينة والقدس'), findsOneWidget);
+    expect(find.text('الحرم المكي'), findsOneWidget);
+    expect(find.textContaining('CC BY 3.0'), findsWidgets);
     expect(find.textContaining('commons.wikimedia.org'), findsWidgets);
     expect(find.text('تنزيل واختيار'), findsWidgets);
     expect(tester.takeException(), isNull);

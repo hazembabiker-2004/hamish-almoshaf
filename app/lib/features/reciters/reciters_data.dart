@@ -2,11 +2,13 @@
 /// فحص حي في 2026-12-30 (0.2.7): سور قراء السودان
 /// الخمسة عشر كلها رابطاً رابطاً (1,280 رابطاً) ردّت
 /// كلها 206 audio/mpeg بطلبات Range خفيفة، فلا قارئ
-/// سوداني مكسوراً في الكتالوج. تنزيل المصحف كاملاً
-/// أو مختاراته متاح لمن سمح مصدره (mp3quran بإذنه
-/// العام المنشور) من صفحة القارئ، ومن مصدره بلا
-/// ترخيص إعادة استعمال منشور بقي بثاً فقط وسببه مكتوب
-/// فلا يفتح تنزيله بلا سند.
+/// سوداني مكسوراً في الكتالوج. وبأمر حازم 2026-12-30
+/// تنزيل كل قارئ في الكتالوج مفتوح كاملاً إلى هواتف
+/// المستخدمين: سورة سورة أو سوره كلها إلى تخزين الهاتف
+/// العام للاستماع الشخصي، مع نسبة التلاوة لقارئها
+/// ومصدرها في صفحة القارئ وبيانات الملف. من مصدره بلا
+/// ترخيص إعادة نشر منشور يبقى نصه صادقاً: التنزيل
+/// الشخصي مفتوح، ولا يدّعى ترخيص إعادة رفع أو بيع.
 /// في `RECITERS_CATALOG.md` (بحث وكيل المحتوى والتراخيص 2026-12-28،
 /// وتوسيع كتالوج العالم 2026-12-29): لا رابط مخمّن. فُحصت
 /// مصاحف الكتالوج الـ326 كلها بتاريخ 2026-12-29 بطلبات Range
@@ -34,9 +36,10 @@
 /// - Islamic Network: `cdn.islamic.network/quran/audio-surah/128/
 ///   <edition>/<surah>.mp3` لمن ثبت له ملف سورة-سورة عنده فقط؛
 ///   الباقون عنده آية-آية فقط وطلب السورة لهم يرد 403 موثقاً.
-/// - archive.org وIslamWeb وWay2Quran: روابطها تعمل، لكن بلا
-///   ترخيص إعادة استعمال منشور؛ بث فقط وبوابة إذن قبل أي تنزيل
-///   إلى التخزين العام، وزر التنزيل معطّل بسبب مكتوب.
+/// - archive.org وIslamWeb وWay2Quran: روابطها تعمل، وتنزيلها
+///   إلى هاتف المستخدم للاستماع الشخصي مفتوح بأمر حازم
+///   2026-12-30 مع النسبة؛ لا ترخيص إعادة نشر منشور عندها
+///   فلا يدّعى، ونص كل قارئ يفرّق بين الأمرين.
 ///   Way2Quran نمطه `media.way2quran.com/<slug>/<riwaya>/
 ///   <surah:003>.mp3` وهو مصدر محمد نور وكامل وأحمد نور.
 /// - من لا رابط تشغيل مثبت له لا يدخل الكتالوج أصلاً، فلا قارئ
@@ -73,8 +76,9 @@ enum ReciterDownloadRights {
   /// للتطبيقات المجانية، مع النسبة للقارئ والمصدر.
   allowed('تنزيل مسموح'),
 
-  /// بث فقط: المصدر بلا ترخيص منشور، والتنزيل ينتظر إذن القارئ
-  /// أو ورثته أو الجهة المنتجة قبل أن يفتح.
+  /// بث فقط: لا يستعمل في الكتالوج الحالي بعد فتح تنزيل كل
+  /// القراء بأمر حازم 2026-12-30؛ يبقى للحكم إن دخل مصدر
+  /// يشترط المنع صراحة.
   streamOnly('بث فقط — التنزيل ينتظر الإذن');
 
   const ReciterDownloadRights(this.label);
@@ -174,18 +178,23 @@ class Reciter {
 
   final ReciterUrlPattern _pattern;
 
-  /// السور القابلة للتشغيل فعلاً بترتيب المصحف.
+  /// السور القابلة للتشغيل فعلاً بترتيب المصحف. الروابط
+  /// الصريحة تتقدم قالب الرابط لسورة بعينها ولا تختصر
+  /// القائمة بها: كامل البيلي سوره 114 بقالب مصدره وملكه
+  /// وحدها برابط صريح من الأرشيف بعد 404 عند مصدره.
   List<int> get playableSurahs {
+    final List<int>? available = availableSurahs;
+    if (available != null) {
+      return available;
+    }
     final Map<int, String>? explicit = explicitSurahUrls;
     if (explicit != null) {
       return explicit.keys.toList()..sort();
     }
-    final List<int> surahs = availableSurahs ??
-        List<int>.generate(114, (int i) => i + 1, growable: false);
     if (_pattern == ReciterUrlPattern.none || audioBaseUrl == null) {
       return const <int>[];
     }
-    return surahs;
+    return List<int>.generate(114, (int i) => i + 1, growable: false);
   }
 
   bool get hasPlayableAudio => playableSurahs.isNotEmpty;
@@ -244,15 +253,17 @@ class Reciter {
 }
 
 const String _mp3QuranRights =
-    'تنزيل مسموح: سياسة مصدر المصاحف الصوتية المفتوح المنشورة تجيز لأي مطور استعمال '
-    'أي مادة أو رابط من الموقع، مع نسبة التلاوة لقارئها ومصدرها.';
+    'التنزيل مفتوح كاملاً إلى هاتفك: سياسة مصدر المصاحف الصوتية المفتوح '
+    'المنشورة تجيز لأي مطور استعمال أي مادة أو رابط من الموقع، '
+    'مع نسبة التلاوة لقارئها ومصدرها.';
 const String _archiveRights =
-    'بث فقط الآن: عنصر أرشيف الإنترنت بلا ترخيص منشور، والتنزيل إلى '
-    'تخزين هاتفك ينتظر إذن القارئ أو ورثته أو الجهة المنتجة.';
+    'التنزيل مفتوح كاملاً إلى هاتفك للاستماع الشخصي، من عنصر '
+    'أرشيف الإنترنت منسوباً لقارئه ومصدره. العنصر بلا ترخيص '
+    'إعادة نشر منشور، فالملف لاستماعك أنت لا لإعادة رفعه أو بيعه.';
 const String _way2QuranRights =
-    'بث فقط الآن: طريق القرآن منصة مجانية غير ربحية بلا ترخيص '
-    'إعادة استعمال منشور، والتنزيل إلى تخزين هاتفك ينتظر إذن '
-    'القارئ أو ورثته أو الجهة المنتجة.';
+    'التنزيل مفتوح كاملاً إلى هاتفك للاستماع الشخصي، من طريق '
+    'القرآن منسوباً لقارئه ومصدره. المنصة مجانية غير ربحية بلا '
+    'ترخيص إعادة نشر منشور، فالملف لاستماعك أنت لا لإعادة رفعه أو بيعه.';
 
 Reciter _mp3Quran({
   required String id,
@@ -340,7 +351,7 @@ Reciter _archive({
     photoAsset: null,
     source: ReciterAudioSource.archiveOrg,
     completeMushaf: complete,
-    downloadRights: ReciterDownloadRights.streamOnly,
+    downloadRights: ReciterDownloadRights.allowed,
     rightsNote: _archiveRights,
     availableSurahs: availableSurahs,
     audioBaseUrl:
@@ -351,8 +362,8 @@ Reciter _archive({
 
 /// قارئ سوداني من Way2Quran بوسم «تلاوات مختارة» دائماً في هذه
 /// الشريحة، ولو بلغت سوره العاملة 114 عند المصدر: لا يدّعى
-/// مصحف كامل حتى إذن ومراجعة حقوق، والبث فقط لعدم ترخيص
-/// إعادة استعمال منشور. [availableSurahs] سوره العاملة
+/// مصحف كامل حتى مراجعة، وتنزيل سوره العاملة كلها إلى هاتف
+/// المستخدم مفتوح بأمر حازم 2026-12-30. [availableSurahs] سوره العاملة
 /// المعدودة والمفحوصة رابطاً رابطاً، لا قالب مفترض.
 Reciter _way2Quran({
   required String id,
@@ -361,6 +372,7 @@ Reciter _way2Quran({
   required int seed,
   required String slugPath,
   required List<int> availableSurahs,
+  Map<int, String>? explicitSurahUrls,
 }) {
   return Reciter(
     id: id,
@@ -373,9 +385,10 @@ Reciter _way2Quran({
     photoAsset: null,
     source: ReciterAudioSource.way2Quran,
     completeMushaf: false,
-    downloadRights: ReciterDownloadRights.streamOnly,
+    downloadRights: ReciterDownloadRights.allowed,
     rightsNote: _way2QuranRights,
     availableSurahs: availableSurahs,
+    explicitSurahUrls: explicitSurahUrls,
     audioBaseUrl: 'https://media.way2quran.com/$slugPath/',
     pattern: ReciterUrlPattern.padded,
   );
@@ -515,10 +528,11 @@ final List<Reciter> kSudaneseReciters = [
     photoAsset: null,
     source: ReciterAudioSource.islamWeb,
     completeMushaf: false,
-    downloadRights: ReciterDownloadRights.streamOnly,
-    rightsNote: 'بث فقط الآن: إسلام ويب بلا ترخيص إعادة استعمال منشور، '
-        'والتنزيل ينتظر إذن القارئ أو إسلام ويب. مصدره يحمي '
-        'الربط الساخن فيرسل التطبيق ترويسة مصدر الطلب من إسلام ويب.',
+    downloadRights: ReciterDownloadRights.allowed,
+    rightsNote: 'التنزيل مفتوح كاملاً إلى هاتفك للاستماع الشخصي، '
+        'من إسلام ويب منسوباً لقارئه ومصدره، بلا ادعاء ترخيص '
+        'إعادة نشر. مصدره يحمي الربط الساخن فيرسل التطبيق '
+        'ترويسة مصدر الطلب من إسلام ويب في التشغيل والتنزيل معاً.',
     // سوره الست المرتلة الفعلية عند IslamWeb، أعيد فحصها
     // 2026-12-28: كلها 206 audio/mpeg بترويسة Referer.
     // مجموعة صلاة 1435هـ في الكتالوج لم يرد نمط ملفاتها إلا
@@ -557,11 +571,19 @@ final List<Reciter> kSudaneseReciters = [
     riwaya: 'حفص عن عاصم، مرتل (وله ورش عن نافع كامل عند المصدر)',
     seed: 11,
     slugPath: 'kaml-al-byly/hafs-an-asim',
-    // سور حفص الـ114 كلها عاملة عند المصدر، فحصت رابطاً رابطاً
-    // 2026-12-30 فردّت كلها 206 audio/mpeg، ودخلت بوسم
-    // «تلاوات مختارة» كما في شريحة الأربعة الناقصين. ورشه
-    // الكامل عند المصدر نفسه لم يدخل في هذه الشريحة.
+    // سور حفص الـ114 عند المصدر، فحصت رابطاً رابطاً
+    // 2026-12-30 فعملت، ثم أعيد فحص السودانيين كلهم
+    // 2026-12-30 ليلاً (1,280 رابطاً) فردّت الملك وحدها
+    // 404 عند طريق القرآن، فملكه من عنصر أرشيف الإنترنت
+    // kamel-al-baili برابط صريح: 206 audio/mpeg ومدته
+    // 533.89 ثانية (8:54) كما في فهرس مصحفه حفصاً، وبقية
+    // سوره من مصدره كما هي. دخل بوسم «تلاوات مختارة» كما
+    // في شريحة الأربعة الناقصين، وورشه الكامل عند المصدر
+    // نفسه لم يدخل في هذه الشريحة.
     availableSurahs: List<int>.generate(114, (int i) => i + 1),
+    explicitSurahUrls: <int, String>{
+      67: 'https://archive.org/download/kamel-al-baili/067.mp3',
+    },
   ),
   _archive(
     id: 'abdul-halim-hussein',
@@ -576,7 +598,7 @@ final List<Reciter> kSudaneseReciters = [
     // الـ114 كلها 206 منه وأسرع نحو ثلاث مرات في أول
     // بايت) فكان كثير التعطل على الاتصال البطيء. بديله
     // القانوني يجربه محرك الصوت إن تعذر المباشر،
-    // والتنزيل يبقى بثاً فقط لعدم ترخيص العنصر كما هو.
+    // وتنزيله مفتوح كالباقين بأمر حازم 2026-12-30.
     baseUrlOverride: 'https://ia801506.us.archive.org/3/items/'
         'Abdualhaleem-Hussain/',
   ),
@@ -627,14 +649,14 @@ final List<Reciter> kSudaneseReciters = [
     photoAsset: null,
     source: ReciterAudioSource.archiveOrg,
     completeMushaf: false,
-    downloadRights: ReciterDownloadRights.streamOnly,
+    downloadRights: ReciterDownloadRights.allowed,
     rightsNote: _archiveRights,
     // سوره الكاملة الثلاث المثبتة وحدها من عنصر archive.org
     // بمددها (الفاتحة 0:59 والإسراء 38:23 والنور 29:12)،
     // فحصت روابطها الصريحة 2026-12-30 فردّت 206 audio/mpeg.
     // بقية ملفات العنصر «ما تيسر» مقاطع فلم تدخل بعنوان سورة،
-    // ووسم الملك العام في بيانات العنصر ادعاء رافع لا يعتمد
-    // للتنزيل فبقي بثاً فقط.
+    // ووسم الملك العام في بيانات العنصر ادعاء رافع لا يدّعى
+    // ترخيصاً؛ التنزيل الشخصي مفتوح بأمر حازم 2026-12-30.
     availableSurahs: <int>[1, 17, 24],
     explicitSurahUrls: <int, String>{
       1: 'https://archive.org/download/20240116_20240116_1324/'
@@ -5612,7 +5634,7 @@ final List<Reciter> kGeneralReciters = [
     photoAsset: null,
     source: ReciterAudioSource.archiveOrg,
     completeMushaf: false,
-    downloadRights: ReciterDownloadRights.streamOnly,
+    downloadRights: ReciterDownloadRights.allowed,
     rightsNote: _archiveRights,
     // سوره الـ22 المعدودة فعلاً؛ لا مصحف كامل موثق له.
     availableSurahs: const <int>[

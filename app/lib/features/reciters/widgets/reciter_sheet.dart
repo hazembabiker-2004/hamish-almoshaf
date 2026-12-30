@@ -11,8 +11,11 @@ import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
 /// صفحة الشيخ تفتح من الأسفل: دائرة صورته واسمه، ورواياته
 /// كلها للاختيار إن تعددت، وسور الرواية المختارة المتاحة
 /// فعلاً في مصدرها، وتشغيل وتنزيل ومفضلة لكل رواية مربوطة
-/// ببوابة الصوت وحالة مشغلها الواحدة. من حقوقه بث فقط زر
-/// تنزيله معطّل وسببه مكتوب. كل من في الكتالوج له صوت يعمل.
+/// ببوابة الصوت وحالة مشغلها الواحدة. تنزيل كل القراء مفتوح
+/// كاملاً إلى هاتف المستخدم بأمر حازم 2026-12-30، والسور
+/// المنزّلة تظهر منزّلة بحجمها عند فتح الصفحة ولو نزّلت في
+/// جلسة سابقة، مع إدارة تنزيلات: تنزيل الكل وإلغاء الجاري
+/// وحذف المنزّل سورة سورة أو كله. كل من في الكتالوج له صوت يعمل.
 class ReciterSheet extends StatefulWidget {
   const ReciterSheet({
     super.key,
@@ -50,6 +53,8 @@ class _ReciterSheetState extends State<ReciterSheet> {
   late Reciter _selected = widget.reciter;
   late bool _favorite = widget.favorite;
   bool _downloadingAll = false;
+  bool _cancelDownloadAll = false;
+  AudioTrackRequest? _downloadAllCurrent;
   String? _downloadAllMessage;
 
   Reciter get reciter => _selected;
@@ -70,6 +75,30 @@ class _ReciterSheetState extends State<ReciterSheet> {
 
   AudioTrackRequest _request(int surahNumber) =>
       AudioTrackRequest.forReciter(reciter, surahNumber);
+
+  ReciterDownloadManager? get _manager => audioGateway is ReciterDownloadManager
+      ? audioGateway as ReciterDownloadManager
+      : null;
+
+  @override
+  void initState() {
+    super.initState();
+    // فحص ما على الهاتف فعلاً عند الفتح: المنزّلة في جلسة
+    // سابقة تظهر منزّلة بحجمها، لا «نزّل» كأنها غائبة.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshDownloads());
+  }
+
+  void _refreshDownloads() {
+    final ReciterDownloadManager? manager = _manager;
+    if (manager == null) {
+      return;
+    }
+    unawaited(
+      manager.refreshDownloadedStates(
+        reciter.playableSurahs.map(_request),
+      ),
+    );
+  }
 
   Future<void> _togglePlay(
     AudioTrackRequest request,
@@ -97,14 +126,16 @@ class _ReciterSheetState extends State<ReciterSheet> {
   }
 
   /// تنزيل سور الرواية المختارة كلها تباعاً إلى ذاكرة
-  /// الهاتف العامة، لمن سمح مصدره وحده. المنزّلة
-  /// والجارية تتجاوز، وخطأ سورة لا يوقف الباقي.
+  /// الهاتف العامة، لكل قارئ في الكتالوج. المنزّلة
+  /// والجارية تتجاوز، وخطأ سورة لا يوقف الباقي، وزر
+  /// الإلغاء يوقف الجارية ولا يبدأ بعدها سورة.
   Future<void> _downloadAll() async {
-    if (_downloadingAll || !reciter.downloadAllowed) {
+    if (_downloadingAll) {
       return;
     }
     setState(() {
       _downloadingAll = true;
+      _cancelDownloadAll = false;
       _downloadAllMessage = null;
     });
     int done = 0;
@@ -112,6 +143,9 @@ class _ReciterSheetState extends State<ReciterSheet> {
     for (final int surah in reciter.playableSurahs) {
       if (!mounted) {
         return;
+      }
+      if (_cancelDownloadAll) {
+        break;
       }
       final AudioTrackRequest request = _request(surah);
       final AudioDownloadState state =
@@ -122,7 +156,9 @@ class _ReciterSheetState extends State<ReciterSheet> {
         done++;
         continue;
       }
+      _downloadAllCurrent = request;
       await audioGateway.download(request);
+      _downloadAllCurrent = null;
       final AudioDownloadState after =
           audioGateway.downloadStates.value[request.key] ??
               const AudioDownloadState.notDownloaded();
@@ -142,17 +178,90 @@ class _ReciterSheetState extends State<ReciterSheet> {
     if (mounted) {
       setState(() {
         _downloadingAll = false;
-        _downloadAllMessage = failed == 0
-            ? 'اكتمل تنزيل سوره كلها ($done) في Music/هامش المصحف.'
-            : 'نزّلت $done سورة وتعذرت $failed، أعد المحاولة '
-                'للباقي من أزرار سورها.';
+        _downloadAllMessage = _cancelDownloadAll
+            ? 'ألغي تنزيل الكل؛ المنزّلة حتى الآن $done سورة '
+                'على هاتفك كما هي.'
+            : failed == 0
+                ? 'اكتمل تنزيل سوره كلها ($done) في Music/هامش المصحف.'
+                : 'نزّلت $done سورة وتعذرت $failed، أعد المحاولة '
+                    'للباقي من أزرار سورها.';
       });
+      _refreshDownloads();
     }
+  }
+
+  Future<void> _cancelAll() async {
+    _cancelDownloadAll = true;
+    final AudioTrackRequest? current = _downloadAllCurrent;
+    if (current != null) {
+      await _manager?.cancelDownload(current);
+    }
+  }
+
+  Future<void> _deleteOne(AudioTrackRequest request) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('حذف سورة ${request.surahName} المنزّلة؟'),
+        content: const Text(
+          'تحذف من Music/هامش المصحف على هاتفك، وتستطيع '
+          'تنزيلها مرة أخرى متى شئت.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إبقاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _manager?.deleteDownload(request);
+    }
+  }
+
+  Future<void> _deleteAllDownloaded(int count) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text('حذف سوره المنزّلة كلها ($count)؟'),
+        content: const Text(
+          'تحذف من Music/هامش المصحف على هاتفك، وتستطيع '
+          'تنزيلها مرة أخرى متى شئت.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إبقاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('حذف الكل'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || _manager == null) {
+      return;
+    }
+    for (final int surah in reciter.playableSurahs) {
+      final AudioTrackRequest request = _request(surah);
+      if (audioGateway.downloadStates.value[request.key]?.isDownloaded ??
+          false) {
+        await _manager!.deleteDownload(request);
+      }
+    }
+    _refreshDownloads();
   }
 
   void _selectMushaf(Reciter mushaf) {
     if (mushaf.id != _selected.id) {
       setState(() => _selected = mushaf);
+      _refreshDownloads();
     }
   }
 
@@ -360,50 +469,174 @@ class _ReciterSheetState extends State<ReciterSheet> {
               SectionTitle(
                 title: 'سوره المتاحة (${reciter.playableSurahs.length})',
               ),
-              if (reciter.downloadAllowed) ...[
-                OutlinedButton.icon(
-                  onPressed:
-                      _downloadingAll ? null : () => unawaited(_downloadAll()),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(56),
-                    side: BorderSide(color: AppColors.gold, width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  icon: HamishIconView(
-                    icon: HamishIcon.download,
-                    size: 24,
-                    color: AppColors.mosque,
-                  ),
-                  label: Text(
-                    _downloadingAll
-                        ? 'جارٍ تنزيل سوره كلها…'
-                        : 'تنزيل سوره كلها (${reciter.playableSurahs.length}) '
-                            'إلى ذاكرة الهاتف',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.mosqueDark,
-                    ),
-                  ),
-                ),
-                if (_downloadAllMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _downloadAllMessage!,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 14.5,
-                      height: 1.8,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-              ],
+              // إدارة تنزيلات هذا القارئ: ملخص المنزّلة على
+              // الهاتف بحجمها، وتنزيل الكل أو إلغاؤه، وحذف
+              // المنزّلة كلها. تتحدث مع حالات التنزيل نفسها.
+              ValueListenableBuilder<Map<String, AudioDownloadState>>(
+                valueListenable: audioGateway.downloadStates,
+                builder: (context, downloads, _) {
+                  int downloadedCount = 0;
+                  int downloadedBytes = 0;
+                  int downloadingCount = 0;
+                  int checkingCount = 0;
+                  for (final int surah in reciter.playableSurahs) {
+                    final AudioDownloadState? state =
+                        downloads[_request(surah).key];
+                    switch (state?.status) {
+                      case AudioDownloadStatus.downloaded:
+                        downloadedCount++;
+                        downloadedBytes += state?.sizeBytes ?? 0;
+                      case AudioDownloadStatus.downloading:
+                        downloadingCount++;
+                      case AudioDownloadStatus.checking:
+                        checkingCount++;
+                      case null:
+                        // غياب الحالة مع مدير تنزيلات يعني لم
+                        // يفحص بعد، فلا يدّعى أن لا منزّلة قبل
+                        // الفحص؛ وبلا مدير لا فحص قادم أصلاً.
+                        if (_manager != null) {
+                          checkingCount++;
+                        }
+                      case AudioDownloadStatus.notDownloaded ||
+                            AudioDownloadStatus.unavailable ||
+                            AudioDownloadStatus.error:
+                        break;
+                    }
+                  }
+                  final String summary = checkingCount > 0 &&
+                          downloadedCount == 0
+                      ? 'جارٍ فحص السور المنزّلة على هاتفك…'
+                      : downloadedCount == 0
+                          ? 'لا سورة منزّلة على هاتفك بعد؛ '
+                              'نزّل سورة أو سوره كلها لتسمعها بلا اتصال.'
+                          : 'المنزّلة على هاتفك: $downloadedCount من '
+                              '${reciter.playableSurahs.length} سورة'
+                              '${downloadedBytes > 0 ? ' · ${formatDownloadSize(downloadedBytes)}' : ''}'
+                              '${downloadingCount > 0 ? ' · و$downloadingCount جارٍ تنزيلها' : ''}';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: downloadedCount > 0
+                              ? AppColors.mist
+                              : AppColors.paperWarm,
+                          border: Border.all(
+                            color: downloadedCount > 0
+                                ? AppColors.mosque
+                                : AppColors.gold,
+                            width: downloadedCount > 0 ? 1.5 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            HamishIconView(
+                              icon: downloadedCount > 0
+                                  ? HamishIcon.check
+                                  : HamishIcon.download,
+                              size: 24,
+                              color: AppColors.mosque,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                summary,
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 14.5,
+                                  height: 1.7,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.mosqueDark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _downloadingAll
+                            ? () => unawaited(_cancelAll())
+                            : () => unawaited(_downloadAll()),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(56),
+                          side: BorderSide(
+                            color: AppColors.gold,
+                            width: 1.5,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        icon: HamishIconView(
+                          icon: HamishIcon.download,
+                          size: 24,
+                          color: AppColors.mosque,
+                        ),
+                        label: Text(
+                          _downloadingAll
+                              ? 'إلغاء تنزيل سوره كلها'
+                              : 'تنزيل سوره كلها '
+                                  '(${reciter.playableSurahs.length}) '
+                                  'إلى ذاكرة الهاتف',
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mosqueDark,
+                          ),
+                        ),
+                      ),
+                      if (downloadedCount > 0 && _manager != null) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () => unawaited(
+                            _deleteAllDownloaded(downloadedCount),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(56),
+                            side: BorderSide(
+                              color: AppColors.goldDark,
+                              width: 1.2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            'حذف سوره المنزّلة كلها ($downloadedCount)',
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.goldDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_downloadAllMessage != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          _downloadAllMessage!,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14.5,
+                            height: 1.8,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                },
+              ),
               ValueListenableBuilder<AudioPlaybackState>(
                 valueListenable: audioGateway.playbackState,
                 builder: (context, playback, _) {
@@ -419,13 +652,29 @@ class _ReciterSheetState extends State<ReciterSheet> {
                               name: kSurahNames[surah - 1],
                               playback: playback,
                               request: _request(surah),
+                              // بلا مدير تنزيلات لا فحص قادم، فالحالة
+                              // الابتدائية غير منزّلة لا «يفحص» أبداً.
                               download: downloads[_request(surah).key] ??
-                                  const AudioDownloadState.notDownloaded(),
+                                  AudioDownloadState(
+                                    status: _manager == null
+                                        ? AudioDownloadStatus.notDownloaded
+                                        : AudioDownloadStatus.checking,
+                                  ),
                               onTogglePlay: () =>
                                   _togglePlay(_request(surah), playback),
-                              downloadAllowed: reciter.downloadAllowed,
                               onDownload: () =>
                                   audioGateway.download(_request(surah)),
+                              onCancelDownload: _manager == null
+                                  ? null
+                                  : () => unawaited(
+                                        _manager!
+                                            .cancelDownload(_request(surah)),
+                                      ),
+                              onDeleteDownload: _manager == null
+                                  ? null
+                                  : () => unawaited(
+                                        _deleteOne(_request(surah)),
+                                      ),
                             ),
                         ],
                       );
@@ -549,7 +798,8 @@ class _SurahPlayRow extends StatelessWidget {
     required this.download,
     required this.onTogglePlay,
     required this.onDownload,
-    required this.downloadAllowed,
+    this.onCancelDownload,
+    this.onDeleteDownload,
   });
 
   final String name;
@@ -559,8 +809,10 @@ class _SurahPlayRow extends StatelessWidget {
   final VoidCallback onTogglePlay;
   final VoidCallback onDownload;
 
-  /// حقوق القارئ: إن منعت التنزيل عطّل زره ووسم «بث فقط».
-  final bool downloadAllowed;
+  /// إلغاء التنزيل الجاري وحذف المنزّل، من إدارة التنزيلات؛
+  /// غيابهما يعطّل زريهما وحدهما لا التنزيل نفسه.
+  final VoidCallback? onCancelDownload;
+  final VoidCallback? onDeleteDownload;
 
   bool get _isCurrent => playback.isCurrent(request);
   bool get _playing => _isCurrent && playback.isPlaying;
@@ -579,18 +831,59 @@ class _SurahPlayRow extends StatelessWidget {
     return 'اضغط للتشغيل';
   }
 
-  String get _downloadLabel {
-    if (!downloadAllowed) {
-      return 'بث فقط';
-    }
+  /// وسم حالة التنزيل تحت اسم السورة، واضح بلا تخمين:
+  /// منزّلة بحجمها، أو جارية بنسبتها، أو يفحص وجودها.
+  String? get _downloadStatusLabel {
     return switch (download.status) {
-      AudioDownloadStatus.notDownloaded => 'نزّل',
+      AudioDownloadStatus.downloaded => download.sizeBytes == null
+          ? 'منزّلة على الهاتف'
+          : 'منزّلة على الهاتف · ${formatDownloadSize(download.sizeBytes!)}',
       AudioDownloadStatus.downloading => download.progress == null
-          ? 'جارٍ التنزيل'
+          ? 'جارٍ التنزيل إلى هاتفك…'
           : 'جارٍ التنزيل ${(download.progress! * 100).round()}٪',
-      AudioDownloadStatus.downloaded => 'منزّلة',
-      AudioDownloadStatus.unavailable => 'التنزيل غير متاح بعد',
+      AudioDownloadStatus.checking => 'جارٍ فحص المنزّلة…',
       AudioDownloadStatus.error => 'تعذر التنزيل · أعد المحاولة',
+      AudioDownloadStatus.notDownloaded ||
+      AudioDownloadStatus.unavailable =>
+        null,
+    };
+  }
+
+  /// فعل زر التنزيل بحسب الحالة: نزّل، أو ألغِ الجاري،
+  /// أو احذف المنزّلة.
+  String get _downloadActionLabel {
+    return switch (download.status) {
+      AudioDownloadStatus.downloaded => 'احذف',
+      AudioDownloadStatus.downloading => 'ألغِ',
+      AudioDownloadStatus.checking => 'يفحص',
+      AudioDownloadStatus.notDownloaded => 'نزّل',
+      AudioDownloadStatus.unavailable => 'غير متاح',
+      AudioDownloadStatus.error => 'أعد التنزيل',
+    };
+  }
+
+  VoidCallback? get _downloadAction {
+    return switch (download.status) {
+      AudioDownloadStatus.downloaded => onDeleteDownload,
+      AudioDownloadStatus.downloading => onCancelDownload,
+      AudioDownloadStatus.checking || AudioDownloadStatus.unavailable => null,
+      AudioDownloadStatus.notDownloaded ||
+      AudioDownloadStatus.error =>
+        onDownload,
+    };
+  }
+
+  String get _downloadSemanticsLabel {
+    return switch (download.status) {
+      AudioDownloadStatus.downloaded =>
+        'سورة $name منزّلة على الهاتف، حذفها من التخزين العام',
+      AudioDownloadStatus.downloading => 'إلغاء تنزيل سورة $name الجاري',
+      AudioDownloadStatus.checking =>
+        'جارٍ فحص هل سورة $name منزّلة على الهاتف',
+      AudioDownloadStatus.notDownloaded =>
+        'تنزيل سورة $name إلى تخزين الهاتف العام',
+      AudioDownloadStatus.unavailable => 'تنزيل سورة $name غير متاح الآن',
+      AudioDownloadStatus.error => 'تعذر تنزيل سورة $name، إعادة المحاولة',
     };
   }
 
@@ -601,10 +894,14 @@ class _SurahPlayRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: _playing || _paused ? AppColors.mist : AppColors.paperWarm,
+        color: _playing || _paused || download.isDownloaded
+            ? AppColors.mist
+            : AppColors.paperWarm,
         border: Border.all(
-          color: _playing || _paused ? AppColors.mosque : AppColors.gold,
-          width: _playing || _paused ? 1.6 : 1,
+          color: _playing || _paused || download.isDownloaded
+              ? AppColors.mosque
+              : AppColors.gold,
+          width: _playing || _paused || download.isDownloaded ? 1.6 : 1,
         ),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -679,26 +976,45 @@ class _SurahPlayRow extends StatelessWidget {
                     color: AppColors.goldDark,
                   ),
                 ),
+                if (_downloadStatusLabel != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (download.isDownloaded) ...<Widget>[
+                        HamishIconView(
+                          icon: HamishIcon.check,
+                          size: 16,
+                          color: AppColors.mosque,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                        child: Text(
+                          _downloadStatusLabel!,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: download.isDownloaded
+                                ? AppColors.mosque
+                                : AppColors.goldDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
           Semantics(
             button: true,
-            enabled: downloadAllowed &&
-                download.status != AudioDownloadStatus.downloading &&
-                download.status != AudioDownloadStatus.downloaded,
-            selected: download.status == AudioDownloadStatus.downloaded,
-            label: downloadAllowed
-                ? 'تنزيل سورة $name إلى تخزين الهاتف العام'
-                : 'تنزيل سورة $name معطّل: بث فقط، لا تنزيل '
-                    'بانتظار إذن صاحب الحق',
+            enabled: _downloadAction != null,
+            selected: download.isDownloaded,
+            label: _downloadSemanticsLabel,
+            onTap: _downloadAction,
             child: ExcludeSemantics(
               child: InkWell(
-                onTap: !downloadAllowed ||
-                        download.status == AudioDownloadStatus.downloading ||
-                        download.status == AudioDownloadStatus.downloaded
-                    ? null
-                    : onDownload,
+                onTap: _downloadAction,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   constraints:
@@ -709,16 +1025,14 @@ class _SurahPlayRow extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       HamishIconView(
-                        icon: download.status == AudioDownloadStatus.downloaded
+                        icon: download.isDownloaded
                             ? HamishIcon.check
                             : HamishIcon.download,
                         size: 24,
-                        color: downloadAllowed
-                            ? AppColors.mosque
-                            : AppColors.goldDark,
+                        color: AppColors.mosque,
                       ),
                       Text(
-                        _downloadLabel,
+                        _downloadActionLabel,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',

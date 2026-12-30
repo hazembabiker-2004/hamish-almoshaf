@@ -9,6 +9,7 @@ import 'package:hamish_almushaf/core/notifications/notifications.dart'
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/casting/casting_section.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 import 'package:hamish_almushaf/features/settings/sources_screen.dart';
@@ -78,6 +79,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey<_FoldedSectionState> _widgetsKey =
       GlobalKey<_FoldedSectionState>();
   final GlobalKey<_FoldedSectionState> _focusKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _castingKey =
       GlobalKey<_FoldedSectionState>();
 
   bool get _hasEntries =>
@@ -333,6 +336,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _indexButton('الأذونات', _permissionsKey),
                   _indexButton('الإشعارات', _notificationsKey),
                   _indexButton('الودجتات', _widgetsKey),
+                  _indexButton('الأجهزة والمزامنة', _castingKey),
                   _indexButton('التركيز', _focusKey),
                   _indexButton('المظهر ولون التطبيق', _appearanceKey),
                   _indexButton('عن التطبيق والمطور', _aboutKey),
@@ -390,6 +394,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 key: _widgetsKey,
                 title: 'الودجتات على شاشتك',
                 child: const WidgetsSection(deferLoad: true),
+              ),
+              _FoldedSection(
+                key: _castingKey,
+                title: 'الأجهزة والمزامنة',
+                child: const CastingSection(),
               ),
               _FoldedSection(
                 key: _focusKey,

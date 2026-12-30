@@ -377,6 +377,31 @@ final class HomeWidgetDataService {
           .toList()
         ..sort();
       values['wird_presence_day_keys'] = presenceKeys.join(',');
+      // داوم الودجت: شريط أسبوع وسلسلة وتقدم، يعيد
+      // الأصلي حسابها عند تبدل اليوم من المفاتيح نفسها.
+      final List<bool> presence28 = state.presenceLast28(now);
+      values['wird_week_presence'] = presence28
+          .sublist(presence28.length - 7)
+          .map((bool present) => present ? '1' : '0')
+          .join();
+      int streak = 0;
+      int streakIndex = presence28.length - 1;
+      if (streakIndex >= 0 && !presence28[streakIndex]) {
+        streakIndex--;
+      }
+      while (streakIndex >= 0 && presence28[streakIndex]) {
+        streak++;
+        streakIndex--;
+      }
+      values['wird_streak_count'] = streak;
+      values['wird_streak_label'] = switch (streak) {
+        0 => 'داوم: ابدأ سلسلتك اليوم',
+        1 => 'داوم: يومك الأول في السلسلة',
+        2 => 'داوم: يومان على التوالي',
+        _ => 'داوم: ${arabicDigits(streak)} أيام على التوالي',
+      };
+      values['wird_progress_percent'] =
+          goal <= 0 ? 0 : (done * 100 ~/ goal).clamp(0, 100);
       lastLabel ??= await _positionLabel(state.daily.positionAyahId);
     } on Object {
       // تعذر قراءة الورد لا يمنع آخر موضع ولا بقية الودجتات.

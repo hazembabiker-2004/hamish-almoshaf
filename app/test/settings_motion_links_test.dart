@@ -179,8 +179,31 @@ void main() {
       );
       expect(
         theme.expansionTileTheme.expansionAnimationStyle?.curve,
-        HamishMotion.curve,
+        HamishMotion.enterCurve,
       );
+      expect(
+        theme.expansionTileTheme.expansionAnimationStyle?.reverseCurve,
+        HamishMotion.exitCurve,
+      );
+      // منحنى الدخول الانسيابي الجديد Cubic(0.22, 1, 0.36, 1):
+      // يبدأ واثقاً فيتجاوز النصف قبل منتصف الزمن، ويستقر
+      // بلا تجاوز ولا ارتداد، وأسلوبا الأقسام والألواح عليه.
+      expect(HamishMotion.enterCurve, const Cubic(0.22, 1, 0.36, 1));
+      expect(HamishMotion.exitCurve, const Cubic(0.55, 0, 0.85, 0.36));
+      expect(HamishMotion.enterCurve.transform(0), 0);
+      expect(HamishMotion.enterCurve.transform(1), 1);
+      expect(HamishMotion.enterCurve.transform(0.5), greaterThan(0.5));
+      double previous = 0;
+      for (double t = 0; t <= 1; t += 0.02) {
+        final double value = HamishMotion.enterCurve.transform(t);
+        expect(value, inInclusiveRange(0, 1));
+        expect(value, greaterThanOrEqualTo(previous));
+        previous = value;
+      }
+      expect(HamishMotion.expansionStyle.curve, HamishMotion.enterCurve);
+      expect(HamishMotion.expansionStyle.reverseCurve, HamishMotion.exitCurve);
+      expect(HamishMotion.sheetStyle.curve, HamishMotion.enterCurve);
+      expect(HamishMotion.sheetStyle.reverseCurve, HamishMotion.exitCurve);
     });
 
     test('مدد الفتح والإغلاق والتنزيل واحدة في الطرق والألواح', () {

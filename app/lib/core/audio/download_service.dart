@@ -105,6 +105,7 @@ final class DownloadService {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) {
     final String cleanName = sanitizeFileName(fileName);
     final _ActiveDownload? existing = _active[cleanName];
@@ -116,7 +117,7 @@ final class DownloadService {
       StreamController<DownloadProgress>.broadcast(),
     );
     _active[cleanName] = active;
-    unawaited(_run(active, url, title, artist));
+    unawaited(_run(active, url, title, artist, headers));
     return active.stream;
   }
 
@@ -128,6 +129,7 @@ final class DownloadService {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
     void Function(DownloadProgress progress)? onProgress,
   }) async {
     await for (final DownloadProgress progress in download(
@@ -135,6 +137,7 @@ final class DownloadService {
       fileName: fileName,
       title: title,
       artist: artist,
+      headers: headers,
     )) {
       onProgress?.call(progress);
       switch (progress.status) {
@@ -169,6 +172,7 @@ final class DownloadService {
     Uri url,
     String? title,
     String? artist,
+    Map<String, String> headers,
   ) async {
     try {
       DownloadedAudioFile file;
@@ -179,6 +183,7 @@ final class DownloadService {
           fileName: active.fileName,
           title: title,
           artist: artist,
+          headers: headers,
         );
       } on AudioException catch (error) {
         // ملف archive.org تعذر بشكله الحالي يجرب شكله
@@ -203,6 +208,7 @@ final class DownloadService {
           fileName: active.fileName,
           title: title,
           artist: artist,
+          headers: headers,
         );
       }
       _finish(

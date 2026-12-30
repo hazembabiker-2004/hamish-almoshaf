@@ -9,6 +9,7 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_tts.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_voice_picker.dart';
 import 'package:hamish_almushaf/features/adhkar/dhikr_share_sheet.dart';
 import 'package:hamish_almushaf/features/adhkar/frequent_dhikr_card.dart';
 import 'package:hamish_almushaf/features/adhkar/hisn_al_muslim_sheet.dart';
@@ -421,6 +422,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 18),
+        AdhkarVoicePicker(controller: _tts),
         const SizedBox(height: 18),
         const FrequentDhikrCard(),
         _TtsNote(controller: _tts),

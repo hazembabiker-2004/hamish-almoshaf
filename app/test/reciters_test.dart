@@ -20,7 +20,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'helpers/hamish_harness.dart';
 
 /// بوابة وهمية للاختبار تنفذ العقد وتسجل الطلبات.
-class _FakeAudioGateway implements ReciterAudioGateway {
+class _FakeAudioGateway implements ReciterAudioGateway, ReciterDownloadManager {
   final ValueNotifier<AudioPlaybackState> _playback =
       ValueNotifier<AudioPlaybackState>(const AudioPlaybackState.idle());
   final ValueNotifier<Map<String, AudioDownloadState>> _downloads =
@@ -30,6 +30,11 @@ class _FakeAudioGateway implements ReciterAudioGateway {
 
   final List<AudioTrackRequest> played = <AudioTrackRequest>[];
   final List<AudioTrackRequest> downloaded = <AudioTrackRequest>[];
+  final List<AudioTrackRequest> deletedDownloads = <AudioTrackRequest>[];
+  final List<AudioTrackRequest> cancelledDownloads = <AudioTrackRequest>[];
+
+  /// مفاتيح سور موجودة على الهاتف قبل فتح الصفحة، بحجمها.
+  final Map<String, int> seededDownloaded = <String, int>{};
   int pauses = 0;
   int resumes = 0;
   int stops = 0;
@@ -96,12 +101,51 @@ class _FakeAudioGateway implements ReciterAudioGateway {
   @override
   Future<void> download(AudioTrackRequest request) async {
     downloaded.add(request);
+    seededDownloaded[request.key] = 2048;
     _downloads.value = <String, AudioDownloadState>{
       ..._downloads.value,
       request.key: const AudioDownloadState(
         status: AudioDownloadStatus.downloaded,
+        sizeBytes: 2048,
       ),
     };
+  }
+
+  @override
+  Future<void> refreshDownloadedStates(
+    Iterable<AudioTrackRequest> requests,
+  ) async {
+    _downloads.value = <String, AudioDownloadState>{
+      ..._downloads.value,
+      for (final AudioTrackRequest request in requests)
+        request.key: seededDownloaded.containsKey(request.key)
+            ? AudioDownloadState(
+                status: AudioDownloadStatus.downloaded,
+                sizeBytes: seededDownloaded[request.key],
+              )
+            : const AudioDownloadState.notDownloaded(),
+    };
+  }
+
+  @override
+  Future<bool> cancelDownload(AudioTrackRequest request) async {
+    cancelledDownloads.add(request);
+    _downloads.value = <String, AudioDownloadState>{
+      ..._downloads.value,
+      request.key: const AudioDownloadState.notDownloaded(),
+    };
+    return true;
+  }
+
+  @override
+  Future<bool> deleteDownload(AudioTrackRequest request) async {
+    deletedDownloads.add(request);
+    seededDownloaded.remove(request.key);
+    _downloads.value = <String, AudioDownloadState>{
+      ..._downloads.value,
+      request.key: const AudioDownloadState.notDownloaded(),
+    };
+    return true;
   }
 }
 
@@ -227,6 +271,16 @@ void main() {
       expect(mohamedNour.note, contains('مختارة'));
       final kamel = reciterById('kamel-albaili')!;
       expect(kamel.playableSurahs, hasLength(114));
+      // الملك 404 عند طريق القرآن في فحص 2026-12-30 الليلي،
+      // فرابطها الصريح من الأرشيف وبقية سوره من مصدره.
+      expect(
+        kamel.surahAudioUrl(67),
+        'https://archive.org/download/kamel-al-baili/067.mp3',
+      );
+      expect(
+        kamel.surahAudioUrl(66),
+        'https://media.way2quran.com/kaml-al-byly/hafs-an-asim/066.mp3',
+      );
       expect(kamel.completeMushaf, isFalse);
       expect(kamel.note, contains('مختارة'));
       final ahmedNour = reciterById('ahmed-nour-alislam')!;
@@ -243,28 +297,41 @@ void main() {
         husam,
       ]) {
         expect(reciter.country, 'السودان', reason: reciter.id);
-        expect(reciter.downloadAllowed, isFalse, reason: reciter.id);
+        expect(reciter.downloadAllowed, isTrue, reason: reciter.id);
         expect(reciter.hasPlayableAudio, isTrue, reason: reciter.id);
       }
     });
 
-    test('حقوق التنزيل لكل قارئ: mp3quran مسموح وغيره بث فقط', () {
-      final allowed = kAllReciters.where((r) => r.downloadAllowed).toList();
-      // أربعة سودانيون وثمانية أساسيون و303 مصاحف عالم من mp3quran.
-      expect(allowed, hasLength(12 + 303));
+    test('تنزيل كل القراء مفتوح كاملاً بأمر حازم ونصه صادق', () {
+      // 327 مصحفاً كلها قابلة للتنزيل إلى هاتف المستخدم:
+      // 15 سودانية و9 أساسية بعفيف و303 عالم.
+      expect(kAllReciters, hasLength(327));
+      for (final reciter in kAllReciters) {
+        expect(reciter.downloadAllowed, isTrue, reason: reciter.id);
+        expect(reciter.hasPlayableAudio, isTrue, reason: reciter.id);
+        expect(reciter.rightsNote.trim(), isNotEmpty, reason: reciter.id);
+        expect(
+          reciter.rightsNote,
+          contains('التنزيل'),
+          reason: reciter.id,
+        );
+        expect(
+          reciter.rightsNote,
+          isNot(contains('بث فقط')),
+          reason: reciter.id,
+        );
+      }
+      // السودانيون الخمسة عشر كلهم، بمن كانوا بثاً فقط.
+      expect(kSudaneseReciters, hasLength(15));
       expect(
-        allowed.every((r) => r.source == ReciterAudioSource.mp3Quran),
+        kSudaneseReciters.every((r) => r.downloadAllowed),
         isTrue,
       );
-      final streamOnlyPlayable = kAllReciters
-          .where((r) => r.hasPlayableAudio && !r.downloadAllowed)
-          .toList();
-      // صالح وطاهر وحمدون ووضاح وحاج علي ومحمد نور وكامل
-      // وعبد الحليم وهمام وأحمد نور وحسام وعفيف.
-      expect(streamOnlyPlayable, hasLength(12));
-      for (final reciter in kAllReciters) {
-        expect(reciter.rightsNote.trim(), isNotEmpty, reason: reciter.id);
-      }
+      // من لا ترخيص إعادة نشر عند مصدره نصه يفرق بين
+      // التنزيل الشخصي المفتوح وإعادة الرفع أو البيع.
+      final saleh = reciterById('saleh-ahmed-saleh')!;
+      expect(saleh.rightsNote, contains('للاستماع الشخصي'));
+      expect(saleh.rightsNote, contains('لا لإعادة رفعه أو بيعه'));
     });
 
     test('كتالوج العالم كامل بلا تكرار وبسور موثقة وتنزيل مرخص', () {
@@ -514,7 +581,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(gateway.downloaded, hasLength(1));
-      expect(find.text('منزّلة'), findsOneWidget);
+      expect(find.textContaining('منزّلة على الهاتف'), findsWidgets);
 
       await _tapVisible(
           tester, find.bySemanticsLabel('إيقاف سورة الفاتحة مؤقتاً'));
@@ -724,9 +791,10 @@ void main() {
       expectNoLayoutException(tester, 'بحث الرواية');
     });
 
-    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب وحمدون يظهر بمختاراته',
+    testWidgets('تنزيل صالح مفتوح والمنزّلة تظهر بحجمها وتحذف من إدارتها',
         (tester) async {
-      final gateway = _FakeAudioGateway();
+      final gateway = _FakeAudioGateway()
+        ..seededDownloaded['saleh-ahmed-saleh:1'] = 3 * 1024 * 1024;
       await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
       await settleLoading(tester);
 
@@ -734,14 +802,36 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await _tapVisible(tester, find.byType(ReciterCard).first);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.textContaining('بث فقط الآن'), findsWidgets);
-      expect(find.text('بث فقط'), findsWidgets);
+      // إطار إضافي بعد فحص المنزّلة عند فتح الصفحة.
+      await tester.pump();
+      // الفاتحة منزّلة من جلسة سابقة: تظهر منزّلة بحجمها
+      // في ملخص الإدارة وصفها، وزرها حذف لا تنزيل.
+      expect(
+          find.textContaining('المنزّلة على هاتفك: 1 من 114'), findsOneWidget);
+      expect(find.textContaining('منزّلة على الهاتف · 3.0 ميغابايت'),
+          findsWidgets);
+      expect(find.text('حذف سوره المنزّلة كلها (1)'), findsOneWidget);
+      expect(find.textContaining('التنزيل مفتوح كاملاً'), findsWidgets);
+      // حذفها من صفها بتأكيد.
       await _tapVisible(
         tester,
-        find.bySemanticsLabel(RegExp('تنزيل سورة الفاتحة معطّل')),
+        find.bySemanticsLabel(RegExp('منزّلة على الهاتف، حذفها')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('حذف سورة الفاتحة المنزّلة؟'), findsOneWidget);
+      await tester.tap(find.text('حذف'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(gateway.deletedDownloads, hasLength(1));
+      expect(
+          find.textContaining('لا سورة منزّلة على هاتفك بعد'), findsOneWidget);
+      // وتنزيلها من جديد مفتوح ككل القراء.
+      await _tapVisible(
+        tester,
+        find.bySemanticsLabel(RegExp('تنزيل سورة الفاتحة إلى')),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(gateway.downloaded, isEmpty);
+      expect(gateway.downloaded, hasLength(1));
+      expect(gateway.downloaded.single.reciterId, 'saleh-ahmed-saleh');
 
       await tester.tapAt(const Offset(20, 20));
       await tester.pump(const Duration(milliseconds: 600));

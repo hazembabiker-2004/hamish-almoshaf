@@ -62,6 +62,7 @@ final class _FakeDownloads implements DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) async {
     startedUrls.add(url);
     if (failuresLeft > 0) {
@@ -105,9 +106,9 @@ void main() {
         'https://ia801506.us.archive.org/3/items/'
         'Abdualhaleem-Hussain/036.mp3',
       );
-      // التنزيل يبقى بثاً فقط: عنصره بلا ترخيص منشور،
-      // ولا يفتح بلا إذن ولو عمل الرابط.
-      expect(halim.downloadAllowed, isFalse);
+      // تنزيله مفتوح ككل القراء بأمر حازم 2026-12-30،
+      // ونصه يفرق بين الاستماع الشخصي وإعادة النشر.
+      expect(halim.downloadAllowed, isTrue);
       // حاج علي وطاهر على القانوني كما كانا يعملان.
       expect(
         surahFileUrl(AyahTeacher.taher, 2),

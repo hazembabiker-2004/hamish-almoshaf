@@ -1,6 +1,7 @@
 /// محوّل بوابة القراء إلى محرك الصوت والتنزيل: تشغيل من المصدر
-/// أو المنزّل، انتقال للسورة التالية المتاحة، تنزيل باسم عربي،
-/// وبوابة حقوق تمنع تنزيل البث فقط قبل أن يبدأ.
+/// أو المنزّل، انتقال للسورة التالية المتاحة، تنزيل كل القراء
+/// باسم عربي وبترويسات مصدرهم، وإدارة تنزيلات بفحص المنزّل
+/// وإلغاء الجاري وحذف المنزّل.
 library;
 
 import 'dart:async';
@@ -64,7 +65,14 @@ final class _FakeDownloads implements DownloadPlatform {
       StreamController<DownloadProgress>.broadcast();
   final List<String> startedFileNames = <String>[];
   final List<Uri> startedUrls = <Uri>[];
+  final List<Map<String, String>> startedHeaders = <Map<String, String>>[];
+  final List<String> deletedFileNames = <String>[];
+  final List<String> cancelledIds = <String>[];
+  final Map<String, DownloadedAudioFile> files =
+      <String, DownloadedAudioFile>{};
   DownloadedAudioFile? findResult;
+  bool hangDownloads = false;
+  Completer<DownloadedAudioFile>? _hanging;
 
   @override
   Stream<DownloadProgress> get progress => controller.stream;
@@ -76,25 +84,47 @@ final class _FakeDownloads implements DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) async {
     startedFileNames.add(fileName);
     startedUrls.add(url);
-    return DownloadedAudioFile(
+    startedHeaders.add(headers);
+    if (hangDownloads) {
+      _hanging = Completer<DownloadedAudioFile>();
+      return _hanging!.future;
+    }
+    final DownloadedAudioFile file = DownloadedAudioFile(
       fileName: fileName,
       uri: 'content://media/external/audio/media/1',
       sizeBytes: 1234,
       kind: AudioSourceKind.mediaStore,
     );
+    files[fileName] = file;
+    return file;
   }
 
   @override
-  Future<bool> cancel(String downloadId) async => true;
+  Future<bool> cancel(String downloadId) async {
+    cancelledIds.add(downloadId);
+    final Completer<DownloadedAudioFile>? hanging = _hanging;
+    if (hanging != null && !hanging.isCompleted) {
+      hanging.completeError(
+        const AudioException('ألغي التنزيل.', code: 'cancelled'),
+      );
+      return true;
+    }
+    return false;
+  }
 
   @override
-  Future<DownloadedAudioFile?> find(String fileName) async => findResult;
+  Future<DownloadedAudioFile?> find(String fileName) async =>
+      files[fileName] ?? findResult;
 
   @override
-  Future<bool> delete(String fileName) async => true;
+  Future<bool> delete(String fileName) async {
+    deletedFileNames.add(fileName);
+    return files.remove(fileName) != null;
+  }
 
   @override
   Future<bool> requestMediaAccess() async => true;
@@ -201,13 +231,93 @@ void main() {
     );
   });
 
-  test('بوابة الحقوق: تنزيل البث فقط لا يبدأ أصلاً', () async {
+  test('تنزيل من كان بثاً فقط مفتوح ككل القراء', () async {
     final Reciter saleh = reciterById('saleh-ahmed-saleh')!;
     await gateway.download(AudioTrackRequest.forReciter(saleh, 1));
-    expect(downloads.startedFileNames, isEmpty);
     expect(
-      gateway.downloadStates.value['saleh-ahmed-saleh:1']?.status,
-      AudioDownloadStatus.unavailable,
+      downloads.startedFileNames.single,
+      'صالح أحمد صالح - 001 الفاتحة.mp3',
+    );
+    final AudioDownloadState state =
+        gateway.downloadStates.value['saleh-ahmed-saleh:1']!;
+    expect(state.status, AudioDownloadStatus.downloaded);
+    expect(state.sizeBytes, 1234);
+  });
+
+  test('تنزيل وضاح يرسل Referer فلا يحفظ صفحة مكان السورة', () async {
+    final Reciter waddah = reciterById('waddah-khidir-hussein')!;
+    await gateway.download(AudioTrackRequest.forReciter(waddah, 37));
+    expect(downloads.startedUrls.single.toString(), endsWith('/037.mp3'));
+    expect(
+      downloads.startedHeaders.single['Referer'],
+      'https://audio.islamweb.net/',
+    );
+    expect(
+      gateway.downloadStates.value['waddah-khidir-hussein:37']?.status,
+      AudioDownloadStatus.downloaded,
+    );
+  });
+
+  test('فحص المنزّلة عند الفتح يظهرها بحجمها والغائبة غير منزّلة', () async {
+    final Reciter hammam = reciterById('hammam-taj-alsir')!;
+    downloads.files['همام تاج السر - 001 الفاتحة.mp3'] =
+        const DownloadedAudioFile(
+      fileName: 'همام تاج السر - 001 الفاتحة.mp3',
+      uri: 'content://media/external/audio/media/9',
+      sizeBytes: 5 * 1024 * 1024,
+      kind: AudioSourceKind.mediaStore,
+    );
+    await gateway.refreshDownloadedStates(<AudioTrackRequest>[
+      AudioTrackRequest.forReciter(hammam, 1),
+      AudioTrackRequest.forReciter(hammam, 2),
+    ]);
+    final AudioDownloadState present =
+        gateway.downloadStates.value['hammam-taj-alsir:1']!;
+    expect(present.status, AudioDownloadStatus.downloaded);
+    expect(present.sizeBytes, 5 * 1024 * 1024);
+    expect(
+      gateway.downloadStates.value['hammam-taj-alsir:2']?.status,
+      AudioDownloadStatus.notDownloaded,
+    );
+    expect(formatDownloadSize(5 * 1024 * 1024), '5.0 ميغابايت');
+    expect(formatDownloadSize(2048), '2.0 كيلوبايت');
+  });
+
+  test('حذف المنزّلة يرجع حالتها غير منزّلة', () async {
+    final Reciter alzain = reciterById('alzain-mohamed-ahmed')!;
+    final AudioTrackRequest request = AudioTrackRequest.forReciter(alzain, 36);
+    await gateway.download(request);
+    expect(
+      gateway.downloadStates.value[request.key]?.isDownloaded,
+      isTrue,
+    );
+    expect(await gateway.deleteDownload(request), isTrue);
+    expect(
+      downloads.deletedFileNames.single,
+      'الزين محمد أحمد - 036 يس.mp3',
+    );
+    expect(
+      gateway.downloadStates.value[request.key]?.status,
+      AudioDownloadStatus.notDownloaded,
+    );
+  });
+
+  test('إلغاء الجاري يرجعه غير منزّلة لا خطأ', () async {
+    downloads.hangDownloads = true;
+    final Reciter nourin = reciterById('nourin-mohamed-siddig')!;
+    final AudioTrackRequest request = AudioTrackRequest.forReciter(nourin, 2);
+    final Future<void> downloading = gateway.download(request);
+    await _tick();
+    await _tick();
+    expect(
+      gateway.downloadStates.value[request.key]?.status,
+      AudioDownloadStatus.downloading,
+    );
+    expect(await gateway.cancelDownload(request), isTrue);
+    await downloading;
+    expect(
+      gateway.downloadStates.value[request.key]?.status,
+      AudioDownloadStatus.notDownloaded,
     );
   });
 

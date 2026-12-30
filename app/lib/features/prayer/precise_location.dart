@@ -26,6 +26,17 @@
 ///   المواقيت الظاهرة أو ورقة القبلة)، فلا حساس يعمل في
 ///   الخلفية أبداً.
 ///
+/// جذر عطل «القبلة لا تحدد والكعبة لا تتفاعل» الذي
+/// بقي بعد الإصلاحات السابقة: نبضة «كل ثانية» الأصلية
+/// كانت داخل معالج حدث الحساس نفسه، ومتجه الدوران لا
+/// يرسل حدثاً والهاتف ثابت، فصمت البث واعتبره مراقب
+/// Dart ميتاً فأعاد الاستماع دورياً بلا توقف، فاهتزت
+/// البوصلة أو تجمدت. الآن نبضة قلب أصلية مستقلة بمؤقت
+/// تعيد آخر اتجاه كل ٨٠٠ms ما دام مستمع حاضراً، فالثبات
+/// حياة لا موت. ويرسل الأصلي قيام الهاتف أيضاً فتتفاعل
+/// الكعبة مع ميله. وفي الواجهة تتقدم الكعبة مع كل قراءة
+/// مباشرة لا بنبضة رسم وحدها، فكتم النبضة لا يجمدها.
+///
 /// سبب عطل سابق أصلح هنا وفي المعالج الأصلي: قنواتنا
 /// الأصلية تسجل بعد أول إطار بمهلة، فمن فتح القبلة فور
 /// إقلاع التطبيق سمع خطأ «قناة غائبة» وبقيت البوصلة ميتة
@@ -123,6 +134,7 @@ final class HeadingReading {
     this.headingAccuracyDegrees,
     this.magneticFieldMicroTesla,
     this.calibrationFlag = false,
+    this.tiltDegrees,
   });
 
   /// اتجاه وجه الهاتف بالدرجات من الشمال الحقيقي [0, 360).
@@ -144,6 +156,11 @@ final class HeadingReading {
   /// علامة المعايرة الصريحة من الأصلي (دقة منخفضة أو
   /// مجال مغناطيسي مضطرب).
   final bool calibrationFlag;
+
+  /// قيام الهاتف بالدرجات إن أبلغه الأصلي: صفر مسطحاً
+  /// على ظهره و٩٠ قائماً في اليد، فتتفاعل الكعبة مع
+  /// ميل الهاتف نفسه لا مع دورانه فقط.
+  final double? tiltDegrees;
 
   /// هل المجال المغناطيسي حول الهاتف مضطرب بقرب حديد؟
   bool get magneticDisturbance {
@@ -524,6 +541,7 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
       final Object? accuracy = event['accuracy'];
       final Object? margin = event['headingAccuracyDegrees'];
       final Object? field = event['magneticFieldMicroTesla'];
+      final Object? tilt = event['tiltDegrees'];
       if (heading is num && heading.isFinite) {
         return HeadingReading(
           degrees: normalizeDegrees(heading.toDouble()),
@@ -533,6 +551,7 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
           magneticFieldMicroTesla:
               field is num && field.isFinite ? field.toDouble() : null,
           calibrationFlag: event['needsCalibration'] == true,
+          tiltDegrees: tilt is num && tilt.isFinite ? tilt.toDouble() : null,
         );
       }
     }

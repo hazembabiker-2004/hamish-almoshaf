@@ -111,13 +111,21 @@ class _QiblaSheetState extends State<QiblaSheet> {
     _listenHeading();
   }
 
-  void _listenHeading() {
+  void _listenHeading({bool force = false}) {
     // اشتراك حي للمدينة نفسها يبقى كما هو؛ إعادة البناء
-    // بلا سبب تهز قناة الحساس ولا تضيف شيئاً.
-    if (_headingSubscription != null &&
+    // بلا سبب تهز قناة الحساس ولا تضيف شيئاً. إعادة
+    // المحاولة الصريحة بعد تعذر الحساس تستثنى.
+    if (!force &&
+        _headingSubscription != null &&
         _headingLatitude == _city.latitude &&
         _headingLongitude == _city.longitude) {
       return;
+    }
+    if (force) {
+      setState(() {
+        _sensorUnavailable = false;
+        _note = null;
+      });
     }
     _headingLatitude = _city.latitude;
     _headingLongitude = _city.longitude;
@@ -349,6 +357,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
                     degrees: _degrees,
                     directionName: qiblaDirectionName(_degrees),
                     headingDegrees: _heading,
+                    tiltDegrees: _headingReading?.tiltDegrees,
                     size: compassSize,
                   ),
                 ),
@@ -398,6 +407,48 @@ class _QiblaSheetState extends State<QiblaSheet> {
                       _FactChip(label: _headingReading!.accuracyLabelAr),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  _heading == null
+                      ? _sensorUnavailable
+                          ? 'حساس الاتجاه غير متاح الآن'
+                          : 'جارٍ تشغيل حساس الاتجاه… حرّك هاتفك قليلاً'
+                      : 'الحساس حي: وجه هاتفك الآن '
+                          '${_heading!.round()} درجة من الشمال، '
+                          'والكعبة تدور معه',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: _heading == null
+                        ? AppColors.goldDark
+                        : AppColors.mosque,
+                  ),
+                ),
+                if (_sensorUnavailable) ...[
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: OutlinedButton.icon(
+                      onPressed: () => _listenHeading(force: true),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.mosque,
+                        side: BorderSide(
+                          color: AppColors.mosque,
+                          width: 1.4,
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('إعادة تشغيل حساس الاتجاه'),
+                    ),
+                  ),
+                ],
                 if (_needsCalibration) ...[
                   const SizedBox(height: 14),
                   Container(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// حركة «هامش المصحف» الواحدة لكل فتح وإغلاق وتداخل وتنزيل
 /// وقسم وتنزيل محتوى: منحنى واحد هادئ متماثل سرعته صفر عند
@@ -60,6 +61,27 @@ abstract final class HamishMotion {
   /// تمرير فهرس إلى قسمه.
   static const Duration scroll = Duration(milliseconds: 520);
 
+  /// منحنى الدخول الانسيابي: يبدأ واثقاً ويستقر بنعومة
+  /// طويلة الذيل بلا تجاوز، لدخول العناصر المتدرج ونبض
+  /// الضغط وتبديل الأيقونات، فتشعر العين أن الحركة
+  /// «تنساب» لا أنها تقفز ثم تقف فجأة.
+  static const Curve enterCurve = Cubic(0.22, 1, 0.36, 1);
+
+  /// منحنى الخروج: يغادر بهدوء متسارع قليلاً في آخره.
+  static const Curve exitCurve = Cubic(0.55, 0, 0.85, 0.36);
+
+  /// دخول عنصر واحد في التدرج المتتابع داخل الشاشة.
+  static const Duration entrance = Duration(milliseconds: 640);
+
+  /// فاصل بدء كل عنصر عن سابقه في الدخول المتدرج.
+  static const Duration staggerStep = Duration(milliseconds: 70);
+
+  /// انضغاط زر تحت الإصبع وعودته: قصير محسوس لا بطيء.
+  static const Duration press = Duration(milliseconds: 160);
+
+  /// عودة الزر بعد رفع الإصبع بمرونة هادئة.
+  static const Duration pressRelease = Duration(milliseconds: 320);
+
   /// انتظار استقرار فتح القسم قبل بدء تحميله الثقيل: مدة
   /// الفتح وستون ملي ثانية سكون بعدها، فلا ينافس التحميل
   /// الحركة ولا يجمدها.
@@ -69,16 +91,16 @@ abstract final class HamishMotion {
   static const AnimationStyle expansionStyle = AnimationStyle(
     duration: section,
     reverseDuration: sectionReverse,
-    curve: curve,
-    reverseCurve: reverseCurve,
+    curve: enterCurve,
+    reverseCurve: exitCurve,
   );
 
   /// أسلوب حركة الألواح السفلية صعوداً وتنزيلاً وإغلاقاً.
   static const AnimationStyle sheetStyle = AnimationStyle(
     duration: sheet,
     reverseDuration: sheetReverse,
-    curve: curve,
-    reverseCurve: reverseCurve,
+    curve: enterCurve,
+    reverseCurve: exitCurve,
   );
 
   /// هل طلب نظام الهاتف تقليل الحركة في هذا السياق؟
@@ -122,13 +144,13 @@ final class HamishPageTransitionsBuilder extends PageTransitionsBuilder {
     }
     final Animation<double> entering = CurvedAnimation(
       parent: animation,
-      curve: HamishMotion.curve,
-      reverseCurve: HamishMotion.reverseCurve,
+      curve: HamishMotion.enterCurve,
+      reverseCurve: HamishMotion.exitCurve,
     );
     final Animation<double> leaving = CurvedAnimation(
       parent: secondaryAnimation,
-      curve: HamishMotion.curve,
-      reverseCurve: HamishMotion.reverseCurve,
+      curve: HamishMotion.enterCurve,
+      reverseCurve: HamishMotion.exitCurve,
     );
     // حد الرسم حول الصفحة: طبقتها ترسم مرة وتتركب أثناء
     // التلاشي والصعود، فلا يعاد رسم محتواها كل إطار.
@@ -230,8 +252,8 @@ Future<T?> showHamishDialog<T>({
       }
       final Animation<double> curved = CurvedAnimation(
         parent: animation,
-        curve: HamishMotion.curve,
-        reverseCurve: HamishMotion.reverseCurve,
+        curve: HamishMotion.enterCurve,
+        reverseCurve: HamishMotion.exitCurve,
       );
       return FadeTransition(
         opacity: curved,
@@ -275,14 +297,22 @@ class HamishOverlap extends StatelessWidget {
       switchInCurve: HamishMotion.curve,
       switchOutCurve: HamishMotion.reverseCurve,
       transitionBuilder: (Widget child, Animation<double> animation) {
+        final Animation<double> curved = CurvedAnimation(
+          parent: animation,
+          curve: HamishMotion.enterCurve,
+          reverseCurve: HamishMotion.exitCurve,
+        );
         return FadeTransition(
-          opacity: animation,
+          opacity: curved,
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, 0.02),
+              begin: const Offset(0, 0.025),
               end: Offset.zero,
-            ).animate(animation),
-            child: child,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
+              child: child,
+            ),
           ),
         );
       },
@@ -340,4 +370,199 @@ Future<void> hamishScrollTo(
     duration: HamishMotion.durationFor(context, HamishMotion.scroll),
     curve: HamishMotion.curve,
   );
+}
+
+/// دخول متدرج سلس لعناصر أي شاشة: كل عنصر يتلاشى ظهوراً
+/// ويصعد ويكبر كبراً خفيفاً بمنحنى الدخول الانسيابي،
+/// ويبدأ بعد سابقه بفاصل [HamishMotion.staggerStep] مضروباً
+/// في [index]، فتدخل البطاقات والصفوف موجة واحدة هادئة لا
+/// دفعة جامدة. يرسم العنصر مرة واحدة داخل حد رسم ثم
+/// يتركّب أثناء الحركة، فلا يكلّف إطارات زائدة. مع تقليل
+/// حركة النظام يظهر فوراً بلا أي تحويل.
+class HamishEntrance extends StatefulWidget {
+  const HamishEntrance({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.rise = 18,
+  });
+
+  final Widget child;
+
+  /// ترتيب العنصر في موجة الدخول؛ صفر للأول.
+  final int index;
+
+  /// مقدار الصعود بالبكسل المنطقي عند البدء.
+  final double rise;
+
+  @override
+  State<HamishEntrance> createState() => _HamishEntranceState();
+}
+
+class _HamishEntranceState extends State<HamishEntrance>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: HamishMotion.entrance +
+        HamishMotion.staggerStep * widget.index.clamp(0, 12),
+  );
+
+  late final Animation<double> _animation = CurvedAnimation(
+    parent: _controller,
+    curve: Interval(
+      _startFraction,
+      1,
+      curve: HamishMotion.enterCurve,
+    ),
+  );
+
+  double get _startFraction {
+    final int total = _controller.duration!.inMilliseconds;
+    if (total <= 0) {
+      return 0;
+    }
+    return (HamishMotion.staggerStep.inMilliseconds *
+            widget.index.clamp(0, 12)) /
+        total;
+  }
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      return;
+    }
+    _started = true;
+    if (HamishMotion.reduceMotionOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (BuildContext context, Widget? child) {
+        final double t = _animation.value.clamp(0.0, 1.0);
+        if (t >= 1) {
+          return child!;
+        }
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, widget.rise * (1 - t)),
+            child: Transform.scale(
+              scale: 0.97 + 0.03 * t,
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: RepaintBoundary(child: widget.child),
+    );
+  }
+}
+
+/// انضغاط مرن تحت الإصبع لأي زر أو بطاقة قابلة للنقر:
+/// يصغر العنصر قليلاً عند اللمس ويعود بمرونة هادئة عند
+/// الرفع أو الإلغاء، باهتزاز خفيف اختياري. لا يستهلك
+/// اللمس أبداً (مستمع سلبي) فلا يعطّل نقر العنصر نفسه ولا
+/// تمرير الشاشة، ومع تقليل الحركة لا يتحرك.
+class HamishPressable extends StatefulWidget {
+  const HamishPressable({
+    super.key,
+    required this.child,
+    this.scale = 0.965,
+    this.haptic = false,
+  });
+
+  final Widget child;
+
+  /// مقدار الانضغاط عند اللمس.
+  final double scale;
+
+  /// اهتزاز خفيف عند بدء اللمس.
+  final bool haptic;
+
+  @override
+  State<HamishPressable> createState() => _HamishPressableState();
+}
+
+class _HamishPressableState extends State<HamishPressable> {
+  bool _pressed = false;
+
+  void _set(bool value) {
+    if (_pressed == value || !mounted) {
+      return;
+    }
+    if (value && widget.haptic) {
+      HapticFeedback.selectionClick().ignore();
+    }
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reduce = HamishMotion.reduceMotionOf(context);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: reduce || !_pressed ? 1 : widget.scale,
+        duration: reduce
+            ? Duration.zero
+            : _pressed
+                ? HamishMotion.press
+                : HamishMotion.pressRelease,
+        curve: _pressed ? HamishMotion.exitCurve : HamishMotion.enterCurve,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// رقم ينساب من قيمته القديمة إلى الجديدة بدل قفزه،
+/// لعدّادات الورد والتقدم والنسب. [format] يحوّل الرقم
+/// لنصه العربي، ومع تقليل الحركة يقفز فوراً لقيمته.
+class HamishAnimatedInt extends StatelessWidget {
+  const HamishAnimatedInt({
+    super.key,
+    required this.value,
+    required this.format,
+    this.style,
+    this.textAlign,
+  });
+
+  final int value;
+  final String Function(int value) format;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<int>(
+      tween: IntTween(begin: value, end: value),
+      duration: HamishMotion.durationFor(context, HamishMotion.progress),
+      curve: HamishMotion.enterCurve,
+      builder: (BuildContext context, int animated, Widget? child) {
+        return Text(
+          format(animated),
+          style: style,
+          textAlign: textAlign,
+        );
+      },
+    );
+  }
 }

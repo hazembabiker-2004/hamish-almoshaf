@@ -26,6 +26,7 @@ class QiblaCompass extends StatefulWidget {
     required this.degrees,
     this.directionName,
     this.headingDegrees,
+    this.tiltDegrees,
     this.size = 300,
   });
 
@@ -37,6 +38,10 @@ class QiblaCompass extends StatefulWidget {
 
   /// اتجاه الهاتف الحي من الحساس إن وجد، وإلا null.
   final double? headingDegrees;
+
+  /// قيام الهاتف: صفر مسطحاً و٩٠ قائماً، فتنظر الكعبة
+  /// من أعلى والهاتف مسطح وتستقيم في وجهه وهو قائم.
+  final double? tiltDegrees;
   final double size;
 
   @override
@@ -70,10 +75,36 @@ class _QiblaCompassState extends State<QiblaCompass>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // تقليل حركة النظام: لا دخول دوّار، والقرص مستقيم
+    // من أول إطار فلا إزاحة عالقة إن كتمت النبضة.
+    if (MediaQuery.disableAnimationsOf(context) && _entrance.value < 1) {
+      _entrance.value = 1;
+    }
+  }
+
+  @override
   void didUpdateWidget(QiblaCompass oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.headingDegrees != null && _displayHeading == null) {
       _displayHeading = widget.headingDegrees;
+    } else if (widget.headingDegrees != null &&
+        _displayHeading != null &&
+        widget.headingDegrees != oldWidget.headingDegrees) {
+      // الكعبة تتفاعل مع كل قراءة مباشرة، لا بنبضة رسم
+      // وحدها: كتم النبضة (TickerMode أو تقليل حركة) كان
+      // يجمدها على أول اتجاه ولو دار الهاتف. النبضة
+      // تنعّم بين القراءات فقط، والقفزة الكبيرة تلحق فوراً.
+      final double delta = shortestAngleDelta(
+        _displayHeading!,
+        widget.headingDegrees!,
+      );
+      _displayHeading = delta.abs() > 25
+          ? widget.headingDegrees
+          : smoothHeading(_displayHeading!, widget.headingDegrees!,
+              factor: 0.55);
+      _glow = _aligned ? 1 : _glow * 0.6;
     }
     if (widget.headingDegrees == null) {
       // فقد الحساس: الشمال أعلى القرص بصدق، لا تجميد على
@@ -165,6 +196,7 @@ class _QiblaCompassState extends State<QiblaCompass>
                     headingDegrees: _displayHeading,
                     entranceTurn: (1 - t) * -55,
                     glow: _glow,
+                    tiltDegrees: widget.tiltDegrees,
                   ),
                 ),
               ),
@@ -194,12 +226,14 @@ class _CompassPainter extends CustomPainter {
     required this.headingDegrees,
     required this.entranceTurn,
     required this.glow,
+    this.tiltDegrees,
   });
 
   final double degrees;
   final double? headingDegrees;
   final double entranceTurn;
   final double glow;
+  final double? tiltDegrees;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -351,12 +385,16 @@ class _CompassPainter extends CustomPainter {
     // الكعبة ثلاثية الأبعاد في المركز تدور بزاوية القبلة
     // على الشاشة نفسها: صفر عند الاستقبال فيستقيم وجه
     // بابها، وموجبة يميناً وسالبة يساراً كبقية البوصلة.
+    // ميل الهاتف يحرك نظر الكعبة: مسطحاً نراها من أعلى
+    // كالخريطة، وقائماً في اليد تستقيم في وجه المستخدم.
+    final double tilt = (tiltDegrees ?? 45).clamp(0.0, 90.0);
     paintKaaba3D(
       canvas,
       center: center,
       width: size.width * 0.36,
       yawDegrees: degrees + dialTurn,
       glow: glow,
+      elevationRadians: 0.54 - 0.46 * (tilt / 90),
     );
 
     // مؤشر وجه الهاتف الثابت في أعلى الشاشة بحساس حي فقط.
@@ -413,7 +451,8 @@ class _CompassPainter extends CustomPainter {
       oldDelegate.degrees != degrees ||
       oldDelegate.headingDegrees != headingDegrees ||
       oldDelegate.entranceTurn != entranceTurn ||
-      oldDelegate.glow != glow;
+      oldDelegate.glow != glow ||
+      oldDelegate.tiltDegrees != tiltDegrees;
 }
 
 /// جرس تنبيه مرسوم، لأن قيم HamishIcon المعتمدة لا تحمل جرساً بعد.
