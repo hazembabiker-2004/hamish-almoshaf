@@ -82,19 +82,29 @@ object WidgetUpdateScheduler {
      * الجدولة التالية. يعيد عدد الودجتات المرسومة.
      */
     fun refreshAll(context: Context): Int {
-        val result = HamishWidgetNativeData.refresh(context)
+        val result = try {
+            HamishWidgetNativeData.refresh(context)
+        } catch (_: Throwable) {
+            HamishWidgetNativeData.Result(null)
+        }
         val manager = AppWidgetManager.getInstance(context)
         var updated = 0
         for (providerClass in PROVIDERS) {
-            val ids = manager.getAppWidgetIds(
-                ComponentName(context, providerClass),
-            )
-            if (ids.isEmpty()) continue
-            // onUpdate يعيد الحساب (مدمج التكرار) ويسلّح
-            // الجدولة، فلا حاجة لتسليح ثانٍ هنا.
-            providerClass.getDeclaredConstructor().newInstance()
-                .onUpdate(context, manager, ids)
-            updated += ids.size
+            // نوع ودجت واحد تعذر لا يمنع رسم البقية ولا
+            // تسليح المنبه التالي.
+            try {
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(context, providerClass),
+                )
+                if (ids.isEmpty()) continue
+                // onUpdate يعيد الحساب (مدمج التكرار) ويسلّح
+                // الجدولة، فلا حاجة لتسليح ثانٍ هنا.
+                providerClass.getDeclaredConstructor().newInstance()
+                    .onUpdate(context, manager, ids)
+                updated += ids.size
+            } catch (_: Throwable) {
+                // البقية تكمل، والجدولة تحت تعيد المحاولة.
+            }
         }
         if (updated == 0) {
             cancel(context)
@@ -125,30 +135,50 @@ object WidgetUpdateScheduler {
             ?.plus(1_000L)
         if (boundary != null) {
             val pending = pendingIntent(context, REQUEST_BOUNDARY)
-            if (canScheduleExact(context)) {
-                alarms.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    boundary,
-                    pending,
-                )
+            // إذن المنبه الدقيق قد يسحب بين الفحص والتسليح
+            // فيرمي النظام SecurityException؛ عندها يرجع
+            // لغير الدقيق ولا تنقطع السلسلة ولا يضيع
+            // التحديث الدوري تحت.
+            val exactArmed = if (canScheduleExact(context)) {
+                try {
+                    alarms.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        boundary,
+                        pending,
+                    )
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
             } else {
-                alarms.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    boundary,
-                    pending,
-                )
+                false
+            }
+            if (!exactArmed) {
+                try {
+                    alarms.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP,
+                        boundary,
+                        pending,
+                    )
+                } catch (_: Throwable) {
+                    // الدوري وupdatePeriodMillis شبكتا أمان.
+                }
             }
         }
         // محاذاة لأقرب ربع ساعة حتى لا تنزاح الفترة مع كل
         // إعادة تسليح، وغير موقِظ فلا يكلف البطارية شيئاً.
         val nextQuarter = (now / PERIODIC_INTERVAL_MILLIS + 1) *
             PERIODIC_INTERVAL_MILLIS
-        alarms.setInexactRepeating(
-            AlarmManager.RTC,
-            nextQuarter,
-            PERIODIC_INTERVAL_MILLIS,
-            pendingIntent(context, REQUEST_PERIODIC),
-        )
+        try {
+            alarms.setInexactRepeating(
+                AlarmManager.RTC,
+                nextQuarter,
+                PERIODIC_INTERVAL_MILLIS,
+                pendingIntent(context, REQUEST_PERIODIC),
+            )
+        } catch (_: Throwable) {
+            // updatePeriodMillis في تعريف كل ودجت شبكة أمان.
+        }
     }
 
     /** إلغاء المنبهين؛ عند حذف آخر ودجت. */

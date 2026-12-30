@@ -1,6 +1,6 @@
 /// مستودع الأذكار: يحمل الأصل الصغير `assets/data/adhkar.json`
 /// مرة واحدة ويخزنه في الذاكرة، بلا إنترنت وبلا قاعدة بيانات.
-/// حجمه نحو 40KB، أي عُشر بند الأذكار في ميزانية الحجم (0.4MB).
+/// حجمه نحو 47KB، داخل بند الأذكار في ميزانية الحجم (0.4MB).
 library;
 
 import 'dart:convert';
@@ -21,7 +21,8 @@ final class AdhkarRepository {
   final AssetTextLoader _loader;
   List<Dhikr>? _cache;
 
-  /// كل الأذكار بترتيب الأصل (الفئات ثم ترتيب حصن المسلم).
+  /// كل الأذكار بترتيب الأصل: الفئات، وداخل كل فئة ترتيب
+  /// التطبيق الخاص (القرآن ثم المتفق عليه ثم الصحيح ثم الحسن).
   Future<List<Dhikr>> loadAll() async {
     final List<Dhikr>? cached = _cache;
     if (cached != null) {

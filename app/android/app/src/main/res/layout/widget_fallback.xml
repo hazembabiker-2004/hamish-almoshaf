@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- قصاصة احتياطية أخيرة: أبسط ما يدعمه RemoteViews
+     (LinearLayout وTextView فقط، بلا خطوط ولا رسوم ولا
+     عناصر زخرفية)، فلا يظهر «Can't load widget» أبداً
+     مهما تعذرت القصاصة الكاملة. انظر updateFallback. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFDF4"
+    android:gravity="center"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/widget_primary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:text="@string/widget_app_name"
+        android:textColor="#0E3D28"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_secondary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:text="@string/widget_open_app"
+        android:textColor="#2B2118"
+        android:textSize="13sp" />
+</LinearLayout>

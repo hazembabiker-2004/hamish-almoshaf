@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -183,19 +185,26 @@ internal class HamishWidgetConfigureActivity : Activity() {
             appWidgetId,
             HamishWidgetAppearance.Choice(style, accent),
         )
-        val manager = AppWidgetManager.getInstance(this)
-        val providerClass = manager.getAppWidgetInfo(appWidgetId)?.provider?.className
-        if (providerClass != null) {
-            sendBroadcast(
-                Intent(this, Class.forName(providerClass)).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(
-                        AppWidgetManager.EXTRA_APPWIDGET_IDS,
-                        intArrayOf(appWidgetId),
-                    )
-                },
-            )
+        // رسم فوري، ثم رسم مؤجل بعد اكتمال ربط الودجت
+        // بالمشغّل: بث يصل قبل الربط قد يسقط فيبقى
+        // الودجت على تخطيطه الأولي الساكن حتى التحديث
+        // الدوري، وهو ما يبدو للمستخدم «لا يعمل».
+        val appContext = applicationContext
+        try {
+            WidgetUpdateScheduler.refreshAll(appContext)
+        } catch (_: Throwable) {
+            // المؤجل تحت يعيد المحاولة.
         }
+        Handler(Looper.getMainLooper()).postDelayed(
+            {
+                try {
+                    WidgetUpdateScheduler.refreshAll(appContext)
+                } catch (_: Throwable) {
+                    // تحديث النظام الدوري شبكة أمان أخيرة.
+                }
+            },
+            1_500L,
+        )
         setResult(
             RESULT_OK,
             Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),

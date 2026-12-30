@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:hamish_almushaf/core/audio/audio.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_zip_source.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -485,9 +486,11 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
     AudioPlayerService? player,
     DownloadService? downloads,
     AyahTimingsRepository? timings,
+    AyahZipSource? ayahZip,
   })  : _injectedPlayer = player,
         _injectedDownloads = downloads,
-        _timings = timings ?? AyahTimingsRepository() {
+        _timings = timings ?? AyahTimingsRepository(),
+        _ayahZip = ayahZip ?? AyahZipSource() {
     // استماع دائم للمشغل الواحد من الإنشاء: شريط المشغل في
     // كل الشاشات والمصحف يريان ما بدأ من أي باب أو من
     // إشعار التحكم، لا ما بدأ من هذه البوابة وحدها.
@@ -497,6 +500,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
   final AudioPlayerService? _injectedPlayer;
   final DownloadService? _injectedDownloads;
   final AyahTimingsRepository _timings;
+  final AyahZipSource _ayahZip;
   StreamSubscription<PlayerSnapshot>? _playerSubscription;
   final Map<String, AudioTrackRequest> _requestsByKey =
       <String, AudioTrackRequest>{};
@@ -637,6 +641,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       reciterId: request.reciterId,
       reciterPhotoAsset: request.photoAsset,
       surahName: request.surahName,
+      // سور عبد الحليم حسين تبدأ بوسم ID3 نحو 1.56MB قبل
+      // أول صوت؛ تجاوزه في المحرك يختصر بدء التشغيل على
+      // الاتصال البطيء بلا تغيير في التلاوة أو التتبع.
+      skipId3: request.reciterId == 'abdul-halim-hussein',
       headers: request.needsReferer
           ? const <String, String>{
               'Referer': 'https://audio.islamweb.net/',
@@ -657,10 +665,63 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       ayahNumber: request.ayahNumber,
       clipStart: segment.start,
       clipEnd: segment.end,
+      // بديل المقطع لعبد الحليم يتجاوز وسم ID3 الضخم قبل
+      // أول صوت، فلا يعود الانتظار الذي أصلح بملف الآية.
+      skipId3: segment.teacher == AyahTeacher.halim,
       reciterId: request.reciterId,
       reciterPhotoAsset: request.photoAsset,
       surahName: request.surahName,
     );
+  }
+
+  /// مقطع آية المعلّم: ملف الآية المفرد من حزمة إصدار
+  /// المصدر أولاً (نحو 64kbps ويخزن محلياً فيبدأ فوراً
+  /// ويكرر من الذاكرة)، فإن تعذر فمقطعها الحي من ملف
+  /// السورة الكامل بتوقيتات المصدر كما كان. الموضع والمدة
+  /// داخل الآية وحدها في الحالين فلا ينكسر تتبع الكلمة
+  /// ولا التكرار ولا الانتقال.
+  Future<AudioTrack> _teacherTrack(AudioTrackRequest request) async {
+    final AyahTeacher teacher = request.ayahTeacher!;
+    try {
+      final File file = await _ayahZip
+          .ayahFile(teacher, request.surahNumber, request.ayahNumber!)
+          .timeout(const Duration(seconds: 35));
+      return AudioTrack.localFile(
+        id: request.key,
+        title: request.trackTitle,
+        uri: file.path,
+        reciterName: request.reciterName,
+        surahNumber: request.surahNumber,
+        ayahNumber: request.ayahNumber,
+        reciterId: request.reciterId,
+        reciterPhotoAsset: request.photoAsset,
+        surahName: request.surahName,
+      );
+    } on Object {
+      // تعذر ملف الآية المفرد أو تأخره: بث المقطع الحي بديلاً
+      // بتوقيتات متحقق منها؛ بلا توقيت لا بث ولا ادعاء، ولا
+      // يشغّل ملف السورة كاملاً مكان الآية أبداً.
+      final AyahSegment segment = await _timings.segment(
+        teacher,
+        request.surahNumber,
+        request.ayahNumber!,
+      );
+      return _segmentTrack(request, segment);
+    }
+  }
+
+  /// يجهز ملف الآية التالية في الدرس أثناء تشغيل الحالية،
+  /// فلا ينتظر الطالب الشبكة عند انتقاله إليها.
+  void _prefetchNextAyah(AudioTrackRequest request) {
+    final AyahTeacher? teacher = request.ayahTeacher;
+    final int? ayah = request.ayahNumber;
+    if (teacher == null || ayah == null) {
+      return;
+    }
+    final int next = ayah + 1;
+    if (next >= 1 && next <= kSurahAyahCounts[request.surahNumber - 1]) {
+      unawaited(_ayahZip.prefetch(teacher, request.surahNumber, next));
+    }
   }
 
   /// مقطع الطلب: من المنزّل في التخزين العام إن وجد، وإلا رابط.
@@ -722,12 +783,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         ayah - 1,
       );
       _requestsByKey[previous.key] = previous;
-      final AyahSegment segment = await _timings.segment(
-        previous.ayahTeacher!,
-        previous.surahNumber,
-        previous.ayahNumber!,
-      );
-      return _segmentTrack(previous, segment);
+      return _teacherTrack(previous);
     }
     final Reciter? reciter = reciterById(request.reciterId);
     if (reciter == null) {
@@ -825,14 +881,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       final AudioTrack track;
       final AyahTeacher? ayahTeacher = request.ayahTeacher;
       if (ayahTeacher != null && request.ayahNumber != null) {
-        // توقيتات متحقق منها أولاً؛ بلا توقيت لا بث ولا ادعاء،
-        // ولا يشغّل ملف السورة كاملاً مكان الآية أبداً.
-        final AyahSegment segment = await _timings.segment(
-          ayahTeacher,
-          request.surahNumber,
-          request.ayahNumber!,
-        );
-        track = _segmentTrack(request, segment);
+        track = await _teacherTrack(request);
       } else {
         track = await _trackFor(request);
       }
@@ -847,6 +896,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
           nextTrackProvider: _nextTrack,
           previousTrackProvider: _previousTrack,
         );
+        _prefetchNextAyah(request);
       } on Object {
         // تعذر الأساسي: يجرب بديل الملف نفسه مرة واحدة إن وجد
         // وكان المشغّل من الرابط لا من ملف منزّل على الهاتف.
@@ -986,6 +1036,9 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
 
   @override
   Future<AyahTimings?> ayahTimings(AyahTeacher teacher) async {
+    // لوح المعلّم ينادي هذا عند فتحه: فهرس حزمة الآيات
+    // يجهز بموازاة التوقيتات فلا يحجب أول آية عند التشغيل.
+    unawaited(_ayahZip.warmIndex(teacher));
     try {
       return await _timings.load(teacher);
     } on Object {

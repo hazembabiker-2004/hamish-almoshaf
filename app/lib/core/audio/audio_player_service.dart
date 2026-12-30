@@ -135,6 +135,13 @@ final class AudioPlayerService {
   /// أو استئناف بعد انتهاء أو نقل لما قبل النهاية.
   bool _completionHandled = false;
 
+  /// استئنافات بعد حدث انتهاء مبكر في المقطع الحالي:
+  /// انتهاء يصل وموضعه قبل نهاية الآية بمهلة واضحة لا
+  /// يكملها ولا ينقل لتاليتها (شكوى حازم: حاج علي يقطع
+  /// ولا يكمل) بل يستأنف الصوت من موضعه، بسقف فلا حلقة
+  /// إن كان الملف نفسه ناقصاً فعلاً. يصفّر بتشغيل جديد.
+  int _prematureCompletionResumes = 0;
+
   /// أوقف المستخدم صراحة، فلا تقبل أحداث متأخرة بعده حتى
   /// تشغيل جديد. بلا هذا العلم كان حارس الخمول يبتلع حالة
   /// صوت جارٍ في الخلفية عند إعادة فتح التطبيق فتظهر الواجهة
@@ -311,6 +318,7 @@ final class AudioPlayerService {
       _queue = null;
     }
     _completionHandled = false;
+    _prematureCompletionResumes = 0;
     _explicitlyStopped = false;
     _status = PlaybackStatus.loading;
     _position = Duration.zero;
@@ -748,6 +756,33 @@ final class AudioPlayerService {
     }
   }
 
+  /// هل حدث الانتهاء مبكر: موضعه داخل المقطع قبل نهايته
+  /// بأكثر من مهلة سماح، ومدته معروفة؟ مقطع مقصوص نهايته
+  /// طول قصه، وملف آية مفرد أو سورة نهايته مدته. انتهاء
+  /// عند النهاية أو قربها إكمال حقيقي لا يمس.
+  bool _isPrematureCompletion(Duration position, Duration duration) {
+    final AudioTrack? track = _track;
+    final Duration end =
+        track != null && track.hasClip ? track.clipDuration! : duration;
+    if (end <= Duration.zero || _prematureCompletionResumes >= 3) {
+      return false;
+    }
+    final Duration relative = _relativePosition(position);
+    return relative < end - const Duration(milliseconds: 600);
+  }
+
+  /// انتهاء مبكر لا يكمل الآية ولا ينقل عنها: الصوت
+  /// يستأنف من موضعه والحالة تبقى تشغيلاً، فتكمل الآية
+  /// كاملة قبل أي تكرار أو انتقال لتاليتها.
+  void _resumeAfterPrematureCompletion(Duration position) {
+    _prematureCompletionResumes++;
+    _position = _relativePosition(position);
+    _buffering = false;
+    _status = PlaybackStatus.playing;
+    _emit();
+    unawaited(_platform.play().catchError((Object _) {}));
+  }
+
   void _onEngineEvent(EngineEvent event) {
     switch (event) {
       case EngineCommandEvent():
@@ -786,13 +821,17 @@ final class AudioPlayerService {
           return;
         }
         final AudioTrack? track = _track;
-        // فرض نهاية القص هنا أيضاً: حدث موضع بلغ النهاية وهو
-        // يعمل يعني انتهت الآية ولو تأخر حدث انتهاء المنصة،
-        // فيوقف الصوت ولا يتسرب لما بعد الآية.
+        // فرض نهاية القص هنا أيضاً: حدث موضع بلغ النهاية
+        // بهامش ذيلها وهو يعمل يعني انتهت الآية ولو تأخر
+        // حدث انتهاء المنصة، فيوقف الصوت ولا يتسرب لما بعد
+        // الآية. الهامش 150ms يخرج ذيل الآية من مخزن
+        // الإخراج فلا يقطع آخرها، ووقف ما بين الآيتين داخل
+        // مدة الآية نفسها فلا يبلغ أول كلمة من تاليتها.
         if (track != null &&
             track.hasClip &&
             event.status == PlaybackStatus.playing &&
-            event.position >= track.clipEnd!) {
+            event.position >=
+                track.clipEnd! + const Duration(milliseconds: 150)) {
           if (_completionHandled) {
             return;
           }
@@ -814,6 +853,11 @@ final class AudioPlayerService {
           }
           unawaited(_platform.pause().catchError((Object _) {}));
           unawaited(_advanceAfterCompletion());
+          return;
+        }
+        if (event.status == PlaybackStatus.completed &&
+            _isPrematureCompletion(event.position, event.duration)) {
+          _resumeAfterPrematureCompletion(event.position);
           return;
         }
         _status = event.status;
@@ -862,6 +906,10 @@ final class AudioPlayerService {
             _completionHandled) {
           return;
         }
+        if (_isPrematureCompletion(event.position, event.duration)) {
+          _resumeAfterPrematureCompletion(event.position);
+          return;
+        }
         _completionHandled = true;
         _buffering = false;
         _position = _relativePosition(event.position);
@@ -892,7 +940,7 @@ final class AudioPlayerService {
         if (failed != null &&
             failed.kind == AudioSourceKind.remote &&
             _queue == null &&
-            _archiveTriedUrls.length <= 2 &&
+            _archiveTriedUrls.length <= 3 &&
             parseArchiveFileUrl(failed.uri) != null) {
           _buffering = false;
           _status = PlaybackStatus.loading;
@@ -928,7 +976,11 @@ final class AudioPlayerService {
     if (_explicitlyStopped || intent != _intent || _track?.id != failed.id) {
       return;
     }
-    if (alternate == null) {
+    // استنفدت أشكال الرابط وما زال تجاوز وسم ID3 مضبوطاً:
+    // آخر محاولة الرابط نفسه بلا تجاوز، فعطل آلية التجاوز
+    // وحدها لا يقتل تلاوة كانت تعمل قبلها.
+    final String? retryUri = alternate ?? (failed.skipId3 ? failed.uri : null);
+    if (retryUri == null) {
       _pendingTrackId = null;
       _status = PlaybackStatus.error;
       _errorMessage = errorMessage;
@@ -938,7 +990,7 @@ final class AudioPlayerService {
     final AudioTrack retry = AudioTrack(
       id: failed.id,
       title: failed.title,
-      uri: alternate,
+      uri: retryUri,
       kind: failed.kind,
       reciterName: failed.reciterName,
       reciterId: failed.reciterId,
@@ -949,6 +1001,7 @@ final class AudioPlayerService {
       clipStart: failed.clipStart,
       clipEnd: failed.clipEnd,
       headers: failed.headers,
+      skipId3: alternate != null && failed.skipId3,
     );
     try {
       await playTrack(

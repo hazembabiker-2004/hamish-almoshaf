@@ -670,10 +670,24 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('.xml'))
           .toList();
-      expect(widgetLayouts, hasLength(21),
-          reason: 'ستة ودجتات بثلاثة مقاسات = 18 تخطيطاً');
+      // سبعة ودجتات بثلاثة مقاسات = 21 تخطيطاً كاملاً،
+      // والاحتياطية المستقلة widget_fallback.xml تخطيط
+      // أخير بسيط عمداً (LinearLayout وTextView فقط بلا خط
+      // ولا رسم) فلا يظهر Can't load أبداً، وتستثنى من
+      // شروط الرقعة والأيقونة وتؤكد وحدها.
+      expect(widgetLayouts, hasLength(22),
+          reason: '21 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
+      final List<File> fullLayouts = widgetLayouts
+          .where((File f) => !f.path.endsWith('widget_fallback.xml'))
+          .toList();
+      expect(fullLayouts, hasLength(21));
+      expect(
+        widgetLayouts.any((File f) => f.path.endsWith('widget_fallback.xml')),
+        isTrue,
+        reason: 'الاحتياطية المستقلة غائبة',
+      );
       final List<String> broken = <String>[];
-      for (final File file in widgetLayouts) {
+      for (final File file in fullLayouts) {
         final String xml = file.readAsStringSync();
         final int nameAt = xml.indexOf('@+id/widget_app_name');
         if (nameAt < 0) {
@@ -778,15 +792,29 @@ void main() {
         dotAll: true,
       );
       final List<String> small = <String>[];
-      for (final File file in widgetLayouts) {
+      // الاحتياطية المستقلة بلا أيقونة عمداً: أبسط ما يدعمه
+      // RemoteViews فلا تنكسر أبداً، وشروط الأيقونة للكاملة.
+      for (final File file in widgetLayouts
+          .where((File f) => !f.path.endsWith('widget_fallback.xml'))) {
         final String xml = file.readAsStringSync();
-        final RegExpMatch? match = iconBlock.firstMatch(xml);
-        if (match == null) {
+        // الأيقونة الرئيسة هي أكبر ImageView مقاسة؛ النجوم
+        // الزخرفية 13dp والفواصل 1dp تسبقها في التخطيط وليست
+        // أيقونة الودجت المقصودة بشرط الوضوح.
+        final List<RegExpMatch> matches = iconBlock.allMatches(xml).toList();
+        if (matches.isEmpty) {
           small.add('${file.path}: بلا أيقونة مقاسة');
           continue;
         }
-        final int width = int.parse(match.group(1)!);
-        final int height = int.parse(match.group(2)!);
+        int width = 0;
+        int height = 0;
+        for (final RegExpMatch match in matches) {
+          final int w = int.parse(match.group(1)!);
+          final int h = int.parse(match.group(2)!);
+          if (w > width && h > height) {
+            width = w;
+            height = h;
+          }
+        }
         if (width < 34 || height < 34) {
           small.add('${file.path}: ${width}x$height dp');
         }

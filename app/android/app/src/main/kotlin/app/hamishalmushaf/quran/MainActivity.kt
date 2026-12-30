@@ -23,6 +23,7 @@ import app.hamishalmushaf.quran.appicon.AppIconChannelHandler
 import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
+import app.hamishalmushaf.quran.lectures.YouTubeEmbedViewFactory
 import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
 import app.hamishalmushaf.quran.push.PushChannelHandler
@@ -107,6 +108,18 @@ class MainActivity : FlutterActivity() {
         // واستقرار الواجهة، وكل تسجيل محروس وحده فتعذر أي قناة
         // لا يخرج التطبيق أبداً. الإقلاع الأصلي يبقى أبسط ما
         // يمكن: محرك Flutter وواجهته أولاً، والقنوات بعدها.
+        // مصنع عرض يوتيوب المضمن للمحاضرات يسجل فوراً
+        // محروساً: تسجيله رخيص ولا يبني WebView، والعرض
+        // نفسه ينشأ عند فتح محاضرة مرئية ويدمر بإغلاقها،
+        // فلا سباق مع تأجيل القنوات ولا ثقل على الإقلاع.
+        try {
+            flutterEngine.platformViewsController.registry.registerViewFactory(
+                YouTubeEmbedViewFactory.VIEW_TYPE,
+                YouTubeEmbedViewFactory(),
+            )
+        } catch (_: Throwable) {
+            // تعذر التسجيل يبقي بديل الفتح عند المصدر في Dart.
+        }
         pendingSection = intent?.getStringExtra(HamishWidgetData.EXTRA_SECTION)
         Handler(Looper.getMainLooper()).postDelayed({
             registerChannels(flutterEngine)

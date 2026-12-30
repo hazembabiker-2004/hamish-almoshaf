@@ -457,7 +457,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.tasbih,
                       title: 'ذكر اليوم',
-                      explanation: 'ذكر كامل من حصن المسلم بمصدره '
+                      explanation: 'ذكر كامل من القرآن الكريم '
+                          'وكتب السنة بمصدره '
                           'وعدد تكراره يصلك كل يوم في وقت تختاره، '
                           'مستقلاً عن أذكار الصباح والمساء.',
                       enabled: settings.dailyDhikrEnabled,

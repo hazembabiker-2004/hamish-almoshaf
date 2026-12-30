@@ -27,7 +27,7 @@ typedef PrayerInstantsForDay = Map<PrayerKind, DateTime> Function(
 /// ولا إمساك. يحسبه المستدعي من HijriDate وحالة التجربة.
 typedef RamadanDayForDay = int? Function(DateTime day);
 
-/// ذكر كامل يختاره المستدعي من حصن المسلم ليوم ووقت: نصه
+/// ذكر كامل يختاره المستدعي من القرآن والسنة ليوم ووقت: نصه
 /// ومصدره وعدد تكراره. يظهر كله في جسم الإشعار الغني،
 /// والمصدر والتكرار في سطر بياناته. فارغ يعني نصاً عاماً.
 typedef DhikrForSlot = ({String text, String source, int repeat})? Function(
@@ -128,14 +128,14 @@ abstract final class NotificationPlanner {
         items.add(_adhkarItem(
           id: _adhkarIdBase + dayOffset * 10,
           title: 'أذكار الصباح',
-          fallback: 'ابدأ يومك بأذكار الصباح من حصن المسلم',
+          fallback: 'ابدأ يومك بأذكار الصباح من القرآن والسنة',
           dhikr: dhikrForSlot?.call(day, 'morning'),
           triggerAt: settings.morningAdhkarTime.onDay(day),
         ));
         items.add(_adhkarItem(
           id: _adhkarIdBase + dayOffset * 10 + 1,
           title: 'أذكار المساء',
-          fallback: 'اختم نهارك بأذكار المساء من حصن المسلم',
+          fallback: 'اختم نهارك بأذكار المساء من القرآن والسنة',
           dhikr: dhikrForSlot?.call(day, 'evening'),
           triggerAt: settings.eveningAdhkarTime.onDay(day),
         ));
@@ -145,7 +145,7 @@ abstract final class NotificationPlanner {
         items.add(_adhkarItem(
           id: _adhkarIdBase + dayOffset * 10 + 2,
           title: 'ذكر اليوم',
-          fallback: 'ذكر من حصن المسلم يرافق نهارك',
+          fallback: 'ذكر من القرآن والسنة يرافق نهارك',
           dhikr: dhikrForSlot?.call(day, 'dailyDhikr'),
           triggerAt: settings.dailyDhikrTime.onDay(day),
         ));

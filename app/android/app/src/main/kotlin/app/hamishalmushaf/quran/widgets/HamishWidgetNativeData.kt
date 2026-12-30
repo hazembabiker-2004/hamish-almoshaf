@@ -88,21 +88,47 @@ object HamishWidgetNativeData {
         }
         val prefs = HamishWidgetData.prefs(context)
         val editor = PrefsWriter(prefs)
-        val choice = resolveChoice(context, prefs)
+        // كل قسم معزول: تعذر مصدر أو قيمة غريبة في قسم
+        // لا يقتل بقية الودجتات ولا منبه الحدّ التالي،
+        // فتبقى السلسلة حية وتعيد المحاولة في التحديث
+        // القادم بدل تجميد كل شيء حتى فتح التطبيق.
+        val choice = try {
+            resolveChoice(context, prefs)
+        } catch (_: Throwable) {
+            null
+        }
         var nextPrayerAt: Long? = null
         if (choice != null) {
-            seedChoice(editor, choice)
-            nextPrayerAt = writePrayerQiblaRamadan(
-                editor,
-                choice,
-                nowMillis,
-            )
+            try {
+                seedChoice(editor, choice)
+                nextPrayerAt = writePrayerQiblaRamadan(
+                    editor,
+                    choice,
+                    nowMillis,
+                )
+            } catch (_: Throwable) {
+                nextPrayerAt = HamishWidgetData.long(
+                    prefs, "prayer_next_at_epoch_millis", 0L,
+                ).takeIf { it > nowMillis }
+            }
         }
-        writeDhikr(context, editor, nowMillis)
-        writeAyah(editor, prefs, nowMillis)
-        writeWird(editor, prefs, nowMillis)
-        writeRecitationProgress(editor, prefs, nowMillis)
-        editor.applyIfChanged()
+        for (section in listOf<() -> Unit>(
+            { writeDhikr(context, editor, nowMillis) },
+            { writeAyah(editor, prefs, nowMillis) },
+            { writeWird(editor, prefs, nowMillis) },
+            { writeRecitationProgress(editor, prefs, nowMillis) },
+        )) {
+            try {
+                section()
+            } catch (_: Throwable) {
+                // قسم واحد تعذر؛ البقية والجدولة تكمل.
+            }
+        }
+        try {
+            editor.applyIfChanged()
+        } catch (_: Throwable) {
+            // كتابة تعذرت لا تقتل الرسم ولا الجدولة.
+        }
         val boundary = listOfNotNull(
             nextPrayerAt,
             nextDeviceMidnight(nowMillis),
@@ -194,10 +220,10 @@ object HamishWidgetNativeData {
         ) {
             return null
         }
-        val latitude = prefs.getInt("widget_latitude_e6", 0) / 1_000_000.0
+        val latitude = HamishWidgetData.int(prefs, "widget_latitude_e6", 0) / 1_000_000.0
         val longitude =
-            prefs.getInt("widget_longitude_e6", 0) / 1_000_000.0
-        val offset = prefs.getInt("widget_utc_offset_minutes", 0)
+            HamishWidgetData.int(prefs, "widget_longitude_e6", 0) / 1_000_000.0
+        val offset = HamishWidgetData.int(prefs, "widget_utc_offset_minutes", 0)
         if (latitude !in -90.0..90.0 ||
             longitude !in -180.0..180.0 ||
             offset !in -12 * 60..14 * 60
@@ -217,7 +243,7 @@ object HamishWidgetNativeData {
                     .ifBlank { null },
             ),
             asrFactor =
-                if (prefs.getInt("widget_asr_factor", 1) == 2) 2 else 1,
+                if (HamishWidgetData.int(prefs, "widget_asr_factor", 1) == 2) 2 else 1,
         )
     }
 
@@ -486,7 +512,7 @@ object HamishWidgetNativeData {
         prefs: SharedPreferences,
         nowMillis: Long,
     ) {
-        val count = prefs.getInt("ayah_rotation_count", 0)
+        val count = HamishWidgetData.int(prefs, "ayah_rotation_count", 0)
         if (count <= 0) return
         val days = daysSince2026(deviceDate(nowMillis))
         val index = ((days % count) + count) % count
@@ -511,7 +537,7 @@ object HamishWidgetNativeData {
         nowMillis: Long,
     ) {
         if (!prefs.contains("wird_goal_count")) return
-        val goal = prefs.getInt("wird_goal_count", 0)
+        val goal = HamishWidgetData.int(prefs, "wird_goal_count", 0)
         if (goal <= 0) return
         val unit = HamishWidgetData.text(prefs, "wird_unit_label")
             .ifBlank { "آية" }
@@ -521,7 +547,7 @@ object HamishWidgetNativeData {
         // إنجاز يوم آخر لا يحمل إلى اليوم: الورد يسجل داخل
         // التطبيق وحده، فبلا فتح اليوم إنجازه صفر بصدق.
         val done = if (stateDay == todayKey) {
-            prefs.getInt("wird_done_count", 0).coerceAtLeast(0)
+            HamishWidgetData.int(prefs, "wird_done_count", 0).coerceAtLeast(0)
         } else {
             0
         }
@@ -564,12 +590,12 @@ object HamishWidgetNativeData {
             return
         }
         val publishedAt =
-            prefs.getLong("recitation_updated_at_epoch_millis", 0L)
-        val duration = prefs.getInt("recitation_duration_ms", 0)
+            HamishWidgetData.long(prefs, "recitation_updated_at_epoch_millis", 0L)
+        val duration = HamishWidgetData.int(prefs, "recitation_duration_ms", 0)
         if (publishedAt <= 0L || duration <= 0) return
         val elapsed = (nowMillis - publishedAt).coerceAtLeast(0L)
         if (elapsed == 0L) return
-        val position = (prefs.getInt("recitation_position_ms", 0) + elapsed)
+        val position = (HamishWidgetData.int(prefs, "recitation_position_ms", 0) + elapsed)
             .coerceIn(0L, duration.toLong())
         editor.putInt("recitation_position_ms", position.toInt())
         editor.putLong("recitation_updated_at_epoch_millis", nowMillis)
@@ -752,33 +778,36 @@ object HamishWidgetNativeData {
         private val editor = prefs.edit()
         private var changed = false
 
-        fun currentString(key: String): String? = prefs.getString(key, null)
+        fun currentString(key: String): String? =
+            prefs.all[key] as? String
 
         fun putString(key: String, value: String) {
-            if (prefs.getString(key, null) != value) {
+            if (prefs.all[key] as? String != value) {
                 editor.putString(key, value)
                 changed = true
             }
         }
 
         fun putInt(key: String, value: Int) {
-            if (!prefs.contains(key) || prefs.getInt(key, 0) != value) {
+            if ((prefs.all[key] as? Number)?.toInt() != value ||
+                prefs.all[key] !is Int
+            ) {
                 editor.putInt(key, value)
                 changed = true
             }
         }
 
         fun putLong(key: String, value: Long) {
-            if (!prefs.contains(key) || prefs.getLong(key, 0L) != value) {
+            if ((prefs.all[key] as? Number)?.toLong() != value ||
+                prefs.all[key] !is Long
+            ) {
                 editor.putLong(key, value)
                 changed = true
             }
         }
 
         fun putBoolean(key: String, value: Boolean) {
-            if (!prefs.contains(key) ||
-                prefs.getBoolean(key, false) != value
-            ) {
+            if (prefs.all[key] as? Boolean != value) {
                 editor.putBoolean(key, value)
                 changed = true
             }

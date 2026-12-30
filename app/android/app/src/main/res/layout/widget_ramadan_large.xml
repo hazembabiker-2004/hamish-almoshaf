@@ -18,28 +18,32 @@
         android:orientation="vertical"
         android:paddingTop="10dp">
 
-        <View
+        <ImageView
+            android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
             android:background="@drawable/widget_ic_star"
             android:backgroundTint="#A18650" />
 
-        <View
+        <ImageView
+            android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:layout_marginBottom="8dp"
             android:background="@drawable/widget_ic_star"
             android:backgroundTint="#A18650" />
 
-        <View
+        <ImageView
+            android:contentDescription="@null"
             android:layout_width="13dp"
             android:layout_height="13dp"
             android:background="@drawable/widget_ic_star"
             android:backgroundTint="#A18650" />
     </LinearLayout>
 
-    <View
+    <ImageView
+        android:contentDescription="@null"
         android:layout_width="1dp"
         android:layout_height="match_parent"
         android:background="#A18650" />
@@ -145,7 +149,8 @@
             android:textColor="#7A5A1E"
             android:textSize="14sp"
             android:textStyle="normal" />
-        <View
+        <ImageView
+            android:contentDescription="@null"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="10dp"

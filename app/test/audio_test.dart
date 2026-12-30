@@ -447,9 +447,19 @@ void main() {
           return null;
         },
       );
+      // عند حد القص وحده لا يقطع ذيل الآية؛ هامش 150ms
+      // يخرجه من مخزن الإخراج ثم يكمل مرة واحدة.
       engine.emitState(
         PlaybackStatus.playing,
         position: const Duration(milliseconds: 13000),
+        duration: const Duration(seconds: 60),
+      );
+      await _tick();
+      expect(player.snapshot.status, PlaybackStatus.playing);
+      expect(nextCalls, 0);
+      engine.emitState(
+        PlaybackStatus.playing,
+        position: const Duration(milliseconds: 13150),
         duration: const Duration(seconds: 60),
       );
       await _tick();
@@ -461,7 +471,7 @@ void main() {
       // حدث انتهاء متأخر من المنصة لا يعيد المعالجة.
       engine.controller.add(
         const EngineCompletedEvent(
-          position: Duration(milliseconds: 13000),
+          position: Duration(milliseconds: 13150),
           duration: Duration(seconds: 60),
         ),
       );

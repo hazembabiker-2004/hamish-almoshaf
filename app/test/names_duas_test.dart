@@ -85,15 +85,20 @@ void main() {
           );
         }
         if (dua.grade == 'حسن') {
-          expect(dua.source, contains('الترمذي'), reason: 'دعاء ${dua.id}');
+          expect(
+            dua.source.contains('الترمذي') || dua.source.contains('أبو داود'),
+            isTrue,
+            reason: 'دعاء ${dua.id}: ${dua.source}',
+          );
         }
         if (dua.category == NamesDuasCategory.quranic) {
           expect(dua.source, startsWith('القرآن الكريم'));
           expect(dua.grade, '—', reason: 'دعاء ${dua.id}');
         }
-        if (dua.category == NamesDuasCategory.ruqyah) {
-          expect(dua.source, contains('حصن المسلم'), reason: 'دعاء ${dua.id}');
-        }
+        // لا نسخ لترتيب «حصن المسلم» ولا اختياره: مصدر كل نص
+        // هو القرآن أو كتاب السنة، والكتاب ينسب في النسبة فقط.
+        expect(dua.source, isNot(contains('حصن المسلم')),
+            reason: 'دعاء ${dua.id}');
       }
     });
 
@@ -178,7 +183,7 @@ void main() {
       _fixtureJson = await _readAsset(NamesDuasRepository.assetPath);
     });
 
-    testWidgets('تعرض البطل والفئات والأسماء بمصدرها ودرجتها',
+    testWidgets('دوائر كالقراء كلها مبنية، وضغط اسم يكتب رقعة مع شرح',
         (WidgetTester tester) async {
       await tester.pumpWidget(_app());
       await tester.pumpAndSettle();
@@ -189,8 +194,27 @@ void main() {
       expect(find.text('أدعية نبوية (16)'), findsOneWidget);
       expect(find.text('الرقية الشرعية (15)'), findsOneWidget);
       expect(find.text('الله'), findsWidgets);
-      expect(find.text('المصدر: رواية الترمذي 3507'), findsWidgets);
-      expect(find.text('الدرجة: —'), findsWidgets);
+      // البناء كامل لا كسول: آخر اسم مبني من أول إطار رغم
+      // بعده عن الشاشة، ودوائره كلها موجودة في الشجرة.
+      expect(find.text('الصبور'), findsOneWidget);
+      expect(find.text('99 من 99'), findsOneWidget);
+
+      // ضغط دائرة الاسم يصعد لوحاً يكتب فيه بالرقعة ثم شرح.
+      await tester.ensureVisible(find.text('الرحمن'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الرحمن'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final Finder ruqaa = find.byWidgetPredicate(
+        (Widget w) => w is Text && w.style?.fontFamily == 'ArefRuqaa',
+      );
+      expect(ruqaa, findsWidgets);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('الرحمة الواسعة'), findsWidgets);
+      expect(find.text('المصدر: رواية الترمذي 3507'), findsOneWidget);
+      expect(find.text('الدرجة: —'), findsOneWidget);
+      await tester.tap(find.text('إغلاق'));
+      await tester.pumpAndSettle();
 
       // كل شريحة فئة بارتفاع 56 على الأقل.
       for (final String label in <String>[
@@ -227,8 +251,13 @@ void main() {
       await tester.ensureVisible(find.text('الفاتحة رقية'));
       await tester.pumpAndSettle();
       expect(find.text('الفاتحة رقية'), findsOneWidget);
-      expect(find.text('المصدر: متفق عليه؛ من حصن المسلم'), findsWidgets);
-      expect(find.text('الدرجة: صحيح'), findsWidgets);
+      // ضغط دائرة الدعاء يصعد لوح نصه بمصدره ودرجته.
+      await tester.tap(find.text('الفاتحة رقية'));
+      await tester.pumpAndSettle();
+      expect(find.text('المصدر: متفق عليه'), findsOneWidget);
+      expect(find.text('الدرجة: صحيح'), findsOneWidget);
+      await tester.tap(find.text('إغلاق'));
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('المصادر والنسبة والترخيص'));
       await tester.pumpAndSettle();

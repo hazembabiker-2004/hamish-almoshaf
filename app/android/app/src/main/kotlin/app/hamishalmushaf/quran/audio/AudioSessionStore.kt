@@ -51,7 +51,8 @@ internal object AudioSessionStore {
                     .put("ayahNumber", track.ayahNumber ?: JSONObject.NULL)
                     .put("headers", JSONObject(track.headers))
                     .put("clipStartMs", track.clipStartMs ?: JSONObject.NULL)
-                    .put("clipEndMs", track.clipEndMs ?: JSONObject.NULL),
+                    .put("clipEndMs", track.clipEndMs ?: JSONObject.NULL)
+                    .put("skipId3", track.skipId3),
             )
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -99,6 +100,7 @@ internal object AudioSessionStore {
                             headers = headers,
                             clipStartMs = nullableInt("clipStartMs"),
                             clipEndMs = nullableInt("clipEndMs"),
+                            skipId3 = item.optBoolean("skipId3", false),
                         ),
                     )
                 }

@@ -113,19 +113,19 @@ Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
 
 void main() {
   group('كتالوج القراء', () {
-    test('قراء السودان العشرة العاملون أولاً وبترتيب القائمة المعتمدة', () {
-      expect(kSudaneseReciters, hasLength(10));
+    test('قراء السودان الخمسة عشر العاملون أولاً وبترتيب القائمة المعتمدة', () {
+      expect(kSudaneseReciters, hasLength(15));
       expect(kSudaneseReciters.first.name, 'نورين محمد صديق');
-      expect(kSudaneseReciters.last.name, 'همام تاج السر');
+      expect(kSudaneseReciters.last.name, 'حسام عبد الباقي');
       expect(
         kSudaneseReciters.every((r) => r.country == 'السودان'),
         isTrue,
       );
       expect(
         kSudaneseReciters.map((r) => r.id).toSet(),
-        hasLength(10),
+        hasLength(15),
       );
-      expect(kAllReciters, hasLength(322));
+      expect(kAllReciters, hasLength(327));
       expect(kAllReciters.every((r) => r.hasPlayableAudio), isTrue);
     });
 
@@ -203,7 +203,7 @@ void main() {
       expect(kTeachers.first.surahAudioUrl(1), isNull);
     });
 
-    test('المختارات موسومة بعددها الفعلي ومن لا صوت له محذوف', () {
+    test('المختارات موسومة بعددها الفعلي والأربعة الناقصون وحسام حاضرون', () {
       final hammam = reciterById('hammam-taj-alsir')!;
       expect(hammam.playableSurahs, hasLength(58));
       expect(hammam.completeMushaf, isFalse);
@@ -216,15 +216,35 @@ void main() {
       final waddah = reciterById('waddah-khidir-hussein')!;
       expect(waddah.playableSurahs, <int>[37, 45, 53, 70, 77, 88]);
       expect(waddah.needsReferer, isTrue);
-      // الأربعة الذين لم يكن لهم رابط تشغيل حذفوا نهائياً
-      // من الكتالوج، فلا قارئ بلا صوت ولا زر ميت.
-      for (final id in <String>[
-        'siddig-ahmed-hamdoun',
-        'mohamed-nour-alislam',
-        'kamel-albaili',
-        'ahmed-nour-alislam',
+      // الأربعة الناقصون وحسام دخلوا بسورهم العاملة المفحوصة
+      // موسومين «تلاوات مختارة» وبثاً فقط، فلا قارئ بلا صوت.
+      final hamdoun = reciterById('siddig-ahmed-hamdoun')!;
+      expect(hamdoun.playableSurahs, <int>[12, 13, 36]);
+      expect(hamdoun.completeMushaf, isFalse);
+      final mohamedNour = reciterById('mohamed-nour-alislam')!;
+      expect(mohamedNour.playableSurahs, hasLength(114));
+      expect(mohamedNour.completeMushaf, isFalse);
+      expect(mohamedNour.note, contains('مختارة'));
+      final kamel = reciterById('kamel-albaili')!;
+      expect(kamel.playableSurahs, hasLength(114));
+      expect(kamel.completeMushaf, isFalse);
+      expect(kamel.note, contains('مختارة'));
+      final ahmedNour = reciterById('ahmed-nour-alislam')!;
+      expect(ahmedNour.playableSurahs, hasLength(70));
+      expect(ahmedNour.completeMushaf, isFalse);
+      final husam = reciterById('husam-abdul-baqi')!;
+      expect(husam.playableSurahs, <int>[1, 17, 24]);
+      expect(husam.completeMushaf, isFalse);
+      for (final reciter in <Reciter>[
+        hamdoun,
+        mohamedNour,
+        kamel,
+        ahmedNour,
+        husam,
       ]) {
-        expect(reciterById(id), isNull, reason: id);
+        expect(reciter.country, 'السودان', reason: reciter.id);
+        expect(reciter.downloadAllowed, isFalse, reason: reciter.id);
+        expect(reciter.hasPlayableAudio, isTrue, reason: reciter.id);
       }
     });
 
@@ -239,8 +259,9 @@ void main() {
       final streamOnlyPlayable = kAllReciters
           .where((r) => r.hasPlayableAudio && !r.downloadAllowed)
           .toList();
-      // صالح وطاهر وحاج علي وعبد الحليم وهمام ووضاح وعفيف.
-      expect(streamOnlyPlayable, hasLength(7));
+      // صالح وطاهر وحمدون ووضاح وحاج علي ومحمد نور وكامل
+      // وعبد الحليم وهمام وأحمد نور وحسام وعفيف.
+      expect(streamOnlyPlayable, hasLength(12));
       for (final reciter in kAllReciters) {
         expect(reciter.rightsNote.trim(), isNotEmpty, reason: reciter.id);
       }
@@ -312,17 +333,17 @@ void main() {
       );
     });
 
-    test('المصاحف الـ322 تجمع في 256 شيخاً بلا تكرار', () {
-      expect(kAllSheikhs, hasLength(256));
-      expect(kSudaneseSheikhs, hasLength(10));
+    test('المصاحف الـ327 تجمع في 261 شيخاً بلا تكرار', () {
+      expect(kAllSheikhs, hasLength(261));
+      expect(kSudaneseSheikhs, hasLength(15));
       expect(kGeneralSheikhs, hasLength(246));
       // كل مصحف في شيخ واحد بعينه، ولا مصحف ضائع أو مكرر.
       final List<String> groupedIds = <String>[
         for (final ReciterSheikh sheikh in kAllSheikhs)
           for (final Reciter mushaf in sheikh.mushafs) mushaf.id,
       ];
-      expect(groupedIds, hasLength(322));
-      expect(groupedIds.toSet(), hasLength(322));
+      expect(groupedIds, hasLength(327));
+      expect(groupedIds.toSet(), hasLength(327));
       expect(
         groupedIds.toSet(),
         kAllReciters.map((Reciter r) => r.id).toSet(),
@@ -330,10 +351,10 @@ void main() {
       // لا اسمان لشيخ واحد بعد توحيد المسافات والهمزات.
       expect(
         kAllSheikhs.map((ReciterSheikh s) => reciterSheikhKey(s.name)).toSet(),
-        hasLength(256),
+        hasLength(261),
       );
       // السودانيون أولاً، ولكل شيخ رواياته بوسوم مميزة.
-      expect(kAllSheikhs.take(10), kSudaneseSheikhs);
+      expect(kAllSheikhs.take(15), kSudaneseSheikhs);
       expect(
         kAllSheikhs.where((ReciterSheikh s) => s.hasMultipleMushafs),
         hasLength(24),
@@ -703,7 +724,7 @@ void main() {
       expectNoLayoutException(tester, 'بحث الرواية');
     });
 
-    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب والمحذوف لا يظهر',
+    testWidgets('بث فقط زر تنزيله معطّل وسببه مكتوب وحمدون يظهر بمختاراته',
         (tester) async {
       final gateway = _FakeAudioGateway();
       await pumpScreen(tester, RecitersScreen(audioGateway: gateway));
@@ -726,9 +747,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.enterText(find.byType(TextField), 'حمدون');
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(ReciterCard), findsNothing);
-      expect(find.textContaining('صديق أحمد حمدون'), findsNothing);
-      expectNoLayoutException(tester, 'المحذوف لا يظهر');
+      expect(find.byType(ReciterCard), findsWidgets);
+      expect(find.textContaining('صديق أحمد حمدون'), findsWidgets);
+      expectNoLayoutException(tester, 'حمدون يظهر بمختاراته');
     });
   });
 }

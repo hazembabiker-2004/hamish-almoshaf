@@ -85,6 +85,21 @@ internal object WidgetPlayerBridge {
     }
 
     fun publish(context: Context) {
+        // النشر ينادى من قلب المشغل: أي تعذر فيه لا
+        // يكسر التشغيل أبداً، والنبض يعيد المحاولة ما
+        // دامت التلاوة تعمل.
+        try {
+            publishInternal(context)
+        } catch (_: Throwable) {
+            try {
+                ensureTicking(context)
+            } catch (_: Throwable) {
+                // نبض تعذر تسليحه يعاد عند النشر التالي.
+            }
+        }
+    }
+
+    private fun publishInternal(context: Context) {
         val track = AudioEngine.currentTrack ?: return
         appContext = context.applicationContext
         val position = AudioEngine.relativePositionMs
@@ -170,12 +185,24 @@ internal object WidgetPlayerBridge {
             (position / 1000).toString(),
         ).joinToString("|")
         if (visibleKey != lastVisibleKey) {
-            lastVisibleKey = visibleKey
-            broadcast(context)
+            // البصمة تثبت بعد نجاح البث وحده، فبث تعذر
+            // يعاد في النبضة التالية لا يضيع حتى تبدل
+            // الآية التالية.
+            if (broadcast(context)) {
+                lastVisibleKey = visibleKey
+            }
         }
     }
 
     fun clear(context: Context) {
+        try {
+            clearInternal(context)
+        } catch (_: Throwable) {
+            // مسح تعذر لا يكسر إيقاف المشغل.
+        }
+    }
+
+    private fun clearInternal(context: Context) {
         stopTicking()
         lastVisibleKey = ""
         val editor = HamishWidgetData.prefs(context).edit()
@@ -202,15 +229,20 @@ internal object WidgetPlayerBridge {
             ComponentName(context, RecitationWidgetProvider::class.java),
         )
 
-    private fun broadcast(context: Context) {
-        val ids = widgetIds(context)
-        if (ids.isEmpty()) return
-        context.sendBroadcast(
-            Intent(context, RecitationWidgetProvider::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            },
-        )
+    private fun broadcast(context: Context): Boolean {
+        return try {
+            val ids = widgetIds(context)
+            if (ids.isEmpty()) return true
+            context.sendBroadcast(
+                Intent(context, RecitationWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                },
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun timeLabel(millis: Int): String {

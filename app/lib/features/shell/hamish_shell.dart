@@ -18,6 +18,7 @@ import 'package:hamish_almushaf/features/backup/backup_screen.dart';
 import 'package:hamish_almushaf/features/calendar/calendar_screen.dart';
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
+import 'package:hamish_almushaf/features/lectures/lectures_screen.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/names_duas/names_duas_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
@@ -320,12 +321,18 @@ class _HamishShellState extends State<HamishShell> {
   bool _namesOpen = false;
   bool _calendarOpen = false;
   bool _backupOpen = false;
+  bool _lecturesOpen = false;
 
   /// الشاشة فوق الأبواب فتحت من الإعدادات، فرجوعها إليها.
   bool _returnToSettings = false;
 
   bool get _anyOverlay =>
-      _settingsOpen || _wirdOpen || _namesOpen || _calendarOpen || _backupOpen;
+      _settingsOpen ||
+      _wirdOpen ||
+      _namesOpen ||
+      _calendarOpen ||
+      _backupOpen ||
+      _lecturesOpen;
 
   void _closeAllOverlays() {
     _settingsOpen = false;
@@ -333,6 +340,7 @@ class _HamishShellState extends State<HamishShell> {
     _namesOpen = false;
     _calendarOpen = false;
     _backupOpen = false;
+    _lecturesOpen = false;
     _returnToSettings = false;
   }
 
@@ -353,6 +361,7 @@ class _HamishShellState extends State<HamishShell> {
   int _namesEntryToken = 0;
   int _calendarEntryToken = 0;
   int _backupEntryToken = 0;
+  int _lecturesEntryToken = 0;
 
   final List<Timer> _timers = <Timer>[];
 
@@ -520,6 +529,19 @@ class _HamishShellState extends State<HamishShell> {
     });
   }
 
+  /// فتح المحاضرات الدينية ودوائر المشايخ فوق الأبواب،
+  /// من مدخلها في «اليوم».
+  void _openLectures() {
+    if (_lecturesOpen) {
+      return;
+    }
+    _openWithLoading('المحاضرات الدينية', () {
+      _closeAllOverlays();
+      _lecturesOpen = true;
+      _lecturesEntryToken++;
+    });
+  }
+
   /// إغلاق شاشة فوق الأبواب والعودة لمن فتحها: الإعدادات إن
   /// فتحت منها، وإلا الباب الحالي تحتها.
   void _closeOverlay() {
@@ -539,7 +561,7 @@ class _HamishShellState extends State<HamishShell> {
   }
 
   void _onSystemBack() {
-    if (_namesOpen || _calendarOpen || _backupOpen) {
+    if (_namesOpen || _calendarOpen || _backupOpen || _lecturesOpen) {
       _closeOverlay();
     } else if (_wirdOpen) {
       _closeWird();
@@ -692,6 +714,7 @@ class _HamishShellState extends State<HamishShell> {
         onOpenWird: _openWird,
         onOpenNamesDuas: _openNames,
         onOpenCalendar: _openCalendar,
+        onOpenLectures: _openLectures,
       ),
       door(
         1,
@@ -789,6 +812,27 @@ class _HamishShellState extends State<HamishShell> {
                     userRepository: _userRepository,
                     wirdRepository: const SharedPreferencesWirdRepository(),
                   ),
+                ),
+              ),
+            ),
+          ),
+        if (_lecturesOpen)
+          Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.paper,
+              child: _PageEntry(
+                entryToken: _lecturesEntryToken,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _OverlayBackBar(onBack: _closeOverlay),
+                    Expanded(
+                      child: LecturesScreen(
+                        onOpenSurah: (int surahNumber) =>
+                            _openMushafAtSurahAyah(surahNumber, 1),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

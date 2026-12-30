@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
@@ -54,7 +55,7 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
         // دائماً ما دامت المدينة معروفة؛ فإن فاتت لحظتها
         // المحفوظة بلا إعادة حساب (لا مدينة معروفة بعد)
         // دعونا لفتح التطبيق بدل متبقٍّ قديم كاذب.
-        val nextAt = prefs.getLong("prayer_next_at_epoch_millis", 0L)
+        val nextAt = HamishWidgetData.long(prefs, "prayer_next_at_epoch_millis", 0L)
         val remaining = dynamicPrayerRemaining(prefs).ifBlank {
             if (nextAt > 0L && nextAt <= System.currentTimeMillis()) {
                 openAppLine(context)
@@ -97,7 +98,7 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
 }
 
 private fun dynamicPrayerRemaining(prefs: SharedPreferences): String {
-    val at = prefs.getLong("prayer_next_at_epoch_millis", 0L)
+    val at = HamishWidgetData.long(prefs, "prayer_next_at_epoch_millis", 0L)
     if (at <= 0L) return ""
     val minutes = ((at - System.currentTimeMillis()) / 60_000L).toInt()
     return when {
@@ -129,7 +130,7 @@ class WirdWidgetProvider : HamishWidgetProvider() {
         val presence = text(prefs, "wird_presence_label")
         if (presence.isBlank()) return fallback(context, "ورد وحضور")
         val done = text(prefs, "wird_done_label").ifBlank {
-            if (prefs.getBoolean("wird_done_today", false)) {
+            if (HamishWidgetData.bool(prefs, "wird_done_today", false)) {
                 "أتممت ورد اليوم"
             } else {
                 "أتممت ورد اليوم؟"
@@ -174,14 +175,14 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
         val dhikr = text(prefs, "dhikr_text")
         if (dhikr.isBlank()) return fallback(context, "ذكر اليوم")
         val count = if (
-            prefs.getString("dhikr_count_day_key", null) !=
-            prefs.getString("dhikr_day_key", null)
+            text(prefs, "dhikr_count_day_key") !=
+            text(prefs, "dhikr_day_key")
         ) {
             "٠"
         } else {
             text(prefs, "dhikr_count_label").ifBlank {
                 if (prefs.contains("dhikr_count")) {
-                    arabicDigits(prefs.getInt("dhikr_count", 0))
+                    arabicDigits(HamishWidgetData.int(prefs, "dhikr_count", 0))
                 } else {
                     ""
                 }
@@ -189,7 +190,7 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
         }
         val goal = text(prefs, "dhikr_goal_label").ifBlank {
             if (prefs.contains("dhikr_goal")) {
-                "من ${prefs.getInt("dhikr_goal", 0)}"
+                "من ${HamishWidgetData.int(prefs, "dhikr_goal", 0)}"
             } else {
                 ""
             }
@@ -230,13 +231,21 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action != ACTION_INCREMENT) return
+        try {
+            increment(context)
+        } catch (_: Throwable) {
+            // عدّ تعذر مرة لا يكسر الودجت؛ النقرة التالية تعيد.
+        }
+    }
+
+    private fun increment(context: Context) {
         val prefs = HamishWidgetData.prefs(context)
-        val goal = prefs.getInt("dhikr_goal", 0)
+        val goal = HamishWidgetData.int(prefs, "dhikr_goal", 0)
         val current = if (
-            prefs.getString("dhikr_count_day_key", null) ==
-            prefs.getString("dhikr_day_key", null)
+            text(prefs, "dhikr_count_day_key") ==
+            text(prefs, "dhikr_day_key")
         ) {
-            prefs.getInt("dhikr_count", 0)
+            HamishWidgetData.int(prefs, "dhikr_count", 0)
         } else {
             0
         }
@@ -246,7 +255,7 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
             .putString("dhikr_count_label", arabicDigits(next))
             .putString(
                 "dhikr_count_day_key",
-                prefs.getString("dhikr_day_key", null),
+                text(prefs, "dhikr_day_key"),
             )
             .apply()
         val manager = AppWidgetManager.getInstance(context)
@@ -356,11 +365,17 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         // التالي ويبقى التشغيل وحده، فتترك المساحة كلها
         // للآية في أي حجم.
         val showProgress = heightDp >= 150 &&
-            (prefs.getInt("recitation_duration_ms", 0) > 0 ||
-                prefs.getInt("recitation_position_ms", 0) > 0)
+            (HamishWidgetData.int(prefs, "recitation_duration_ms", 0) > 0 ||
+                HamishWidgetData.int(prefs, "recitation_position_ms", 0) > 0)
+        // الصورة في المتوسط والكبير وحدهما وبعرض يكفيها:
+        // قصاصة Android 12 تحمل نسخة لكل مقاس، وصورة
+        // ٥١٢×٥١٢ في كل نسخة تتجاوز حد Binder فيفشل
+        // تحديث الودجت كله ويتجمد؛ لذلك تصغر هنا إلى
+        // حجم عرضها الفعلي تقريباً ولا ترفق حيث تخفى.
+        val showPhoto = size != HamishWidgetSize.SMALL && widthDp >= 170
         views.setViewVisibility(
             R.id.widget_reciter_photo,
-            if (widthDp >= 170) View.VISIBLE else View.GONE,
+            if (showPhoto) View.VISIBLE else View.GONE,
         )
         val sideButtons = if (widthDp >= 215) View.VISIBLE else View.GONE
         views.setViewVisibility(R.id.widget_previous, sideButtons)
@@ -369,17 +384,19 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
             context, prefs, views, size, appWidgetId,
             widthDp, heightDp, showProgress,
         )
-        views.setImageViewBitmap(
-            R.id.widget_reciter_photo,
-            ReciterArtwork.bitmap(context, track),
-        )
+        if (showPhoto) {
+            views.setImageViewBitmap(
+                R.id.widget_reciter_photo,
+                widgetPhotoBitmap(context, track),
+            )
+        }
         views.setContentDescription(
             R.id.widget_reciter_photo,
             text(prefs, "recitation_reciter_label")
                 .ifBlank { "صورة الشيخ" },
         )
-        val duration = prefs.getInt("recitation_duration_ms", 0)
-        val position = prefs.getInt("recitation_position_ms", 0)
+        val duration = HamishWidgetData.int(prefs, "recitation_duration_ms", 0)
+        val position = HamishWidgetData.int(prefs, "recitation_position_ms", 0)
         views.setProgressBar(
             R.id.widget_progress,
             duration.coerceAtLeast(1),
@@ -430,6 +447,30 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         )
     }
 
+    private var cachedWidgetPhotoKey: String = ""
+    private var cachedWidgetPhoto: Bitmap? = null
+
+    /** صورة الشيخ مصغرة لحجم عرضها في الودجت وحده. */
+    private fun widgetPhotoBitmap(
+        context: Context,
+        track: AudioEngine.Track?,
+    ): Bitmap {
+        val source = ReciterArtwork.bitmap(context, track)
+        val key = "${track?.id.orEmpty()}:${source.width}x${source.height}"
+        cachedWidgetPhoto?.takeIf {
+            cachedWidgetPhotoKey == key && !it.isRecycled
+        }?.let { return it }
+        val side = 144
+        val scaled = if (source.width <= side && source.height <= side) {
+            source
+        } else {
+            Bitmap.createScaledBitmap(source, side, side, true)
+        }
+        cachedWidgetPhotoKey = key
+        cachedWidgetPhoto = scaled
+        return scaled
+    }
+
     /**
      * الآية الجارية كاملة مظللة كلها، بخط محسوب بقياس
      * عرضها الفعلي على مساحة الودجت الحقيقية الباقية
@@ -458,7 +499,14 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
                 AudioEngine.relativeDurationMs,
             ) { WidgetPlayerBridge.publish(context) }
         }
+        // لقطة محفوظة من سورة أخرى لا تعرض أبداً: إن
+        // كانت عملية المشغل حية بسورة معروفة ولم يحضر
+        // حسابها بعد، ينتظر حضوره بدل آية سابقة مظللة.
         val follow = live ?: WidgetLiveFollow.fromPrefs(prefs)
+            ?.takeIf { snapshot ->
+                track?.surahNumber == null ||
+                    snapshot.surah == track.surahNumber
+            }
         if (follow == null ||
             text(prefs, "recitation_surah_label").isBlank()
         ) {

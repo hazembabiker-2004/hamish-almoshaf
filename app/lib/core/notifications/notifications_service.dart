@@ -263,7 +263,7 @@ final class NotificationsService {
     return _platform.showNow(item);
   }
 
-  /// إشعار ذكر فوري الآن بمحتوى حقيقي من حصن المسلم، بمعرف
+  /// إشعار ذكر فوري الآن بمحتوى حقيقي من القرآن والسنة، بمعرف
   /// ثابت واحد: إعادته تعدّل المعروض نفسه ولا تكدّس نسخاً.
   /// false بصدق إن كان إذن الإشعارات مرفوضاً.
   Future<bool> showDhikrNow() async {
@@ -280,11 +280,11 @@ final class NotificationsService {
       category: NotificationCategory.adhkar,
       title: 'ذكر اليوم',
       body: dhikr == null
-          ? 'ذكر من حصن المسلم يرافق نهارك'
+          ? 'ذكر من القرآن والسنة يرافق نهارك'
           : 'ذكر اليوم\n${dhikr.text}',
       triggerAt: now,
       subText: dhikr == null
-          ? 'حصن المسلم'
+          ? 'القرآن والسنة'
           : '${dhikr.source}'
               '${dhikr.repeat > 1 ? ' · يكرر ${arabicIndicDigits(dhikr.repeat)} مرات' : ''}',
       section: 'adhkar',
@@ -328,7 +328,7 @@ final class NotificationsService {
   /// حذف كل الإشعارات المجدولة فوراً؛ يعيد عدد الملغى.
   Future<int> cancelAllNotifications() => _platform.cancelAll();
 
-  /// محتوى الإشعار الغني الحقيقي: ذكر كامل من حصن المسلم
+  /// محتوى الإشعار الغني الحقيقي: ذكر كامل من القرآن والسنة
   /// يتناوب كل يوم، وآية كاملة من المصحف بسورةها ورقمها.
   /// أي تعذر في التحميل يعيد منتقيات فارغة فيستعمل المخطط
   /// نصه العام، ولا يكسر جدولة الإشعارات أبداً.

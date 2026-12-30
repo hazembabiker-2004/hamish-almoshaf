@@ -9,7 +9,7 @@ Future<String> _readAsset(String path) => File(path).readAsString();
 int _minutesOfDay(DateTime time) => time.hour * 60 + time.minute;
 
 void main() {
-  group('الأذكار — أصل حصن المسلم', () {
+  group('الأذكار — نصوص القرآن والسنة بترتيب التطبيق', () {
     late List<Dhikr> adhkar;
 
     setUpAll(() async {
@@ -18,12 +18,12 @@ void main() {
       );
     });
 
-    test('العدد الكلي بين 60 و90 وكل فئة ممثلة بعشرة فأكثر', () {
-      expect(adhkar.length, inInclusiveRange(60, 90));
+    test('العدد الكلي بين 90 و110 وكل فئة ممثلة بأربعة عشر فأكثر', () {
+      expect(adhkar.length, inInclusiveRange(90, 110));
       for (final AdhkarCategory category in AdhkarCategory.values) {
         final int count =
             adhkar.where((Dhikr d) => d.category == category).length;
-        expect(count, greaterThanOrEqualTo(10), reason: category.nameAr);
+        expect(count, greaterThanOrEqualTo(14), reason: category.nameAr);
       }
     });
 
@@ -34,8 +34,19 @@ void main() {
         expect(dhikr.source.trim(), isNotEmpty, reason: 'ذكر ${dhikr.id}');
         expect(grades, contains(dhikr.grade), reason: 'ذكر ${dhikr.id}');
         expect(dhikr.repeat, greaterThanOrEqualTo(1));
-        // صدق المحتوى: ما نسب لحصن المسلم وحده لا يدّعى له درجة.
-        if (dhikr.source == 'حصن المسلم') {
+        // صدق المحتوى والمصدر: لا مصدر وحيد هو «حصن المسلم»،
+        // فكل نص منسوب للقرآن أو كتاب سنة، والقرآني بلا درجة.
+        expect(dhikr.source, isNot('حصن المسلم'), reason: 'ذكر ${dhikr.id}');
+        expect(
+          dhikr.source.startsWith('القرآن الكريم') ||
+              dhikr.source.contains('رواه') ||
+              dhikr.source.contains('متفق عليه'),
+          isTrue,
+          reason: 'ذكر ${dhikr.id}: ${dhikr.source}',
+        );
+        if (dhikr.source.startsWith('القرآن الكريم') &&
+            !dhikr.source.contains('رواه') &&
+            !dhikr.source.contains('متفق عليه')) {
           expect(dhikr.grade, '—', reason: 'ذكر ${dhikr.id}');
         }
       }
