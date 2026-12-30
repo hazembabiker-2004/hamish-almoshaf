@@ -35,12 +35,12 @@ internal object HamishWidgetAppearance {
     )
 
     fun choice(prefs: SharedPreferences, appWidgetId: Int): Choice {
-        val style = prefs.getString("widget_style_$appWidgetId", null)
-            ?: prefs.getString("widget_style", null)
-            ?: "paper"
-        val accent = prefs.getString("widget_accent_$appWidgetId", null)
-            ?: prefs.getString("widget_accent", null)
-            ?: "mosque"
+        val style = HamishWidgetData.text(prefs, "widget_style_$appWidgetId")
+            .ifBlank { HamishWidgetData.text(prefs, "widget_style") }
+            .ifBlank { "paper" }
+        val accent = HamishWidgetData.text(prefs, "widget_accent_$appWidgetId")
+            .ifBlank { HamishWidgetData.text(prefs, "widget_accent") }
+            .ifBlank { "mosque" }
         return Choice(
             style = style.takeIf { candidate -> STYLES.any { it.first == candidate } }
                 ?: "paper",
@@ -78,8 +78,9 @@ internal object HamishWidgetAppearance {
      * غائب ١٠٠ ويقص خارج ٨٥..١٣٠ لأقرب حد.
      */
     fun fontChoice(prefs: SharedPreferences, appWidgetId: Int): FontChoice {
-        val family = prefs.getString("widget_font_family_$appWidgetId", null)
-            ?: prefs.getString("widget_font_family", null)
+        val family = HamishWidgetData.text(
+            prefs, "widget_font_family_$appWidgetId",
+        ).ifBlank { HamishWidgetData.text(prefs, "widget_font_family") }
         val scale = numberPref(prefs, "widget_font_scale_percent_$appWidgetId")
             ?: numberPref(prefs, "widget_font_scale_percent")
             ?: 100
@@ -121,6 +122,13 @@ internal object HamishWidgetAppearance {
         }
         val scale = choice.scalePercent / 100f
         val recitation = section == "reciters"
+        // لا فعل RemoteViews على معرّف غائب من التخطيط
+        // الحالي أبداً: بعض المشغّلات يفشل القصاصة كلها
+        // («Can't load widget») بدل تجاهل الفعل. الحضور
+        // بحسب المقاس والودجت: التلاوة بلا عنوان/ثالثي/
+        // تذييل/زر إجراء، والصغير بلا ثالثي/تذييل،
+        // والمتوسط بلا تذييل.
+        val present = presentIds(size, section)
         val bases = listOf(
             R.id.widget_title to 16f,
             R.id.widget_primary to when {
@@ -143,7 +151,7 @@ internal object HamishWidgetAppearance {
                 if (size == HamishWidgetSize.LARGE) 15f else 14f,
             R.id.widget_footer to 14f,
             R.id.widget_action to if (section == "adhkar") 15f else 14f,
-        )
+        ).filter { (viewId, _) -> viewId in present }
         for ((viewId, baseSp) in bases) {
             views.setInt(viewId, "setTextAppearance", style)
             views.setTextViewTextSize(
@@ -165,7 +173,30 @@ internal object HamishWidgetAppearance {
         )
     }
 
-    fun apply(views: RemoteViews, choice: Choice) {
+    /** معرّفات النصوص الحاضرة فعلاً في تخطيط هذا المقاس. */
+    fun presentIds(size: HamishWidgetSize, section: String): Set<Int> {
+        val ids = mutableSetOf(
+            R.id.widget_root,
+            R.id.widget_app_name,
+            R.id.widget_primary,
+            R.id.widget_secondary,
+        )
+        if (section != "reciters") {
+            ids += R.id.widget_title
+            ids += R.id.widget_action
+            if (size != HamishWidgetSize.SMALL) ids += R.id.widget_tertiary
+            if (size == HamishWidgetSize.LARGE) ids += R.id.widget_footer
+        }
+        return ids
+    }
+
+    fun apply(
+        views: RemoteViews,
+        choice: Choice,
+        size: HamishWidgetSize,
+        section: String,
+    ) {
+        val present = presentIds(size, section)
         views.setInt(
             R.id.widget_root,
             "setBackgroundResource",
@@ -176,20 +207,27 @@ internal object HamishWidgetAppearance {
         // قيم HamishPalette نفسها: حبر عاجي ليلي / حبر الورق.
         val secondary = if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else Color.rgb(0x2B, 0x21, 0x18)
         val accent = accentColor(choice.accent, dark)
-        views.setTextColor(R.id.widget_title, accent)
+        if (R.id.widget_title in present) {
+            views.setTextColor(R.id.widget_title, accent)
+        }
         views.setTextColor(R.id.widget_app_name, accent)
         views.setTextColor(R.id.widget_primary, primary)
         views.setTextColor(R.id.widget_secondary, secondary)
-        // tertiary/footer/action موجودة بحسب المقاس والودجت؛
-        // RemoteViews يتجاهل عملياً ما لا يوجد في التخطيط الحالي.
-        views.setTextColor(R.id.widget_tertiary, secondary)
-        views.setTextColor(R.id.widget_footer, accent)
-        views.setInt(
-            R.id.widget_action,
-            "setBackgroundResource",
-            buttonFor(choice.accent),
-        )
-        views.setTextColor(R.id.widget_action, Color.WHITE)
+        // لا فعل على معرّف غائب: انظر presentIds.
+        if (R.id.widget_tertiary in present) {
+            views.setTextColor(R.id.widget_tertiary, secondary)
+        }
+        if (R.id.widget_footer in present) {
+            views.setTextColor(R.id.widget_footer, accent)
+        }
+        if (R.id.widget_action in present) {
+            views.setInt(
+                R.id.widget_action,
+                "setBackgroundResource",
+                buttonFor(choice.accent),
+            )
+            views.setTextColor(R.id.widget_action, Color.WHITE)
+        }
     }
 
     fun accentColor(accent: String, darkBackground: Boolean = false): Int =

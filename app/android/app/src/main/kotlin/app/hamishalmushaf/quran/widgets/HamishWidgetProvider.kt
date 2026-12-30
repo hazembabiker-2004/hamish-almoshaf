@@ -82,25 +82,86 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         // ترتبط الودجتات بفتح التطبيق أبداً. انظر
         // HamishWidgetNativeData وWidgetUpdateScheduler
         // وحدود أندرويد الموثقة فيهما.
-        val result = HamishWidgetNativeData.refresh(context)
-        appWidgetIds.forEach { id -> update(context, appWidgetManager, id) }
-        WidgetUpdateScheduler.schedule(
-            context,
-            result.nextBoundaryEpochMillis,
-        )
+        // لا خطأ واحد يقتل التحديث كله: إعادة الحساب
+        // معزولة، وكل ودجت يرسم وحده وبقصاصة احتياطية
+        // صادقة عند تعذر قصاصته الكاملة، وتسليح منبه
+        // الحدّ والتحديث الدوري في finally دائماً فلا
+        // تنقطع سلسلة التحديث التلقائي أبداً ولا ترتبط
+        // بفتح التطبيق.
+        var boundary: Long? = null
+        try {
+            boundary = HamishWidgetNativeData.refresh(context)
+                .nextBoundaryEpochMillis
+        } catch (_: Throwable) {
+            // آخر بيانات محفوظة ترسم كما هي بصدق.
+        }
+        try {
+            appWidgetIds.forEach { id ->
+                try {
+                    update(context, appWidgetManager, id)
+                } catch (_: Throwable) {
+                    updateFallback(context, appWidgetManager, id)
+                }
+            }
+        } finally {
+            try {
+                WidgetUpdateScheduler.schedule(context, boundary)
+            } catch (_: Throwable) {
+                // updatePeriodMillis شبكة أمان النظام.
+            }
+        }
+    }
+
+    /** قصاصة احتياطية بسيطة: لا ودجت فارغ ولا «مشكلة تحميل». */
+    private fun updateFallback(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+    ) {
+        try {
+            // تخطيط احتياطي مستقل بأبسط عناصر RemoteViews،
+            // لا تخطيط الودجت نفسه: لو كان عطل القصاصة
+            // الكاملة في تخطيطها، لانهارت الاحتياطية معها
+            // وظهر «Can't load widget» على الشاشة.
+            val views = RemoteViews(
+                context.packageName,
+                R.layout.widget_fallback,
+            ).apply {
+                setTextViewText(
+                    R.id.widget_primary,
+                    context.getString(R.string.widget_app_name),
+                )
+                bindOptional(R.id.widget_secondary, openAppLine(context))
+                setOnClickPendingIntent(
+                    R.id.widget_root,
+                    openAppPendingIntent(context),
+                )
+            }
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        } catch (_: Throwable) {
+            // حتى الاحتياطية تعذرت؛ التحديث القادم يعيد.
+        }
     }
 
     override fun onEnabled(context: Context) {
         // أول ودجت من هذا النوع على الشاشة: حساب ورسم
         // وتسليح فوراً، ولو لم يفتح التطبيق قط.
-        WidgetUpdateScheduler.refreshAll(context)
+        try {
+            WidgetUpdateScheduler.refreshAll(context)
+        } catch (_: Throwable) {
+            // أول تحديث نظامي قادم يعيد المحاولة.
+        }
     }
 
     override fun onDisabled(context: Context) {
         // آخر ودجت من هذا النوع حذف؛ إن لم يبق أي ودجت
         // ألغيت المنبهات كلها فلا عمل في الخلفية أصلاً.
-        if (!WidgetUpdateScheduler.hasWidgets(context)) {
-            WidgetUpdateScheduler.cancel(context)
+        try {
+            if (!WidgetUpdateScheduler.hasWidgets(context)) {
+                WidgetUpdateScheduler.cancel(context)
+            }
+        } catch (_: Throwable) {
+            // منبه بلا ودجت يلغي نفسه عند إطلاقه.
         }
     }
 
@@ -110,7 +171,11 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
-        update(context, appWidgetManager, appWidgetId)
+        try {
+            update(context, appWidgetManager, appWidgetId)
+        } catch (_: Throwable) {
+            updateFallback(context, appWidgetManager, appWidgetId)
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -204,7 +269,13 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             if (size == HamishWidgetSize.LARGE) {
                 bindOptional(R.id.widget_footer, lines.footer)
             }
-            if (lines.actionLabel.isNotBlank()) {
+            // زر الإجراء غائب من تخطيطات التلاوة (تحكمها
+            // أزرار التشغيل نفسها): لا فعل RemoteViews على
+            // معرّف غائب أبداً، فبعض المشغّلات يفشل
+            // القصاصة كلها بدل تجاهله.
+            val hasAction = R.id.widget_action in
+                HamishWidgetAppearance.presentIds(size, section)
+            if (hasAction && lines.actionLabel.isNotBlank()) {
                 setTextViewText(R.id.widget_action, lines.actionLabel)
                 setViewVisibility(R.id.widget_action, View.VISIBLE)
             }
@@ -212,16 +283,20 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
                 R.id.widget_root,
                 openAppPendingIntent(context),
             )
-            setOnClickPendingIntent(
-                R.id.widget_action,
-                actionPendingIntent(context, appWidgetId),
-            )
+            if (hasAction) {
+                setOnClickPendingIntent(
+                    R.id.widget_action,
+                    actionPendingIntent(context, appWidgetId),
+                )
+            }
             HamishWidgetAppearance.applyFont(
                 this, prefs, appWidgetId, size, section,
             )
             HamishWidgetAppearance.apply(
                 this,
                 HamishWidgetAppearance.choice(prefs, appWidgetId),
+                size,
+                section,
             )
             bindExtra(context, prefs, this, size, appWidgetId, widthDp, heightDp)
         }

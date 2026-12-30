@@ -116,8 +116,32 @@ object HamishWidgetData {
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /**
+     * قراءات متسامحة مع نوع القيمة المحفوظة: قناة Dart قد
+     * تحفظ العدد Integer أو Long بحسب حجمه، وبناء أقدم قد
+     * حفظ مفتاحاً بنوع آخر، وSharedPreferences يرمي
+     * ClassCastException عند اختلاف النوع فيقتل تحديث
+     * الودجت كله ويجمّده. هنا يقرأ الرقم أيّاً كان نوعه
+     * والنص نصاً وحده، وغياب القيمة أو غرابتها يعيد
+     * الافتراضي بصدق بلا كسر القصاصة أبداً.
+     */
     fun text(prefs: SharedPreferences, key: String): String =
-        prefs.getString(key, null)?.trim().orEmpty()
+        (prefs.all[key] as? String)?.trim().orEmpty()
+
+    fun int(prefs: SharedPreferences, key: String, fallback: Int = 0): Int =
+        (prefs.all[key] as? Number)?.toInt() ?: fallback
+
+    fun long(
+        prefs: SharedPreferences,
+        key: String,
+        fallback: Long = 0L,
+    ): Long = (prefs.all[key] as? Number)?.toLong() ?: fallback
+
+    fun bool(
+        prefs: SharedPreferences,
+        key: String,
+        fallback: Boolean = false,
+    ): Boolean = prefs.all[key] as? Boolean ?: fallback
 
     /** يصل الأجزاء غير الفارغة بفاصل الهامش، أو يعيد فارغاً. */
     fun join(vararg parts: String): String =

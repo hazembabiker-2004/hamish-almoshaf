@@ -92,6 +92,8 @@ internal object WidgetLiveFollow {
     @Volatile private var cachedSegments: List<Triple<Int, Long, Long>> =
         emptyList()
     @Volatile private var preparingKey: String = ""
+    @Volatile private var prepareFailedKey: String = ""
+    @Volatile private var prepareFailedAtMillis: Long = 0L
 
     /**
      * يحسب التتبع الآن من المخزن إن حضر، وإلا يبدأ تحضيره
@@ -261,6 +263,7 @@ internal object WidgetLiveFollow {
         return size.coerceAtLeast(MIN_TEXT_SIZE_SP) / scale
     }
 
+    private const val PREPARE_RETRY_MILLIS = 30_000L
     private const val MAX_TEXT_SIZE_SP = 42f
     private const val MIN_TEXT_SIZE_SP = 3f
     private const val TEXT_SIZE_STEP_SP = 0.5f
@@ -290,13 +293,13 @@ internal object WidgetLiveFollow {
 
     /** لقطة التتبع المحفوظة؛ تعرض متوقفة بصدق إن ماتت العملية. */
     fun fromPrefs(prefs: SharedPreferences): State? {
-        val text = prefs.getString("recitation_follow_ayah_text", null)
-            ?.takeIf { it.isNotBlank() } ?: return null
+        val text = HamishWidgetData.text(prefs, "recitation_follow_ayah_text")
+            .takeIf { it.isNotBlank() } ?: return null
         return State(
-            surah = prefs.getInt("recitation_follow_surah", 0),
-            ayah = prefs.getInt("recitation_follow_ayah", 0),
+            surah = HamishWidgetData.int(prefs, "recitation_follow_surah", 0),
+            ayah = HamishWidgetData.int(prefs, "recitation_follow_ayah", 0),
             ayahText = text,
-            estimated = prefs.getBoolean("recitation_follow_estimated", false),
+            estimated = HamishWidgetData.bool(prefs, "recitation_follow_estimated", false),
         )
     }
 
@@ -338,6 +341,15 @@ internal object WidgetLiveFollow {
         val key = "$surah:${mirrorId.orEmpty()}"
         synchronized(this) {
             if (preparingKey == key) return
+            // مصدر تعذر تحضيره لا يعاد طحنه مع كل نبضة
+            // تزامن (٥٠٠ms): مهلة قصيرة ثم محاولة جديدة،
+            // فلا استنزاف ولا تجميد دائم.
+            if (prepareFailedKey == key &&
+                System.currentTimeMillis() - prepareFailedAtMillis <
+                PREPARE_RETRY_MILLIS
+            ) {
+                return
+            }
             preparingKey = key
         }
         val appContext = context.applicationContext
@@ -371,6 +383,15 @@ internal object WidgetLiveFollow {
             } finally {
                 synchronized(this) {
                     if (preparingKey == key) preparingKey = ""
+                    if (loaded) {
+                        if (prepareFailedKey == key) {
+                            prepareFailedKey = ""
+                        }
+                    } else {
+                        prepareFailedKey = key
+                        prepareFailedAtMillis =
+                            System.currentTimeMillis()
+                    }
                 }
             }
             if (loaded) mainHandler.post(onReady)

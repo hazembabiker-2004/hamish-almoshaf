@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
@@ -16,6 +17,9 @@ import app.hamishalmushaf.quran.widgets.WidgetPlayerBridge
 import io.flutter.plugin.common.EventChannel
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * مشغل «هامش المصحف» الواحد، يعيش في عملية التطبيق لا في
@@ -67,6 +71,7 @@ internal object AudioEngine {
         val headers: Map<String, String>,
         val clipStartMs: Int?,
         val clipEndMs: Int?,
+        val skipId3: Boolean = false,
     ) {
         val hasClip: Boolean
             get() = clipStartMs != null && clipEndMs != null &&
@@ -86,6 +91,7 @@ internal object AudioEngine {
             "headers" to headers,
             "clipStartMs" to clipStartMs,
             "clipEndMs" to clipEndMs,
+            "skipId3" to skipId3,
         )
 
         companion object {
@@ -115,6 +121,7 @@ internal object AudioEngine {
                     headers = headers,
                     clipStartMs = if (validClip) start else null,
                     clipEndMs = if (validClip) end else null,
+                    skipId3 = raw["skipId3"] == true,
                 )
             }
         }
@@ -128,6 +135,7 @@ internal object AudioEngine {
     var stateListener: (() -> Unit)? = null
 
     private var player: MediaPlayer? = null
+    private var skippingSource: Id3SkippingDataSource? = null
     private var prepared = false
     private var pendingPlay = false
     private var status = STATUS_IDLE
@@ -145,6 +153,7 @@ internal object AudioEngine {
     private var loadAttempt = 0
     private var generation = 0
     private var bufferedPercent = 0
+    private var prematureCompletionResumes = 0
     private var pendingRestorePositionMs: Int? = null
     private var lastPersistedAtMillis = 0L
     private var restoredFromStore = false
@@ -600,6 +609,7 @@ internal object AudioEngine {
         if (startService) ensureService()
         generation += 1
         loadAttempt = 0
+        prematureCompletionResumes = 0
         pendingPlay = autoplay
         pendingSeekMs = null
         buffering = false
@@ -667,7 +677,23 @@ internal object AudioEngine {
                     if (headers.keys.none { it.equals("User-Agent", true) }) {
                         headers["User-Agent"] = "HamishAlMushaf/0.1.0"
                     }
-                    mediaPlayer.setDataSource(context, Uri.parse(track.uri), headers)
+                    if (track.skipId3) {
+                        // ملف يبدأ بوسم ID3 ضخم بصورة مضمنة
+                        // (عبد الحليم حسين نحو 1.56MB قبل أول
+                        // صوت): قراءة نطاقية تبدأ من أول إطار
+                        // صوتي فلا ينتظر التجهيز الوسم كله على
+                        // اتصال بطيء. تعذرها يخطئ التحميل فيجرب
+                        // Dart شكل الرابط الآخر ثم بلا تجاوز.
+                        val source = Id3SkippingDataSource(track.uri, headers)
+                        skippingSource = source
+                        mediaPlayer.setDataSource(source)
+                    } else {
+                        mediaPlayer.setDataSource(
+                            context,
+                            Uri.parse(track.uri),
+                            headers,
+                        )
+                    }
                 }
             }
             mediaPlayer.setOnSeekCompleteListener { seeked ->
@@ -846,9 +872,36 @@ internal object AudioEngine {
     }
 
     private fun onTrackCompleted() {
+        val track = currentTrack
+        // انتهاء مبكر: موضع المشغل قبل نهاية الملف بمهلة
+        // واضحة يعني الآية لم تكمل (قطع حاج علي في تعلّم
+        // التلاوة) فلا إكمال ولا انتقال لتاليتها؛ يستأنف
+        // الصوت من موضعه بسقف محاولات فلا حلقة إن كان
+        // الملف ناقصاً فعلاً. قص الآية نهايته حد قصه لا
+        // نهاية ملف سورته، فيستثنى ويديره completeClip.
+        if (track != null && !track.hasClip && prepared &&
+            durationMs > 0 && prematureCompletionResumes < 3 &&
+            rawPositionMs() < durationMs - PREMATURE_COMPLETION_MS
+        ) {
+            prematureCompletionResumes += 1
+            try {
+                player?.seekTo(
+                    rawPositionMs().toLong(),
+                    MediaPlayer.SEEK_CLOSEST,
+                )
+                player?.start()
+                status = STATUS_PLAYING
+                buffering = false
+                sendState(STATUS_PLAYING)
+                notifyState()
+                startTicker()
+                return
+            } catch (_: IllegalStateException) {
+                // يسقط إلى الإكمال العادي تحت بصدق.
+            }
+        }
         stopTicker()
         buffering = false
-        val track = currentTrack
         if (hasNext) {
             // انتقال الأصلي وحده: يعمل في الخلفية ولو أغلق
             // التطبيق، وحدث حالة المقطع الجديد يتبناه Dart.
@@ -912,7 +965,8 @@ internal object AudioEngine {
             val track = currentTrack
             val endMs = track?.clipEndMs
             if (!seeking && track != null && track.hasClip &&
-                endMs != null && rawPositionMs() >= endMs
+                endMs != null &&
+                rawPositionMs() >= endMs + CLIP_END_GRACE_MS
             ) {
                 completeClip()
                 return
@@ -1086,6 +1140,12 @@ internal object AudioEngine {
         prepared = false
         val mediaPlayer = player
         player = null
+        try {
+            skippingSource?.close()
+        } catch (_: Exception) {
+            // التحرير بعده يكفي.
+        }
+        skippingSource = null
         if (mediaPlayer != null) {
             try {
                 mediaPlayer.reset()
@@ -1117,9 +1177,149 @@ internal object AudioEngine {
     // (وإعادة واحدة بعدها) قبل الحسم بالموضع أو الخطأ.
     private const val SEEK_TIMEOUT_MS = 20_000L
     private const val SEEK_TOLERANCE_MS = 1_500
+    // هامش ذيل نهاية القص: يخرج آخر الآية من مخزن
+    // الإخراج فلا يقطع، ووقف بين الآيتين داخل مدتها.
+    private const val CLIP_END_GRACE_MS = 150
+    // انتهاء قبل نهاية الملف بأكثر من هذا مبكر لا إكمال.
+    private const val PREMATURE_COMPLETION_MS = 600
     private const val PREPARE_TIMEOUT_MS = 90_000L
     private const val RETRY_DELAY_MS = 800L
     private const val PERSIST_INTERVAL_MS = 5_000L
     private const val SEEK_STEP_MS = 10_000
     private const val SERVICE_REFRESH_MS = 1_000L
+}
+
+/**
+ * مصدر بيانات نطاقي يتجاوز وسم ID3v2 في أول ملف بعيد:
+ * يقرأ ترويسة الوسم وحدها (10 بايتات) فيعرف حجمه وحجم
+ * الملف من Content-Range، ثم يخدم MediaPlayer بايتات ما
+ * بعد الوسم بطلبات Range على قطع مخزنة مؤقتاً، فلا ينزّل
+ * نحو 1.56MB صورة مضمنة قبل أول صوت عند عبد الحليم حسين
+ * ولا ينتظرها التجهيز والقفز على اتصال بطيء. التلاوة
+ * نفسها بايتاً ببايت من مصدرها بلا تعديل. أي رد بلا نطاق
+ * جزئي يرمي فيرجع Dart لشكل الرابط الآخر ثم للتشغيل
+ * العادي بلا تجاوز، فلا نقطة فشل وحيدة.
+ */
+private class Id3SkippingDataSource(
+    private val url: String,
+    private val headers: Map<String, String>,
+) : MediaDataSource() {
+
+    private var audioOffset = -1L
+    private var audioSize = -1L
+    @Volatile
+    private var closed = false
+    private val chunks = object : LinkedHashMap<Long, ByteArray>(
+        16,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Long, ByteArray>,
+        ): Boolean = size > MAX_CHUNKS
+    }
+
+    @Synchronized
+    private fun ensureInit() {
+        if (audioOffset >= 0) return
+        val (head, total) = fetchRange(0, 9)
+        if (head.size < 10 || total <= 0) {
+            throw IOException("id3 head unavailable")
+        }
+        audioOffset = if (
+            head[0] == 'I'.code.toByte() &&
+            head[1] == 'D'.code.toByte() &&
+            head[2] == '3'.code.toByte()
+        ) {
+            val tagSize = ((head[6].toInt() and 0x7f) shl 21) or
+                ((head[7].toInt() and 0x7f) shl 14) or
+                ((head[8].toInt() and 0x7f) shl 7) or
+                (head[9].toInt() and 0x7f)
+            10L + tagSize
+        } else {
+            0L
+        }
+        if (audioOffset >= total) throw IOException("id3 covers file")
+        audioSize = total - audioOffset
+    }
+
+    override fun getSize(): Long {
+        ensureInit()
+        return audioSize
+    }
+
+    override fun readAt(
+        position: Long,
+        buffer: ByteArray,
+        offset: Int,
+        size: Int,
+    ): Int {
+        if (closed) throw IOException("closed")
+        ensureInit()
+        if (position >= audioSize) return -1
+        val wanted = minOf(size.toLong(), audioSize - position).toInt()
+        var copied = 0
+        while (copied < wanted) {
+            val at = position + copied
+            val chunkIndex = at / CHUNK_BYTES
+            val chunk = chunk(chunkIndex)
+            val inChunk = (at % CHUNK_BYTES).toInt()
+            val count = minOf(wanted - copied, chunk.size - inChunk)
+            if (count <= 0) break
+            System.arraycopy(chunk, inChunk, buffer, offset + copied, count)
+            copied += count
+        }
+        return if (copied == 0) -1 else copied
+    }
+
+    @Synchronized
+    private fun chunk(index: Long): ByteArray {
+        chunks[index]?.let { return it }
+        val start = audioOffset + index * CHUNK_BYTES
+        val end = minOf(
+            start + CHUNK_BYTES - 1,
+            audioOffset + audioSize - 1,
+        )
+        val (bytes, _) = fetchRange(start, end)
+        if (bytes.isEmpty()) throw IOException("empty range")
+        chunks[index] = bytes
+        return bytes
+    }
+
+    /** نطاق مغلق واحد؛ يعيد بايتاته وحجم الملف الكلي. */
+    private fun fetchRange(start: Long, end: Long): Pair<ByteArray, Long> {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.instanceFollowRedirects = true
+            headers.forEach { (key, value) ->
+                connection.setRequestProperty(key, value)
+            }
+            connection.setRequestProperty("Range", "bytes=$start-$end")
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_PARTIAL) {
+                throw IOException("range refused: $code")
+            }
+            val total = connection.getHeaderField("Content-Range")
+                ?.substringAfter('/', "")
+                ?.toLongOrNull() ?: -1L
+            val bytes = connection.inputStream.use { it.readBytes() }
+            return bytes to total
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override fun close() {
+        closed = true
+        synchronized(this) { chunks.clear() }
+    }
+
+    private companion object {
+        const val CHUNK_BYTES = 256L * 1024L
+        const val MAX_CHUNKS = 32
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val READ_TIMEOUT_MS = 20_000
+    }
 }

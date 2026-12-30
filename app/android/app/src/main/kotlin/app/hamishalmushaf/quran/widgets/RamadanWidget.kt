@@ -41,7 +41,7 @@ class RamadanWidgetProvider : HamishWidgetProvider() {
     ): HamishWidgetLines {
         val nowMillis = System.currentTimeMillis()
         val hijri = RamadanWidgetCalendar.today()
-        val trial = prefs.getBoolean("ramadan_trial", false)
+        val trial = HamishWidgetData.bool(prefs, "ramadan_trial", false)
         val headline = headline(hijri, trial)
         val events = events(prefs)
         val next = events.firstOrNull { it.atMillis > nowMillis }
@@ -110,18 +110,12 @@ class RamadanWidgetProvider : HamishWidgetProvider() {
     private fun events(prefs: SharedPreferences): List<RamadanEvent> {
         val result = mutableListOf<RamadanEvent>()
         for (offset in 0..2) {
-            val iftarAt = prefs.getLong(
-                "ramadan_iftar_${offset}_at_epoch_millis",
-                0L,
-            )
+            val iftarAt = HamishWidgetData.long(prefs, "ramadan_iftar_${offset}_at_epoch_millis", 0L)
             val iftarLabel = text(prefs, "ramadan_iftar_${offset}_time_label")
             if (iftarAt > 0L && iftarLabel.isNotBlank()) {
                 result += RamadanEvent("الإفطار", iftarAt, iftarLabel)
             }
-            val imsakAt = prefs.getLong(
-                "ramadan_imsak_${offset}_at_epoch_millis",
-                0L,
-            )
+            val imsakAt = HamishWidgetData.long(prefs, "ramadan_imsak_${offset}_at_epoch_millis", 0L)
             val imsakLabel = text(prefs, "ramadan_imsak_${offset}_time_label")
             if (imsakAt > 0L && imsakLabel.isNotBlank()) {
                 result += RamadanEvent("الإمساك", imsakAt, imsakLabel)

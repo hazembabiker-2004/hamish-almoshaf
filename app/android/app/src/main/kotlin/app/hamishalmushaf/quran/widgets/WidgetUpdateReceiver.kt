@@ -15,7 +15,17 @@ class WidgetUpdateReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_REFRESH) {
-            WidgetUpdateScheduler.refreshAll(context)
+            try {
+                WidgetUpdateScheduler.refreshAll(context)
+            } catch (_: Throwable) {
+                // منبه تالٍ أو تحديث نظامي يعيد المحاولة؛
+                // سقوط المستقبل لا يوقف سلسلة الودجتات.
+                try {
+                    WidgetUpdateScheduler.schedule(context, null)
+                } catch (_: Throwable) {
+                    // updatePeriodMillis شبكة أمان النظام.
+                }
+            }
         }
     }
 

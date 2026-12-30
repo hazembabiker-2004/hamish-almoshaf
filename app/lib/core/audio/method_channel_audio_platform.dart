@@ -99,6 +99,7 @@ Map<String, Object?> _trackToMap(AudioTrack track) {
     'headers': track.headers,
     'clipStartMs': track.clipStart?.inMilliseconds,
     'clipEndMs': track.clipEnd?.inMilliseconds,
+    'skipId3': track.skipId3,
   };
 }
 
@@ -142,6 +143,7 @@ AudioTrack? _trackFromMap(Object? raw) {
         : null,
     clipEnd:
         clipEndRaw is num ? Duration(milliseconds: clipEndRaw.toInt()) : null,
+    skipId3: map['skipId3'] == true,
   );
 }
 

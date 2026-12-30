@@ -45,6 +45,7 @@ final class AudioTrack {
     this.clipStart,
     this.clipEnd,
     this.headers = const <String, String>{},
+    this.skipId3 = false,
   });
 
   /// مقطع من رابط مباشر، مثل روابط mp3quran CDN المتحقق منها
@@ -62,6 +63,7 @@ final class AudioTrack {
     this.clipStart,
     this.clipEnd,
     this.headers = const <String, String>{},
+    this.skipId3 = false,
   }) : kind = AudioSourceKind.remote;
 
   /// مقطع من ملف منزل على مسار مطلق في الذاكرة العامة.
@@ -78,7 +80,8 @@ final class AudioTrack {
     this.clipStart,
     this.clipEnd,
   })  : kind = AudioSourceKind.localFile,
-        headers = const <String, String>{};
+        headers = const <String, String>{},
+        skipId3 = false;
 
   /// مقطع من مكتبة وسائط الهاتف بمعرّف `content://`.
   const AudioTrack.mediaStore({
@@ -94,7 +97,8 @@ final class AudioTrack {
     this.clipStart,
     this.clipEnd,
   })  : kind = AudioSourceKind.mediaStore,
-        headers = const <String, String>{};
+        headers = const <String, String>{},
+        skipId3 = false;
 
   /// مفتاح ثابت للمقطع عند المستدعي.
   final String id;
@@ -139,6 +143,13 @@ final class AudioTrack {
   final Duration? clipStart;
   final Duration? clipEnd;
 
+  /// ملف بعيد يبدأ بوسم ID3 ضخم بصورة مضمنة قبل أول صوت
+  /// (عبد الحليم حسين: نحو 1.56MB في كل سورة) فيتجاوزه
+  /// المحرك الأصلي بقراءة نطاقية تبدأ من أول إطار صوتي،
+  /// فلا ينتظر المشغل الوسم كله قبل أي صوت على اتصال
+  /// بطيء. بلا أثر على ملف محلي أو بلا وسم.
+  final bool skipId3;
+
   /// وصف السورة والآية الجاهز للمشغل المصغر والإشعار والودجت.
   String get surahAyahLabel {
     final String surah = surahName?.trim().isNotEmpty == true
@@ -162,10 +173,11 @@ final class AudioTrack {
       other.uri == uri &&
       other.kind == kind &&
       other.clipStart == clipStart &&
-      other.clipEnd == clipEnd;
+      other.clipEnd == clipEnd &&
+      other.skipId3 == skipId3;
 
   @override
-  int get hashCode => Object.hash(id, uri, kind, clipStart, clipEnd);
+  int get hashCode => Object.hash(id, uri, kind, clipStart, clipEnd, skipId3);
 
   @override
   String toString() => 'AudioTrack($id, $kind)';

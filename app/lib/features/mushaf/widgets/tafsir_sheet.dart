@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/features/lectures/lectures.dart';
 
 /// محتوى لوح تفسير الآية داخل لوح الميزة السفلي: يعرض
 /// الآية، والتفسير نفسه يجهز عبر خادم التطبيق الخاص
@@ -9,7 +12,10 @@ import 'package:hamish_almushaf/core/theme/app_colors.dart';
 /// Backend/server app في Developer Console وسر العميل على
 /// الخادم وحده، وContent Sync لأي حفظ فوق أسبوع. حتى يجهز
 /// الخادم يقول اللوح ذلك بصدق وبكلمات بسيطة، والمصحف يعمل
-/// كاملاً دون هذا اللوح.
+/// كاملاً دون هذا اللوح. وإن وثقت حلقة تدبر أمجد سمير
+/// لهذه السورة في شريحة المحاضرات، فتحها زر مكتوب من هنا:
+/// من سورة في المصحف إلى تفسيرها وحلقتها، ومن المحاضرات
+/// عودة إلى السورة.
 class TafsirSheet extends StatelessWidget {
   const TafsirSheet({super.key, required this.surah, required this.ayah});
 
@@ -18,6 +24,7 @@ class TafsirSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Lecture? amjadTafsir = amjadTafsirForSurah(surah.id);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,6 +71,36 @@ class TafsirSheet extends StatelessWidget {
             color: AppColors.ink,
           ),
         ),
+        if (amjadTafsir != null) ...<Widget>[
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => unawaited(
+              showLectureSheet(
+                context,
+                lecture: amjadTafsir,
+                sheikh: lectureSheikhById('amjad-samir'),
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+              backgroundColor: AppColors.mosque,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Text(
+              'تدبر أمجد سمير لسورة ${surah.nameAr}: ${amjadTafsir.title}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 16,
+                height: 1.6,
+                fontWeight: FontWeight.w800,
+                color: AppColors.paper,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

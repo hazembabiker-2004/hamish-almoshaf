@@ -25,6 +25,7 @@ class TodayScreen extends StatefulWidget {
     this.onOpenWird,
     this.onOpenNamesDuas,
     this.onOpenCalendar,
+    this.onOpenLectures,
   });
 
   final VoidCallback onOpenReciters;
@@ -39,6 +40,9 @@ class TodayScreen extends StatefulWidget {
 
   /// فتح التقويم الهجري والمناسبات، يمرره الهيكل.
   final VoidCallback? onOpenCalendar;
+
+  /// فتح المحاضرات الدينية ودوائر المشايخ، يمرره الهيكل.
+  final VoidCallback? onOpenLectures;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -128,7 +132,8 @@ class _TodayScreenState extends State<TodayScreen> {
               RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
             ],
             if (widget.onOpenNamesDuas != null ||
-                widget.onOpenCalendar != null) ...<Widget>[
+                widget.onOpenCalendar != null ||
+                widget.onOpenLectures != null) ...<Widget>[
               const SizedBox(height: 14),
               _moreEntries(),
             ],
@@ -357,13 +362,22 @@ class _TodayScreenState extends State<TodayScreen> {
             HamishIcon.lantern,
             widget.onOpenNamesDuas!,
           ),
-        if (widget.onOpenNamesDuas != null && widget.onOpenCalendar != null)
+        if (widget.onOpenNamesDuas != null &&
+            (widget.onOpenCalendar != null || widget.onOpenLectures != null))
           const SizedBox(height: 12),
         if (widget.onOpenCalendar != null)
           entry(
             'التقويم الهجري والمناسبات',
             HamishIcon.star,
             widget.onOpenCalendar!,
+          ),
+        if (widget.onOpenCalendar != null && widget.onOpenLectures != null)
+          const SizedBox(height: 12),
+        if (widget.onOpenLectures != null)
+          entry(
+            'المحاضرات الدينية ودوائر المشايخ',
+            HamishIcon.minaret,
+            widget.onOpenLectures!,
           ),
       ],
     );
