@@ -56,3 +56,14 @@ workflow في `.github/workflows/build-apk.yml` يبني APK وAAB موقعين
   موقع بشهادة CN=Hamish Al-Mushaf نفسها ومتحقق بعد التنزيل،
   وAAB ‏61,741,029 بايت SHA-256
   `d6bbd876db848967f5e72eb86d7f6af4cc9fd7de914a1308d6d303a39774d71c`.
+- Release دائم v0.2.8 ‏2026-12-30:
+  https://github.com/hazembabiker-2004/hamish-almoshaf/releases/tag/v0.2.8
+  تشغيل dispatch أخضر 52820662805 بعد إلغاء push المكرر
+  52820653762، APK arm64 ‏13,261,344 بايت
+  SHA-256 `b277153fe8c6453e87fa133ae79e79cbbe51c5fc08f4d7137c9ebb91453214cd`
+  موقع بشهادة CN=Hamish Al-Mushaf نفسها (بصمة شهادة
+  59f8454f… مطابقة لشهادة 0.2.7) ومتحقق بعد التنزيل
+  apksigner وzipalign وQuran.com صفر، وAAB
+  ‏64,646,182 بايت SHA-256
+  `78f1c61dac869a6bb305bdf148e737eef2b57b8d06571474455a113edea34de4`.
+  Issue #64، فرع fixes-0.2.8، دمج merges API في 529180b.
