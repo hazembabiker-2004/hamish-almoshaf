@@ -228,7 +228,8 @@ void main() {
     expect(find.textContaining('حصن المسلم كاملاً'), findsWidgets);
     expect(find.textContaining('وقف لله تعالى'), findsWidgets);
     expect(find.textContaining('طبعات التفسير الخمس'), findsOneWidget);
-    expect(find.textContaining('ثلاثون مؤذناً'), findsWidgets);
+    expect(find.textContaining('١٤ مؤذناً، مكة والمدينة والقدس أولاً'),
+        findsWidgets);
     expect(find.textContaining('إذن حازم بابكر في 2026-12-30'), findsOneWidget);
     expect(find.textContaining('خادم التطبيق'), findsNothing);
   });

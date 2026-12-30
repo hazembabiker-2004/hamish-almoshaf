@@ -130,6 +130,7 @@ final class _FakeDownloads implements DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) async =>
       DownloadedAudioFile(
         fileName: fileName,

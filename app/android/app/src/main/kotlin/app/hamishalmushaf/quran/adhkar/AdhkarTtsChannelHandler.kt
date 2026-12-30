@@ -34,10 +34,16 @@ class AdhkarTtsChannelHandler(
         when (call.method) {
             "speak" -> {
                 val text = call.argument<String>("text")?.trim().orEmpty()
+                // متحدث الأذكار المختار: درجة وسرعة مقصّتان
+                // لحدود آمنة حتى لا يشوّه أي مدخل الصوت.
+                val pitch = (call.argument<Double>("pitch") ?: 1.0)
+                    .coerceIn(0.6, 1.5).toFloat()
+                val rate = (call.argument<Double>("rate") ?: 0.92)
+                    .coerceIn(0.6, 1.4).toFloat()
                 if (text.isEmpty()) {
                     result.success("unavailable")
                 } else {
-                    speak(text, result)
+                    speak(text, pitch, rate, result)
                 }
             }
             "stop" -> {
@@ -49,7 +55,12 @@ class AdhkarTtsChannelHandler(
         }
     }
 
-    private fun speak(text: String, result: MethodChannel.Result) {
+    private fun speak(
+        text: String,
+        pitch: Float,
+        rate: Float,
+        result: MethodChannel.Result,
+    ) {
         val engine = tts
         if (engine == null) {
             // أول نطق يبني المحرك؛ النتيجة تنتظر جاهزيته ثم
@@ -63,7 +74,7 @@ class AdhkarTtsChannelHandler(
                 pendingSpeak = null
                 if (pending != null) {
                     if (arabicAvailable) {
-                        utterance(text, pending)
+                        utterance(text, pitch, rate, pending)
                     } else {
                         pending.success("arabic_voice_missing")
                     }
@@ -79,7 +90,7 @@ class AdhkarTtsChannelHandler(
                 return
             }
         }
-        utterance(text, result)
+        utterance(text, pitch, rate, result)
     }
 
     /** يضبط العربية لغة للنطق؛ false إن غاب صوتها أو بياناتها. */
@@ -91,7 +102,6 @@ class AdhkarTtsChannelHandler(
         ) {
             return false
         }
-        engine.setSpeechRate(0.92f)
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
@@ -120,7 +130,16 @@ class AdhkarTtsChannelHandler(
         return true
     }
 
-    private fun utterance(text: String, result: MethodChannel.Result) {
+    private fun utterance(
+        text: String,
+        pitch: Float,
+        rate: Float,
+        result: MethodChannel.Result,
+    ) {
+        // ضبط المتحدث قبل كل نطق: تبديله يسري فوراً على
+        // الذكر التالي بلا إعادة بناء المحرك.
+        tts?.setPitch(pitch)
+        tts?.setSpeechRate(rate)
         pendingSpeak?.success("stopped")
         pendingSpeak = result
         utteranceCounter++

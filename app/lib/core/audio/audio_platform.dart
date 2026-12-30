@@ -184,7 +184,9 @@ abstract interface class DownloadPlatform {
 
   /// ينزّل [url] إلى [fileName] في المجلد العام، ويكمل بالملف
   /// المحفوظ أو يرمي [AudioException]. التقدم يصل عبر [progress]،
-  /// والإلغاء يرمي برمز `cancelled`.
+  /// والإلغاء يرمي برمز `cancelled`. [headers] ترويسات المصدر
+  /// عند حاجته، مثل Referer الذي يشترطه IslamWeb وإلا ردّ
+  /// صفحة لا صوتاً فلا يحفظها التنزيل على أنها تلاوة.
   ///
   /// إن وجد ملف بالاسم نفسه استبدل بالتنزيل الجديد عند اكتماله.
   Future<DownloadedAudioFile> start({
@@ -193,6 +195,7 @@ abstract interface class DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   });
 
   /// يلغي تنزيلاً جارياً ويحذف أثره الناقص؛ يعيد هل وجد تنزيلاً

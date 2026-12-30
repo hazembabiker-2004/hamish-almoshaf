@@ -761,38 +761,322 @@ class WirdPresenceGrid extends StatelessWidget {
           itemBuilder: (BuildContext context, int index) {
             final bool present = presence[index];
             final bool isToday = index == presence.length - 1;
-            return Container(
+            return HamishEntrance(
+              index: index % 7 + index ~/ 7,
+              rise: 8,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: present ? AppColors.mosque : AppColors.mist,
+                  border: Border.all(
+                    color: isToday ? AppColors.goldDark : AppColors.gold,
+                    width: isToday ? 3 : 2,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: present
+                    ? HamishIconView(
+                        icon: HamishIcon.check,
+                        size: 16,
+                        color: AppColors.paperWarm,
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Text(
+                          wirdArabicNumber(index + 1),
+                          softWrap: false,
+                          style: TextStyle(
+                            fontFamily: AppFonts.plexArabic,
+                            fontSize: 14,
+                            height: 1.4,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// سلسلة الدوام الحالية من حضور آخر الأيام: أيام متتالية
+/// تنتهي اليوم، أو أمس إن لم يحضر اليوم بعد فلا تنكسر
+/// السلسلة قبل أن يبدأ يومه، وفوات يوم لا يصفّر حضوره
+/// الماضي في الشبكة أبداً.
+int wirdCurrentStreak(List<bool> presence) {
+  int index = presence.length - 1;
+  if (index >= 0 && !presence[index]) {
+    index--;
+  }
+  int streak = 0;
+  while (index >= 0 && presence[index]) {
+    streak++;
+    index--;
+  }
+  return streak;
+}
+
+/// بطاقة «داوم» للورد: سلسلة أيامك المتتالية في مدالية
+/// نور، وشريط آخر سبعة أيام بحلقات حضور واليوم مميز،
+/// وتقدم ورد اليوم، في أول نظرة كما في تطبيقات الدوام
+/// لكن بهوية الهامش وبلا عقاب ولا تصفير عند فوات يوم.
+class WirdDawamHero extends StatelessWidget {
+  const WirdDawamHero({
+    super.key,
+    required this.presence,
+    required this.today,
+    required this.done,
+    required this.goal,
+    required this.unitLabel,
+  });
+
+  /// حضور آخر ٢٨ يوماً من الأقدم إلى اليوم.
+  final List<bool> presence;
+  final DateTime today;
+  final int done;
+  final int goal;
+
+  /// وحدة الهدف مكتوبة: آية أو صفحة.
+  final String unitLabel;
+
+  static const List<String> _weekdayShort = <String>[
+    'اث',
+    'ثلا',
+    'أر',
+    'خم',
+    'جم',
+    'سب',
+    'أحد',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final int streak = wirdCurrentStreak(presence);
+    final List<bool> week =
+        presence.length <= 7 ? presence : presence.sublist(presence.length - 7);
+    final double fraction = goal <= 0 ? 0 : (done / goal).clamp(0.0, 1.0);
+    final bool reached = goal > 0 && done >= goal;
+    final String streakText = switch (streak) {
+      0 => 'ابدأ سلسلتك اليوم',
+      1 => 'يومك الأول في السلسلة',
+      2 => 'يومان على التوالي',
+      _ => '${wirdArabicNumber(streak)} أيام على التوالي',
+    };
+    return Semantics(
+      label: 'داوم على وردك: $streakText، وردك اليوم '
+          '${wirdArabicNumber(done)} من ${wirdArabicNumber(goal)} '
+          '$unitLabel${reached ? '، أتممته' : ''}',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: <Color>[AppColors.mosque, AppColors.mosqueDark],
+            ),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: AppColors.gold, width: 1.6),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: AppColors.mosqueDark.withValues(alpha: 0.35),
+                blurRadius: 22,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  // مدالية السلسلة: فانوس وعدد الأيام ينساب
+                  // رقمه عند زيادته بدل قفزه.
+                  Container(
+                    width: 74,
+                    height: 74,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.paperWarm.withValues(alpha: 0.14),
+                      border: Border.all(color: AppColors.gold, width: 2),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          HamishIconView(
+                            icon: HamishIcon.lantern,
+                            size: 24,
+                            color: AppColors.gold,
+                          ),
+                          HamishAnimatedInt(
+                            value: streak,
+                            format: wirdArabicNumber,
+                            style: TextStyle(
+                              fontFamily: AppFonts.plexArabic,
+                              fontSize: 20,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.paperWarm,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'داوم على وردك',
+                          style: TextStyle(
+                            fontFamily: AppFonts.amiri,
+                            fontSize: 27,
+                            height: 1.35,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.paperWarm,
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: HamishMotion.durationFor(
+                            context,
+                            HamishMotion.small,
+                          ),
+                          switchInCurve: HamishMotion.enterCurve,
+                          switchOutCurve: HamishMotion.exitCurve,
+                          child: Text(
+                            streakText,
+                            key: ValueKey<String>(streakText),
+                            style: TextStyle(
+                              fontFamily: AppFonts.plexArabic,
+                              fontSize: 16,
+                              height: 1.6,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.gold,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          reached
+                              ? 'ورد اليوم تام، تقبل الله'
+                              : 'وردك اليوم ${wirdArabicNumber(done)} من '
+                                  '${wirdArabicNumber(goal)} $unitLabel',
+                          style: TextStyle(
+                            fontFamily: AppFonts.plexArabic,
+                            fontSize: 15,
+                            height: 1.6,
+                            color: AppColors.paperWarm.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // شريط الأسبوع: سبع حلقات تدخل متدرجة،
+              // الحاضر ممتلئ بعلامة واليوم بإطار ذهبي.
+              Row(
+                children: <Widget>[
+                  for (int i = 0; i < week.length; i++)
+                    Expanded(child: _weekDay(context, week, i)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: fraction),
+                  duration:
+                      HamishMotion.durationFor(context, HamishMotion.progress),
+                  curve: HamishMotion.enterCurve,
+                  builder: (BuildContext context, double value, Widget? child) {
+                    return LinearProgressIndicator(
+                      value: value,
+                      minHeight: 9,
+                      backgroundColor:
+                          AppColors.paperWarm.withValues(alpha: 0.22),
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.gold),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _weekDay(BuildContext context, List<bool> week, int index) {
+    final bool present = week[index];
+    final bool isToday = index == week.length - 1;
+    final DateTime day =
+        today.subtract(Duration(days: week.length - 1 - index));
+    return HamishEntrance(
+      index: index,
+      rise: 10,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            AnimatedContainer(
+              duration: HamishMotion.durationFor(context, HamishMotion.small),
+              curve: HamishMotion.enterCurve,
+              width: isToday ? 42 : 36,
+              height: isToday ? 42 : 36,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: present ? AppColors.mosque : AppColors.mist,
+                color: present
+                    ? AppColors.gold
+                    : AppColors.paperWarm.withValues(alpha: 0.14),
                 border: Border.all(
-                  color: isToday ? AppColors.goldDark : AppColors.gold,
-                  width: isToday ? 3 : 2,
+                  color: isToday
+                      ? AppColors.paperWarm
+                      : AppColors.gold.withValues(alpha: 0.65),
+                  width: isToday ? 2.6 : 1.4,
                 ),
               ),
               alignment: Alignment.center,
               child: present
                   ? HamishIconView(
                       icon: HamishIcon.check,
-                      size: 16,
-                      color: AppColors.paperWarm,
+                      size: 18,
+                      color: AppColors.mosqueDark,
                     )
-                  : Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Text(
-                        wirdArabicNumber(index + 1),
-                        softWrap: false,
-                        style: TextStyle(
-                          fontFamily: AppFonts.plexArabic,
-                          fontSize: 14,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink.withValues(alpha: 0.72),
-                        ),
+                  : Text(
+                      wirdArabicNumber(day.day),
+                      style: TextStyle(
+                        fontFamily: AppFonts.plexArabic,
+                        fontSize: 13,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.paperWarm.withValues(alpha: 0.85),
                       ),
                     ),
-            );
-          },
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isToday ? 'اليوم' : _weekdayShort[day.weekday - 1],
+              style: TextStyle(
+                fontFamily: AppFonts.plexArabic,
+                fontSize: 12.5,
+                height: 1.3,
+                fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
+                color: isToday
+                    ? AppColors.gold
+                    : AppColors.paperWarm.withValues(alpha: 0.8),
+              ),
+            ),
+          ],
         ),
       ),
     );

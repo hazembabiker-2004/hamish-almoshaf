@@ -22,6 +22,21 @@
 /// له بقي صفحة مصدر تفتح عند صاحبها. لا روابط ميتة
 /// ولا روابط مخمّنة: كل معرف هنا جاء من مصدره المنشور.
 ///
+/// المزامنة الحية (فوق 0.2.8): لكل شيخ له قناة يوتيوب
+/// موثقة في هذا الكتالوج مدخل «جديد القناة» يجلب RSS
+/// قناته الرسمي وقت الفتح فيظهر كل فيديو جديد تلقائياً،
+/// وبودكاست RSS يجلب حلقاته حية كذلك، وبرنامج «إيه
+/// المشكلة؟» بقناته الحية عند مقدميه الثلاثة، وحلقات
+/// قسم الله من قناة طيبة مصفاة باسمه. مصطفى عبد القادر
+/// وحده بلا قناة يوتيوب رسمية موثقة فلا تخترع له قناة؛
+/// جديده في قناته على تيليجرام رابطاً أخيراً. ترتيب لوح
+/// كل شيخ: بودكاسته ثم برامجه وسلاسله ثم محاضراته ثم
+/// جديد قناته حياً، وروابط المصدر والقناة أخيراً دائماً.
+/// التنزيل لصوت البودكاست والمحاضرات الصوتية المنشورة
+/// للاستماع الشخصي بإذن حازم الموثق، مع ذكر المصدر
+/// والحقوق في كل مدخل وبلا ترخيص مخترع؛ فيديو يوتيوب
+/// يعرض بمشغله الرسمي ولا ينزّل أبداً.
+///
 /// التوسعة في اليوم نفسه: فيديوهات تحققت بـ oEmbed
 /// يوتيوب بعنوانها وقناتها، وقوائم بـ RSS القائمة
 /// بعنوانها وصاحبها، وقنوات بـ RSS القناة، وبودكاست
@@ -1809,6 +1824,282 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
     ],
   ),
 ];
+
+const String _liveRights =
+    'أحدث فيديوهات القناة تجلب حية من RSS يوتيوب الرسمي، '
+    'تعرض بمشغل يوتيوب الرسمي من قناة ناشرها والحقوق '
+    'لصاحبها، ولا تنزّل.';
+
+/// مداخل «جديد القناة حياً» لكل شيخ، بمقبض قناته
+/// الموثق في هذا الكتالوج نفسه أو معرفها `UC...` حيث
+/// وثق، فلا قناة مخمّنة. تحل وقت الفتح إلى RSS القناة
+/// الرسمي، فكل فيديو جديد يظهر تلقائياً.
+const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
+    <String, List<Lecture>>{
+  'mohamed-sayed-haj': <Lecture>[
+    Lecture(
+      id: 'sayed-haj-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@msayedhaj',
+      sourceLabel: 'القناة الرسمية للشيخ محمد سيد حاج',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'mohamed-alamin-ismail': <Lecture>[
+    Lecture(
+      id: 'alamin-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@DrMohAlamin',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'abdulhay-yusuf': <Lecture>[
+    Lecture(
+      id: 'abdulhay-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@AbdulhayYousif',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'qismallah-abdulghafar': <Lecture>[
+    Lecture(
+      id: 'qismallah-live-tayba',
+      title: 'جديد حلقاته في قناة طيبة الفضائية يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@TaybaSD',
+      sourceLabel: 'قناة طيبة الفضائية السودانية على يوتيوب',
+      rightsNote: _liveRights,
+      episodeFilter: 'قسم الله',
+    ),
+  ],
+  'adam-ibrahim-elsheein': <Lecture>[
+    Lecture(
+      id: 'adam-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@Dr.AdamIbrahimELsheein',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'issam-aldin-albashir': <Lecture>[
+    Lecture(
+      id: 'issam-live-channel',
+      title: 'جديد قناته على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCcPOmOzl-Nl2roXwX4CQEUQ',
+      sourceLabel: 'قناة الشيخ عصام البشير على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'mahran-maher-othman': <Lecture>[
+    Lecture(
+      id: 'mahran-live-channel',
+      title: 'جديد قناته على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCFT1cIAHN-B6K2v1FBe6b6g',
+      sourceLabel: 'قناة د. مهران ماهر عثمان على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'muzammil-faqiri': <Lecture>[
+    Lecture(
+      id: 'muzammil-live-channel',
+      title: 'جديد قناته على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCH1kx2NJqOWbUzDNka1QCQA',
+      sourceLabel: 'قناة الشيخ مزمل فقيري على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'amjad-samir': <Lecture>[
+    Lecture(
+      id: 'amjad-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@amgad_samir',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+    Lecture(
+      id: 'amjad-live-fahem',
+      title: 'جديد حلقاته في بودكاست فاهم مرئياً يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCuIayeub56xP83u7u-_d-SQ',
+      sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      seriesLabel: 'فاهم بودكاست',
+      episodeFilter: 'أمجد سمير',
+    ),
+  ],
+  'mohamed-alarefe': <Lecture>[
+    Lecture(
+      id: 'arefe-live-channel',
+      title: 'جديد قناة العريفي على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@AlarefeTV',
+      sourceLabel: 'قناة العريفي على يوتيوب @AlarefeTV',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'omar-abdulkafi': <Lecture>[
+    Lecture(
+      id: 'omar-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@abdelkafytube',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'mohamed-ismail-almukaddem': <Lecture>[
+    Lecture(
+      id: 'mukaddem-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@almukaddem',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'mohamed-elghaleez': <Lecture>[
+    Lecture(
+      id: 'ghaleez-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@Mohelghaleez',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+    Lecture(
+      id: 'ghaleez-live-eh-elmoshkla',
+      title: 'جديد بودكاست إيه المشكلة؟ من قناته الرسمية يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@eh_el_moshkla',
+      sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      seriesLabel: 'إيه المشكلة؟',
+    ),
+  ],
+  'amir-mounir': <Lecture>[
+    Lecture(
+      id: 'amir-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@Amirmounirofficial',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+    Lecture(
+      id: 'amir-live-eh-elmoshkla',
+      title: 'جديد بودكاست إيه المشكلة؟ من قناته الرسمية يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@eh_el_moshkla',
+      sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      seriesLabel: 'إيه المشكلة؟',
+    ),
+  ],
+  'yasser-mamdouh': <Lecture>[
+    Lecture(
+      id: 'yasser-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@YasserMamdouh',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+    Lecture(
+      id: 'yasser-live-eh-elmoshkla',
+      title: 'جديد بودكاست إيه المشكلة؟ من قناته الرسمية يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@eh_el_moshkla',
+      sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      seriesLabel: 'إيه المشكلة؟',
+    ),
+  ],
+  'alaa-hamed': <Lecture>[
+    Lecture(
+      id: 'alaa-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@3laaHamed',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'samir-mustafa': <Lecture>[
+    Lecture(
+      id: 'samir-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@samirmoustafa',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+  'ahmed-alaraby': <Lecture>[
+    Lecture(
+      id: 'ahmed-alaraby-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@Drahmedelarabyofficial',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+    Lecture(
+      id: 'ahmed-alaraby-live-fahem',
+      title: 'جديد حلقاته في بودكاست فاهم مرئياً يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCuIayeub56xP83u7u-_d-SQ',
+      sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      seriesLabel: 'فاهم بودكاست',
+      episodeFilter: 'أحمد العربي',
+    ),
+  ],
+  'hesham-esmat': <Lecture>[
+    Lecture(
+      id: 'hesham-live-channel',
+      title: 'جديد قناته الرسمية على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/@DrHeshamEsmat',
+      sourceLabel: 'قناته الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+    ),
+  ],
+};
+
+/// كل مداخل شيخ مرتبة كما أمر حازم: بودكاسته كله أولاً،
+/// ثم برامجه وسلاسله، ثم محاضراته صوتاً وفيديو، ثم
+/// جديد قناته حياً، وروابط المصدر والقناة أخيراً دائماً
+/// فلا ينسى بودكاست ولا برنامج ولا محاضرة قناة. داخل
+/// كل مرتبة يبقى ترتيب الكتالوج كما وثق.
+List<Lecture> orderedLecturesForSheikh(LectureSheikh sheikh) {
+  final List<Lecture> all = <Lecture>[
+    ...sheikh.lectures,
+    ...?liveChannelFeedsBySheikhId[sheikh.id],
+  ];
+  int rank(Lecture lecture) => switch (lecture.kind) {
+        LectureKind.podcastFeed => 0,
+        LectureKind.playlist => 1,
+        LectureKind.audio || LectureKind.video => 2,
+        LectureKind.youtubeFeed => 3,
+        LectureKind.sourcePage => 4,
+      };
+  final List<int> order = List<int>.generate(all.length, (int i) => i)
+    ..sort((int a, int b) {
+      final int byRank = rank(all[a]).compareTo(rank(all[b]));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    });
+  return <Lecture>[for (final int i in order) all[i]];
+}
 
 /// الحلقتان المختارتان بمعرفيهما كما طلبهما حازم، موثقتين
 /// حياً بعنوانيهما في 2026-12-30.

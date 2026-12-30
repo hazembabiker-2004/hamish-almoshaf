@@ -67,6 +67,15 @@ const Set<String> _familyTextIds = <String>{
   'widget_tertiary',
   'widget_footer',
   'widget_action',
+  // داوم الورد: سلسلة وحلقات أسبوع بخط العائلة نفسه.
+  'widget_wird_streak',
+  'widget_wird_day_1',
+  'widget_wird_day_2',
+  'widget_wird_day_3',
+  'widget_wird_day_4',
+  'widget_wird_day_5',
+  'widget_wird_day_6',
+  'widget_wird_day_7',
 };
 
 /// العناصر المستعملة فعلاً، وكلها مدعومة رسمياً
@@ -202,9 +211,10 @@ void main() {
         expect(layout, contains('@+id/$id'), reason: '$path: $id');
       }
       // ProgressBar مدعوم رسمياً، لكن بأسلوب النظام
-      // الأفقي وحده وفي ودجت التلاوة وحده.
+      // الأفقي وحده وفي ودجتي التلاوة وداوم الورد وحدهما.
       final int progressBars = '<ProgressBar'.allMatches(layout).length;
-      if (path.contains('widget_recitation_')) {
+      if (path.contains('widget_recitation_') ||
+          path.contains('widget_wird_')) {
         expect(progressBars, 1, reason: path);
         expect(
           layout,
@@ -406,8 +416,8 @@ void main() {
         );
       }
     }
-    // خلفية الأسلوب وزر اللون وحدهما.
-    expect(backgroundReflections, 2);
+    // خلفية الأسلوب وزر اللون وحلقة يوم داوم الورد وحدها.
+    expect(backgroundReflections, 3);
   });
 
   test('لا فعل على معرّف غائب، والاحتياطية والتحديث مضمونان', () {

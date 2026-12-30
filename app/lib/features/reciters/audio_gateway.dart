@@ -109,7 +109,9 @@ class AudioTrackRequest {
   /// هل يجوز تنزيل هذه التلاوة إلى تخزين الهاتف العام بحقوقها؟
   final bool downloadAllowed;
 
-  /// سبب منع التنزيل مكتوباً إن كان ممنوعاً (بث فقط بانتظار إذن).
+  /// سبب منع التنزيل مكتوباً إن كان ممنوعاً. سور الكتالوج كلها
+  /// مسموحة التنزيل بأمر حازم 2026-12-30؛ المنع الباقي لآية
+  /// مفردة لا ملف مفرداً لها ينزّل كما هو.
   final String? downloadBlockReason;
 
   /// مصدره يشترط ترويسة Referer من IslamWeb ليعطي الصوت.
@@ -136,6 +138,13 @@ class AudioTrackRequest {
 
   /// هل هذا طلب بسملة مفردة (الآية 0)؟
   bool get isBasmala => ayahNumber == 0;
+
+  /// ترويسات مصدره للتشغيل والتنزيل معاً: Referer من
+  /// IslamWeb لما يشترطه مصدره وإلا ردّ صفحة لا صوتاً،
+  /// فلا ينزّل وضاح صفحة على أنها سورة.
+  Map<String, String> get sourceHeaders => needsReferer
+      ? const <String, String>{'Referer': 'https://audio.islamweb.net/'}
+      : const <String, String>{};
 
   /// وصف عربي قصير لشريط المشغل.
   String get label => ayahNumber == null
@@ -245,6 +254,8 @@ class AudioPlaybackState {
 
 /// حالة تنزيل واحدة إلى تخزين الهاتف العام.
 enum AudioDownloadStatus {
+  /// يفحص وجود الملف على الهاتف الآن، فلا يدّعى غيابه قبل الفحص.
+  checking,
   notDownloaded,
   downloading,
   downloaded,
@@ -252,14 +263,20 @@ enum AudioDownloadStatus {
   error,
 }
 
-/// لقطة حالة تنزيل واحدة مع تقدمها إن عُرف.
+/// لقطة حالة تنزيل واحدة مع تقدمها وحجم ملفها إن عُرفا.
 class AudioDownloadState {
-  const AudioDownloadState({required this.status, this.progress, this.message});
+  const AudioDownloadState({
+    required this.status,
+    this.progress,
+    this.message,
+    this.sizeBytes,
+  });
 
   const AudioDownloadState.notDownloaded()
       : status = AudioDownloadStatus.notDownloaded,
         progress = null,
-        message = null;
+        message = null,
+        sizeBytes = null;
 
   final AudioDownloadStatus status;
 
@@ -269,6 +286,25 @@ class AudioDownloadState {
   /// سبب مكتوب عند عدم التوفر، مثل تعطيل تنزيل الآية المفردة
   /// بصدق في البث الحي، تعرضه الواجهة كما هو.
   final String? message;
+
+  /// حجم الملف المنزّل على الهاتف بالبايت عند [downloaded]،
+  /// لتعرضه الواجهة ومجموع إدارة التنزيلات بلا تخمين.
+  final int? sizeBytes;
+
+  bool get isDownloaded => status == AudioDownloadStatus.downloaded;
+  bool get isDownloading => status == AudioDownloadStatus.downloading;
+}
+
+/// حجم ملف منزّل بصيغة عربية قصيرة لإدارة التنزيلات:
+/// بايت أو كيلوبايت أو ميغابايت برقم واحد بعد الفاصلة.
+String formatDownloadSize(int bytes) {
+  if (bytes < 1024) {
+    return '$bytes بايت';
+  }
+  if (bytes < 1024 * 1024) {
+    return '${(bytes / 1024).toStringAsFixed(1)} كيلوبايت';
+  }
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} ميغابايت';
 }
 
 /// يجلب نص توقيتات شيخ من رابط واحد، أو يرمي عند التعذر.
@@ -458,9 +494,31 @@ abstract interface class ReciterAudioGateway {
   /// فلا متابعة مدّعاة بلا توقيتات.
   Future<AyahTimings?> ayahTimings(AyahTeacher teacher);
 
-  /// تنزيل سورة الطلب إلى تخزين الهاتف العام إن سمحت حقوقها.
-  /// طلب الآية الحية يعطّل بصدق وسببه في حالة التنزيل.
+  /// تنزيل سورة الطلب إلى تخزين الهاتف العام. سور القراء كلهم
+  /// مسموحة بأمر حازم 2026-12-30؛ طلب الآية الحية يعطّل
+  /// بصدق وسببه في حالة التنزيل.
   Future<void> download(AudioTrackRequest request);
+}
+
+/// إدارة التنزيلات فوق بوابة الصوت: فحص ما على الهاتف فعلاً
+/// عند فتح صفحة القارئ فتظهر السور المنزّلة منزّلة بحجمها
+/// ولو نزّلت في جلسة سابقة، وإلغاء الجاري، وحذف المنزّل.
+/// عقد منفصل حتى لا تنكسر محاكاة البوابة في اختبارات غيرها.
+abstract interface class ReciterDownloadManager {
+  /// يفحص ملفات الطلبات في Music/هامش المصحف ويحدّث
+  /// [ReciterAudioGateway.downloadStates]: منزّلة بحجمها إن
+  /// وجدت، وغير منزّلة إن غابت، ولا يمس جارياً تنزيله.
+  Future<void> refreshDownloadedStates(
+    Iterable<AudioTrackRequest> requests,
+  );
+
+  /// يلغي تنزيل الطلب الجاري ويحذف أثره الناقص؛ يعيد هل
+  /// وجد تنزيلاً جارياً أصلاً. ترجع حالته غير منزّلة لا خطأ.
+  Future<bool> cancelDownload(AudioTrackRequest request);
+
+  /// يحذف ملف الطلب المنزّل من تخزين الهاتف العام ويرجع
+  /// حالته غير منزّلة؛ يعيد هل حذف فعلاً.
+  Future<bool> deleteDownload(AudioTrackRequest request);
 }
 
 /// المحوّل الحقيقي: يربط واجهة القراء بـ[AudioPlayerService]
@@ -472,8 +530,9 @@ abstract interface class ReciterAudioGateway {
 /// - عند انتهاء السورة ينتقل تلقائياً إلى السورة التالية
 ///   المتاحة عند القارئ نفسه في قائمته الفعلية، فيتخطى غياب
 ///   المختارات ولا يقف عند سورة لا ملف لها.
-/// - التنزيل باسم عربي إلى التخزين العام، ولا يبدأ أصلاً لمن
-///   حقوقه بث فقط بانتظار إذن، مهما طلبته الواجهة.
+/// - التنزيل باسم عربي إلى التخزين العام لكل قراء الكتالوج
+///   بأمر حازم 2026-12-30، بترويسات مصدره عند حاجته،
+///   وإدارته: فحص المنزّل عند فتح الصفحة وإلغاء وحذف.
 /// - طلب آية واحدة يبث مقطعها الحي من ملف السورة الكامل على
 ///   archive.org بتوقيتات المصدر v1.0: تجلب التوقيتات مرة
 ///   (raw ثم jsDelivr بديلاً) وتخزن محلياً وتتحقق 114/6,236/
@@ -481,7 +540,8 @@ abstract interface class ReciterAudioGateway {
 ///   الآية نفسها قفز لبدايتها بلا إعادة تحميل. لا يشغّل سورة
 ///   كاملة مدعياً أنها آية، وتنزيل الآية المفردة معطّل بصدق
 ///   وسببه مكتوب حتى ترفع مرآة الملفات المفردة يوماً.
-class CoreReciterAudioGateway implements ReciterAudioGateway {
+class CoreReciterAudioGateway
+    implements ReciterAudioGateway, ReciterDownloadManager {
   CoreReciterAudioGateway({
     AudioPlayerService? player,
     DownloadService? downloads,
@@ -645,11 +705,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       // أول صوت؛ تجاوزه في المحرك يختصر بدء التشغيل على
       // الاتصال البطيء بلا تغيير في التلاوة أو التتبع.
       skipId3: request.reciterId == 'abdul-halim-hussein',
-      headers: request.needsReferer
-          ? const <String, String>{
-              'Referer': 'https://audio.islamweb.net/',
-            }
-          : const <String, String>{},
+      headers: request.sourceHeaders,
     );
   }
 
@@ -740,8 +796,9 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         if (saved != null) {
           _setDownload(
             request.key,
-            const AudioDownloadState(
+            AudioDownloadState(
               status: AudioDownloadStatus.downloaded,
+              sizeBytes: saved.sizeBytes,
             ),
           );
           return saved.toTrack(
@@ -1062,8 +1119,8 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       );
       return;
     }
-    // بوابة الحقوق قبل أي تنزيل: بث فقط يعني لا يبدأ التنزيل
-    // أصلاً، وسببه مكتوب في صفحة القارئ وزرها المعطّل.
+    // سور الكتالوج كلها مسموحة؛ المنع هنا لطلب بلا رابط
+    // مثبت أو بلا سماح صريح في طلبه، وسببه مكتوب.
     if (!request.downloadAllowed || request.audioUrl == null) {
       _setDownload(
         request.key,
@@ -1080,7 +1137,10 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
       if (saved != null) {
         _setDownload(
           request.key,
-          const AudioDownloadState(status: AudioDownloadStatus.downloaded),
+          AudioDownloadState(
+            status: AudioDownloadStatus.downloaded,
+            sizeBytes: saved.sizeBytes,
+          ),
         );
         return;
       }
@@ -1108,6 +1168,7 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
           fileName: request.downloadFileName,
           title: request.trackTitle,
           artist: request.reciterName,
+          headers: request.sourceHeaders,
         )) {
           if (progress.status == DownloadStatus.completed) {
             completed = true;
@@ -1123,11 +1184,13 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
               status: switch (progress.status) {
                 DownloadStatus.downloading => AudioDownloadStatus.downloading,
                 DownloadStatus.completed => AudioDownloadStatus.downloaded,
-                DownloadStatus.cancelled ||
-                DownloadStatus.error =>
-                  AudioDownloadStatus.error,
+                // الإلغاء بطلب المستخدم ليس خطأ: ترجع السورة
+                // غير منزّلة وجاهزة لتنزيل جديد.
+                DownloadStatus.cancelled => AudioDownloadStatus.notDownloaded,
+                DownloadStatus.error => AudioDownloadStatus.error,
               },
               progress: progress.fraction,
+              sizeBytes: progress.file?.sizeBytes,
             ),
           );
         }
@@ -1143,6 +1206,116 @@ class CoreReciterAudioGateway implements ReciterAudioGateway {
         return;
       }
     }
+  }
+
+  @override
+  Future<void> refreshDownloadedStates(
+    Iterable<AudioTrackRequest> requests,
+  ) async {
+    final List<AudioTrackRequest> pending = <AudioTrackRequest>[
+      for (final AudioTrackRequest request in requests)
+        if (request.ayahNumber == null &&
+            _downloadsState.value[request.key]?.status !=
+                AudioDownloadStatus.downloading)
+          request,
+    ];
+    if (pending.isEmpty) {
+      return;
+    }
+    // أول فحص لسورة يظهر «يفحص» فلا تدّعى غير منزّلة قبل
+    // معرفة ما على الهاتف؛ إعادة الفحص صامتة بلا وميض.
+    final Map<String, AudioDownloadState> checking =
+        <String, AudioDownloadState>{..._downloadsState.value};
+    bool marked = false;
+    for (final AudioTrackRequest request in pending) {
+      if (!checking.containsKey(request.key)) {
+        checking[request.key] = const AudioDownloadState(
+          status: AudioDownloadStatus.checking,
+        );
+        marked = true;
+      }
+    }
+    if (marked) {
+      _downloadsState.value = checking;
+    }
+    // دفعات متوازية محدودة: 114 فحص MediaStore تباعاً بطيئة،
+    // وكلها دفعة واحدة تثقل القناة؛ 24 في المرة توازن بينهما.
+    const int chunkSize = 24;
+    for (int start = 0; start < pending.length; start += chunkSize) {
+      final List<AudioTrackRequest> chunk = pending.sublist(
+        start,
+        start + chunkSize > pending.length ? pending.length : start + chunkSize,
+      );
+      final List<DownloadedAudioFile?> found = await Future.wait<
+          DownloadedAudioFile?>(<Future<DownloadedAudioFile?>>[
+        for (final AudioTrackRequest request in chunk)
+          _downloads
+              .findDownloaded(request.downloadFileName)
+              .then<DownloadedAudioFile?>(
+                (DownloadedAudioFile? file) => file,
+                onError: (Object _) => null,
+              ),
+      ]);
+      final Map<String, AudioDownloadState> next = <String, AudioDownloadState>{
+        ..._downloadsState.value
+      };
+      for (int i = 0; i < chunk.length; i++) {
+        final AudioTrackRequest request = chunk[i];
+        // بدأ تنزيلها أثناء الفحص: حالته الجارية أولى.
+        if (next[request.key]?.status == AudioDownloadStatus.downloading) {
+          continue;
+        }
+        final DownloadedAudioFile? file = found[i];
+        next[request.key] = file == null
+            ? const AudioDownloadState.notDownloaded()
+            : AudioDownloadState(
+                status: AudioDownloadStatus.downloaded,
+                sizeBytes: file.sizeBytes,
+              );
+      }
+      _downloadsState.value = next;
+    }
+  }
+
+  @override
+  Future<bool> cancelDownload(AudioTrackRequest request) async {
+    final bool cancelled = await _downloads.cancel(request.downloadFileName);
+    if (cancelled &&
+        _downloadsState.value[request.key]?.status ==
+            AudioDownloadStatus.downloading) {
+      // بث التنزيل نفسه سيؤكد الإلغاء؛ هذه الحالة الفورية
+      // حتى لا يبقى الزر «جارٍ» بعد ضغط الإلغاء.
+      _setDownload(
+        request.key,
+        const AudioDownloadState.notDownloaded(),
+      );
+    }
+    return cancelled;
+  }
+
+  @override
+  Future<bool> deleteDownload(AudioTrackRequest request) async {
+    if (_downloadsState.value[request.key]?.status ==
+        AudioDownloadStatus.downloading) {
+      return false;
+    }
+    bool deleted = false;
+    try {
+      deleted = await _downloads.deleteDownloaded(request.downloadFileName);
+    } on Object {
+      deleted = false;
+    }
+    if (deleted) {
+      _setDownload(
+        request.key,
+        const AudioDownloadState.notDownloaded(),
+      );
+    } else {
+      // قد يكون حذف من خارج التطبيق أو يحتاج تأكيد نظام:
+      // يعاد الفحص فتظهر الحالة الحقيقية لا المدّعاة.
+      await refreshDownloadedStates(<AudioTrackRequest>[request]);
+    }
+    return deleted;
   }
 
   /// تحرير اشتراك الحالة؛ تناديه الشاشة إن كانت هي من أنشأت

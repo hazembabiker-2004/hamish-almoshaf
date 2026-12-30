@@ -630,6 +630,7 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) {
     return _guard<DownloadedAudioFile>(() async {
       final Object? result = await _methods.invokeMethod<Object?>(
@@ -640,6 +641,7 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
           'fileName': fileName,
           'title': title,
           'artist': artist,
+          'headers': headers,
         },
       );
       return _fileFromMap(_asMap(result));

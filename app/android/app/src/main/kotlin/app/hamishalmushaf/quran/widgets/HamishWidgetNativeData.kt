@@ -575,6 +575,40 @@ object HamishWidgetNativeData {
                 "بقي ${arabicDigits(goal - done)} $unit على ورد اليوم"
             },
         )
+        // داوم الودجت: شريط آخر سبعة أيام وسلسلة متتالية
+        // وتقدم اليوم، كلها من مفاتيح الحضور نفسها فتصح
+        // عند تبدل اليوم بلا فتح التطبيق. السلسلة تنتهي
+        // اليوم أو أمس إن لم يحضر اليوم بعد فلا تنكسر
+        // قبل أن يبدأ يومه.
+        val presenceKeys = HamishWidgetData
+            .text(prefs, "wird_presence_day_keys")
+            .split(",")
+            .map { it.trim() }
+            .toSet()
+        val week = (6 downTo 0).map { offset ->
+            if (dayKey(addDays(today, -offset)) in presenceKeys) "1" else "0"
+        }.joinToString("")
+        editor.putString("wird_week_presence", week)
+        var streak = 0
+        var offset = if (todayKey in presenceKeys) 0 else 1
+        while (dayKey(addDays(today, -offset)) in presenceKeys) {
+            streak++
+            offset++
+        }
+        editor.putInt("wird_streak_count", streak)
+        editor.putString(
+            "wird_streak_label",
+            when (streak) {
+                0 -> "داوم: ابدأ سلسلتك اليوم"
+                1 -> "داوم: يومك الأول في السلسلة"
+                2 -> "داوم: يومان على التوالي"
+                else -> "داوم: ${arabicDigits(streak)} أيام على التوالي"
+            },
+        )
+        editor.putInt(
+            "wird_progress_percent",
+            (done * 100 / goal).coerceIn(0, 100),
+        )
     }
 
     // ---- تقدم التلاوة العاملة ----

@@ -6,8 +6,11 @@
 /// الصوت والبودكاست يسمَعان
 /// بمشغل التطبيق نفسه وينزّلان إلى ذاكرة الهاتف العامة،
 /// والفيديو يعرض مضمناً بمشغل يوتيوب الرسمي من قناة
-/// ناشره، وما لا تشغيل مباشراً موثقاً له يفتح عند مصدره
-/// بصدق. كل محاضرة تحمل مصدرها وحقوقها كما وثقت حية.
+/// ناشره، وبودكاست RSS وجديد قنوات يوتيوب يزامنان حيين
+/// من مصدرهما وقت الفتح فيظهر كل جديد تلقائياً، وما لا
+/// تشغيل مباشراً موثقاً له يفتح عند مصدره بصدق. ترتيب
+/// لوح الشيخ: بودكاسته ثم برامجه ثم محاضراته ثم جديد
+/// قناته، ورابط القناة أخيراً. كل محاضرة بمصدرها وحقوقها.
 library;
 
 import 'dart:async';
@@ -356,7 +359,7 @@ class _SheikhCircle extends StatelessWidget {
     final Widget circle = Semantics(
       button: true,
       label: 'محاضرات ${sheikh.name}، '
-          '${_lectureCountLabel(sheikh.lectures.length)}',
+          '${_lectureCountLabel(orderedLecturesForSheikh(sheikh).length)}',
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
@@ -432,7 +435,7 @@ class _SheikhCircle extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _lectureCountLabel(sheikh.lectures.length),
+                  _lectureCountLabel(orderedLecturesForSheikh(sheikh).length),
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -586,7 +589,8 @@ Future<void> _showSheikhSheet(
           ),
         ),
         const SizedBox(height: 14),
-        for (final Lecture lecture in sheikh.lectures) ...<Widget>[
+        for (final Lecture lecture
+            in orderedLecturesForSheikh(sheikh)) ...<Widget>[
           _LectureRow(
             lecture: lecture,
             onTap: () => unawaited(
@@ -618,7 +622,11 @@ Future<void> _showSheikhSheet(
     LectureKind.playlist => (icon: HamishIcon.star, label: 'سلسلة مرئية'),
     LectureKind.podcastFeed => (
         icon: HamishIcon.reciter,
-        label: 'بودكاست صوتي',
+        label: 'بودكاست صوتي حي',
+      ),
+    LectureKind.youtubeFeed => (
+        icon: HamishIcon.play,
+        label: 'جديد القناة حياً',
       ),
     LectureKind.sourcePage => (icon: HamishIcon.chevron, label: 'عند المصدر'),
   };
@@ -830,6 +838,7 @@ class _LectureSheetBody extends StatelessWidget {
               lecture: lecture,
               sheikhName: sheikh?.name,
             ),
+          LectureKind.youtubeFeed => _YoutubeFeedView(lecture: lecture),
           LectureKind.sourcePage => Text(
               'هذه المحاضرة تسمع عند مصدرها، فلا تشغيل مباشراً '
               'موثقاً لها داخل التطبيق بعد. افتحها من زر المصدر '
@@ -1396,15 +1405,16 @@ class _PodcastFeedView extends StatefulWidget {
 class _PodcastFeedViewState extends State<_PodcastFeedView> {
   late Future<List<PodcastEpisode>> _episodes = _fetch();
 
-  Future<List<PodcastEpisode>> _fetch() {
+  Future<List<PodcastEpisode>> _fetch({bool forceRefresh = false}) {
     return fetchPodcastEpisodes(
       widget.lecture.url ?? '',
       titleContains: widget.lecture.episodeFilter,
+      forceRefresh: forceRefresh,
     );
   }
 
   void _retry() {
-    setState(() => _episodes = _fetch());
+    setState(() => _episodes = _fetch(forceRefresh: true));
   }
 
   @override
@@ -1500,6 +1510,26 @@ class _PodcastFeedViewState extends State<_PodcastFeedView> {
                 color: AppColors.ink.withValues(alpha: 0.78),
               ),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _retry,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                side: BorderSide(color: AppColors.gold, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: Text(
+                'مزامنة الآن مع المصدر',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             for (int i = 0; i < episodes.length; i++) ...<Widget>[
               _EpisodeRow(
@@ -1574,6 +1604,252 @@ class _EpisodeRow extends StatelessWidget {
                         if (episode.durationLabel != null)
                           Text(
                             'المدة: ${episode.durationLabel}',
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 13.5,
+                              height: 1.6,
+                              color: AppColors.ink.withValues(alpha: 0.7),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                HamishIconView(
+                  icon: HamishIcon.chevron,
+                  size: 22,
+                  color: AppColors.goldDark,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// أحدث فيديوهات قناة يوتيوب تجلب حية من RSS القناة
+/// الرسمي وقت الفتح، فكل فيديو جديد ينشره صاحب القناة
+/// يظهر هنا تلقائياً بلا تحديث للتطبيق، ويعرض بمشغل
+/// يوتيوب الرسمي مضمناً ولا ينزّل. «مزامنة الآن» تعيد
+/// الجلب فوراً من المصدر.
+class _YoutubeFeedView extends StatefulWidget {
+  const _YoutubeFeedView({required this.lecture});
+
+  final Lecture lecture;
+
+  @override
+  State<_YoutubeFeedView> createState() => _YoutubeFeedViewState();
+}
+
+class _YoutubeFeedViewState extends State<_YoutubeFeedView> {
+  late Future<List<YoutubeEpisode>> _episodes = _fetch();
+
+  Future<List<YoutubeEpisode>> _fetch({bool forceRefresh = false}) {
+    return fetchYoutubeEpisodes(
+      widget.lecture.url ?? '',
+      titleContains: widget.lecture.episodeFilter,
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  void _retry() {
+    setState(() => _episodes = _fetch(forceRefresh: true));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<YoutubeEpisode>>(
+      future: _episodes,
+      builder: (
+        BuildContext context,
+        AsyncSnapshot<List<YoutubeEpisode>> snapshot,
+      ) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Column(
+              children: <Widget>[
+                CircularProgressIndicator(color: AppColors.mosque),
+                const SizedBox(height: 14),
+                Text(
+                  'يزامن جديد القناة الآن من يوتيوب…',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15,
+                    height: 1.8,
+                    color: AppColors.ink.withValues(alpha: 0.8),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final List<YoutubeEpisode> episodes =
+            snapshot.data ?? const <YoutubeEpisode>[];
+        if (snapshot.hasError || episodes.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'تعذّرت مزامنة جديد القناة الآن. تحقق من '
+                'الاتصال ثم أعد المحاولة، فالفيديوهات تجلب '
+                'حية من قناتها ولا تخزن قائمة قديمة، ورابط '
+                'القناة كاملاً في زر المصدر تحت.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  height: 1.9,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _retry,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  side: BorderSide(color: AppColors.gold, width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: Text(
+                  'إعادة المحاولة',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mosqueDark,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'أحدث فيديوهات القناة (${episodes.length}) من '
+              'RSS يوتيوب الرسمي، الأحدث أولاً، وكل جديد '
+              'ينشر يظهر هنا تلقائياً. اضغط فيديو ليشاهد '
+              'بمشغل يوتيوب الرسمي.',
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14.5,
+                height: 1.8,
+                color: AppColors.ink.withValues(alpha: 0.78),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _retry,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                side: BorderSide(color: AppColors.gold, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: Text(
+                'مزامنة الآن مع القناة',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final YoutubeEpisode episode in episodes) ...<Widget>[
+              _YoutubeEpisodeRow(
+                episode: episode,
+                onTap: () => unawaited(
+                  _showHamishLectureSheet(
+                    context,
+                    title: episode.title,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        YoutubeEmbed(
+                          title: episode.title,
+                          youtubeId: episode.videoId,
+                        ),
+                        const SizedBox(height: 14),
+                        _SourceRightsNote(lecture: widget.lecture),
+                        const SizedBox(height: 12),
+                        _SourceButton(
+                          label:
+                              'افتح عند المصدر: ${widget.lecture.sourceLabel}',
+                          url: episode.watchUrl,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// صف فيديو جديد من القناة بعنوانه وتاريخ نشره المعلن.
+class _YoutubeEpisodeRow extends StatelessWidget {
+  const _YoutubeEpisodeRow({required this.episode, required this.onTap});
+
+  final YoutubeEpisode episode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: episode.title,
+      child: Material(
+        color: AppColors.paperWarm,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.gold, width: 1.2),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: <Widget>[
+                HamishIconView(
+                  icon: HamishIcon.play,
+                  size: 28,
+                  color: AppColors.mosque,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          episode.title,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 15.5,
+                            height: 1.6,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        if (episode.publishedLabel != null)
+                          Text(
+                            'نشر: ${episode.publishedLabel!.split('T').first}',
                             style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 13.5,

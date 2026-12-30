@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.view.Surface
 import io.flutter.plugin.common.EventChannel
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -36,8 +37,14 @@ import kotlin.math.sqrt
  *   استماع، وإن عاد متجه الدوران عاد القيادة له.
  * - التسجيل بمعالج خيط رئيسي صريح، فأحداث الحساس وإرسال
  *   قناة الأحداث على الخيط الذي تشترطه Flutter دائماً.
- * - نبضة كل ثانية على الأقل ولو ثبت الهاتف، فيعرف Dart
- *   أن البث حي ويراقب صمته فيعيد التشغيل عند انقطاعه.
+ * - نبضة قلب مستقلة بمؤقت كل [HEARTBEAT_MS] تعيد آخر
+ *   اتجاه ولو ثبت الهاتف تماماً. كانت النبضة داخل معالج
+ *   حدث الحساس، ومتجه الدوران لا يرسل حدثاً والهاتف
+ *   ثابت، فصمت البث واعتبره Dart ميتاً فأعاد الاستماع
+ *   دورياً فتجمدت الكعبة أو اهتزت: هذا جذر «القبلة لا
+ *   تحدد والكعبة لا تتفاعل». الثبات الآن حياة لا موت.
+ * - قيام الهاتف (مسطحاً/قائماً) يرسل مع الاتجاه فتتفاعل
+ *   الكعبة مع ميل الهاتف لا مع دورانه فقط.
  * - سمت وجه الهاتف من إسقاط أعلى الشاشة أو ظهر الهاتف
  *   أيهما أقوى أفقاً، فيعمل مسطحاً وقائماً في اليد كما
  *   يمسكه الناس، ويتفق السمتان عند ميل 45 درجة فلا قفزة.
@@ -72,6 +79,9 @@ class CompassChannelHandler(
     private val geomagnetic = FloatArray(3)
     private var hasGravity = false
     private var hasGeomagnetic = false
+    private var lastTiltDegrees: Double? = null
+    private val heartbeatHandler = Handler(Looper.getMainLooper())
+    private var heartbeat: Runnable? = null
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         stopSensors()
@@ -106,7 +116,50 @@ class CompassChannelHandler(
             as? SensorManager
         if (sensors == null || !registerSensors(sensors)) {
             events?.error("unavailable", "لا حساس اتجاه", null)
+        } else {
+            startHeartbeat()
         }
+    }
+
+    /**
+     * نبضة قلب مستقلة عن أحداث الحساس: تعيد آخر اتجاه
+     * معروف كل [HEARTBEAT_MS] ما دام مستمع حاضراً، فلا
+     * يموت البث والهاتف ثابت ولا يعيد Dart الاستماع.
+     */
+    private fun startHeartbeat() {
+        stopHeartbeat()
+        val beat = object : Runnable {
+            override fun run() {
+                val sink = eventSink ?: return
+                val heading = lastSentHeading
+                if (heading != null) {
+                    lastSentAtMs = SystemClock.elapsedRealtime()
+                    sink.success(headingMap(heading))
+                }
+                heartbeatHandler.postDelayed(this, HEARTBEAT_MS)
+            }
+        }
+        heartbeat = beat
+        heartbeatHandler.postDelayed(beat, HEARTBEAT_MS)
+    }
+
+    private fun stopHeartbeat() {
+        heartbeat?.let { heartbeatHandler.removeCallbacks(it) }
+        heartbeat = null
+    }
+
+    private fun headingMap(heading: Double): Map<String, Any?> {
+        val field = magneticFieldMicroTesla
+        val disturbed = field != null && (field < 20.0 || field > 70.0)
+        return mapOf(
+            "heading" to heading,
+            "accuracy" to sensorAccuracy,
+            "headingAccuracyDegrees" to headingAccuracyDegrees,
+            "magneticFieldMicroTesla" to magneticFieldMicroTesla,
+            "needsCalibration" to
+                (sensorAccuracy == 0 || sensorAccuracy == 1 || disturbed),
+            "tiltDegrees" to lastTiltDegrees,
+        )
     }
 
     /**
@@ -273,6 +326,10 @@ class CompassChannelHandler(
 
     private fun sendHeading(rotationMatrix: FloatArray) {
         val sink = eventSink ?: return
+        // قيام الهاتف من مركبة أعلى الشاشة العمودية قبل
+        // تعويض دوران الشاشة: صفر مسطحاً و٩٠ قائماً.
+        val up = rotationMatrix[7].toDouble().coerceIn(-1.0, 1.0)
+        lastTiltDegrees = Math.toDegrees(asin(up)).coerceIn(0.0, 90.0)
         val matrix = remapForDisplay(rotationMatrix)
         var heading = headingFromMatrix(matrix) + declinationDegrees
         heading %= 360.0
@@ -304,15 +361,7 @@ class CompassChannelHandler(
         lastSentAtMs = now
         lastSentAccuracy = sensorAccuracy
         lastSentCalibration = needsCalibration
-        sink.success(
-            mapOf(
-                "heading" to heading,
-                "accuracy" to sensorAccuracy,
-                "headingAccuracyDegrees" to headingAccuracyDegrees,
-                "magneticFieldMicroTesla" to magneticFieldMicroTesla,
-                "needsCalibration" to needsCalibration,
-            ),
-        )
+        sink.success(headingMap(heading))
     }
 
     /**
@@ -370,6 +419,7 @@ class CompassChannelHandler(
     }
 
     private fun stopSensors() {
+        stopHeartbeat()
         val listener = sensorListener ?: return
         sensorListener = null
         try {
@@ -386,5 +436,6 @@ class CompassChannelHandler(
         const val CHANNEL = "app.hamishalmushaf.quran/heading"
         private const val LOW_PASS_ALPHA = 0.25f
         private const val ROTATION_VECTOR_SILENCE_MS = 600L
+        private const val HEARTBEAT_MS = 800L
     }
 }

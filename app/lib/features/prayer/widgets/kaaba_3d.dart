@@ -54,31 +54,39 @@ final class KaabaFace {
 const double _halfWidth = 0.5;
 const double _halfDepth = 0.43;
 const double _height = 1.04;
-const double _elevationRadians = 0.31;
+const double defaultKaabaElevationRadians = 0.31;
 const double _focal = 3.4;
 
 typedef _Vec = (double, double, double);
 
-_Vec _rotate(_Vec point, double yawRadians) {
+_Vec _rotate(_Vec point, double yawRadians,
+    [double elevationRadians = defaultKaabaElevationRadians]) {
   final (double x, double y, double z) = point;
   // دوران حول العمودي باتجاه عقارب الساعة من الأعلى.
   final double yawX = x * math.cos(yawRadians) - z * math.sin(yawRadians);
   final double yawZ = x * math.sin(yawRadians) + z * math.cos(yawRadians);
   // ميل الكاميرا إلى أسفل قليلاً فيظهر السطح العلوي.
   final double viewY =
-      y * math.cos(_elevationRadians) - yawZ * math.sin(_elevationRadians);
+      y * math.cos(elevationRadians) - yawZ * math.sin(elevationRadians);
   final double viewZ =
-      y * math.sin(_elevationRadians) + yawZ * math.cos(_elevationRadians);
+      y * math.sin(elevationRadians) + yawZ * math.cos(elevationRadians);
   return (yawX, viewY, viewZ);
 }
 
 /// إسقاط نقطة من فضاء الكعبة إلى وحدة عرضها، مركزها صفر.
 /// [y] من قاعدة الكعبة (0) إلى سطحها، ويطرح نصف الارتفاع
 /// داخلياً فيكون المركز وسط المكعب.
-Offset projectKaabaPoint(double x, double y, double z, double yawDegrees) {
+Offset projectKaabaPoint(
+  double x,
+  double y,
+  double z,
+  double yawDegrees, {
+  double elevationRadians = defaultKaabaElevationRadians,
+}) {
   final _Vec view = _rotate(
     (x, y - _height / 2, z),
     yawDegrees * math.pi / 180,
+    elevationRadians,
   );
   final double scale = _focal / (_focal - view.$3);
   return Offset(view.$1 * scale, -view.$2 * scale);
@@ -146,13 +154,16 @@ const List<_FaceSpec> _faces = <_FaceSpec>[
 
 /// الوجوه المرئية عند دوران [yawDegrees]، مرتبة من الأبعد
 /// إلى الأقرب لترسم بهذا الترتيب فيغطي القريب البعيد.
-List<KaabaFace> kaabaFaces(double yawDegrees) {
+List<KaabaFace> kaabaFaces(
+  double yawDegrees, {
+  double elevationRadians = defaultKaabaElevationRadians,
+}) {
   final double yaw = yawDegrees * math.pi / 180;
   // نور هادئ من أعلى اليسار نحو المشاهد.
   const _Vec light = (-0.42, 0.72, 0.55);
   final List<KaabaFace> visible = <KaabaFace>[];
   for (final _FaceSpec spec in _faces) {
-    final _Vec normal = _rotate(spec.normal, yaw);
+    final _Vec normal = _rotate(spec.normal, yaw, elevationRadians);
     if (normal.$3 <= 0.015) {
       continue;
     }
@@ -162,6 +173,7 @@ List<KaabaFace> kaabaFaces(double yawDegrees) {
       final _Vec view = _rotate(
         (corner.$1, corner.$2 - _height / 2, corner.$3),
         yaw,
+        elevationRadians,
       );
       depth += view.$3;
       final double scale = _focal / (_focal - view.$3);
@@ -220,6 +232,7 @@ void paintKaaba3D(
   required double width,
   required double yawDegrees,
   double glow = 0,
+  double elevationRadians = defaultKaabaElevationRadians,
 }) {
   Offset at(Offset unit) => center + unit * width;
 
@@ -250,6 +263,7 @@ void paintKaaba3D(
               0,
               radius * math.cos(i / 48 * 2 * math.pi),
               yawDegrees,
+              elevationRadians: elevationRadians,
             ),
           ),
       ];
@@ -270,10 +284,12 @@ void paintKaaba3D(
   for (var i = 0; i < 24; i++) {
     final double a = (i / 24 - yawTurn) * 2 * math.pi;
     final Offset inner = at(
-      projectKaabaPoint(0.66 * math.sin(a), 0, 0.66 * math.cos(a), 0),
+      projectKaabaPoint(0.66 * math.sin(a), 0, 0.66 * math.cos(a), 0,
+          elevationRadians: elevationRadians),
     );
     final Offset outer = at(
-      projectKaabaPoint(0.74 * math.sin(a), 0, 0.74 * math.cos(a), 0),
+      projectKaabaPoint(0.74 * math.sin(a), 0, 0.74 * math.cos(a), 0,
+          elevationRadians: elevationRadians),
     );
     canvas.drawLine(
       inner,
@@ -292,7 +308,8 @@ void paintKaaba3D(
     Paint()..color = Colors.black.withValues(alpha: 0.28),
   );
 
-  for (final KaabaFace face in kaabaFaces(yawDegrees)) {
+  for (final KaabaFace face
+      in kaabaFaces(yawDegrees, elevationRadians: elevationRadians)) {
     final List<Offset> points = face.points.map(at).toList();
     final Path path = _quad(points);
     final Color kiswa = Color.lerp(

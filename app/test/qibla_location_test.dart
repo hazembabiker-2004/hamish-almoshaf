@@ -217,6 +217,46 @@ void main() {
       expect(names(180), isNot(contains('front')));
     });
 
+    test('ميل الهاتف يغير نظر الكعبة: مسطحاً سطح أوسع', () {
+      double topSpan(double elevation) {
+        final KaabaFace top = kaabaFaces(0, elevationRadians: elevation)
+            .firstWhere((KaabaFace f) => f.name == 'top');
+        final List<double> ys = top.points.map((Offset o) => o.dy).toList()
+          ..sort();
+        return ys.last - ys.first;
+      }
+
+      // هاتف مسطح: نظر من أعلى فالسطح ممتد؛ قائم: أضيق.
+      expect(topSpan(0.58), greaterThan(topSpan(0.12)));
+    });
+
+    testWidgets('الكعبة تتفاعل مع القراءة ولو كتمت نبضة الرسم',
+        (WidgetTester tester) async {
+      Widget compass(double heading) => MaterialApp(
+            home: TickerMode(
+              enabled: false,
+              child: Scaffold(
+                body: QiblaCompass(
+                  degrees: 48,
+                  headingDegrees: heading,
+                  tiltDegrees: 80,
+                  size: 240,
+                ),
+              ),
+            ),
+          );
+      await tester.pumpWidget(compass(0));
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('تستقبل القبلة الآن')), findsNothing);
+      // دوران الهاتف إلى القبلة: بلا نبضة رسم حية يجب أن
+      // تلحق الكعبة القراءة مباشرة لا أن تتجمد.
+      await tester.pumpWidget(compass(48));
+      await tester.pump();
+      expect(
+          find.bySemanticsLabel(RegExp('تستقبل القبلة الآن')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     test('الوجوه مرتبة من الأبعد إلى الأقرب وإضاءتها محدودة', () {
       final List<KaabaFace> faces = kaabaFaces(35);
       for (var i = 1; i < faces.length; i++) {

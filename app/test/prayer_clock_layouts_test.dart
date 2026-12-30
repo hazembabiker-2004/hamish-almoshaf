@@ -11,6 +11,8 @@ import 'package:hamish_almushaf/features/prayer/widgets/prayer_clock.dart';
 import 'package:hamish_almushaf/features/prayer/widgets/prayer_times_layouts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/hamish_harness.dart';
+
 class _FakeLocationService implements PreciseLocationService {
   _FakeLocationService(this.result);
 
@@ -61,6 +63,9 @@ List<PrayerEntry> _entries(DateTime day) {
 }
 
 void main() {
+  setUpAll(() async {
+    await loadRealFontsFromAssets();
+  });
   group('ساعة ١٢ في كل التطبيق', () {
     test('منتصف الليل والظهر وآخر اليوم بنظام ١٢ وفترة مكتوبة', () {
       expect(formatClock12Ar(DateTime(2026, 12, 30, 0, 5)), '١٢:٠٥ صباحاً');
@@ -98,7 +103,7 @@ void main() {
         PrayerClockDesign.kiswaDial,
       );
       expect(PrayerTimesLayout.fromStorage(null), PrayerTimesLayout.rows);
-      expect(PrayerClockDesign.values, hasLength(4));
+      expect(PrayerClockDesign.values, hasLength(6));
       expect(PrayerTimesLayout.values, hasLength(4));
     });
 
@@ -344,6 +349,40 @@ void main() {
       expect(service.requests, 1);
       expect(find.textContaining('موقعي الحالي'), findsWidgets);
       expect(find.text('حدّث موقعي الدقيق'), findsOneWidget);
+    });
+
+    testWidgets('معاينات الساعة الست بلا فيض في ارتفاع 108 بالخطوط الحقيقية',
+        (WidgetTester tester) async {
+      final DateTime now = DateTime(2026, 12, 31, 12, 5);
+      final List<PrayerEntry> entries = _entries(now);
+      for (final PrayerClockDesign design in PrayerClockDesign.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 112,
+                  height: 108,
+                  child: Center(
+                    child: PrayerClock(
+                      design: design,
+                      now: now,
+                      next: entries[2],
+                      entries: entries,
+                      progress: 0.5,
+                      animate: false,
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull,
+            reason: 'فيض معاينة ${design.nameAr} عند 360×640');
+      }
     });
   });
 }

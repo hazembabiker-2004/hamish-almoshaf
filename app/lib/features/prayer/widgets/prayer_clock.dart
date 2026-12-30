@@ -1,4 +1,4 @@
-/// تصاميم ساعة المواقيت الجديدة: أربعة أشكال يختارها
+/// تصاميم ساعة المواقيت: ستة أشكال احترافية يختارها
 /// المستخدم وتحفظ على هاتفه، وكلها بنظام ١٢ ساعة بأرقام
 /// عربية مشرقية وصباحاً/مساءً، وكلها تعرض الصلاة القادمة
 /// ووقتها والمتبقي عليها فلا يضيع المعنى في الزخرفة.
@@ -11,6 +11,10 @@
 ///   بحركة انزلاق ناعمة كل دقيقة، وشريط ثوانٍ رفيع.
 /// - مسار الشمس: قوس نهار من الفجر إلى العشاء عليه
 ///   مواضع الصلوات وشمس تنساب بموضع الآن الحقيقي.
+/// - لوح الحرم: لوح عميق كشاشات الحرم، وقت ضخم وحلقة
+///   ثوانٍ حية وشريط تقدم نحو الصلاة القادمة.
+/// - حلقة المدار: حلقة تقدم كاملة حول وقت مركزي، عليها
+///   مواضع الصلوات ونقطة الآن تنساب نحو القادمة.
 ///
 /// العقارب والشمس وشريط الثواني تتحرك بنبضة رسم وحدها
 /// (قيمة تتجدد فيعيد الرسم لا بناء الشجرة)، وتقف عند
@@ -46,6 +50,14 @@ enum PrayerClockDesign {
   sunPath(
     'مسار الشمس',
     'شمس تنساب على قوس النهار بين مواضع الصلوات',
+  ),
+  haramBoard(
+    'لوح الحرم',
+    'لوح عميق بوقت ضخم وحلقة ثوانٍ وشريط تقدم للقادمة',
+  ),
+  orbitRing(
+    'حلقة المدار',
+    'حلقة تقدم حول الوقت عليها مواضع الصلوات ونقطة الآن',
   );
 
   const PrayerClockDesign(this.nameAr, this.descriptionAr);
@@ -183,6 +195,20 @@ class _PrayerClockState extends State<PrayerClock>
           fallback: widget.now,
           entries: widget.entries,
           nextName: widget.next.name,
+          compact: widget.compact,
+        ),
+      PrayerClockDesign.haramBoard => _HaramBoard(
+          live: _live,
+          fallback: widget.now,
+          progress: widget.progress,
+          compact: widget.compact,
+        ),
+      PrayerClockDesign.orbitRing => _OrbitRing(
+          live: _live,
+          fallback: widget.now,
+          entries: widget.entries,
+          nextName: widget.next.name,
+          progress: widget.progress,
           compact: widget.compact,
         ),
     };
@@ -735,7 +761,9 @@ class _MinaretPillars extends StatelessWidget {
               color: AppColors.goldDark,
             ),
           ),
-          SizedBox(height: compact ? 4 : 8),
+          // المضغوط داخل معاينة 108: فواصل أقصر حتى لا يفيض
+          // المحتوى 2px بالخطوط الحقيقية عند 360×640.
+          SizedBox(height: compact ? 2 : 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -756,7 +784,7 @@ class _MinaretPillars extends StatelessWidget {
               _pillar(context, minute, 'الدقيقة'),
             ],
           ),
-          SizedBox(height: compact ? 6 : 12),
+          SizedBox(height: compact ? 4 : 12),
           // شريط الثواني ينساب بكسور الثانية بلا قفز.
           SizedBox(
             width: compact ? 92 : 200,
@@ -999,6 +1027,419 @@ class _SunPathPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SunPathPainter oldDelegate) =>
       oldDelegate.moment != moment ||
+      oldDelegate.nextName != nextName ||
+      oldDelegate.entries != entries;
+}
+
+/// لوح الحرم: لوح عميق بإطار ذهبي مزدوج ومعينات أركان،
+/// وقت ضخم بنظام ١٢، حلقة ثوانٍ تنساب حول معينة مركزية،
+/// وشريط تقدم نحو الصلاة القادمة أسفله.
+class _HaramBoard extends StatelessWidget {
+  const _HaramBoard({
+    required this.live,
+    required this.fallback,
+    required this.progress,
+    required this.compact,
+  });
+
+  final ValueNotifier<DateTime> live;
+  final DateTime fallback;
+  final double? progress;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final double width = compact ? 104 : 300;
+    final double height = compact ? 104 : 208;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: ValueListenableBuilder<DateTime>(
+        valueListenable: live,
+        builder: (BuildContext context, DateTime moment, Widget? _) {
+          final DateTime shown =
+              moment.year == fallback.year ? moment : fallback;
+          return CustomPaint(
+            painter: _HaramBoardPainter(
+              moment: shown,
+              progress: progress,
+              compact: compact,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HaramBoardPainter extends CustomPainter {
+  const _HaramBoardPainter({
+    required this.moment,
+    required this.progress,
+    required this.compact,
+  });
+
+  final DateTime moment;
+  final double? progress;
+  final bool compact;
+
+  static const Color _disc = Color(0xFF14231B);
+  static const Color _discDeep = Color(0xFF0B130E);
+  static const Color _gold = Color(0xFFC9A24B);
+  static const Color _goldSoft = Color(0xFFE6C87E);
+  static const Color _ivory = Color(0xFFF5ECD7);
+  static const Color _aligned = Color(0xFF8FD0AC);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect board = Rect.fromLTWH(2, 2, size.width - 4, size.height - 4);
+    final RRect outer = RRect.fromRectAndRadius(
+      board,
+      Radius.circular(compact ? 16 : 28),
+    );
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[_disc, _discDeep],
+        ).createShader(board),
+    );
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..color = _gold
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 1.2 : 2,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        board.deflate(compact ? 5 : 9),
+        Radius.circular(compact ? 12 : 21),
+      ),
+      Paint()
+        ..color = _gold.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    // معينات الأركان الأربعة كزخرفة الحزام.
+    for (final Offset corner in <Offset>[
+      Offset(board.left + 14, board.top + 14),
+      Offset(board.right - 14, board.top + 14),
+      Offset(board.left + 14, board.bottom - 14),
+      Offset(board.right - 14, board.bottom - 14),
+    ]) {
+      _diamond(canvas, corner, compact ? 3 : 5, _goldSoft);
+    }
+    // الوقت الضخم وفترته.
+    _label(
+      canvas,
+      formatClock12ArShort(moment),
+      Offset(size.width / 2, size.height * (compact ? 0.40 : 0.38)),
+      color: _ivory,
+      fontSize: compact ? 27 : 72,
+      amiri: true,
+    );
+    _label(
+      canvas,
+      clockPeriodAr(moment.hour),
+      Offset(size.width / 2, size.height * (compact ? 0.62 : 0.60)),
+      color: _goldSoft,
+      fontSize: compact ? 11 : 19,
+    );
+    // حلقة الثواني الحية حول معينة، تنساب بكسور الثانية.
+    final Offset ringCenter =
+        Offset(size.width / 2, size.height * (compact ? 0.80 : 0.79));
+    final double ringRadius = compact ? 9 : 17;
+    final double seconds = (moment.second + moment.millisecond / 1000) / 60;
+    canvas.drawCircle(
+      ringCenter,
+      ringRadius,
+      Paint()
+        ..color = _gold.withValues(alpha: 0.30)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 2.4 : 4,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: ringCenter, radius: ringRadius),
+      -math.pi / 2,
+      seconds * 2 * math.pi,
+      false,
+      Paint()
+        ..color = _aligned
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 2.4 : 4
+        ..strokeCap = StrokeCap.round,
+    );
+    _diamond(canvas, ringCenter, compact ? 3 : 5.5, _goldSoft);
+    // شريط التقدم نحو القادمة في قاعدة اللوح.
+    if (progress != null) {
+      final double barY = size.height - (compact ? 7 : 13);
+      final double barLeft = size.width * 0.14;
+      final double barWidth = size.width * 0.72;
+      canvas.drawLine(
+        Offset(barLeft, barY),
+        Offset(barLeft + barWidth, barY),
+        Paint()
+          ..color = _gold.withValues(alpha: 0.30)
+          ..strokeWidth = compact ? 3 : 5
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        Offset(barLeft + barWidth, barY),
+        Offset(barLeft + barWidth * (1 - progress!.clamp(0.0, 1.0)), barY),
+        Paint()
+          ..color = _aligned
+          ..strokeWidth = compact ? 3 : 5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  void _diamond(Canvas canvas, Offset center, double r, Color color) {
+    final Path path = Path()
+      ..moveTo(center.dx, center.dy - r)
+      ..lineTo(center.dx + r * 0.62, center.dy)
+      ..lineTo(center.dx, center.dy + r)
+      ..lineTo(center.dx - r * 0.62, center.dy)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  void _label(
+    Canvas canvas,
+    String text,
+    Offset center, {
+    required Color color,
+    required double fontSize,
+    bool amiri = false,
+  }) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: amiri ? 'Amiri' : 'IBMPlexSansArabic',
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    painter.paint(
+      canvas,
+      Offset(center.dx - painter.width / 2, center.dy - painter.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HaramBoardPainter oldDelegate) =>
+      oldDelegate.moment != moment || oldDelegate.progress != progress;
+}
+
+/// حلقة المدار: تقدم الوقت من السابقة إلى القادمة حلقة
+/// كاملة حول الوقت المركزي، ومواضع صلوات اليوم نقاطاً
+/// على مدار خارجي، ونقطة الآن الذهبية تنساب مع الثواني.
+class _OrbitRing extends StatelessWidget {
+  const _OrbitRing({
+    required this.live,
+    required this.fallback,
+    required this.entries,
+    required this.nextName,
+    required this.progress,
+    required this.compact,
+  });
+
+  final ValueNotifier<DateTime> live;
+  final DateTime fallback;
+  final List<PrayerEntry> entries;
+  final String nextName;
+  final double? progress;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final double size = compact ? 104 : 244;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ValueListenableBuilder<DateTime>(
+        valueListenable: live,
+        builder: (BuildContext context, DateTime moment, Widget? _) {
+          final DateTime shown =
+              moment.year == fallback.year ? moment : fallback;
+          return CustomPaint(
+            painter: _OrbitRingPainter(
+              moment: shown,
+              entries: entries,
+              nextName: nextName,
+              progress: progress,
+              compact: compact,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OrbitRingPainter extends CustomPainter {
+  const _OrbitRingPainter({
+    required this.moment,
+    required this.entries,
+    required this.nextName,
+    required this.progress,
+    required this.compact,
+  });
+
+  final DateTime moment;
+  final List<PrayerEntry> entries;
+  final String nextName;
+  final double? progress;
+  final bool compact;
+
+  double _dayFraction(DateTime at) {
+    if (entries.length < 2) {
+      return 0.5;
+    }
+    final int start = entries.first.at.millisecondsSinceEpoch;
+    final int end = entries.last.at.millisecondsSinceEpoch;
+    if (end <= start) {
+      return 0.5;
+    }
+    return ((at.millisecondsSinceEpoch - start) / (end - start))
+        .clamp(0.0, 1.0);
+  }
+
+  Offset _onRing(Offset center, double radius, double fraction) {
+    // الفجر أعلى الحلقة والدوران مع عقارب الساعة.
+    final double angle = -math.pi / 2 + fraction * 2 * math.pi;
+    return Offset(
+      center.dx + radius * math.cos(angle),
+      center.dy + radius * math.sin(angle),
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    final double outer = size.width / 2 - (compact ? 8 : 16);
+    final double inner = outer * 0.78;
+    // المدار الخارجي الخافت ومواضع الصلوات عليه.
+    canvas.drawCircle(
+      center,
+      outer,
+      Paint()
+        ..color = AppColors.gold.withValues(alpha: 0.40)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 1.4 : 2.2,
+    );
+    for (final PrayerEntry entry in entries) {
+      final Offset point = _onRing(center, outer, _dayFraction(entry.at));
+      final bool isNext = entry.name == nextName;
+      canvas.drawCircle(
+        point,
+        isNext ? (compact ? 4.5 : 7.5) : (compact ? 3 : 5),
+        Paint()..color = isNext ? AppColors.mosque : AppColors.gold,
+      );
+      if (!compact && entry.isPrayer) {
+        _label(
+          canvas,
+          entry.name,
+          _onRing(center, outer + 1, _dayFraction(entry.at)) +
+              Offset(0, point.dy < center.dy ? -13 : 13),
+          color: isNext ? AppColors.mosqueDark : AppColors.goldDark,
+          fontSize: 12,
+          bold: isNext,
+        );
+      }
+    }
+    // نقطة الآن تنساب على المدار بكسور الثانية.
+    final Offset nowPoint = _onRing(center, outer, _dayFraction(moment));
+    canvas.drawCircle(
+      nowPoint,
+      compact ? 6 : 10,
+      Paint()..color = AppColors.gold.withValues(alpha: 0.35),
+    );
+    canvas.drawCircle(
+      nowPoint,
+      compact ? 3.5 : 6,
+      Paint()..color = const Color(0xFFE6C87E),
+    );
+    // حلقة التقدم نحو القادمة.
+    canvas.drawCircle(
+      center,
+      inner,
+      Paint()
+        ..color = AppColors.mist
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 5 : 10,
+    );
+    if (progress != null) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: inner),
+        -math.pi / 2,
+        progress!.clamp(0.0, 1.0) * 2 * math.pi,
+        false,
+        Paint()
+          ..color = AppColors.mosque
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = compact ? 5 : 10
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    // الوقت المركزي وفترته.
+    _label(
+      canvas,
+      formatClock12ArShort(moment),
+      Offset(center.dx, center.dy - (compact ? 7 : 14)),
+      color: AppColors.mosqueDark,
+      fontSize: compact ? 20 : 46,
+      bold: true,
+      amiri: true,
+    );
+    _label(
+      canvas,
+      clockPeriodAr(moment.hour),
+      Offset(center.dx, center.dy + (compact ? 12 : 26)),
+      color: AppColors.goldDark,
+      fontSize: compact ? 10 : 16,
+      bold: true,
+    );
+  }
+
+  void _label(
+    Canvas canvas,
+    String text,
+    Offset center, {
+    required Color color,
+    required double fontSize,
+    bool bold = false,
+    bool amiri = false,
+  }) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: amiri ? 'Amiri' : 'IBMPlexSansArabic',
+          fontSize: fontSize,
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    painter.paint(
+      canvas,
+      Offset(center.dx - painter.width / 2, center.dy - painter.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OrbitRingPainter oldDelegate) =>
+      oldDelegate.moment != moment ||
+      oldDelegate.progress != progress ||
       oldDelegate.nextName != nextName ||
       oldDelegate.entries != entries;
 }

@@ -1,4 +1,4 @@
-/// ورقة اختيار مؤذن الأذان: ٣٠ مؤذناً بمصدر كل صوت
+/// ورقة اختيار مؤذن الأذان: ١٤ مؤذناً مختاراً، مكة والمدينة والقدس أولاً، بمصدر كل صوت
 /// وحقوقه وحجمه ومدته، ينزّل المختار مرة واحدة ثم يعمل
 /// الأذان عند دخول وقت كل صلاة بلا إنترنت نهائياً، مع
 /// معاينة وإيقاف واهتزاز إشعارات الصلاة كما هو مضبوط.
@@ -86,7 +86,7 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
       return;
     }
     // القائمة تظهر فوراً، وعلامات «على هاتفك» تلحقها عند
-    // فحص الملفات فلا ينتظر المستخدم فحص ثلاثين ملفاً.
+    // فحص الملفات فلا ينتظر المستخدم فحص كل الملفات.
     setState(() {
       _settings = settings;
       _loading = false;
@@ -231,10 +231,12 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'اختر مؤذناً فينزّل صوته مرة واحدة إلى هاتفك، '
-                  'ثم يؤذن عند دخول وقت كل صلاة في ${widget.city.nameAr} '
-                  'بلا إنترنت نهائياً ولو كان التطبيق مغلقاً. '
-                  'كل صوت برخصة حرة ومصدره وحقوقه مكتوبة تحته.',
+                  'مكة والمدينة والقدس أولاً، ثم صيغ وأصوات '
+                  'مختارة حديثة. اختر مؤذناً فينزّل صوته مرة '
+                  'واحدة إلى هاتفك، ثم يؤذن عند دخول وقت كل '
+                  'صلاة في ${widget.city.nameAr} بلا إنترنت '
+                  'نهائياً ولو كان التطبيق مغلقاً. كل صوت '
+                  'برخصة حرة ومصدره وحقوقه مكتوبة تحته.',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
@@ -285,16 +287,42 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : ListView.builder(
+                : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: adhanCatalog.length,
-                    itemBuilder: (BuildContext context, int index) =>
-                        _muezzinCard(adhanCatalog[index]),
+                    children: _groupedCards(),
                   ),
           ),
         ],
       ),
     );
+  }
+
+  /// البطاقات بمجموعاتها: الحرمين والقدس أولاً كما في
+  /// ترتيب الكتالوج، وعنوان كل مجموعة قبل بطاقاتها.
+  List<Widget> _groupedCards() {
+    final List<Widget> children = <Widget>[];
+    String? group;
+    for (final AdhanMuezzin muezzin in adhanCatalog) {
+      if (muezzin.groupAr != group) {
+        group = muezzin.groupAr;
+        children.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+            child: Text(
+              group,
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 21,
+                fontWeight: FontWeight.w700,
+                color: AppColors.mosqueDark,
+              ),
+            ),
+          ),
+        );
+      }
+      children.add(_muezzinCard(muezzin));
+    }
+    return children;
   }
 
   Widget _muezzinCard(AdhanMuezzin muezzin) {
@@ -344,7 +372,8 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
             ),
             const SizedBox(height: 2),
             Text(
-              '${muezzin.placeAr} · ${_durationLabel(muezzin.durationSeconds)}'
+              '${muezzin.formulaAr} · ${muezzin.placeAr} · '
+              '${_durationLabel(muezzin.durationSeconds)}'
               ' · ${_sizeLabel(muezzin.sizeBytes)}'
               '${downloaded ? ' · على هاتفك' : ''}',
               style: TextStyle(

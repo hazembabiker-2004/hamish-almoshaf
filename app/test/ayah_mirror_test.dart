@@ -83,6 +83,7 @@ final class _FakeDownloads implements DownloadPlatform {
     required String fileName,
     String? title,
     String? artist,
+    Map<String, String> headers = const <String, String>{},
   }) async {
     startedFileNames.add(fileName);
     startedUrls.add(url);

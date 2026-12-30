@@ -154,6 +154,93 @@ class WirdWidgetProvider : HamishWidgetProvider() {
             )
         }
     }
+
+    /**
+     * داوم الودجت: سلسلة وشريط أسبوع وتقدم، بعناصر
+     * RemoteViews المدعومة وحدها (TextView وProgressBar
+     * وsetInt بخلفية shape وsetTextColor)، فلا تنهار
+     * القصاصة في مشغّل الشاشة الرئيسية. في الضيق يخفى
+     * شريط الأسبوع وتبقى السلسلة والتقدم.
+     */
+    override fun bindExtra(
+        context: Context,
+        prefs: SharedPreferences,
+        views: RemoteViews,
+        size: HamishWidgetSize,
+        appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
+    ) {
+        val streak = text(prefs, "wird_streak_label")
+        views.setTextViewText(R.id.widget_wird_streak, streak)
+        // لون السلسلة من تمييز الودجت المختار نفسه،
+        // فتقرأ على الخلفيات الداكنة والفاتحة معاً.
+        val appearance = HamishWidgetAppearance.choice(prefs, appWidgetId)
+        views.setTextColor(
+            R.id.widget_wird_streak,
+            HamishWidgetAppearance.accentColor(
+                appearance.accent,
+                HamishWidgetAppearance.isDark(appearance.style),
+            ),
+        )
+        views.setViewVisibility(
+            R.id.widget_wird_streak,
+            if (streak.isBlank()) View.GONE else View.VISIBLE,
+        )
+        val week = text(prefs, "wird_week_presence")
+        val showWeek = week.length == 7 && widthDp >= 200 && heightDp >= 150
+        views.setViewVisibility(
+            R.id.widget_wird_week,
+            if (showWeek) View.VISIBLE else View.GONE,
+        )
+        if (showWeek) {
+            val dayIds = intArrayOf(
+                R.id.widget_wird_day_1,
+                R.id.widget_wird_day_2,
+                R.id.widget_wird_day_3,
+                R.id.widget_wird_day_4,
+                R.id.widget_wird_day_5,
+                R.id.widget_wird_day_6,
+                R.id.widget_wird_day_7,
+            )
+            for (index in dayIds.indices) {
+                val present = week[index] == '1'
+                val isToday = index == dayIds.lastIndex
+                views.setTextViewText(
+                    dayIds[index],
+                    if (present) "✓" else "·",
+                )
+                views.setTextColor(
+                    dayIds[index],
+                    when {
+                        present && !isToday -> 0xFFFFFDF4.toInt()
+                        isToday -> 0xFF0E3D28.toInt()
+                        else -> 0xFF7A5A1E.toInt()
+                    },
+                )
+                views.setInt(
+                    dayIds[index],
+                    "setBackgroundResource",
+                    when {
+                        isToday -> R.drawable.widget_wird_day_today
+                        present -> R.drawable.widget_wird_day_done
+                        else -> R.drawable.widget_wird_day_todo
+                    },
+                )
+            }
+        }
+        val percent = HamishWidgetData.int(prefs, "wird_progress_percent", -1)
+        views.setProgressBar(
+            R.id.widget_progress,
+            100,
+            percent.coerceIn(0, 100),
+            false,
+        )
+        views.setViewVisibility(
+            R.id.widget_progress,
+            if (percent >= 0) View.VISIBLE else View.GONE,
+        )
+    }
 }
 
 /** ذكر اليوم والسبحة — يفتح باب الأذكار وسبحته (`adhkar`). */

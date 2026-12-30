@@ -67,7 +67,10 @@ final class _FakeTts implements AdhkarTtsPlatform {
   bool settingsOpened = false;
 
   @override
-  Future<AdhkarTtsResult> speak(String text) async {
+  Future<AdhkarTtsResult> speak(
+    String text, {
+    AdhkarVoice voice = AdhkarVoice.calm,
+  }) async {
     spoken.add(text);
     return outcome;
   }

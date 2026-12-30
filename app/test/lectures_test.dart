@@ -76,7 +76,8 @@ void main() {
       final RegExp playlistId = RegExp(r'^[A-Za-z0-9_-]{10,64}$');
       final Set<String> ids = <String>{};
       final List<Lecture> all = <Lecture>[
-        for (final LectureSheikh sheikh in lectureSheikhs) ...sheikh.lectures,
+        for (final LectureSheikh sheikh in lectureSheikhs)
+          ...orderedLecturesForSheikh(sheikh),
         ...featuredLectures,
       ];
       for (final LectureSheikh sheikh in lectureSheikhs) {
@@ -92,6 +93,7 @@ void main() {
         switch (lecture.kind) {
           case LectureKind.audio:
           case LectureKind.podcastFeed:
+          case LectureKind.youtubeFeed:
           case LectureKind.sourcePage:
             expect(lecture.url, startsWith('https://'), reason: lecture.id);
           case LectureKind.video:
@@ -106,6 +108,15 @@ void main() {
               isTrue,
               reason: lecture.id,
             );
+        }
+        // التنزيل للصوت والبودكاست المنشور للاستماع
+        // الشخصي وحده بإذن حازم الموثق؛ يوتيوب حياً أو
+        // مضمناً وصفحة المصدر لا تنزّل أبداً.
+        if (lecture.kind == LectureKind.audio ||
+            lecture.kind == LectureKind.podcastFeed) {
+          expect(lecture.downloadAllowed, isTrue, reason: lecture.id);
+        } else {
+          expect(lecture.downloadAllowed, isFalse, reason: lecture.id);
         }
         if (lecture.surahNumber != null) {
           expect(lecture.surahNumber, inInclusiveRange(1, 114));
@@ -138,6 +149,56 @@ void main() {
         contains('amjad-kafirun'),
       );
     });
+
+    test('ترتيب كل شيخ: بودكاست ثم برامج ثم محاضرات ورابط القناة أخيراً', () {
+      int rank(LectureKind kind) => switch (kind) {
+            LectureKind.podcastFeed => 0,
+            LectureKind.playlist => 1,
+            LectureKind.audio || LectureKind.video => 2,
+            LectureKind.youtubeFeed => 3,
+            LectureKind.sourcePage => 4,
+          };
+      int liveTotal = 0;
+      for (final LectureSheikh sheikh in lectureSheikhs) {
+        final List<Lecture> ordered = orderedLecturesForSheikh(sheikh);
+        expect(
+          ordered.length,
+          sheikh.lectures.length +
+              (liveChannelFeedsBySheikhId[sheikh.id]?.length ?? 0),
+          reason: sheikh.name,
+        );
+        for (int i = 1; i < ordered.length; i++) {
+          expect(
+            rank(ordered[i].kind),
+            greaterThanOrEqualTo(rank(ordered[i - 1].kind)),
+            reason: '${sheikh.name}: ${ordered[i].id}',
+          );
+        }
+        expect(ordered.last.kind, LectureKind.sourcePage, reason: sheikh.name);
+        liveTotal += ordered
+            .where((Lecture l) => l.kind == LectureKind.youtubeFeed)
+            .length;
+      }
+      expect(liveTotal, 24);
+      expect(liveChannelFeedsBySheikhId.length, 19);
+      expect(liveChannelFeedsBySheikhId['mustafa-abdulqader'], isNull);
+      expect(
+        liveChannelFeedsBySheikhId['ahmed-alaraby']!.first.url,
+        'https://www.youtube.com/@Drahmedelarabyofficial',
+      );
+      for (final String host in <String>[
+        'mohamed-elghaleez',
+        'amir-mounir',
+        'yasser-mamdouh',
+      ]) {
+        expect(
+          liveChannelFeedsBySheikhId[host]!
+              .any((Lecture l) => l.url!.contains('@eh_el_moshkla')),
+          isTrue,
+          reason: host,
+        );
+      }
+    });
   });
 
   group('تحليل بودكاست RSS', () {
@@ -168,6 +229,75 @@ void main() {
       expect(episodes[0].durationLabel, '42:10');
       expect(episodes[1].title, 'الفاتحة & التدبر');
       expect(episodes[1].audioUrl, 'https://example.com/fatiha.mp3?a=1&b=2');
+    });
+
+    test('صور الرابط الحقيقية: اقتباس مفرد وmedia:content وAtom وكيانات', () {
+      const String q = "'";
+      const String xml = '<rss><channel>'
+          ' <item><title>حلقة &#1571;ولى</title>'
+          ' <enclosure type="audio/mpeg" '
+          'url="https://example.com/a.mp3"/></item>'
+          ' <item><title>حلقة ثانية</title>'
+          ' <media:content url=${q}https://example.com/b.m4a$q '
+          'type="audio/mp4"/></item>'
+          ' <entry><title>حلقة ثالثة</title>'
+          ' <link rel="enclosure" href="https://example.com/c.mp3"/></entry>'
+          ' </channel></rss>';
+      final List<PodcastEpisode> episodes = parsePodcastFeed(xml);
+      expect(episodes.length, 3);
+      expect(episodes[0].title, 'حلقة أولى');
+      expect(episodes[0].audioUrl, 'https://example.com/a.mp3');
+      expect(episodes[1].audioUrl, 'https://example.com/b.m4a');
+      expect(episodes[2].audioUrl, 'https://example.com/c.mp3');
+    });
+
+    test('تصفية الضيف عربية متسامحة مع الهمزة والتشكيل', () {
+      const String xml = '<rss><channel>'
+          ' <item><title>رحلة الخلود مع احمد العربى</title>'
+          ' <enclosure url="https://example.com/1.mp3"/></item>'
+          ' <item><title>حلقة أخرى لضيف آخر</title>'
+          ' <enclosure url="https://example.com/2.mp3"/></item>'
+          ' </channel></rss>';
+      final List<PodcastEpisode> episodes =
+          parsePodcastFeed(xml, titleContains: 'أحمد العربي');
+      expect(episodes.length, 1);
+      expect(episodes.single.audioUrl, 'https://example.com/1.mp3');
+      expect(normalizeArabicForMatch('أَحْمَد العربى'), 'احمد العربي');
+    });
+
+    test('RSS قناة يوتيوب: فيديوهات بمعرفاتها وتواريخها وقناتها', () {
+      const String xml = '<feed><author><name>قناة الشيخ</name></author>'
+          ' <entry><yt:videoId>Sszx7GLkWcg</yt:videoId>'
+          ' <title>ولِيَ دينِ | تدبر سورة الكافرون</title>'
+          ' <published>2026-12-25T14:07:51+00:00</published>'
+          ' <author><name>قناة الشيخ</name></author></entry>'
+          ' <entry><yt:videoId>I_zD5qxhk-I</yt:videoId>'
+          ' <title>حلقة قسم الله عبد الغفار</title>'
+          ' <published>2026-12-20T00:00:00+00:00</published></entry>'
+          ' </feed>';
+      final List<YoutubeEpisode> episodes = parseYoutubeFeed(xml);
+      expect(episodes.length, 2);
+      expect(episodes[0].videoId, 'Sszx7GLkWcg');
+      expect(episodes[0].channelName, 'قناة الشيخ');
+      expect(
+          episodes[0].watchUrl, 'https://www.youtube.com/watch?v=Sszx7GLkWcg');
+      expect(
+        parseYoutubeFeed(xml, titleContains: 'قسم الله').single.videoId,
+        'I_zD5qxhk-I',
+      );
+    });
+
+    test('استخراج معرف القناة من صفحة مقبضها الرسمية', () {
+      expect(
+        extractYoutubeChannelId('{"channelId":"UCH1kx2NJqOWbUzDNka1QCQA"}'),
+        'UCH1kx2NJqOWbUzDNka1QCQA',
+      );
+      expect(
+        extractYoutubeChannelId(
+            '<link rel="canonical" href="https://www.youtube.com/channel/UCcPOmOzl-Nl2roXwX4CQEUQ">'),
+        'UCcPOmOzl-Nl2roXwX4CQEUQ',
+      );
+      expect(extractYoutubeChannelId('<html>لا قناة هنا</html>'), isNull);
     });
   });
 
@@ -268,6 +398,33 @@ void main() {
       expect(find.text('مدارج السالكين: مقدمة'), findsOneWidget);
       expect(find.text('مدارج السالكين: مراتب الإيمان'), findsOneWidget);
       expect(find.textContaining('المصدر الرسمي'), findsOneWidget);
+    });
+
+    testWidgets('لوح أحمد العربي: بودكاسته أولاً ورابط قناته أخيراً', (
+      WidgetTester tester,
+    ) async {
+      await pumpLectures(tester);
+      await tester.tap(find.text('أحمد العربي'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('بودكاست د. أحمد العربي: كل حلقاته صوتاً'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('جديد قناته الرسمية على يوتيوب يظهر تلقائياً'),
+        findsOneWidget,
+      );
+      final double podcastTop = tester
+          .getTopLeft(find.text('بودكاست د. أحمد العربي: كل حلقاته صوتاً'))
+          .dy;
+      final double liveTop = tester
+          .getTopLeft(find.text('جديد قناته الرسمية على يوتيوب يظهر تلقائياً'))
+          .dy;
+      final double channelTop = tester
+          .getTopLeft(find.text('كل محاضراته في قناته الرسمية على يوتيوب'))
+          .dy;
+      expect(podcastTop, lessThan(liveTop));
+      expect(liveTop, lessThan(channelTop));
     });
 
     testWidgets('من محاضرة سورة عودة إلى سورتها في المصحف', (

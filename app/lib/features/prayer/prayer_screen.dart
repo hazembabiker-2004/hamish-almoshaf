@@ -802,7 +802,24 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 degrees: qiblaDegrees,
                 directionName: qiblaDirectionName(qiblaDegrees),
                 headingDegrees: _heading,
+                tiltDegrees: _headingReading?.tiltDegrees,
                 size: 196,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _heading == null
+                    ? 'جارٍ تشغيل حساس الاتجاه… حرّك هاتفك قليلاً '
+                        'وستدور الكعبة معه'
+                    : 'الحساس حي: وجه هاتفك '
+                        '${_heading!.round()} درجة من الشمال',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color:
+                      _heading == null ? AppColors.goldDark : AppColors.mosque,
+                ),
               ),
               if (_headingReading != null) ...[
                 const SizedBox(height: 8),
@@ -963,7 +980,8 @@ class _PrayerScreenState extends State<PrayerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          'اختر مؤذناً من ثلاثين مؤذناً، ينزّل صوته '
+                          'مكة والمدينة والقدس أولاً ثم صيغ مختارة حديثة؛ '
+                          'اختر مؤذناً فينزّل صوته '
                           'مرة واحدة إلى هاتفك ثم يؤذن عند دخول وقت '
                           'كل صلاة بلا إنترنت نهائياً، مع اهتزاز '
                           'إشعار الصلاة. مصدر كل صوت وحقوقه مكتوبة '

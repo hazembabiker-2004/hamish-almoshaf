@@ -10,6 +10,79 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 
+/// متحدثو الأذكار: ملفات صوتية اخترناها لنطق الهاتف
+/// العربي نفسه بدرجة وسرعة مختلفتين، فلا ملفات ولا
+/// إنترنت ولا ادعاء أصوات بشرية مسجلة؛ الصوت صوت هاتفك
+/// مضبوطاً على ذوقك، والمعاينة تسمعك الفرق فوراً.
+enum AdhkarVoice {
+  /// الافتراضي المتوازن.
+  calm(
+    id: 'calm',
+    name: 'الهادئ',
+    description: 'متوازن لمعظم الأذكار',
+    pitch: 1,
+    rate: 0.92,
+  ),
+
+  /// أعمق وأبطأ للتدبر.
+  solemn(
+    id: 'solemn',
+    name: 'الوقور',
+    description: 'أعمق وأبطأ للتدبر',
+    pitch: 0.82,
+    rate: 0.8,
+  ),
+
+  /// أوضح مخارجاً وأبطأ قليلاً للتعلم.
+  clear(
+    id: 'clear',
+    name: 'الواضح',
+    description: 'مخارج أوضح للتعلم والحفظ',
+    pitch: 1.05,
+    rate: 0.84,
+  ),
+
+  /// أرقّ وأعلى قليلاً.
+  gentle(
+    id: 'gentle',
+    name: 'اللطيف',
+    description: 'أرقّ لقراءة المساء',
+    pitch: 1.18,
+    rate: 0.88,
+  ),
+
+  /// أسرع لمن يراجع أذكاره في طريقه.
+  brisk(
+    id: 'brisk',
+    name: 'النشيط',
+    description: 'أسرع لمراجعة الطريق',
+    pitch: 1.08,
+    rate: 1.12,
+  );
+
+  const AdhkarVoice({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.pitch,
+    required this.rate,
+  });
+
+  /// معرف ثابت للحفظ على الهاتف.
+  final String id;
+  final String name;
+  final String description;
+
+  /// درجة الصوت وسرعته لمحرك نطق النظام.
+  final double pitch;
+  final double rate;
+
+  static AdhkarVoice byId(String? id) => values.firstWhere(
+        (AdhkarVoice voice) => voice.id == id,
+        orElse: () => AdhkarVoice.calm,
+      );
+}
+
 /// قناة نطق الأذكار حرفياً كما في Kotlin.
 abstract final class AdhkarTtsChannel {
   static const String name = 'app.hamishalmushaf.quran/adhkar_tts';
@@ -34,7 +107,10 @@ enum AdhkarTtsResult {
 /// ما تحتاجه واجهة الأذكار من محرك النطق؛ وهمي في الاختبارات.
 abstract interface class AdhkarTtsPlatform {
   /// ينطق [text] بالعربية ويكمل عند نهايته أو إيقافه.
-  Future<AdhkarTtsResult> speak(String text);
+  Future<AdhkarTtsResult> speak(
+    String text, {
+    AdhkarVoice voice = AdhkarVoice.calm,
+  });
 
   /// يوقف النطق الجاري فوراً.
   Future<void> stop();
@@ -51,11 +127,18 @@ final class MethodChannelAdhkarTtsPlatform implements AdhkarTtsPlatform {
   final MethodChannel _channel;
 
   @override
-  Future<AdhkarTtsResult> speak(String text) async {
+  Future<AdhkarTtsResult> speak(
+    String text, {
+    AdhkarVoice voice = AdhkarVoice.calm,
+  }) async {
     try {
       final String? outcome = await _channel.invokeMethod<String>(
         'speak',
-        <String, Object?>{'text': text},
+        <String, Object?>{
+          'text': text,
+          'pitch': voice.pitch,
+          'rate': voice.rate,
+        },
       );
       return switch (outcome) {
         'spoken' => AdhkarTtsResult.spoken,
@@ -99,6 +182,46 @@ final class AdhkarTtsController extends ChangeNotifier {
       : _platform = platform ?? MethodChannelAdhkarTtsPlatform();
 
   final AdhkarTtsPlatform _platform;
+
+  /// المتحدث المختار الآن؛ يبدل من منتقي المتحدثين
+  /// ويحفظ على الهاتف من واجهته.
+  AdhkarVoice voice = AdhkarVoice.calm;
+
+  /// تبديل المتحدث بلا نطق؛ المعاينة في [previewVoice].
+  void selectVoice(AdhkarVoice next) {
+    if (voice == next) {
+      return;
+    }
+    voice = next;
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  /// معاينة متحدث بذكر قصير حتى تسمع الفرق قبل اعتماده.
+  Future<void> previewVoice(AdhkarVoice next) async {
+    selectVoice(next);
+    final int generation = ++_generation;
+    await _platform.stop();
+    if (generation != _generation) {
+      return;
+    }
+    _set(speakingId: -1, category: false);
+    final AdhkarTtsResult result =
+        await _platform.speak('سُبْحَانَ اللهِ وَبِحَمْدِهِ', voice: next);
+    if (generation != _generation) {
+      return;
+    }
+    _set(
+      speakingId: null,
+      category: false,
+      note:
+          result == AdhkarTtsResult.spoken || result == AdhkarTtsResult.stopped
+              ? null
+              : _noteFor(result),
+      voiceMissing: result == AdhkarTtsResult.arabicVoiceMissing,
+    );
+  }
 
   /// معرف الذكر الجاري نطقه الآن، أو null عند الصمت.
   int? speakingDhikrId;
@@ -152,7 +275,8 @@ final class AdhkarTtsController extends ChangeNotifier {
       return;
     }
     _set(speakingId: dhikr.id, category: false);
-    final AdhkarTtsResult result = await _platform.speak(dhikr.text);
+    final AdhkarTtsResult result =
+        await _platform.speak(dhikr.text, voice: voice);
     if (generation != _generation) {
       return;
     }
@@ -184,7 +308,8 @@ final class AdhkarTtsController extends ChangeNotifier {
         return;
       }
       _set(speakingId: dhikr.id, category: true);
-      final AdhkarTtsResult result = await _platform.speak(dhikr.text);
+      final AdhkarTtsResult result =
+          await _platform.speak(dhikr.text, voice: voice);
       if (generation != _generation) {
         return;
       }
