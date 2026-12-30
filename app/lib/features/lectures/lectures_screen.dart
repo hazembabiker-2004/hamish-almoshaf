@@ -1,8 +1,9 @@
-/// شاشة المحاضرات الدينية في «هامش المصحف».
+/// شاشة «المحاضرات» في «هامش المصحف».
 ///
-/// دوائر مشايخ في قائمة محاضرات واحدة بلا تقسيم، بترتيبهم
-/// كما هو، وضغط الشيخ
-/// يفتح محاضراته من الأسفل. الصوت والبودكاست يسمَعان
+/// دوائر المشايخ شبكة مضغوطة جنب بعضها (ثلاثة أعمدة في
+/// الهاتف وتزيد مع العرض) في قائمة واحدة بلا تقسيم،
+/// بترتيبهم كما هو، وضغط الشيخ يفتح محاضراته من الأسفل.
+/// الصوت والبودكاست يسمَعان
 /// بمشغل التطبيق نفسه وينزّلان إلى ذاكرة الهاتف العامة،
 /// والفيديو يعرض مضمناً بمشغل يوتيوب الرسمي من قناة
 /// ناشره، وما لا تشغيل مباشراً موثقاً له يفتح عند مصدره
@@ -12,6 +13,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:hamish_almushaf/core/audio/audio.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_motion.dart';
@@ -29,7 +31,8 @@ const Map<int, String> _surahNames = <int, String>{
   109: 'الكافرون',
 };
 
-/// شاشة المحاضرات: حلقتان مختارتان ودوائر المشايخ.
+/// شاشة المحاضرات: عنوان واحد «المحاضرات»، حلقتان
+/// مختارتان، ثم شبكة دوائر المشايخ المضغوطة.
 ///
 /// [onOpenSurah] يمرره الهيكل ليعود من محاضرة سورة إلى
 /// سورتها في المصحف؛ بلا تمرير يختفي زر العودة وحده.
@@ -41,77 +44,118 @@ class LecturesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-      children: <Widget>[
-        Text(
-          'المحاضرات الدينية',
-          style: TextStyle(
-            fontFamily: 'ArefRuqaa',
-            fontSize: 32,
-            height: 1.5,
-            color: AppColors.mosqueDark,
-          ),
-        ),
-        Text(
-          'دوائر المشايخ في محاضرات واحدة بلا تقسيم. الصوت والبودكاست '
-          'بمشغل التطبيق مع التنزيل، والفيديو بمشغل يوتيوب '
-          'الرسمي من قناة ناشره، وكل محاضرة بمصدرها وحقوقها.',
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: 15,
-            height: 1.8,
-            color: AppColors.ink.withValues(alpha: 0.82),
-          ),
-        ),
-        const SizedBox(height: 20),
-        const _SectionHeading(title: 'حلقتان مختارتان'),
-        const SizedBox(height: 10),
-        for (final Lecture lecture in featuredLectures) ...<Widget>[
-          _FeaturedCard(
-            lecture: lecture,
-            onTap: () => unawaited(
-              showLectureSheet(
-                context,
-                lecture: lecture,
-                onOpenSurah: onOpenSurah,
-              ),
+    return CustomScrollView(
+      // ذاكرة بناء حول الشاشة فتظهر دوائر الشبكة التالية
+      // فوراً عند التمرير بلا بناء الكل دفعة واحدة.
+      cacheExtent: 480,
+      slivers: <Widget>[
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'المحاضرات',
+                    style: TextStyle(
+                      fontFamily: 'ArefRuqaa',
+                      fontSize: 30,
+                      height: 1.45,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                ),
+                Text(
+                  'اضغط دائرة الشيخ لتفتح محاضراته من الأسفل. '
+                  'الصوت بمشغل التطبيق مع التنزيل، والفيديو '
+                  'بمشغل يوتيوب الرسمي، وكل محاضرة بمصدرها وحقوقها.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.7,
+                    color: AppColors.ink.withValues(alpha: 0.8),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                for (final Lecture lecture in featuredLectures) ...<Widget>[
+                  _FeaturedCard(
+                    lecture: lecture,
+                    onTap: () => unawaited(
+                      showLectureSheet(
+                        context,
+                        lecture: lecture,
+                        onOpenSurah: onOpenSurah,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                const _GoldOrnamentDivider(),
+                const SizedBox(height: 14),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-        ],
-        const SizedBox(height: 8),
-        const _SectionHeading(title: 'المحاضرات'),
-        const SizedBox(height: 12),
-        _SheikhCircles(sheikhs: lectureSheikhs, onOpenSurah: onOpenSurah),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+          sliver: _SheikhGrid(
+            sheikhs: lectureSheikhs,
+            onOpenSurah: onOpenSurah,
+          ),
+        ),
       ],
     );
   }
 }
 
-/// عنوان قسم بخط وقور ونجمة ذهبية صغيرة.
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({required this.title});
-
-  final String title;
+/// فاصل تذهيب هادئ: خطان ونجمة ثمانية في الوسط، يفصل
+/// الحلقتين المختارتين عن شبكة الدوائر بلا عنوان زائد.
+class _GoldOrnamentDivider extends StatelessWidget {
+  const _GoldOrnamentDivider();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        HamishIconView(icon: HamishIcon.star, size: 20, color: AppColors.gold),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            fontFamily: 'IBMPlexSansArabic',
-            fontSize: 19,
-            height: 1.6,
-            fontWeight: FontWeight.w800,
-            color: AppColors.mosqueDark,
+    final Widget line = Expanded(
+      child: Container(
+        height: 1.2,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: <Color>[
+              AppColors.gold.withValues(alpha: 0),
+              AppColors.gold.withValues(alpha: 0.75),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: Row(
+        children: <Widget>[
+          line,
+          const SizedBox(width: 10),
+          HamishIconView(
+            icon: HamishIcon.star,
+            size: 18,
+            color: AppColors.gold,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              height: 1.2,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: <Color>[
+                    AppColors.gold.withValues(alpha: 0.75),
+                    AppColors.gold.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -138,13 +182,13 @@ class _FeaturedCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 76),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: <Widget>[
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 46,
+                  height: 46,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppColors.mosque,
@@ -200,105 +244,232 @@ class _FeaturedCard extends StatelessWidget {
   }
 }
 
-/// دوائر المشايخ: حلقة ذهبية وحرف الاسم، بلا صور مختلقة.
-class _SheikhCircles extends StatelessWidget {
-  const _SheikhCircles({required this.sheikhs, required this.onOpenSurah});
+/// شبكة دوائر المشايخ المضغوطة جنب بعضها كما أمر حازم:
+/// ثلاثة أعمدة في الهاتف وتزيد مع العرض، بلا صف أفقي
+/// ممتد ولا تمرير أفقي، وبلا تقسيم سودانيين وعالم،
+/// فلا تأخذ الدوائر مساحة كبيرة. على إيقاع شبكة القراء
+/// نفسه: دائرة بحلقة ذهبية والاسم تحتها.
+class _SheikhGrid extends StatelessWidget {
+  const _SheikhGrid({required this.sheikhs, required this.onOpenSurah});
 
   final List<LectureSheikh> sheikhs;
   final ValueChanged<int>? onOpenSurah;
 
+  /// أعمدة الشبكة بحسب العرض المتاح: ثلاثة في الهاتف،
+  /// وتزيد كلما اتسعت الشاشة، وينقص عمود مع خط نظام
+  /// كبير حتى لا يقص الاسم تحت الدائرة.
+  int _columns(double width, double textScale) {
+    final int base = width >= 1100
+        ? 7
+        : width >= 900
+            ? 6
+            : width >= 720
+                ? 5
+                : width >= 520
+                    ? 4
+                    : width >= 260
+                        ? 3
+                        : 2;
+    return textScale >= 1.6 && base > 2 ? base - 1 : base;
+  }
+
+  /// قطر دائرة الشيخ داخل عمودها، مضغوطاً لا يبتلع الصف.
+  double _diameter(double width, int columns) {
+    final double itemWidth = (width - 12 * (columns - 1)) / columns;
+    return (itemWidth * 0.82).clamp(58, 92);
+  }
+
+  /// ارتفاع عنصر الشبكة: الدائرة والاسم بسطرين وعدد
+  /// المحاضرات تحتها، ويكبر مع خط النظام فلا يقص شيء.
+  double _itemHeight(double width, int columns, double textScale) {
+    return _diameter(width, columns) +
+        8 +
+        (15 * 1.45 * 2 + 12 * 1.5) * textScale +
+        4;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 18,
-      children: <Widget>[
-        for (final LectureSheikh sheikh in sheikhs)
-          _SheikhCircle(
-            sheikh: sheikh,
-            onTap: () => unawaited(
-              _showSheikhSheet(context, sheikh, onOpenSurah: onOpenSurah),
-            ),
+    return SliverLayoutBuilder(
+      builder: (BuildContext context, SliverConstraints constraints) {
+        final double width = constraints.crossAxisExtent;
+        final double textScale = MediaQuery.textScalerOf(context).scale(1);
+        final int columns = _columns(width, textScale);
+        final double diameter = _diameter(width, columns);
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 12,
+            mainAxisExtent: _itemHeight(width, columns, textScale),
           ),
-      ],
+          itemCount: sheikhs.length,
+          itemBuilder: (BuildContext context, int index) {
+            final LectureSheikh sheikh = sheikhs[index];
+            return RepaintBoundary(
+              child: _SheikhCircle(
+                sheikh: sheikh,
+                diameter: diameter,
+                index: index,
+                onTap: () => unawaited(
+                  _showSheikhSheet(context, sheikh, onOpenSurah: onOpenSurah),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
 
-/// دائرة شيخ واحدة: ضغطها يفتح محاضراته من الأسفل.
+/// عدد محاضرات الشيخ بصياغة عربية سليمة تحت اسمه.
+String _lectureCountLabel(int count) {
+  return switch (count) {
+    1 => 'محاضرة واحدة',
+    2 => 'محاضرتان',
+    >= 3 && <= 10 => '$count محاضرات',
+    _ => '$count محاضرة',
+  };
+}
+
+/// دائرة شيخ واحدة في الشبكة: حلقة ذهبية وحلقة داخلية
+/// هادئة وحرف الاسم بخط أميري، بلا صور مختلقة، والاسم
+/// وعدد المحاضرات تحتها. تصعد وتظهر بنعومة متدرجة
+/// بمنحنى حركة التطبيق الواحد، وضغطها يفتح محاضراته
+/// من الأسفل كما هو.
 class _SheikhCircle extends StatelessWidget {
-  const _SheikhCircle({required this.sheikh, required this.onTap});
+  const _SheikhCircle({
+    required this.sheikh,
+    required this.diameter,
+    required this.index,
+    required this.onTap,
+  });
 
   final LectureSheikh sheikh;
+  final double diameter;
+  final int index;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
+    final Widget circle = Semantics(
       button: true,
-      label: 'محاضرات ${sheikh.name}',
-      child: SizedBox(
-        width: 108,
+      label: 'محاضرات ${sheikh.name}، '
+          '${_lectureCountLabel(sheikh.lectures.length)}',
+      onTap: onTap,
+      child: ExcludeSemantics(
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                children: <Widget>[
-                  Container(
-                    width: 84,
-                    height: 84,
+            splashColor: AppColors.mist.withValues(alpha: 0.55),
+            highlightColor: AppColors.mist.withValues(alpha: 0.35),
+            child: Column(
+              children: <Widget>[
+                Container(
+                  width: diameter,
+                  height: diameter,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[AppColors.paperWarm, AppColors.mist],
+                    ),
+                    border: Border.all(color: AppColors.gold, width: 2.2),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: AppColors.goldDark.withValues(alpha: 0.2),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: AppColors.mosque,
-                      border: Border.all(color: AppColors.gold, width: 2.5),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          AppColors.mosque,
+                          AppColors.mosqueDark,
+                        ],
+                      ),
+                      border: Border.all(
+                        color: AppColors.goldDark.withValues(alpha: 0.55),
+                        width: 1.2,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       sheikh.name.characters.first,
                       style: TextStyle(
                         fontFamily: 'Amiri',
-                        fontSize: 38,
-                        height: 1.4,
+                        fontSize: diameter * 0.42,
+                        height: 1.3,
                         fontWeight: FontWeight.w700,
                         color: AppColors.paper,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  ExcludeSemantics(
-                    child: Text(
-                      sheikh.name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 15,
-                        height: 1.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                      ),
-                    ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  sheikh.name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 15,
+                    height: 1.45,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.mosqueDark,
                   ),
-                  Text(
-                    '${sheikh.lectures.length} محاضرة',
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13,
-                      height: 1.5,
-                      color: AppColors.ink.withValues(alpha: 0.68),
-                    ),
+                ),
+                Text(
+                  _lectureCountLabel(sheikh.lectures.length),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.ink.withValues(alpha: 0.66),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+    // ظهور ناعم متدرج: أول اثنتي عشرة دائرة تصعد وتتلاشى
+    // بمنحنى الهامش الهادئ، وما بعدها يظهر مباشرة عند
+    // التمرير فلا يعاد المشهد مع كل صف، وتقليل حركة
+    // النظام يلغي الحركة كلها.
+    if (index >= 12 || HamishMotion.reduceMotionOf(context)) {
+      return circle;
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: HamishMotion.overlap + Duration(milliseconds: index * 45),
+      curve: HamishMotion.curve,
+      builder: (BuildContext context, double value, Widget? child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 10 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: circle,
     );
   }
 }

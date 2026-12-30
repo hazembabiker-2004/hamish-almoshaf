@@ -670,17 +670,18 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('.xml'))
           .toList();
-      // سبعة ودجتات بثلاثة مقاسات = 21 تخطيطاً كاملاً،
-      // والاحتياطية المستقلة widget_fallback.xml تخطيط
-      // أخير بسيط عمداً (LinearLayout وTextView فقط بلا خط
-      // ولا رسم) فلا يظهر Can't load أبداً، وتستثنى من
-      // شروط الرقعة والأيقونة وتؤكد وحدها.
-      expect(widgetLayouts, hasLength(22),
-          reason: '21 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
+      // سبعة ودجتات بثلاثة مقاسات بثلاث عائلات خط
+      // (plex أساساً وamiri وruqaa نسختين) = 63 تخطيطاً
+      // كاملاً، والاحتياطية المستقلة widget_fallback.xml
+      // تخطيط أخير بسيط عمداً (LinearLayout وTextView فقط
+      // بلا خط ولا رسم) فلا يظهر Can't load أبداً،
+      // وتستثنى من شروط الرقعة والأيقونة وتؤكد وحدها.
+      expect(widgetLayouts, hasLength(64),
+          reason: '63 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
       final List<File> fullLayouts = widgetLayouts
           .where((File f) => !f.path.endsWith('widget_fallback.xml'))
           .toList();
-      expect(fullLayouts, hasLength(21));
+      expect(fullLayouts, hasLength(63));
       expect(
         widgetLayouts.any((File f) => f.path.endsWith('widget_fallback.xml')),
         isTrue,

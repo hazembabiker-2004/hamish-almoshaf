@@ -132,9 +132,10 @@ void main() {
         );
       }
     }
-    // خط أميري لعناوين المواقيت والآية كما في الصفحة.
+    // الأساس بعائلة plex الافتراضية، ونسخة أميري
+    // المولدة تحمل خطها في التخطيط نفسه.
     expect(
-      _read('android/app/src/main/res/layout/widget_prayer_medium.xml'),
+      _read('android/app/src/main/res/layout/widget_prayer_medium_amiri.xml'),
       contains('@font/amiri_bold'),
     );
     expect(
@@ -158,15 +159,35 @@ void main() {
     expect(appearance, contains('?: "plex"'));
     expect(appearance, contains(r'remove("widget_font_family_$id")'));
     expect(appearance, contains(r'remove("widget_font_scale_percent_$id")'));
-    expect(appearance, contains('R.style.WidgetFontAmiri'));
-    expect(appearance, contains('R.style.WidgetFontPlex'));
-    expect(appearance, contains('R.style.WidgetFontRuqaa'));
-    expect(appearance, contains('setTextAppearance'));
-    final String styles =
-        _read('android/app/src/main/res/values/widget_font_styles.xml');
-    expect(styles, contains('@font/ibm_plex_sans_arabic_bold'));
-    expect(styles, contains('@font/amiri_bold'));
-    expect(styles, contains('@font/aref_ruqaa'));
+    // العائلة بتخطيطات مولدة لكل عائلة يختارها
+    // المزود، لا بانعكاس setTextAppearance الذي
+    // انهار في عملية المشغّل («Can't load widget»
+    // في 0.2.6): الأساس plex ونسختا amiri/ruqaa،
+    // والمقياس وحده بفعل رسمي.
+    expect(appearance, contains('fun layoutForFamily('));
+    expect(
+      appearance,
+      contains(
+        'R.layout.widget_prayer_medium -> '
+        'R.layout.widget_prayer_medium_amiri',
+      ),
+    );
+    expect(
+      appearance,
+      contains(
+        'R.layout.widget_prayer_medium -> '
+        'R.layout.widget_prayer_medium_ruqaa',
+      ),
+    );
+    expect(appearance, contains('setTextViewTextSize('));
+    final String amiri = _read(
+      'android/app/src/main/res/layout/widget_prayer_medium_amiri.xml',
+    );
+    expect(amiri, contains('@font/amiri_bold'));
+    final String ruqaa = _read(
+      'android/app/src/main/res/layout/widget_prayer_medium_ruqaa.xml',
+    );
+    expect(ruqaa, contains('@font/aref_ruqaa'));
     // بلا autosize يسقف المقياس، وكل نص مقصوص بسطره.
     final String prayer =
         _read('android/app/src/main/res/layout/widget_prayer_medium.xml');

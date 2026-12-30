@@ -1,9 +1,22 @@
-/// عقد تحميل الودجتات على الشاشة الرئيسية: RemoteViews
-/// لا يدعم إلا قائمة عناصر مغلقة، وأي عنصر خارجها
-/// (كـ`<View>` العادي) يجعل المشغّل يعرض
-/// «Can't load widget» بدل الودجت كله، في كل مقاس
-/// وبيانات فارغة أو ممتلئة. اختبار مصدر لأن التخطيطات
-/// XML أصلية والمنطق Kotlin.
+/// عقد تحميل الودجتات على الشاشة الرئيسية الحقيقي،
+/// لا المعاينة: القصاصة تطبق في عملية المشغّل
+/// (Samsung وغيره)، فأي عنصر أو سمة أو مورد أو فعل
+/// خارج ما يدعمه RemoteViews فعلاً ينهار بتطبيق
+/// القصاصة كلها ويعرض «Can't load widget»، بينما
+/// معاينة التطبيق وpreviewLayout لا تشغلان أفعال
+/// المزود فتبدوان سليمتين. وقع هذا فعلاً في 0.2.6:
+/// `setTextAppearance` انعكاساً بلا
+/// `@RemotableViewMethod`.
+///
+/// لذلك هذا الفحص قائمة بيضاء صارمة يمسح كل
+/// تخطيطات `widget_*.xml` (بما فيها نسخ عائلات
+/// الخط) وكل كود الودجتات الأصلي، ويرفض أي شيء
+/// خارجها: عناصر، سمات، موارد رسم (لا vector ولا
+/// backgroundTint؛ الأيقونات PNG والخلفيات
+/// shape/layer-list فقط)، خطوط التخطيط، وأفعال
+/// RemoteViews (الانعكاس الوحيد المسموح
+/// `setBackgroundResource` الموسوم
+/// `@RemotableViewMethod` في View).
 library;
 
 import 'dart:io';
@@ -12,25 +25,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 String _read(String path) => File(path).readAsStringSync();
 
-/// العناصر التي يدعمها RemoteViews رسمياً.
-const Set<String> _supported = <String>{
-  'FrameLayout',
-  'LinearLayout',
-  'RelativeLayout',
-  'GridLayout',
-  'TextView',
-  'ImageView',
-  'ImageButton',
-  'Button',
-  'Chronometer',
-  'ProgressBar',
-  'AnalogClock',
-  'ViewFlipper',
-  'ListView',
-  'GridView',
-  'StackView',
-  'AdapterViewFlipper',
-};
+/// بلا تعليقات: التوثيق يسمي الممنوع ليحذر منه،
+/// والفحص على الكود المنفذ وحده.
+String _stripXmlComments(String xml) =>
+    xml.replaceAll(RegExp('<!--.*?-->', dotAll: true), '');
+
+String _stripKotlinComments(String code) => code
+    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '')
+    .replaceAll(RegExp(r'//[^\n]*'), '');
+
+const String _layoutDir = 'android/app/src/main/res/layout';
+const String _drawableDir = 'android/app/src/main/res/drawable';
+const String _drawableNodpiDir = 'android/app/src/main/res/drawable-nodpi';
+const String _widgetsDir =
+    'android/app/src/main/kotlin/app/hamishalmushaf/quran/widgets';
 
 const List<String> _widgets = <String>[
   'prayer',
@@ -44,26 +52,145 @@ const List<String> _widgets = <String>[
 
 const List<String> _sizes = <String>['small', 'medium', 'large'];
 
+/// عائلة الأساس plex، ونسخة مولدة لكل عائلة أخرى.
+const Map<String, String> _familyFonts = <String, String>{
+  'plex': '@font/ibm_plex_sans_arabic_bold',
+  'amiri': '@font/amiri_bold',
+  'ruqaa': '@font/aref_ruqaa',
+};
+
+/// النصوص الخاضعة لاختيار عائلة الخط من الإعدادات.
+const Set<String> _familyTextIds = <String>{
+  'widget_title',
+  'widget_primary',
+  'widget_secondary',
+  'widget_tertiary',
+  'widget_footer',
+  'widget_action',
+};
+
+/// العناصر المستعملة فعلاً، وكلها مدعومة رسمياً
+/// في RemoteViews. القائمة أضيق من الرسمية عمداً:
+/// عنصر جديد يحتاج إثبات دعم وإضافة واعية هنا.
+const Set<String> _supportedElements = <String>{
+  'LinearLayout',
+  'TextView',
+  'ImageView',
+  'ProgressBar',
+};
+
+/// السمات المستعملة فعلاً في التخطيطات. أي سمة
+/// خارجها (backgroundTint وtint وsrcCompat
+/// وforeground وelevation وautoSize...) مرفوضة
+/// حتى تثبت سلامتها في عملية مشغّل حقيقي.
+const Set<String> _supportedAttributes = <String>{
+  'xmlns:android',
+  'style',
+  'android:id',
+  'android:layout_width',
+  'android:layout_height',
+  'android:layout_weight',
+  'android:layout_gravity',
+  'android:layout_marginTop',
+  'android:layout_marginBottom',
+  'android:layout_marginStart',
+  'android:layoutDirection',
+  'android:orientation',
+  'android:gravity',
+  'android:padding',
+  'android:paddingTop',
+  'android:paddingBottom',
+  'android:paddingLeft',
+  'android:paddingRight',
+  'android:minHeight',
+  'android:background',
+  'android:src',
+  'android:scaleType',
+  'android:contentDescription',
+  'android:text',
+  'android:textColor',
+  'android:textSize',
+  'android:textStyle',
+  'android:fontFamily',
+  'android:ellipsize',
+  'android:maxLines',
+  'android:includeFontPadding',
+  'android:lineSpacingMultiplier',
+  'android:visibility',
+  'android:max',
+  'android:progress',
+};
+
+/// عناصر موارد الرسم الخلفية المسموحة: shape
+/// وlayer-list بسيطان فقط، لا vector ولا ripple
+/// ولا selector ولا inset ولا bitmap.
+const Set<String> _supportedDrawableElements = <String>{
+  'layer-list',
+  'item',
+  'shape',
+  'corners',
+  'solid',
+  'stroke',
+  'gradient',
+  'size',
+};
+
+/// أفعال RemoteViews الرسمية المستعملة فعلاً.
+/// أي فعل انعكاسي آخر (setFloat وsetBoolean
+/// وsetString وsetUri وsetBitmap وsetBundle
+/// وsetCharSequence وsetColorStateList...) مرفوض،
+/// وsetInt لا يقبل إلا setBackgroundResource.
+const Set<String> _supportedActions = <String>{
+  'setTextViewText',
+  'setTextViewTextSize',
+  'setTextColor',
+  'setViewVisibility',
+  'setOnClickPendingIntent',
+  'setProgressBar',
+  'setImageViewBitmap',
+  'setImageViewResource',
+  'setContentDescription',
+  'setInt',
+};
+
+List<String> _layoutPaths() {
+  final List<String> paths = Directory(_layoutDir)
+      .listSync()
+      .whereType<File>()
+      .map((File file) => file.path)
+      .where((String path) => path.split('/').last.startsWith('widget_'))
+      .toList()
+    ..sort();
+  return paths;
+}
+
+String _baseLayout(String widget, String size) =>
+    '$_layoutDir/widget_${widget}_$size.xml';
+
 void main() {
-  test('كل تخطيطات الودجتات بعناصر RemoteViews مدعومة فقط', () {
-    final List<String> files = <String>[
-      for (final String widget in _widgets)
-        for (final String size in _sizes)
-          'android/app/src/main/res/layout/widget_${widget}_$size.xml',
-      'android/app/src/main/res/layout/widget_fallback.xml',
-    ];
-    expect(files.length, 22);
-    for (final String path in files) {
-      final String layout = _read(path);
-      final Iterable<String> tags = RegExp('<([A-Za-z][A-Za-z0-9._]*)')
-          .allMatches(layout)
-          .map((RegExpMatch match) => match.group(1)!);
-      for (final String tag in tags) {
+  test('كل تخطيطات الودجتات بعناصر وسمات مدعومة فقط', () {
+    final List<String> paths = _layoutPaths();
+    // ٧ ودجتات × ٣ مقاسات × ٣ عائلات خط + احتياطية.
+    expect(paths.length, 64, reason: paths.join('\n'));
+    for (final String path in paths) {
+      final String layout = _stripXmlComments(_read(path));
+      for (final RegExpMatch match
+          in RegExp('<([A-Za-z][A-Za-z0-9._]*)').allMatches(layout)) {
         expect(
-          _supported,
-          contains(tag),
-          reason: '$path: <$tag> غير مدعوم في RemoteViews '
+          _supportedElements,
+          contains(match.group(1)),
+          reason: '$path: <${match.group(1)}> غير مدعوم في RemoteViews '
               "وسيظهر «Can't load widget»",
+        );
+      }
+      for (final RegExpMatch match
+          in RegExp('([A-Za-z]+(?::[A-Za-z_]+)?)="').allMatches(layout)) {
+        final String attribute = match.group(1)!;
+        if (attribute == 'version' || attribute == 'encoding') continue;
+        expect(
+          _supportedAttributes,
+          contains(attribute),
+          reason: '$path: السمة $attribute خارج القائمة البيضاء',
         );
       }
       // المعرّفات التي يربطها الأساس في كل قصاصة.
@@ -74,22 +201,248 @@ void main() {
       ]) {
         expect(layout, contains('@+id/$id'), reason: '$path: $id');
       }
+      // ProgressBar مدعوم رسمياً، لكن بأسلوب النظام
+      // الأفقي وحده وفي ودجت التلاوة وحده.
+      final int progressBars = '<ProgressBar'.allMatches(layout).length;
+      if (path.contains('widget_recitation_')) {
+        expect(progressBars, 1, reason: path);
+        expect(
+          layout,
+          contains('style="?android:attr/progressBarStyleHorizontal"'),
+          reason: path,
+        );
+      } else {
+        expect(progressBars, 0, reason: path);
+      }
     }
   });
 
-  test('لا فعل على معرّف غائب، والاحتياطية تخطيط مستقل بسيط', () {
-    const String dir =
-        'android/app/src/main/kotlin/app/hamishalmushaf/quran/widgets';
-    final String provider = _read('$dir/HamishWidgetProvider.kt');
-    final String appearance = _read('$dir/HamishWidgetAppearance.kt');
+  test('موارد الرسم: أيقونات PNG وخلفيات shape فقط، لا vector', () {
+    final Set<String> referenced = <String>{};
+    for (final String path in _layoutPaths()) {
+      final String layout = _stripXmlComments(_read(path));
+      for (final RegExpMatch match
+          in RegExp('@drawable/([A-Za-z0-9_]+)').allMatches(layout)) {
+        referenced.add(match.group(1)!);
+      }
+      // مصدر الصورة PNG دائماً، لا vector كخلفية
+      // ولا كمصدر.
+      for (final RegExpMatch match
+          in RegExp('android:src="@drawable/([A-Za-z0-9_]+)"')
+              .allMatches(layout)) {
+        expect(
+          File('$_drawableNodpiDir/${match.group(1)}.png').existsSync(),
+          isTrue,
+          reason: '$path: src ${match.group(1)} ليس PNG في drawable-nodpi',
+        );
+      }
+    }
+    // خلفيات الأسلوب واللون تصل بانعكاس
+    // setBackgroundResource، فتدخل الفحص أيضاً.
+    final String appearance =
+        _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
+    for (final RegExpMatch match
+        in RegExp(r'R\.drawable\.([A-Za-z0-9_]+)').allMatches(appearance)) {
+      referenced.add(match.group(1)!);
+    }
+    expect(referenced, isNotEmpty);
+    for (final String name in referenced) {
+      final File png = File('$_drawableNodpiDir/$name.png');
+      final File xml = File('$_drawableDir/$name.xml');
+      expect(
+        png.existsSync() ^ xml.existsSync(),
+        isTrue,
+        reason: '$name: مورد رسم واحد بالضبط (PNG أو XML)',
+      );
+      if (png.existsSync()) {
+        // توقيع PNG الحقيقي، لا ملف متنكر.
+        expect(
+          png.readAsBytesSync().take(8).toList(),
+          <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+          reason: name,
+        );
+      } else {
+        final String drawable = _stripXmlComments(xml.readAsStringSync());
+        for (final RegExpMatch match
+            in RegExp('<([A-Za-z][A-Za-z0-9._-]*)').allMatches(drawable)) {
+          expect(
+            _supportedDrawableElements,
+            contains(match.group(1)),
+            reason: '$name.xml: <${match.group(1)}> خارج القائمة البيضاء '
+                '(vector مرفوض في الودجتات)',
+          );
+        }
+      }
+    }
+  });
+
+  test('عائلة الخط في التخطيطات المولدة، بلا أي انعكاس', () {
+    for (final String widget in _widgets) {
+      for (final String size in _sizes) {
+        final String base = _stripXmlComments(_read(_baseLayout(widget, size)));
+        for (final MapEntry<String, String> family in _familyFonts.entries) {
+          final String path = family.key == 'plex'
+              ? _baseLayout(widget, size)
+              : '$_layoutDir/widget_${widget}_${size}_${family.key}.xml';
+          final String layout = _stripXmlComments(_read(path));
+          // النسخة لا تختلف عن الأساس إلا في
+          // fontFamily: لا انحراف صامت بين العائلات.
+          String withoutFonts(String xml) => xml
+              .replaceAll(
+                RegExp('android:fontFamily="[^"]+"'),
+                'android:fontFamily="X"',
+              )
+              // سطر تعليق التوليد في النسخ وحدها.
+              .replaceAll(RegExp(r'\n\s*\n'), '\n');
+          expect(withoutFonts(layout), withoutFonts(base), reason: path);
+          for (final RegExpMatch match
+              in RegExp(r'<TextView\b.*?(?:/>|>)', dotAll: true)
+                  .allMatches(layout)) {
+            final String tag = match.group(0)!;
+            final String id = RegExp(r'android:id="@\+id/([^"]+)"')
+                .firstMatch(tag)!
+                .group(1)!;
+            final String font = RegExp('android:fontFamily="([^"]+)"')
+                .firstMatch(tag)!
+                .group(1)!;
+            final String expected = _familyTextIds.contains(id)
+                ? family.value
+                : id == 'widget_app_name'
+                    ? _familyFonts['ruqaa']!
+                    : _familyFonts['amiri']!;
+            expect(font, expected, reason: '$path: $id');
+          }
+        }
+      }
+    }
+    // المزود يختار تخطيط العائلة، والخريطة كاملة:
+    // كل نسخة مولدة تصل من layoutForFamily.
+    final String provider =
+        _stripKotlinComments(_read('$_widgetsDir/HamishWidgetProvider.kt'));
+    expect(provider, contains('layoutForFamily('));
+    expect(provider, contains('fontChoice(prefs, appWidgetId).family'));
+    final String appearance =
+        _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
+    for (final String widget in _widgets) {
+      for (final String size in _sizes) {
+        for (final String family in <String>['amiri', 'ruqaa']) {
+          expect(
+            appearance,
+            contains(
+              'R.layout.widget_${widget}_$size -> '
+              'R.layout.widget_${widget}_${size}_$family',
+            ),
+            reason: '$widget/$size/$family',
+          );
+        }
+      }
+    }
+  });
+
+  test('أفعال RemoteViews قائمة بيضاء، وانعكاس واحد مضمون فقط', () {
+    final List<File> sources = Directory(_widgetsDir)
+        .listSync()
+        .whereType<File>()
+        .where((File file) => file.path.endsWith('.kt'))
+        .toList();
+    expect(sources.length, greaterThanOrEqualTo(10));
+    int backgroundReflections = 0;
+    for (final File file in sources) {
+      final String code = _stripKotlinComments(file.readAsStringSync());
+      // أفعال على مستقبل views صراحة.
+      for (final RegExpMatch match
+          in RegExp(r'\bviews\.([A-Za-z0-9_]+)\s*\(').allMatches(code)) {
+        expect(
+          _supportedActions,
+          contains(match.group(1)),
+          reason: '${file.path}: views.${match.group(1)} خارج القائمة '
+              'البيضاء',
+        );
+      }
+      // أفعال عارية داخل apply على RemoteViews
+      // وbindOptional في المزود الأساسي.
+      if (file.path.endsWith('HamishWidgetProvider.kt')) {
+        for (final RegExpMatch match in RegExp(
+          r'^\s+(set[A-Za-z0-9_]+)\s*\(',
+          multiLine: true,
+        ).allMatches(code)) {
+          expect(
+            _supportedActions,
+            contains(match.group(1)),
+            reason: '${file.path}: ${match.group(1)} خارج القائمة البيضاء',
+          );
+        }
+      }
+      // الانعكاس الوحيد المسموح، باسمه الحرفي.
+      for (final RegExpMatch match in RegExp(
+        r'\.setInt\s*\(\s*[^,]+,\s*"([^"]+)"',
+        dotAll: true,
+      ).allMatches(code)) {
+        expect(
+          match.group(1),
+          'setBackgroundResource',
+          reason: '${file.path}: انعكاس ${match.group(1)} غير مضمون '
+              '@RemotableViewMethod وينهار في المشغّل',
+        );
+        backgroundReflections++;
+      }
+      // لا عودة لسبب عطل 0.2.6 ولا لأقاربه.
+      for (final String forbidden in <String>[
+        'setTextAppearance',
+        'setFloat(',
+        'setBoolean(',
+        'setString(',
+        'setUri(',
+        'setBitmap(',
+        'setBundle(',
+        'setCharSequence(',
+        'setColorStateList(',
+        'R.style.WidgetFont',
+      ]) {
+        expect(
+          code,
+          isNot(contains(forbidden)),
+          reason: '${file.path}: $forbidden ممنوع في الودجتات',
+        );
+      }
+    }
+    // خلفية الأسلوب وزر اللون وحدهما.
+    expect(backgroundReflections, 2);
+  });
+
+  test('لا فعل على معرّف غائب، والاحتياطية والتحديث مضمونان', () {
+    final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
+    final String appearance = _read('$_widgetsDir/HamishWidgetAppearance.kt');
     // حضور المعرّفات يحسب بحسب المقاس والودجت قبل أي فعل.
     expect(appearance, contains('fun presentIds('));
     expect(provider, contains('presentIds(size, section)'));
-    // الاحتياطية لا تعيد استعمال تخطيط الودجت نفسه.
+    // الاحتياطية تخطيط مستقل بأبسط العناصر: بلا
+    // خطوط ولا رسوم ولا صور ولا تقدم.
     expect(provider, contains('R.layout.widget_fallback'));
     expect(
       provider,
       isNot(contains('layoutFor(HamishWidgetSize.MEDIUM)')),
     );
+    final String fallback =
+        _stripXmlComments(_read('$_layoutDir/widget_fallback.xml'));
+    expect(fallback, isNot(contains('fontFamily')));
+    expect(fallback, isNot(contains('@drawable/')));
+    expect(fallback, isNot(contains('<ImageView')));
+    expect(fallback, isNot(contains('<ProgressBar')));
+    // التحديث التلقائي باقٍ: فترة النظام في كل
+    // تعريف، ومنبه الحدّ في المزود، والآية
+    // الجارية في ودجت التلاوة.
+    for (final String widget in _widgets) {
+      final String info =
+          _read('android/app/src/main/res/xml/widget_${widget}_info.xml');
+      expect(info, contains('android:updatePeriodMillis="1800000"'),
+          reason: widget);
+    }
+    expect(provider, contains('WidgetUpdateScheduler.schedule'));
+    final String widgets = _read('$_widgetsDir/HamishWidgets.kt');
+    expect(widgets, contains('bindLiveFollow('));
+    expect(widgets, contains('R.id.widget_follow_text'));
+    expect(widgets, contains('R.drawable.widget_ic_audio_play'));
+    expect(widgets, contains('R.drawable.widget_ic_audio_pause'));
   });
 }

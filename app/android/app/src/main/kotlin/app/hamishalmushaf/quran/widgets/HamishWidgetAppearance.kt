@@ -95,17 +95,88 @@ internal object HamishWidgetAppearance {
         (prefs.all[key] as? Number)?.toInt()
 
     /**
-     * تطبيق العائلة والمقياس على نصوص الودجت: العنوان
-     * والأساسي والثانوي والثالثي والتذييل وزر الإجراء،
-     * واسم التطبيق بالرقعة دائماً (يقاس حجمه وحده).
-     * العائلة بأساليب widget_font_styles عبر
-     * setTextAppearance انعكاساً، وهو ما يدعمه
-     * RemoteViews؛ تعذرها على مشغّل قديم يبقي خط
-     * التخطيط/النظام بهدوء بلا كسر القصاصة. الأحجام
-     * الأساسية قيم التخطيطات نفسها مضروبة في المقياس،
-     * وكل نص مقصوص بسطره وellipsize في التخطيط فلا
-     * فيض عند ١٣٠٪. نص الآية الجارية في ودجت التلاوة
-     * خارج العقد: أميري دائماً وخطه محسوب ليعرض كاملاً.
+     * تخطيط عائلة الخط المختارة: العائلة في التخطيط
+     * نفسه لا بفعل RemoteViews. الأساس
+     * (`widget_<قسم>_<مقاس>`) بعائلة plex الافتراضية،
+     * ولكل أساس نسختان مولدتان `_amiri` و`_ruqaa`
+     * لا تختلفان عنه إلا في `fontFamily` النصوص
+     * الخاضعة للاختيار (اسم التطبيق رقعة دائماً وآية
+     * التلاوة الجارية أميري دائماً في النسخ كلها).
+     * سبب حاسم: `TextView.setTextAppearance` بلا
+     * `@RemotableViewMethod`، فاستدعاؤه انعكاساً عبر
+     * `RemoteViews.setInt` يرمي ActionException في
+     * عملية المشغّل وينهار تطبيق القصاصة كلها
+     * («Can't load widget»)، بينما معاينة التطبيق
+     * وpreviewLayout لا تشغلان أفعال المزود فلا
+     * يظهر العطل فيهما. لا انعكاس هنا أبداً؛
+     * الانعكاس الوحيد الباقي في الودجتات هو
+     * `setBackgroundResource` الموسوم
+     * `@RemotableViewMethod` في View (انظر [apply]).
+     */
+    fun layoutForFamily(baseLayout: Int, family: String): Int =
+        when (family) {
+            "amiri" -> when (baseLayout) {
+                R.layout.widget_prayer_small -> R.layout.widget_prayer_small_amiri
+                R.layout.widget_prayer_medium -> R.layout.widget_prayer_medium_amiri
+                R.layout.widget_prayer_large -> R.layout.widget_prayer_large_amiri
+                R.layout.widget_wird_small -> R.layout.widget_wird_small_amiri
+                R.layout.widget_wird_medium -> R.layout.widget_wird_medium_amiri
+                R.layout.widget_wird_large -> R.layout.widget_wird_large_amiri
+                R.layout.widget_dhikr_small -> R.layout.widget_dhikr_small_amiri
+                R.layout.widget_dhikr_medium -> R.layout.widget_dhikr_medium_amiri
+                R.layout.widget_dhikr_large -> R.layout.widget_dhikr_large_amiri
+                R.layout.widget_recitation_small -> R.layout.widget_recitation_small_amiri
+                R.layout.widget_recitation_medium -> R.layout.widget_recitation_medium_amiri
+                R.layout.widget_recitation_large -> R.layout.widget_recitation_large_amiri
+                R.layout.widget_ayah_small -> R.layout.widget_ayah_small_amiri
+                R.layout.widget_ayah_medium -> R.layout.widget_ayah_medium_amiri
+                R.layout.widget_ayah_large -> R.layout.widget_ayah_large_amiri
+                R.layout.widget_qibla_small -> R.layout.widget_qibla_small_amiri
+                R.layout.widget_qibla_medium -> R.layout.widget_qibla_medium_amiri
+                R.layout.widget_qibla_large -> R.layout.widget_qibla_large_amiri
+                R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_amiri
+                R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_amiri
+                R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_amiri
+                else -> baseLayout
+            }
+            "ruqaa" -> when (baseLayout) {
+                R.layout.widget_prayer_small -> R.layout.widget_prayer_small_ruqaa
+                R.layout.widget_prayer_medium -> R.layout.widget_prayer_medium_ruqaa
+                R.layout.widget_prayer_large -> R.layout.widget_prayer_large_ruqaa
+                R.layout.widget_wird_small -> R.layout.widget_wird_small_ruqaa
+                R.layout.widget_wird_medium -> R.layout.widget_wird_medium_ruqaa
+                R.layout.widget_wird_large -> R.layout.widget_wird_large_ruqaa
+                R.layout.widget_dhikr_small -> R.layout.widget_dhikr_small_ruqaa
+                R.layout.widget_dhikr_medium -> R.layout.widget_dhikr_medium_ruqaa
+                R.layout.widget_dhikr_large -> R.layout.widget_dhikr_large_ruqaa
+                R.layout.widget_recitation_small -> R.layout.widget_recitation_small_ruqaa
+                R.layout.widget_recitation_medium -> R.layout.widget_recitation_medium_ruqaa
+                R.layout.widget_recitation_large -> R.layout.widget_recitation_large_ruqaa
+                R.layout.widget_ayah_small -> R.layout.widget_ayah_small_ruqaa
+                R.layout.widget_ayah_medium -> R.layout.widget_ayah_medium_ruqaa
+                R.layout.widget_ayah_large -> R.layout.widget_ayah_large_ruqaa
+                R.layout.widget_qibla_small -> R.layout.widget_qibla_small_ruqaa
+                R.layout.widget_qibla_medium -> R.layout.widget_qibla_medium_ruqaa
+                R.layout.widget_qibla_large -> R.layout.widget_qibla_large_ruqaa
+                R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_ruqaa
+                R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_ruqaa
+                R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_ruqaa
+                else -> baseLayout
+            }
+            else -> baseLayout
+        }
+
+    /**
+     * تطبيق مقياس الخط وحده على نصوص الودجت:
+     * العنوان والأساسي والثانوي والثالثي والتذييل
+     * وزر الإجراء واسم التطبيق. العائلة من التخطيط
+     * المختار في [layoutForFamily]، والمقياس بفعل
+     * RemoteViews الرسمي `setTextViewTextSize` وحده.
+     * الأحجام الأساسية قيم التخطيطات نفسها مضروبة
+     * في المقياس، وكل نص مقصوص بسطره وellipsize في
+     * التخطيط فلا فيض عند ١٣٠٪. نص الآية الجارية
+     * في ودجت التلاوة خارج العقد: أميري دائماً وخطه
+     * محسوب ليعرض كاملاً.
      */
     fun applyFont(
         views: RemoteViews,
@@ -115,11 +186,6 @@ internal object HamishWidgetAppearance {
         section: String,
     ) {
         val choice = fontChoice(prefs, appWidgetId)
-        val style = when (choice.family) {
-            "amiri" -> R.style.WidgetFontAmiri
-            "ruqaa" -> R.style.WidgetFontRuqaa
-            else -> R.style.WidgetFontPlex
-        }
         val scale = choice.scalePercent / 100f
         val recitation = section == "reciters"
         // لا فعل RemoteViews على معرّف غائب من التخطيط
@@ -153,19 +219,14 @@ internal object HamishWidgetAppearance {
             R.id.widget_action to if (section == "adhkar") 15f else 14f,
         ).filter { (viewId, _) -> viewId in present }
         for ((viewId, baseSp) in bases) {
-            views.setInt(viewId, "setTextAppearance", style)
             views.setTextViewTextSize(
                 viewId,
                 TypedValue.COMPLEX_UNIT_SP,
                 baseSp * scale,
             )
         }
-        // اسم التطبيق رقعة دائماً، يقاس حجمه بالمقياس وحده.
-        views.setInt(
-            R.id.widget_app_name,
-            "setTextAppearance",
-            R.style.WidgetFontRuqaa,
-        )
+        // اسم التطبيق رقعة في التخطيط دائماً، يقاس
+        // حجمه بالمقياس وحده.
         views.setTextViewTextSize(
             R.id.widget_app_name,
             TypedValue.COMPLEX_UNIT_SP,
@@ -190,6 +251,16 @@ internal object HamishWidgetAppearance {
         return ids
     }
 
+    /**
+     * الأسلوب واللون: الانعكاس الوحيد في الودجتات
+     * كلها هو `setBackgroundResource` عبر setInt،
+     * وهو موسوم `@RemotableViewMethod` في
+     * `android.view.View` (يستعمله إطار أندرويد
+     * نفسه في RemoteViews الإشعارات)، فتقبله عملية
+     * المشغّل. أي اسم طريقة آخر في setInt ممنوع،
+     * ويحرسه اختبار القائمة البيضاء
+     * widget_remoteviews_layouts_test.
+     */
     fun apply(
         views: RemoteViews,
         choice: Choice,
