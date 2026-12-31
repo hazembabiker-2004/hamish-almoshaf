@@ -10,7 +10,9 @@
 /// عقد خط الودجتات للجانب الأصلي (Kotlin خارج حدود هذه
 /// الشريحة، ينفذه وكيل الودجتات الأصلية):
 /// - `widget_font_family` نصاً: `plex` أو `cairo` أو
-///   `tajawal` أو `amiri` أو `ruqaa`،
+///   `tajawal` أو `amiri` أو `ruqaa` أو `thuluth`
+///   أو `almarai` أو `poppins` أو `oswald` (خطوط
+///   صور الودجتات بالتحديد)،
 ///   وهي عائلات التطبيق المرخصة نفسها (IBMPlexSansArabic
 ///   وAmiri وArefRuqaa في `assets/fonts`). أي قيمة غريبة أو
 ///   غائبة تعني `plex`.
@@ -121,7 +123,10 @@ enum HomeWidgetFontFamily {
   tajawal('tajawal', 'تجوال', AppFonts.tajawal),
   amiri('amiri', 'أميري', AppFonts.amiri),
   ruqaa('ruqaa', 'رقعة', AppFonts.ruqaa),
-  thuluth('thuluth', 'ثلث', AppFonts.amiri);
+  thuluth('thuluth', 'ثلث', AppFonts.katibeh),
+  almarai('almarai', 'المراعي العريض', AppFonts.almarai),
+  poppins('poppins', 'بوبينز الرفيع', AppFonts.poppins),
+  oswald('oswald', 'أوزوالد المكثف', AppFonts.oswald);
 
   const HomeWidgetFontFamily(this.id, this.labelAr, this.flutterFamily);
 

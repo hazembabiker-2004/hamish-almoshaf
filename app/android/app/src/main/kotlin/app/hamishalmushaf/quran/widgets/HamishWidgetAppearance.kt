@@ -63,6 +63,9 @@ internal object HamishWidgetAppearance {
         "amiri" to "أميري",
         "ruqaa" to "رقعة",
         "thuluth" to "ثلث",
+        "almarai" to "المراعي العريض",
+        "poppins" to "بوبينز الرفيع",
+        "oswald" to "أوزوالد المكثف",
     )
 
     private val FONT_FAMILY_IDS = FONT_FAMILIES.map { it.first }.toSet()

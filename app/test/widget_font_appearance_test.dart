@@ -46,7 +46,10 @@ void main() {
           AppFonts.tajawal,
           AppFonts.amiri,
           AppFonts.ruqaa,
-          AppFonts.amiri,
+          AppFonts.katibeh,
+          AppFonts.almarai,
+          AppFonts.poppins,
+          AppFonts.oswald,
         ],
       );
     });

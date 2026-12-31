@@ -78,3 +78,24 @@ flutter:
       fonts:
         - asset: assets/fonts/Tajawal-Bold.ttf
           weight: 700
+    # خطوط صور حازم بالتحديد (0.3.8): المراعي العريض
+    # للعربي الأزرق، كاتبه لليوم والآية بثلث، بوبينز
+    # الرفيع للوقت الزجاجي، أوزوالد المكثف للوقت
+    # الضخم، OFL 1.1 كما في WIDGET_FONTS.md، وتعمل
+    # في الودجتات ومعاينة الإعدادات بخطها نفسه.
+    - family: Almarai
+      fonts:
+        - asset: assets/fonts/Almarai-ExtraBold.ttf
+          weight: 800
+    - family: Katibeh
+      fonts:
+        - asset: assets/fonts/Katibeh-Regular.ttf
+          weight: 400
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Light.ttf
+          weight: 300
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/Oswald-Bold.ttf
+          weight: 700

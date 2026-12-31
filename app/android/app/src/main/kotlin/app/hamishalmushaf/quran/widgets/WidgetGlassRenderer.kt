@@ -79,6 +79,11 @@ internal object WidgetGlassRenderer {
             "amiri" -> font(context, "amiri_bold", R.font.amiri_bold)
             "ruqaa" -> font(context, "aref_ruqaa", R.font.aref_ruqaa)
             "thuluth" -> thuluth(context)
+            // خطوط الصور بالتحديد عائلات قابلة للاختيار
+            // تعمل بالكامل في الودجتات كلها.
+            "almarai" -> cairo(context)
+            "poppins" -> thin(context)
+            "oswald" -> condensed(context)
             else -> font(
                 context,
                 "ibm_plex_sans_arabic_bold",
@@ -252,6 +257,22 @@ internal object WidgetGlassRenderer {
         private val red = Color.rgb(0xE8, 0x3B, 0x30)
         private val ink = Color.rgb(0x14, 0x1A, 0x22)
 
+        /**
+         * تناغم خطوط الصور: بوبينز وأوزوالد لاتينيان
+         * للأرقام والوقت، فالنص العربي بهما يرسم
+         * بالمراعي العريض تلقائياً لا بخط نظام غريب،
+         * وكل خط يعمل في دوره كما في الصور تماماً.
+         */
+        private fun effective(typeface: Typeface, text: String): Typeface =
+            if (
+                (typeface === thin(context) || typeface === condensed(context)) &&
+                text.any { it in '\u0600'..'\u06FF' }
+            ) {
+                cairo(context)
+            } else {
+                typeface
+            }
+
         private fun paint(
             typeface: Typeface,
             size: Float,
@@ -272,7 +293,7 @@ internal object WidgetGlassRenderer {
             maxWidth: Float,
         ): Float {
             if (text.isBlank()) return maxSize
-            val p = paint(typeface, maxSize, Color.WHITE)
+            val p = paint(effective(typeface, text), maxSize, Color.WHITE)
             val measured = p.measureText(text)
             return if (measured <= maxWidth) {
                 maxSize
@@ -361,7 +382,7 @@ internal object WidgetGlassRenderer {
             tint: Int = Color.WHITE,
         ) {
             if (text.isBlank()) return
-            val p = paint(typeface, size, Color.WHITE)
+            val p = paint(effective(typeface, text), size, Color.WHITE)
             val top = baseline - size * scale
             p.shader = LinearGradient(
                 0f, top, 0f, baseline + size * 0.18f,
@@ -375,7 +396,7 @@ internal object WidgetGlassRenderer {
             )
             p.setShadowLayer(size * 0.06f, 0f, size * 0.03f, Color.argb(90, 0, 0, 0))
             canvas.drawText(text, cx, baseline, p)
-            val stroke = paint(typeface, size, Color.argb(70, 255, 255, 255))
+            val stroke = paint(effective(typeface, text), size, Color.argb(70, 255, 255, 255))
             stroke.style = Paint.Style.STROKE
             stroke.strokeWidth = max(1f, size * 0.012f)
             canvas.drawText(text, cx, baseline, stroke)
@@ -390,7 +411,7 @@ internal object WidgetGlassRenderer {
             baseline: Float,
         ) {
             if (value.isBlank()) return
-            val p = paint(typeface, size, color)
+            val p = paint(effective(typeface, value), size, color)
             canvas.drawText(value, cx, baseline, p)
         }
 
@@ -404,7 +425,7 @@ internal object WidgetGlassRenderer {
             maxLines: Int,
         ): Float {
             if (value.isBlank()) return 0f
-            val p = paint(typeface, size, color)
+            val p = paint(effective(typeface, value), size, color)
             val layout = StaticLayout.Builder
                 .obtain(value, 0, value.length, p, rect.width().toInt())
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
