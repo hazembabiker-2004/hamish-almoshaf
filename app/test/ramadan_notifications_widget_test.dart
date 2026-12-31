@@ -573,15 +573,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('قسم الودجتات يعرض ودجت رمضان السابع بمقاساته',
+    testWidgets('قسم الودجتات يعرض ودجت رمضان ضمن التسعة بمقاساته',
         (WidgetTester tester) async {
       await pump(tester, const WidgetsSection());
-      expect(find.textContaining('سبع قصاصات'), findsOneWidget);
+      expect(find.textContaining('تسع قصاصات'), findsOneWidget);
       expect(find.text('رمضان: الإفطار والإمساك'), findsWidgets);
       expect(find.text('يفتح باب اليوم وبطاقة وضع رمضان'), findsOneWidget);
-      expect(find.text('٢×٢'), findsNWidgets(7));
-      expect(find.text('٤×٢'), findsNWidgets(7));
-      expect(find.text('٤×٤'), findsNWidgets(7));
+      expect(find.text('٢×٢'), findsNWidgets(9));
+      expect(find.text('٤×٢'), findsNWidgets(9));
+      expect(find.text('٤×٤'), findsNWidgets(9));
       // مظهر Liquid وكل الأساليب والألوان، وصورة الشيخ في التلاوة.
       expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
       expect(find.text('زجاجي سائل'), findsOneWidget);
