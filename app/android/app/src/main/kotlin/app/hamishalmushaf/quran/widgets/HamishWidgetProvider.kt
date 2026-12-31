@@ -30,7 +30,6 @@ data class HamishWidgetLines(
     // نسبة التقدم، التاريخان، ما يناسب كل ودجت بصدق
     // من بياناته نفسها، والفارغ يخفى ولا يخترع.
     val dense1: String = "",
-    val dense2: String = "",
 )
 
 /**
@@ -325,9 +324,6 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             if (R.id.widget_dense_1 in present) {
                 bindOptional(R.id.widget_dense_1, lines.dense1)
             }
-            if (R.id.widget_dense_2 in present) {
-                bindOptional(R.id.widget_dense_2, lines.dense2)
-            }
             if (R.id.widget_footer in present) {
                 bindOptional(R.id.widget_footer, lines.footer)
             }
@@ -389,7 +385,6 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         // ويبقى البطل وحبته وعدّه، فلا يقص ولا يزدحم.
         if (heightDp < 170) hide(R.id.widget_footer)
         if (heightDp < 150) {
-            hide(R.id.widget_dense_2)
             hide(R.id.widget_progress)
         }
         if (heightDp < 135) hide(R.id.widget_tertiary)

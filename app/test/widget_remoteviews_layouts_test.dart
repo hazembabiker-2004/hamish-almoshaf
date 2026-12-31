@@ -74,7 +74,6 @@ const Set<String> _familyTextIds = <String>{
   'widget_footer',
   'widget_action',
   'widget_dense_1',
-  'widget_dense_2',
   // صف مواقيت الودجت الداكنة بخط العائلة نفسه.
   'widget_prayer_name_1', 'widget_prayer_name_2', 'widget_prayer_name_3',
   'widget_prayer_name_4', 'widget_prayer_name_5', 'widget_prayer_name_6',

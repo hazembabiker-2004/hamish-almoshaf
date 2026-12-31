@@ -398,7 +398,6 @@ internal object HamishWidgetAppearance {
             },
             R.id.widget_tertiary to bySize(12f, 13f, 15f),
             R.id.widget_dense_1 to bySize(12f, 13f, 15f),
-            R.id.widget_dense_2 to bySize(12f, 13f, 14f),
             R.id.widget_footer to bySize(11f, 12f, 13f),
             R.id.widget_action to bySize(13f, 14f, 15f),
             R.id.widget_wird_streak to bySize(12f, 13f, 14f),
@@ -565,9 +564,6 @@ internal object HamishWidgetAppearance {
         }
         if (R.id.widget_dense_1 in present) {
             views.setTextColor(R.id.widget_dense_1, accent)
-        }
-        if (R.id.widget_dense_2 in present) {
-            views.setTextColor(R.id.widget_dense_2, secondary)
         }
         if (R.id.widget_footer in present) {
             views.setTextColor(R.id.widget_footer, accent)
