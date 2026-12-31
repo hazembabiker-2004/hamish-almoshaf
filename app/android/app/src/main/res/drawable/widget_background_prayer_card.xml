@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- بطاقة الصلاة القادمة: ورق عاجي بزاوية ٢٨dp وحافة ذهبية
+     خفيفة، والصورة داخلها بحشوة ٦dp. shape/layer-list فقط
+     من القائمة البيضاء، بلا vector ولا tint. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:startColor="#FFFDF8" android:endColor="#F6EDD8" android:angle="270" />
+            <stroke android:width="1.2dp" android:color="#D8C491" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:startColor="#2EFFFFFF" android:endColor="#00FFFFFF" android:angle="270" />
+        </shape>
+    </item>
+</layer-list>
