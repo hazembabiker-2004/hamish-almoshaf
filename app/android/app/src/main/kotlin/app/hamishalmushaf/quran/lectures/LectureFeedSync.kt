@@ -167,6 +167,10 @@ object LectureFeedSync {
         val id: String,
         val title: String,
         val imageUrl: String?,
+        // رابط صوت حلقة البودكاست لفتحها بمشغل التطبيق،
+        // ومعرف فيديو يوتيوب لفتحه مضمناً؛ واحد منهما فقط.
+        val audioUrl: String? = null,
+        val videoId: String? = null,
     )
 
     private fun checkSource(context: Context, source: JSONObject): Int {
@@ -230,6 +234,18 @@ object LectureFeedSync {
                 .joinToString(" · "),
             section = "lectures",
             bigPicture = bitmap,
+            // ضغط الإشعار يفتح مكان المحاضرة الجديدة بعينها
+            // داخل التطبيق مباشرة، لا قسم المحاضرات وحده:
+            // مصدرها وشيخها وحلقتها أو فيديوها بعنوانه.
+            openExtras = mapOf(
+                "hamish_lecture_source_id" to source.optString("id"),
+                "hamish_lecture_sheikh_id" to source.optString("sheikhId"),
+                "hamish_lecture_kind" to kind,
+                "hamish_lecture_episode_id" to episode.id,
+                "hamish_lecture_episode_title" to episode.title,
+                "hamish_lecture_audio_url" to (episode.audioUrl ?: ""),
+                "hamish_lecture_video_id" to (episode.videoId ?: ""),
+            ),
         )
     }
 
@@ -381,7 +397,14 @@ object LectureFeedSync {
                 ?: continue
             val id = tagText(body, "guid") ?: audio
             if (seen.add(id)) {
-                episodes.add(Episode(id, title, imageUrl(body) ?: feedImage))
+                episodes.add(
+                    Episode(
+                        id,
+                        title,
+                        imageUrl(body) ?: feedImage,
+                        audioUrl = audio,
+                    ),
+                )
             }
         }
         return episodes
@@ -445,6 +468,7 @@ object LectureFeedSync {
                         id,
                         title.replace(Regex("\\s+"), " ").trim(),
                         "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                        videoId = id,
                     ),
                 )
             }
