@@ -693,7 +693,7 @@ void main() {
       // الخمسة ثابتة التصميم من صور حازم (45: داكنة
       // وبطاقة مسجد ودائرية زجاجية وتاريخ وذكر) بلا اسم
       // تطبيق عمداً، وتؤكد وحدها بمعرّفي البطل والثانوي.
-      expect(widgetLayouts, hasLength(162),
+      expect(widgetLayouts, hasLength(152),
           reason: '150 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
       bool dedicated(File f) =>
           <String>[
