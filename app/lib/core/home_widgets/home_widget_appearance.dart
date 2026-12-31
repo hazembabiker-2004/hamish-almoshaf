@@ -120,7 +120,8 @@ enum HomeWidgetFontFamily {
   cairo('cairo', 'القاهرة العريض', AppFonts.cairo),
   tajawal('tajawal', 'تجوال', AppFonts.tajawal),
   amiri('amiri', 'أميري', AppFonts.amiri),
-  ruqaa('ruqaa', 'رقعة', AppFonts.ruqaa);
+  ruqaa('ruqaa', 'رقعة', AppFonts.ruqaa),
+  thuluth('thuluth', 'ثلث', AppFonts.amiri);
 
   const HomeWidgetFontFamily(this.id, this.labelAr, this.flutterFamily);
 

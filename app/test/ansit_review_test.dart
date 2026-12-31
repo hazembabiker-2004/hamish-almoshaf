@@ -176,7 +176,7 @@ void main() {
     expect(find.text('الإخلاص'), findsOneWidget);
   });
 
-  testWidgets('الودجتات التسعة المعتمدة بمقاساتها وخطوة إضافة صادقة',
+  testWidgets('الودجتات العشرة المعتمدة بمقاساتها وخطوة إضافة صادقة',
       (tester) async {
     await pumpScreen(
       tester,
@@ -187,7 +187,8 @@ void main() {
     for (final name in [
       'مواقيت الصلاة',
       'الصلاة القادمة: بطاقة مسجد',
-      'الصلاة القادمة: زجاجي شفاف',
+      'اليوم والصلاة: دائرية زجاجية',
+      'التاريخ واليوم',
       'ورد وحضور',
       'ذكر اليوم',
       'تلاوة سريعة',
@@ -198,9 +199,9 @@ void main() {
       expect(find.text(name), findsWidgets, reason: name);
     }
     // مقاسات النموذج الثلاثة مكتوبة لكل ودجت.
-    expect(find.text('٢×٢'), findsNWidgets(9));
-    expect(find.text('٤×٢'), findsNWidgets(9));
-    expect(find.text('٤×٤'), findsNWidgets(9));
+    expect(find.text('٢×٢'), findsNWidgets(10));
+    expect(find.text('٤×٢'), findsNWidgets(10));
+    expect(find.text('٤×٤'), findsNWidgets(10));
     // تبديل المقاس يبدّل محتوى المعاينة المكتوب.
     await tester.ensureVisible(find.text('٤×٤').first);
     await tester.pumpAndSettle();

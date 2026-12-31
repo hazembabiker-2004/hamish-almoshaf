@@ -366,6 +366,7 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
     override val section = "adhkar"
     override val requestCode = 4103
     override val dedicatedDesign = true
+    override val rootIsAction = true
 
     override fun heroPrimary(prefs: SharedPreferences): Boolean =
         text(prefs, "dhikr_text").isNotBlank()
@@ -875,6 +876,37 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         } ?: Typeface.DEFAULT_BOLD
         cachedAmiri = loaded
         return loaded
+    }
+
+    override fun bindZones(
+        context: Context,
+        views: RemoteViews,
+        appWidgetId: Int,
+    ) {
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_left,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_PREVIOUS,
+                2,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_center,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_TOGGLE,
+                1,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_right,
+            servicePendingIntent(
+                context,
+                AudioPlaybackService.ACTION_NEXT,
+                3,
+            ),
+        )
     }
 
     override fun actionPendingIntent(

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- قصاصة الودجتات المرسومة صورة واحدة بخط زجاجي
+     (WidgetGlassRenderer): ImageView وحده مدعوم رسمياً
+     في RemoteViews فلا «Can't load widget»، وثلاث
+     مناطق نقر سفلية شفافة لتحكم التلاوة وزر التسبيح. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="ltr">
+
+    <ImageView
+        android:id="@+id/widget_bitmap_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_app_name"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_gravity="bottom"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_zone_left"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text=""
+            android:textColor="#00000000"
+            android:textSize="1sp" />
+
+        <TextView
+            android:id="@+id/widget_zone_center"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text=""
+            android:textColor="#00000000"
+            android:textSize="1sp" />
+
+        <TextView
+            android:id="@+id/widget_zone_right"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text=""
+            android:textColor="#00000000"
+            android:textSize="1sp" />
+    </LinearLayout>
+</FrameLayout>

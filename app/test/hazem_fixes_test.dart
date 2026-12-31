@@ -693,7 +693,7 @@ void main() {
       // الخمسة ثابتة التصميم من صور حازم (45: داكنة
       // وبطاقة مسجد ودائرية زجاجية وتاريخ وذكر) بلا اسم
       // تطبيق عمداً، وتؤكد وحدها بمعرّفي البطل والثانوي.
-      expect(widgetLayouts, hasLength(151),
+      expect(widgetLayouts, hasLength(162),
           reason: '150 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
       bool dedicated(File f) =>
           <String>[
@@ -705,7 +705,10 @@ void main() {
           RegExp('widget_prayer_(small|medium|large)').hasMatch(f.path);
       final List<File> fullLayouts = widgetLayouts
           .where((File f) =>
-              !f.path.endsWith('widget_fallback.xml') && !dedicated(f))
+              !f.path.endsWith('widget_fallback.xml') &&
+              !f.path.endsWith('widget_bitmap.xml') &&
+              !f.path.contains('widget_preview_') &&
+              !dedicated(f))
           .toList();
       expect(fullLayouts, hasLength(75));
       final List<File> dedicatedLayouts =
@@ -834,6 +837,8 @@ void main() {
       // نص شفاف وحده؛ تؤكدان في اختبار RemoteViews.
       for (final File file in widgetLayouts.where((File f) =>
           !f.path.endsWith('widget_fallback.xml') &&
+          !f.path.endsWith('widget_bitmap.xml') &&
+          !f.path.contains('widget_preview_') &&
           !f.path.contains('widget_prayer_card_') &&
           !f.path.contains('widget_prayer_glass_') &&
           !f.path.contains('widget_date_') &&
