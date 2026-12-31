@@ -4,8 +4,10 @@
      maxResize، فتنفع مصغرة ومكبرة ولا تتوقف إن تغير
      حجمها في الهاتف: كثافة المحتوى تتبع المساحة الفعلية
      عند كل تحجيم، والتحديث التلقائي بفترة النظام ومنبه
-     حدّ الصلاة. -->
+     حدّ الصلاة. التصميم ثابت، وشاشة الإعداد لخط هذا
+     الودجت وحجمه وحدهما أو وراثة خط التطبيق العام. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="app.hamishalmushaf.quran.widgets.HamishWidgetConfigureActivity"
     android:description="@string/widget_prayer_glass_description"
     android:initialLayout="@layout/widget_prayer_glass_medium"
     android:minHeight="40dp"
@@ -17,4 +19,5 @@
     android:targetCellHeight="2"
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

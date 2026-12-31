@@ -66,8 +66,11 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
             }
         }
         return HamishWidgetLines(
-            primary = time,
-            secondary = countdown,
+            primary = time.substringBefore(' '),
+            secondary = join(
+                countdown,
+                time.substringAfter(' ', ""),
+            ),
             tertiary = if (weekdayTitle) {
                 join(
                     text(prefs, "qibla_hijri_label"),
@@ -86,6 +89,8 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
                 ),
                 text(prefs, "prayer_city"),
             ),
+            dense1 = prayerTimesDense(prefs),
+            dense2 = prayerProgressLabel(prefs),
         )
     }
 
@@ -107,7 +112,17 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
             if (weekday.isNotBlank()) {
                 views.setTextViewText(R.id.widget_title, weekday)
             }
+        } else {
+            // حبة البطاقة الحمراء باسم الصلاة القادمة.
+            val name = text(prefs, "prayer_next_name")
+            if (name.isNotBlank()) {
+                views.setTextViewText(
+                    R.id.widget_title,
+                    "الصلاة القادمة · $name",
+                )
+            }
         }
+        bindPrayerProgress(prefs, views)
         // بلا بيانات بعد: الأساسي «مواقيت الصلاة» لا وقت،
         // فيصغر عن حجم الوقت الكبير حتى يقرأ كاملاً في
         // أصغر حجم بدل أن يقصّ. فعل رسمي وحده، وبعد

@@ -7,6 +7,15 @@ import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/notifications/notifications_platform.dart';
 
 /// مواضيع الدفع: المناسبات الإسلامية وتحديثات التطبيق.
+///
+/// إعلان تحديث على موضوع التحديثات رسالة بيانات وحدها:
+/// `{type: app_update, version: 0.3.5, kind: minor|major,
+/// featureAr: اسم الميزة, playUploaded: true|false}`
+/// فيوقظ الأصلي فحصاً فورياً يحسم من بيانات الإصدار
+/// الرسمية: البسيط يعلن وينزّل وحده داخل التطبيق بلا
+/// إغلاقه ثم يثبت بإذن النظام، والكبير جداً يطلب من
+/// Google Play إن رفع إليه وإلا من داخل التطبيق،
+/// وبمنع تكرار واحد مع الفحص الدوري الخلفي.
 abstract final class PushTopics {
   static const String occasions = 'hamish_occasions';
   static const String updates = 'hamish_updates';

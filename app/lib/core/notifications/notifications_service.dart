@@ -198,6 +198,20 @@ final class NotificationsService {
         snoozeMinutes: 15,
       ));
     }
+    if (category == NotificationCategory.appUpdate) {
+      return _platform.showNow(ScheduledNotificationItem(
+        id: 900000 + category.index,
+        category: category,
+        title: 'تحديث جديد لهامش المصحف',
+        body: 'وصل إصدار أحدث من نسختك. اضغط الإشعار لتنزيل '
+            'التحديث وتثبيته من داخل التطبيق مباشرة، '
+            'بلا فتح أي موقع.',
+        triggerAt: now,
+        subText: 'تحديث التطبيق · ينزّل ويُثبّت من داخل التطبيق',
+        section: 'update',
+        snoozeMinutes: 15,
+      ));
+    }
     if (category == NotificationCategory.occasions) {
       final IslamicOccasion occasion = nextOccasion(now);
       return _platform.showNow(ScheduledNotificationItem(

@@ -4,17 +4,13 @@
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- تحديث التطبيق داخل التطبيق نفسه بأمر حازم: ينزّل
-         أحدث إصدار رسمي داخلياً بتقدم، ويتحقق من بصمته
-         وتوقيعه وحزمته ورقم بنائه، ثم يفتح مثبت نظام
-         Android وحده بإذن المستخدم وتأكيده، بلا فتح
-         GitHub أو Google Play. من Android 8 يمنح
-         المستخدم هذا التطبيق إذن التثبيت من صفحة النظام
-         الخاصة به. تنبيه نشر: نسخة Google Play إن بنيت
-         تحتاج إقرار هذا الإذن في Play Console أو بناءً
-         بلا تحديث ذاتي (kInAppUpdateEnabled). -->
-    <uses-permission
-        android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- تحديث التطبيق بقرار حازم عبر Google Play
+         In-App Updates الرسمي وحده داخل التطبيق (مرن
+         للبسيط وفوري للكبير): ألغي المحدّث الداخلي
+         المباشر، فلا إذن تثبيت حزم ولا تنزيل APK ذاتياً
+         ولا مثبت نظام ولا تحديث ذاتي خارج Play أبداً.
+         كل إصدار ينشر في GitHub أيضاً، وإشعار Firebase
+         بميزة قادمة يبقى إعلاناً وحده. -->
     <!-- اكتشاف أجهزة الشبكة المحلية وبث الواجهة الحية:
          حالة الواي فاي وقفل البث المتعدد حتى تصل ردود
          SSDP وmDNS من التلفاز والسماعات؛ إذنان عاديان
@@ -176,9 +172,10 @@
                 android:resource="@xml/widget_prayer_info"/>
         </receiver>
         <!-- بطاقة الصلاة القادمة بصورة مسجد والزجاجية
-             الشفافة: تصميم ثابت لكل واحدة بلا شاشة إعداد،
-             ويصلهما خط الودجتات العام وحجمه، ويفتحان باب
-             المواقيت والقبلة كودجت المواقيت. -->
+             الشفافة: تصميم ثابت لكل واحدة، وشاشة إعداد
+             لخط كل واحدة وحجمه وحدهما أو وراثة خط
+             الودجتات العام، ويفتحان باب المواقيت
+             والقبلة كودجت المواقيت. -->
         <receiver
             android:name=".widgets.PrayerCardWidgetProvider"
             android:exported="true"
@@ -368,6 +365,15 @@
              محلي عند جديد فعلي فقط بلا تكرار. -->
         <service
             android:name=".lectures.LectureSyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <!-- خدمة عمل الفحص الذاتي القديم (update/AppUpdateSync):
+             تبقى معلنة حتى يلغي النظام عملها المجدول من بناء
+             سابق بأمان؛ إن أطلقها مرة أخيرة ألغت نفسها وملفات
+             المحدّث الملغي ولم تفحص شيئاً. التحديث نفسه عبر
+             Google Play وحده، وإشعار الميزة من Firebase. -->
+        <service
+            android:name=".update.AppUpdateSyncJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <!-- مشاركة صورة الآية: FileProvider لملف مؤقت واحد في

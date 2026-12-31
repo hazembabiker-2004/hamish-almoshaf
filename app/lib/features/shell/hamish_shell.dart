@@ -294,6 +294,13 @@ class _HamishShellState extends State<HamishShell> {
       unawaited(_openAyahOfDay());
     } else if (section == AppSection.lectures) {
       _openLectures();
+    } else if (section == AppSection.update) {
+      // إشعار إصدار أحدث: قسم التحديث داخل التطبيق
+      // مباشرة للتنزيل، بلا GitHub أو Google Play.
+      Navigator.of(context).popUntil(
+        (Route<dynamic> route) => route.isFirst,
+      );
+      unawaited(showAppUpdateSheet(context));
     } else {
       _selectDoor(section.doorIndex);
     }

@@ -628,6 +628,11 @@ void main() {
           'lectures',
           ''
         ),
+        NotificationCategory.appUpdate: (
+          'تحديث جديد لهامش المصحف',
+          'update',
+          ''
+        ),
       };
 
       for (final NotificationCategory category in NotificationCategory.values) {
@@ -678,6 +683,7 @@ void main() {
             'hamish_ramadan',
             'hamish_occasions_v2',
             'hamish_lectures',
+            'hamish_app_update',
           ],
         );
         expect(

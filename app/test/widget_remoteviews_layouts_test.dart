@@ -12,7 +12,8 @@
 /// تخطيطات `widget_*.xml` (بما فيها نسخ عائلات
 /// الخط) وكل كود الودجتات الأصلي، ويرفض أي شيء
 /// خارجها: عناصر، سمات، موارد رسم (لا vector ولا
-/// backgroundTint؛ الأيقونات PNG والخلفيات
+/// backgroundTint؛ الأيقونات PNG وألواح الصور
+/// واللوحات المائلة 9-patch PNG والخلفيات
 /// shape/layer-list فقط)، خطوط التخطيط، وأفعال
 /// RemoteViews (الانعكاس الوحيد المسموح
 /// `setBackgroundResource` الموسوم
@@ -69,6 +70,8 @@ const Set<String> _familyTextIds = <String>{
   'widget_tertiary',
   'widget_footer',
   'widget_action',
+  'widget_dense_1',
+  'widget_dense_2',
   // داوم الورد: سلسلة وحلقات أسبوع بخط العائلة نفسه.
   'widget_wird_streak',
   'widget_wird_day_1',
@@ -86,7 +89,7 @@ const Set<String> _familyTextIds = <String>{
 const Set<String> _supportedElements = <String>{
   'LinearLayout',
   // FrameLayout مدعوم رسمياً في RemoteViews، ويستعمل
-  // وحده لتراكب الوقت الكبير فوق صورة بطاقة المسجد.
+  // وحده لتراكب البطل الكبير فوق صورة الحرم المائلة.
   'FrameLayout',
   'TextView',
   'ImageView',
@@ -216,10 +219,11 @@ void main() {
         expect(layout, contains('@+id/$id'), reason: '$path: $id');
       }
       // ProgressBar مدعوم رسمياً، لكن بأسلوب النظام
-      // الأفقي وحده وفي ودجتي التلاوة وداوم الورد وحدهما.
+      // الأفقي وحده، وفي كل ودجت له نسبة صادقة:
+      // الكل إلا آية اليوم.
       final int progressBars = '<ProgressBar'.allMatches(layout).length;
-      if (path.contains('widget_recitation_') ||
-          path.contains('widget_wird_')) {
+      if (!path.contains('widget_ayah_') &&
+          !path.endsWith('widget_fallback.xml')) {
         expect(progressBars, 1, reason: path);
         expect(
           layout,
@@ -232,7 +236,7 @@ void main() {
     }
   });
 
-  test('موارد الرسم: أيقونات PNG وخلفيات shape فقط، لا vector', () {
+  test('موارد الرسم: PNG و9-patch مائل وshape فقط، لا vector', () {
     final Set<String> referenced = <String>{};
     for (final String path in _layoutPaths()) {
       final String layout = _stripXmlComments(_read(path));
@@ -240,15 +244,19 @@ void main() {
           in RegExp('@drawable/([A-Za-z0-9_]+)').allMatches(layout)) {
         referenced.add(match.group(1)!);
       }
-      // مصدر الصورة PNG دائماً، لا vector كخلفية
-      // ولا كمصدر.
+      // مصدر الصورة PNG أو لوح 9-patch PNG مائل
+      // الحافة دائماً، لا vector كخلفية ولا كمصدر.
       for (final RegExpMatch match
           in RegExp('android:src="@drawable/([A-Za-z0-9_]+)"')
               .allMatches(layout)) {
+        final bool isPng =
+            File('$_drawableNodpiDir/${match.group(1)}.png').existsSync() ||
+                File('$_drawableNodpiDir/${match.group(1)}.9.png').existsSync();
         expect(
-          File('$_drawableNodpiDir/${match.group(1)}.png').existsSync(),
+          isPng,
           isTrue,
-          reason: '$path: src ${match.group(1)} ليس PNG في drawable-nodpi',
+          reason: '$path: src ${match.group(1)} ليس PNG/9-patch '
+              'في drawable-nodpi',
         );
       }
     }
@@ -263,19 +271,30 @@ void main() {
     expect(referenced, isNotEmpty);
     for (final String name in referenced) {
       final File png = File('$_drawableNodpiDir/$name.png');
+      final File ninePatch = File('$_drawableNodpiDir/$name.9.png');
       final File xml = File('$_drawableDir/$name.xml');
+      final int kinds = <bool>[
+        png.existsSync(),
+        ninePatch.existsSync(),
+        xml.existsSync(),
+      ].where((bool exists) => exists).length;
       expect(
-        png.existsSync() ^ xml.existsSync(),
-        isTrue,
-        reason: '$name: مورد رسم واحد بالضبط (PNG أو XML)',
+        kinds,
+        1,
+        reason: '$name: مورد رسم واحد بالضبط (PNG أو 9-patch أو XML)',
       );
-      if (png.existsSync()) {
-        // توقيع PNG الحقيقي، لا ملف متنكر.
+      if (png.existsSync() || ninePatch.existsSync()) {
+        // توقيع PNG الحقيقي، لا ملف متنكر. حدود
+        // 9-patch السوداء/الشفافة يتحقق منها aapt2
+        // عند تجميع الموارد، ولوح مائل بلا حدود
+        // صحيحة يفشل البناء لا الشاشة الرئيسية.
+        final File file = png.existsSync() ? png : ninePatch;
         expect(
-          png.readAsBytesSync().take(8).toList(),
+          file.readAsBytesSync().take(8).toList(),
           <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
           reason: name,
         );
+        expect(file.lengthSync(), greaterThan(500), reason: name);
       } else {
         final String drawable = _stripXmlComments(xml.readAsStringSync());
         for (final RegExpMatch match
@@ -465,8 +484,8 @@ void main() {
   test('بطاقتا الصلاة القادمة: تحجيم حر وتحديث تلقائي وتصميم ثابت', () {
     // تعريفا الودجتين: تحجيم أفقي وعمودي بلا حد أقصى
     // مثبت (لا maxResize) فلا تتوقفان إن تغير حجمهما في
-    // الهاتف، وفترة تحديث النظام، وبلا شاشة إعداد تبدل
-    // تصميمهما الثابت.
+    // الهاتف، وفترة تحديث النظام، وشاشة إعداد لخط كل
+    // واحدة وحجمه وحدهما (تصميمهما ثابت لا يبدل).
     for (final String widget in <String>['prayer_card', 'prayer_glass']) {
       final String info = _stripXmlComments(
         _read('android/app/src/main/res/xml/widget_${widget}_info.xml'),
@@ -478,7 +497,16 @@ void main() {
       expect(info, contains('android:minResizeHeight="40dp"'), reason: widget);
       expect(info, contains('android:updatePeriodMillis="1800000"'),
           reason: widget);
-      expect(info, isNot(contains('android:configure')), reason: widget);
+      expect(
+        info,
+        contains(
+          'android:configure="app.hamishalmushaf.quran.widgets.'
+          'HamishWidgetConfigureActivity"',
+        ),
+        reason: widget,
+      );
+      expect(info, contains('android:widgetFeatures="reconfigurable"'),
+          reason: widget);
     }
     // مسجلتان في المانيفست، وفي جدولة التحديث التلقائي
     // وبث كتابة البيانات وطلب الإضافة المباشرة.
@@ -502,20 +530,141 @@ void main() {
     expect(nextPrayer, contains('override val dedicatedDesign = true'));
     expect(nextPrayer, contains('prayer_next_at_epoch_millis'));
     expect(nextPrayer, contains('dynamicPrayerRemaining(prefs)'));
-    // صورة المسجد PNG حقيقية في drawable-nodpi ومصدرها
-    // تخطيطات البطاقة وحدها بخاصية centerCrop.
-    final File mosque = File('$_drawableNodpiDir/widget_mosque_card.png');
-    expect(mosque.existsSync(), isTrue);
+    // صورة الكعبة الحقيقية لوح 9-patch مائل الحافة
+    // في drawable-nodpi، تتمدد fitXY بلا تشويه ولا
+    // قص في كل الأحجام، والرسم القديم زال.
     expect(
-      mosque.readAsBytesSync().take(8).toList(),
-      <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+      File('$_drawableNodpiDir/widget_mosque_card.png').existsSync(),
+      isFalse,
     );
     for (final String size in _sizes) {
       final String layout = _read(_baseLayout('prayer_card', size));
-      expect(layout, contains('android:src="@drawable/widget_mosque_card"'),
-          reason: size);
-      expect(layout, contains('android:scaleType="centerCrop"'), reason: size);
+      expect(
+        layout,
+        contains('android:src="@drawable/widget_photo_kaaba_slant"'),
+        reason: size,
+      );
+      expect(layout, contains('android:scaleType="fitXY"'), reason: size);
       expect(layout, contains('<FrameLayout'), reason: size);
+      final String glass = _read(_baseLayout('prayer_glass', size));
+      expect(
+        glass,
+        contains('android:src="@drawable/widget_photo_kiswah_slant"'),
+        reason: size,
+      );
     }
+  });
+
+  test('العام يصل كل ودجت: الخاص المختلف وحده يثبّت، والقديم يرحّل', () {
+    // كل الودجتات التسعة بشاشة إعداد وإعادة إعداد،
+    // فلكل ودجت خطه الخاص أو وراثة العام.
+    for (final String widget in _widgets) {
+      final String info = _stripXmlComments(
+        _read('android/app/src/main/res/xml/widget_${widget}_info.xml'),
+      );
+      expect(info, contains('android:configure='), reason: widget);
+      expect(info, contains('android:widgetFeatures="reconfigurable"'),
+          reason: widget);
+    }
+    final String appearance =
+        _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
+    // الحفظ يرث العام عند التساوي ويثبّت المختلف وحده،
+    // في الخط والمظهر معاً: لا تثبيت صامت عند الاعتماد
+    // يحجب تغيير إعدادات التطبيق عن ودجت مضاف.
+    expect(appearance, contains('fun globalFontChoice('));
+    expect(appearance, contains('fun globalChoice('));
+    expect(
+      appearance,
+      contains('if (font.family == global.family)'),
+    );
+    expect(
+      appearance,
+      contains(r'editor.remove("widget_font_family_$appWidgetId")'),
+    );
+    expect(
+      appearance,
+      contains('if (scale == global.scalePercent)'),
+    );
+    expect(
+      appearance,
+      contains(
+        r'editor.remove("widget_font_scale_percent_$appWidgetId")',
+      ),
+    );
+    expect(appearance, contains('if (choice.style == global.style)'));
+    // مسح مرة واحدة لتثبيتات الخط القسرية القديمة
+    // كلها (لا تمييز بينها وبين مقصود قديم)، ينادى
+    // قبل رسم المزود وفتح شاشة الإعداد، وعلم يمنع
+    // تكراره فلا يمس اختيار خاص لاحق.
+    expect(appearance, contains('fun migrateForcedFontPins('));
+    expect(appearance, contains('widget_font_pin_migrated_v1'));
+    final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
+    expect(provider, contains('migrateForcedFontPins('));
+    final String configure =
+        _read('$_widgetsDir/HamishWidgetConfigureActivity.kt');
+    expect(configure, contains('migrateForcedFontPins(prefs)'));
+    // بطاقتا التصميم الثابت: شاشة إعدادهما للخط وحده،
+    // بلا مجموعات تصميم ووضعية ولون لا تصلانهما.
+    expect(configure, contains('dedicatedDesign'));
+    expect(configure, contains('PrayerCardWidgetProvider'));
+    expect(configure, contains('PrayerGlassWidgetProvider'));
+    expect(configure, contains('if (!dedicatedDesign)'));
+    // سلسلة داوم الورد تقاس بمقياس الخط كسائر النصوص.
+    expect(appearance, contains('R.id.widget_wird_streak to'));
+    expect(
+      appearance,
+      contains('if (section == "mushaf") ids += R.id.widget_wird_streak'),
+    );
+  });
+  test('كثافة وميل وصور حقيقية في الودجتات التسعة كلها', () {
+    // كل تخطيط أساسي: صورة بطل مائلة وشريط مائل،
+    // وصفا كثافة في غير التلاوة (ثانويها كثيفها).
+    const List<String> photos = <String>[
+      'widget_photo_kaaba_slant',
+      'widget_photo_nabawi_slant',
+      'widget_photo_kiswah_slant',
+    ];
+    for (final String widget in _widgets) {
+      for (final String size in _sizes) {
+        final String layout = _read(_baseLayout(widget, size));
+        expect(layout, contains('@+id/widget_hero_photo'),
+            reason: '$widget/$size');
+        expect(layout, contains('@drawable/widget_slant_strip'),
+            reason: '$widget/$size');
+        expect(
+          photos.any(
+            (String photo) => layout.contains('@drawable/$photo'),
+          ),
+          isTrue,
+          reason: '$widget/$size: بلا صورة حقيقية مائلة',
+        );
+        if (widget != 'recitation') {
+          expect(layout, contains('@+id/widget_dense_1'),
+              reason: '$widget/$size');
+          expect(layout, contains('@+id/widget_dense_2'),
+              reason: '$widget/$size');
+          expect(layout, contains('@drawable/widget_panel_slant_red'),
+              reason: '$widget/$size');
+        }
+      }
+    }
+    // مصادر الصور موثقة بترخيصها في كود الودجتات،
+    // لا نسخ من صور مرجعية محمية.
+    final String widgets = _read('$_widgetsDir/HamishWidgets.kt');
+    expect(widgets, contains('CC0 1.0'));
+    expect(widgets, contains('File:Kaaba_at_night_in_2024.jpg'));
+    expect(widgets, contains('Green'));
+    expect(widgets, contains('File:Kiswah,_Kaaba_-_7_May_2016.jpg'));
+    // الكثافة على المساحة الفعلية في المزود، بأفعال
+    // رسمية وحدها، فلا قص ولا Can't load في أي حجم.
+    final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
+    expect(provider, contains('applyDensity('));
+    expect(provider, contains('heightDp < 200'));
+    expect(provider, contains('widthDp < 150'));
+    // نسبة تقدم الصلاة من لحظتي السابقة والقادمة.
+    final String native = _read('$_widgetsDir/HamishWidgetNativeData.kt');
+    expect(native, contains('prayer_previous_at_epoch_millis'));
+    expect(widgets, contains('prayerProgressPercent('));
+    expect(widgets, contains('prayerTimesDense('));
   });
 }

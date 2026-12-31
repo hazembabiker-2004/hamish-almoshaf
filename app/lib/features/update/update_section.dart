@@ -1,16 +1,22 @@
-/// واجهة تحديث «هامش المصحف» داخل التطبيق نفسه.
+/// واجهة تحديث «هامش المصحف» عبر Google Play وحده.
 ///
 /// في «عن التطبيق» قسم دائم لفحص التحديث يدوياً، وعند
-/// فتح التطبيق فحص تلقائي مهذب بمهلة يعرض لوحاً من
-/// الأسفل إن وجد إصدار أحدث ولم يؤجله المستخدم. التنزيل
-/// كله داخل التطبيق بتقدم ظاهر وإلغاء، والتحقق من
-/// الحجم والبصمة والتوقيع قبل التثبيت، والتثبيت بمثبت
-/// نظام Android وبإذن المستخدم وتأكيده وحدهما. لا زر
-/// ولا رابط يفتح GitHub أو Google Play أو متصفحاً.
+/// فتح التطبيق فحص Play صامت يعرض لوحاً من الأسفل إن
+/// وجد إصدار أحدث في Play ولم يؤجله المستخدم، أو إن
+/// كان تحديث مرن منزلاً جاهزاً لإعادة التشغيل. إشعار
+/// Firebase بميزة قادمة يعلن الميزة وتصنيفها، وضغطه
+/// يفتح هذا اللوح نفسه فيفحص Play مباشرة.
+///
+/// بقرار حازم لا محدّث داخلي مباشر ولا إذن تثبيت ولا
+/// تنزيل APK ولا مثبت نظام ولا فحص GitHub للتنزيل:
+/// البسيط تحديث Play مرن ينزّل في الخلفية بلا إغلاق،
+/// والكبير تحديث Play فوري بواجهته الكاملة، وكل إصدار
+/// ينشر في GitHub أيضاً. إن لم يرفع التطبيق إلى Play
+/// بعد أو لم تثبّت هذه النسخة منه قيل ذلك بصدق، ولا
+/// تحديث ذاتي خارج Play بديلاً أبداً.
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:hamish_almushaf/core/app_version.dart';
@@ -23,10 +29,11 @@ enum _UpdatePhase {
   idle,
   checking,
   upToDate,
+  unavailable,
   available,
+  starting,
   downloading,
   downloaded,
-  permissionNeeded,
   failed,
 }
 
@@ -40,32 +47,34 @@ class AppUpdateSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kInAppUpdateEnabled) {
-      return const SizedBox.shrink();
-    }
     return AppUpdatePanel(service: service, platform: platform);
   }
 }
 
-/// لوح التحديث الواحد: فحص وتنزيل بتقدم وتثبيت، يستعمل
-/// في الإعدادات وفي لوح الإشعار عند فتح التطبيق معاً.
+/// لوح التحديث الواحد: فحص Play وبدء تدفقه وإكمال
+/// المرن، يستعمل في الإعدادات وفي لوح الفتح والإشعار.
 class AppUpdatePanel extends StatefulWidget {
   const AppUpdatePanel({
     super.key,
     this.service,
     this.platform,
-    this.initialRelease,
+    this.initialState,
     this.isPrompt = false,
+    this.checkOnOpen = false,
   });
 
   final AppUpdateService? service;
   final AppUpdatePlatform? platform;
 
-  /// إصدار وجد فعلاً بالفحص التلقائي فيعرض فوراً.
-  final AppUpdateRelease? initialRelease;
+  /// حالة Play وجدت فعلاً بالفحص التلقائي فتعرض فوراً.
+  final PlayUpdateState? initialState;
 
   /// لوح منبثق عند الفتح: فيه «لاحقاً» يؤجل هذا الإصدار.
   final bool isPrompt;
+
+  /// يفحص Play فور ظهوره: فتحه من إشعار ميزة قادمة
+  /// فيعرض حالته مباشرة بلا ضغط فحص يدوي.
+  final bool checkOnOpen;
 
   @override
   State<AppUpdatePanel> createState() => _AppUpdatePanelState();
@@ -79,30 +88,75 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
   _UpdatePhase _phase = _UpdatePhase.idle;
   AppVersionNumber _current =
       AppVersionNumber.tryParse(kAppVersion) ?? const AppVersionNumber(0, 0, 0);
-  AppUpdateRelease? _release;
-  UpdateDownloadProgress? _progress;
-  UpdateCancelToken? _cancelToken;
-  File? _downloadedFile;
+  InstalledAppInfo? _installed;
+  PlayUpdateState? _state;
+  FeatureAnnouncement? _announcement;
+  PlayUpdateFlow? _flow;
   String _message = '';
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    _release = widget.initialRelease;
-    if (_release != null) {
-      _phase = _UpdatePhase.available;
+    final PlayUpdateState? initial = widget.initialState;
+    if (initial != null) {
+      _applyState(initial);
     }
-    unawaited(_loadCurrent());
+    unawaited(_loadContext());
+    if (widget.checkOnOpen && initial == null) {
+      // بعد أول إطار حتى يظهر اللوح بحالة الفحص لا فارغاً.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_check());
+        }
+      });
+    }
   }
 
-  /// الإصدار المثبت فعلاً من النظام، وبديله المعلن.
-  Future<void> _loadCurrent() async {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  /// النسخة المثبتة ومصدرها وإعلان الميزة القادمة.
+  Future<void> _loadContext() async {
     final InstalledAppInfo? info = await _platform.installedInfo();
-    final AppVersionNumber? installed =
-        AppVersionNumber.tryParse(info?.versionName);
-    if (installed != null && mounted) {
-      setState(() => _current = installed);
+    final FeatureAnnouncement? announcement =
+        await _platform.featureAnnouncement();
+    if (!mounted) {
+      return;
     }
+    setState(() {
+      _installed = info;
+      _announcement = announcement;
+      final AppVersionNumber? installed =
+          AppVersionNumber.tryParse(info?.versionName);
+      if (installed != null) {
+        _current = installed;
+      }
+      _flow = _state == null
+          ? null
+          : _service.chooseFlow(_state!, announcement: announcement);
+    });
+  }
+
+  /// هل هذه النسخة من مصدر غير Google Play يقيناً؟
+  bool get _definitelyNotFromPlay {
+    final String installer = _installed?.installerPackage ?? '';
+    return installer.isNotEmpty && installer != 'com.android.vending';
+  }
+
+  /// إعلان الميزة إن كان أحدث من المثبت أو بلا رقم.
+  FeatureAnnouncement? get _upcomingFeature {
+    final FeatureAnnouncement? announcement = _announcement;
+    if (announcement == null || announcement.featureAr.isEmpty) {
+      return null;
+    }
+    if (announcement.version != null && !announcement.isNewerThan(_current)) {
+      return null;
+    }
+    return announcement;
   }
 
   Future<void> _check() async {
@@ -110,111 +164,132 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
       _phase = _UpdatePhase.checking;
       _message = '';
     });
-    await _loadCurrent();
-    final UpdateCheckResult result = await _service.check(_current);
+    await _loadContext();
+    final PlayUpdateState state = await _platform.checkPlayUpdate();
     await _service.markChecked();
     if (!mounted) {
       return;
     }
-    setState(() {
-      switch (result) {
-        case UpdateAvailable(:final AppUpdateRelease release):
-          _release = release;
-          _phase = _UpdatePhase.available;
-        case UpdateUpToDate():
-          _release = null;
-          _phase = _UpdatePhase.upToDate;
-        case UpdateCheckFailed(:final String reasonAr):
-          _phase = _UpdatePhase.failed;
-          _message = reasonAr;
-      }
+    setState(() => _applyState(state));
+    _syncPolling();
+  }
+
+  /// يطبق حالة Play على اللوح بلا ادعاء فوق ما أعلنه.
+  void _applyState(PlayUpdateState state) {
+    _state = state;
+    _flow = _service.chooseFlow(state, announcement: _announcement);
+    _phase = switch (state.availability) {
+      PlayUpdateAvailability.available => _UpdatePhase.available,
+      PlayUpdateAvailability.inProgress =>
+        state.downloaded ? _UpdatePhase.downloaded : _UpdatePhase.downloading,
+      PlayUpdateAvailability.notAvailable => _definitelyNotFromPlay
+          ? _UpdatePhase.unavailable
+          : _UpdatePhase.upToDate,
+      PlayUpdateAvailability.unknown => _UpdatePhase.unavailable,
+    };
+    if (state.downloaded) {
+      _phase = _UpdatePhase.downloaded;
+    }
+  }
+
+  /// متابعة تنزيل Play المرن حتى جاهزيته لإعادة التشغيل.
+  void _syncPolling() {
+    _pollTimer?.cancel();
+    if (_phase != _UpdatePhase.downloading) {
+      return;
+    }
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_pollOnce());
     });
   }
 
-  Future<void> _download() async {
-    final AppUpdateRelease? release = _release;
-    if (release == null) {
+  Future<void> _pollOnce() async {
+    final PlayUpdateState state = await _platform.checkPlayUpdate();
+    if (!mounted) {
       return;
     }
-    final UpdateCancelToken token = UpdateCancelToken();
+    setState(() => _applyState(state));
+    _syncPolling();
+  }
+
+  Future<void> _start() async {
+    final PlayUpdateFlow? flow = _flow;
+    if (flow == null) {
+      setState(() {
+        _phase = _UpdatePhase.unavailable;
+        _message = 'Google Play لا يتيح تدفق تحديث لهذه النسخة الآن، '
+            'ولا تحديث ذاتي خارج Play.';
+      });
+      return;
+    }
     setState(() {
-      _phase = _UpdatePhase.downloading;
-      _cancelToken = token;
-      _progress = UpdateDownloadProgress(
-        receivedBytes: 0,
-        totalBytes: release.asset.sizeBytes,
-      );
+      _phase = _UpdatePhase.starting;
       _message = '';
     });
-    try {
-      final File file = await _service.download(
-        release,
-        cancelToken: token,
-        onProgress: (UpdateDownloadProgress progress) {
-          if (mounted) {
-            setState(() => _progress = progress);
-          }
-        },
-      );
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _downloadedFile = file;
-        _phase = _UpdatePhase.downloaded;
-      });
-      // التنزيل اكتمل وتحققت بصمته؛ التثبيت خطوة
-      // المستخدم التالية بزر واضح، لا قفز تلقائي للمثبت.
-    } on UpdateDownloadException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _phase =
-            token.isCancelled ? _UpdatePhase.available : _UpdatePhase.failed;
-        _message = error.messageAr;
-      });
-    } on Object {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _phase = _UpdatePhase.failed;
-        _message = 'تعذر تنزيل التحديث الآن. تحقق من الإنترنت وحاول مرة أخرى.';
-      });
+    final PlayUpdateStartResult result = await _platform.startPlayUpdate(flow);
+    if (!mounted) {
+      return;
+    }
+    switch (result.outcome) {
+      case PlayUpdateOutcome.started:
+        _message = flow == PlayUpdateFlow.flexible
+            ? 'بدأ Google Play تنزيل التحديث في الخلفية؛ '
+                'واصل استعمالك بلا إغلاق، وسنعلمك عند جاهزيته.'
+            : 'بدأ تحديث Google Play؛ أكمله في واجهته '
+                'وسيعاد تشغيل التطبيق بالإصدار الجديد.';
+        // حالة Play بعد القبول هي الحسم: مرن ينزّل أو
+        // منزل جاهز، وفوري قد يعيد التشغيل قبل عودتنا.
+        await _pollOnce();
+        if (mounted && _phase == _UpdatePhase.starting) {
+          setState(() {
+            _phase = flow == PlayUpdateFlow.flexible
+                ? _UpdatePhase.downloading
+                : _UpdatePhase.available;
+          });
+          _syncPolling();
+        }
+      case PlayUpdateOutcome.cancelled:
+        setState(() {
+          _phase = _UpdatePhase.available;
+          _message = 'ألغيت تحديث Google Play، فبقيت نسختك كما هي. '
+              'يمكنك بدؤه متى شئت من هنا.';
+        });
+      case PlayUpdateOutcome.notAvailable:
+        setState(() {
+          _phase = _definitelyNotFromPlay
+              ? _UpdatePhase.unavailable
+              : _UpdatePhase.upToDate;
+          _message = result.messageAr;
+        });
+      case PlayUpdateOutcome.notAllowed:
+      case PlayUpdateOutcome.failed:
+        setState(() {
+          _phase = _UpdatePhase.failed;
+          _message = result.messageAr.isEmpty
+              ? 'تعذر بدء تحديث Google Play الآن. حاول مرة أخرى.'
+              : result.messageAr;
+        });
     }
   }
 
-  Future<void> _install() async {
-    final File? file = _downloadedFile;
-    if (file == null) {
-      return;
-    }
-    final UpdateInstallResult result = await _platform.installApk(file.path);
+  Future<void> _complete() async {
+    final bool started = await _platform.completePlayUpdate();
     if (!mounted) {
       return;
     }
     setState(() {
-      switch (result.outcome) {
-        case UpdateInstallOutcome.installerOpened:
-          _phase = _UpdatePhase.downloaded;
-          _message = 'فتحنا مثبت النظام؛ أكّد التثبيت عنده ليكتمل التحديث.';
-        case UpdateInstallOutcome.installPermissionNeeded:
-          _phase = _UpdatePhase.permissionNeeded;
-          _message = result.messageAr;
-        case UpdateInstallOutcome.rejected:
-        case UpdateInstallOutcome.failed:
-          _phase = _UpdatePhase.failed;
-          _message = result.messageAr;
+      _message = started
+          ? 'يكمل Google Play التحديث الآن ويعيد تشغيل التطبيق.'
+          : 'تعذر إكمال تحديث Google Play الآن. حاول مرة أخرى.';
+      if (!started) {
+        _phase = _UpdatePhase.failed;
       }
     });
   }
 
   Future<void> _later() async {
-    final AppUpdateRelease? release = _release;
-    if (release != null) {
-      await _service.dismissVersion(release.version);
-    }
+    final int code = _state?.availableVersionCode ?? 0;
+    await _service.dismissVersionCode(code);
     if (mounted) {
       Navigator.of(context).maybePop();
     }
@@ -223,7 +298,7 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
   @override
   Widget build(BuildContext context) {
     final HamishPalette c = context.hamish;
-    final AppUpdateRelease? release = _release;
+    final FeatureAnnouncement? feature = _upcomingFeature;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -255,7 +330,7 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _statusText(release),
+                      _statusText(),
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14.5,
@@ -268,16 +343,27 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
               ),
             ],
           ),
-          if (release != null &&
-              (_phase == _UpdatePhase.available ||
-                  _phase == _UpdatePhase.downloading ||
-                  _phase == _UpdatePhase.downloaded ||
-                  _phase == _UpdatePhase.permissionNeeded)) ...<Widget>[
+          if (feature != null) ...<Widget>[
             const SizedBox(height: 12),
             Text(
-              'الإصدار الجديد ${release.version} · '
-              'حجمه ${formatUpdateSize(release.asset.sizeBytes)} · '
-              'ينزّل ويُثبّت من داخل التطبيق مباشرة.',
+              'الميزة الجديدة: ${feature.featureAr}',
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 15.5,
+                height: 1.7,
+                fontWeight: FontWeight.w800,
+                color: c.primary,
+              ),
+            ),
+          ],
+          if (_phase == _UpdatePhase.available) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              _flow == PlayUpdateFlow.immediate
+                  ? 'ميزة كبيرة: تحديث فوري عبر Google Play '
+                      'داخل التطبيق حتى يكتمل ويعاد تشغيله.'
+                  : 'تحديث بسيط عبر Google Play ينزّل في '
+                      'الخلفية داخل التطبيق بلا إغلاقه.',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14.5,
@@ -286,27 +372,10 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
                 color: c.ink,
               ),
             ),
-            if (release.notes.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 132),
-                child: SingleChildScrollView(
-                  child: Text(
-                    release.notes,
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 13.5,
-                      height: 1.7,
-                      color: c.inkMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ],
           if (_phase == _UpdatePhase.downloading) ...<Widget>[
             const SizedBox(height: 14),
-            _ProgressView(progress: _progress),
+            _ProgressView(state: _state),
           ],
           if (_message.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
@@ -330,20 +399,51 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
     );
   }
 
-  String _statusText(AppUpdateRelease? release) {
+  String _statusText() {
+    final FeatureAnnouncement? feature = _upcomingFeature;
     return switch (_phase) {
-      _UpdatePhase.idle =>
-        'نسختك $_current. افحص التحديث ونزّله وثبّته من هنا مباشرة.',
-      _UpdatePhase.checking => 'نفحص أحدث إصدار الآن…',
-      _UpdatePhase.upToDate => 'نسختك $_current هي الأحدث. بارك الله فيك.',
-      _UpdatePhase.available => 'وجدنا إصداراً أحدث من نسختك $_current.',
-      _UpdatePhase.downloading => 'ينزّل التحديث الآن داخل التطبيق…',
+      _UpdatePhase.idle => 'نسختك $_current. التحديث التلقائي عبر Google Play '
+          'داخل التطبيق وحده؛ افحصه من هنا.',
+      _UpdatePhase.checking => 'نفحص Google Play الآن…',
+      _UpdatePhase.upToDate =>
+        'نسختك $_current هي الأحدث في Google Play. بارك الله فيك.',
+      _UpdatePhase.unavailable => _unavailableText(feature),
+      _UpdatePhase.available =>
+        'وجد Google Play إصداراً أحدث من نسختك $_current.',
+      _UpdatePhase.starting => 'يفتح Google Play تحديثه داخل التطبيق…',
+      _UpdatePhase.downloading =>
+        'ينزّل Google Play التحديث في الخلفية، واصل استعمالك بلا إغلاق…',
       _UpdatePhase.downloaded =>
-        'اكتمل التنزيل وتحققت بصمة الملف وتوقيعه. ثبّته الآن.',
-      _UpdatePhase.permissionNeeded =>
-        'اكتمل التنزيل، وبقي إذن التثبيت من إعدادات النظام.',
+        'اكتمل تنزيل Google Play. أكمل التحديث ليعاد تشغيل التطبيق.',
       _UpdatePhase.failed => 'نسختك $_current كما هي، لم يتغير شيء.',
     };
+  }
+
+  /// الصدق قبل رفع Play أو لنسخة ليست منه: لا وعد
+  /// بتحديث تلقائي ولا بديل ذاتي خارج Play أبداً.
+  String _unavailableText(FeatureAnnouncement? feature) {
+    if (_definitelyNotFromPlay) {
+      return 'نسختك $_current لم تثبّت من Google Play، '
+          'فالتحديث التلقائي داخل التطبيق لا يعمل لها. '
+          'بعد رفع التطبيق إلى Google Play ثبّته منه '
+          'ليصلك كل تحديث تلقائياً، ولا تحديث ذاتي '
+          'خارج Play حالياً.';
+    }
+    if (feature != null && !feature.playUploaded) {
+      return 'ميزة قادمة لم ترفع إلى Google Play بعد، '
+          'فلا تحديث ذاتي حالياً. عند رفعها سيصلك '
+          'التحديث تلقائياً عبر Google Play داخل التطبيق.';
+    }
+    if (feature != null) {
+      return 'أعلنت الميزة القادمة، لكن Google Play لم '
+          'يتحها لهذه النسخة بعد. سيصلك التحديث تلقائياً '
+          'عبره داخل التطبيق عند إتاحته، ولا تحديث ذاتي '
+          'خارج Play.';
+    }
+    return 'لم يحسم Google Play تحديثاً لهذه النسخة الآن؛ '
+        'قد لا يكون التطبيق رفع إليه بعد. التحديث '
+        'التلقائي عبره وحده بعد رفعه وتثبيت النسخة منه، '
+        'ولا تحديث ذاتي خارج Play حالياً.';
   }
 
   List<Widget> _actions(HamishPalette c) {
@@ -358,6 +458,7 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
     switch (_phase) {
       case _UpdatePhase.idle:
       case _UpdatePhase.upToDate:
+      case _UpdatePhase.unavailable:
       case _UpdatePhase.failed:
         add(
           _primaryButton(
@@ -368,25 +469,24 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
             onPressed: () => unawaited(_check()),
           ),
         );
-        if (_phase == _UpdatePhase.failed && _release != null) {
-          add(
-            _secondaryButton(
-              c,
-              label: 'أعد تنزيل الإصدار ${_release!.version}',
-              onPressed: () => unawaited(_download()),
-            ),
-          );
-        }
       case _UpdatePhase.checking:
+        add(_primaryButton(c, label: 'جارٍ الفحص…', onPressed: null));
+      case _UpdatePhase.starting:
         add(
-          _primaryButton(c, label: 'جارٍ الفحص…', onPressed: null),
+          _primaryButton(
+            c,
+            label: 'جارٍ فتح تحديث Google Play…',
+            onPressed: null,
+          ),
         );
       case _UpdatePhase.available:
         add(
           _primaryButton(
             c,
-            label: 'نزّل التحديث الآن',
-            onPressed: () => unawaited(_download()),
+            label: _flow == PlayUpdateFlow.immediate
+                ? 'حدّث الآن عبر Google Play'
+                : 'نزّل التحديث في الخلفية',
+            onPressed: () => unawaited(_start()),
           ),
         );
         if (widget.isPrompt) {
@@ -400,43 +500,18 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
         }
       case _UpdatePhase.downloading:
         add(
-          _secondaryButton(
+          _primaryButton(
             c,
-            label: 'إلغاء التنزيل',
-            onPressed: () => _cancelToken?.cancel(),
+            label: 'جارٍ تنزيل Google Play…',
+            onPressed: null,
           ),
         );
       case _UpdatePhase.downloaded:
         add(
           _primaryButton(
             c,
-            label: 'ثبّت التحديث الآن',
-            onPressed: () => unawaited(_install()),
-          ),
-        );
-        if (widget.isPrompt) {
-          add(
-            _secondaryButton(
-              c,
-              label: 'لاحقاً',
-              onPressed: () => unawaited(_later()),
-            ),
-          );
-        }
-      case _UpdatePhase.permissionNeeded:
-        add(
-          _primaryButton(
-            c,
-            label: 'افتح إعدادات إذن التثبيت',
-            onPressed: () =>
-                unawaited(_platform.openInstallPermissionSettings()),
-          ),
-        );
-        add(
-          _secondaryButton(
-            c,
-            label: 'سمحت، ثبّت الآن',
-            onPressed: () => unawaited(_install()),
+            label: 'أكمل التحديث وأعد التشغيل',
+            onPressed: () => unawaited(_complete()),
           ),
         );
     }
@@ -496,43 +571,44 @@ class _AppUpdatePanelState extends State<AppUpdatePanel> {
   }
 }
 
-/// شريط تقدم التنزيل ونسبته وحجمه المنزّل من الكل.
+/// شريط تقدم تنزيل Google Play المرن ونسبته وحجمه.
 class _ProgressView extends StatelessWidget {
-  const _ProgressView({required this.progress});
+  const _ProgressView({required this.state});
 
-  final UpdateDownloadProgress? progress;
+  final PlayUpdateState? state;
 
   @override
   Widget build(BuildContext context) {
     final HamishPalette c = context.hamish;
-    final UpdateDownloadProgress value = progress ??
-        const UpdateDownloadProgress(receivedBytes: 0, totalBytes: 0);
-    final int percent = (value.fraction * 100).round();
+    final PlayUpdateState value = state ?? PlayUpdateState.unknown;
+    final int percent = (value.downloadFraction * 100).round();
     return Semantics(
       liveRegion: true,
-      label: 'تقدم تنزيل التحديث $percent بالمئة',
+      label: 'تقدم تنزيل تحديث Google Play $percent بالمئة',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           LinearProgressIndicator(
-            value: value.totalBytes > 0 ? value.fraction : null,
+            value:
+                value.totalBytesToDownload > 0 ? value.downloadFraction : null,
             minHeight: 10,
             borderRadius: BorderRadius.circular(6),
             color: AppColors.mosque,
             backgroundColor: AppColors.mist,
           ),
           const SizedBox(height: 8),
-          Text(
-            '$percent٪ · ${formatUpdateSize(value.receivedBytes)} '
-            'من ${formatUpdateSize(value.totalBytes)}',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: c.ink,
+          if (value.totalBytesToDownload > 0)
+            Text(
+              '$percent٪ · ${formatUpdateSize(value.bytesDownloaded)} '
+              'من ${formatUpdateSize(value.totalBytesToDownload)}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -541,67 +617,108 @@ class _ProgressView extends StatelessWidget {
 
 bool _promptShowing = false;
 
-/// فحص تلقائي مهذب عند فتح التطبيق: بمهلة بين الفحوص،
-/// وصامت عند التعذر أو عدم وجود جديد أو تأجيل المستخدم
-/// هذا الإصدار، ولوح من الأسفل عند وجود تحديث أحدث.
-/// لا يعطل إقلاعاً ولا يفتح شيئاً خارج التطبيق.
+/// فحص Google Play صامت عند فتح التطبيق: يلغي أي فحص
+/// ذاتي مجدول من بناء سابق، ويعرض لوحاً إن كان تحديث
+/// منزلاً جاهزاً أو جارياً، أو إصداراً أحدث في Play لم
+/// يؤجله المستخدم وحانت مهلته. صامت تماماً عند عدم
+/// وجود جديد أو تعذر Play أو قبل رفعه إليه، فلا يعطل
+/// إقلاعاً ولا يوعد بتحديث ذاتي خارج Play.
 Future<void> maybeShowAppUpdatePrompt(
   BuildContext context, {
   AppUpdateService? service,
   AppUpdatePlatform? platform,
 }) async {
-  if (!kInAppUpdateEnabled || _promptShowing) {
+  if (_promptShowing) {
     return;
   }
   final AppUpdateService svc = service ?? AppUpdateService();
   final AppUpdatePlatform plt = platform ?? AppUpdatePlatform();
+  unawaited(plt.cancelLegacySelfUpdate());
   try {
-    if (!await svc.shouldAutoCheck()) {
+    final PlayUpdateState state = await plt.checkPlayUpdate();
+    final bool actionable = state.downloaded ||
+        state.availability == PlayUpdateAvailability.inProgress;
+    if (!actionable && !state.updateAvailable) {
       return;
     }
-    final InstalledAppInfo? info = await plt.installedInfo();
-    final AppVersionNumber current =
-        AppVersionNumber.tryParse(info?.versionName) ??
-            AppVersionNumber.tryParse(kAppVersion) ??
-            const AppVersionNumber(0, 0, 0);
-    final UpdateCheckResult result = await svc.check(current);
-    await svc.markChecked();
-    if (result is! UpdateAvailable) {
-      return;
-    }
-    if (await svc.isDismissed(result.release.version)) {
-      return;
+    if (!actionable) {
+      if (!await svc.shouldAutoCheck()) {
+        return;
+      }
+      if (await svc.isDismissed(state.availableVersionCode)) {
+        return;
+      }
+      await svc.markChecked();
     }
     if (!context.mounted || _promptShowing) {
       return;
     }
-    _promptShowing = true;
-    try {
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: AppColors.paper,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (BuildContext sheetContext) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: AppUpdatePanel(
-              service: svc,
-              platform: plt,
-              initialRelease: result.release,
-              isPrompt: true,
-            ),
-          );
-        },
-      );
-    } finally {
-      _promptShowing = false;
-    }
+    await _showUpdateSheet(
+      context,
+      service: svc,
+      platform: plt,
+      initialState: state,
+    );
   } on Object {
     // الفحص التلقائي صامت تماماً عند أي تعذر.
     _promptShowing = false;
   }
+}
+
+/// لوح التحديث من الأسفل كما يعرض عند الفتح ومن إشعار
+/// ميزة قادمة معاً؛ واحد في كل مرة فلا لوحان مكدسان.
+Future<void> _showUpdateSheet(
+  BuildContext context, {
+  required AppUpdateService service,
+  required AppUpdatePlatform platform,
+  PlayUpdateState? initialState,
+  bool checkOnOpen = false,
+}) async {
+  if (_promptShowing || !context.mounted) {
+    return;
+  }
+  _promptShowing = true;
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: AppUpdatePanel(
+            service: service,
+            platform: platform,
+            initialState: initialState,
+            isPrompt: true,
+            checkOnOpen: checkOnOpen,
+          ),
+        );
+      },
+    );
+  } finally {
+    _promptShowing = false;
+  }
+}
+
+/// فتح قسم التحديث مباشرة من ضغط إشعار ميزة قادمة:
+/// لوح التحديث نفسه يفحص Google Play فوراً فيعرض
+/// الميزة وحالة تحديثها، بلا فتح GitHub أو متجر أو
+/// متصفح وبلا بحث في الإعدادات. يفتح ولو أجّل
+/// المستخدم هذا الإصدار من قبل، لأنه ضغط الإشعار الآن.
+Future<void> showAppUpdateSheet(
+  BuildContext context, {
+  AppUpdateService? service,
+  AppUpdatePlatform? platform,
+}) async {
+  await _showUpdateSheet(
+    context,
+    service: service ?? AppUpdateService(),
+    platform: platform ?? AppUpdatePlatform(),
+    checkOnOpen: true,
+  );
 }

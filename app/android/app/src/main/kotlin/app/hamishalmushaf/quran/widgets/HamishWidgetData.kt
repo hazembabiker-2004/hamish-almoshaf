@@ -35,6 +35,9 @@ import android.content.SharedPreferences
  *   يعاد حسابه عند كل تحديث، لا عدّ ثوانٍ حيّ)،
  *   `prayer_next_at_epoch_millis` (Long، لحظة الصلاة
  *   القادمة وحدّ منبه التحديث)، `prayer_after_name`،
+ *   `prayer_previous_name` و
+ *   `prayer_previous_at_epoch_millis` (Long، لنسبة
+ *   تقدم الوقت بين الصلاتين)،
  *   `prayer_after_time`، `prayer_fajr`، `prayer_sunrise`،
  *   `prayer_dhuhr`، `prayer_asr`، `prayer_maghrib`، `prayer_isha`
  *   (قيم أوقات منسقة فقط، والاسم يضيفه الودجت).
@@ -86,7 +89,8 @@ import android.content.SharedPreferences
  *   `ayah_rotation_count` (Int) ولكل موضع N:
  *   `ayah_rotation_N_text` و`ayah_rotation_N_ref`، فيبدلها
  *   الأصلي كل يوم وحده بدورة Dart نفسها.
- * - قبلة/تاريخ: `qibla_degrees_label`، `qibla_city`،
+ * - قبلة/تاريخ: `qibla_degrees_label`،
+ *   `qibla_degrees_value` (Int، لنسبة تقدم الدرجة)، `qibla_city`،
  *   `qibla_distance_label`، `qibla_friday_label`،
  *   `qibla_hijri_label`، `qibla_gregorian_label`.
  * - رمضان: `ramadan_city`، `ramadan_trial` (Boolean)،

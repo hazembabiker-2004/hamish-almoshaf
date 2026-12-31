@@ -1,49 +1,82 @@
 package app.hamishalmushaf.quran.update
 
 import android.app.Activity
-import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.content.pm.Signature
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManager
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.ActivityResult
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
-import java.security.MessageDigest
 
 /**
- * تحديث التطبيق داخل التطبيق نفسه، من جهة النظام.
+ * تحديث التطبيق عبر Google Play وحده، من جهة النظام.
  *
- * Dart يفحص أحدث إصدار رسمي وينزّل ملفه بتقدم ويتحقق
- * من حجمه وبصمته المعلنة؛ وهنا قبل فتح مثبت النظام
- * نتحقق من الملف نفسه: اسم حزمته هو حزمة هذا التطبيق،
- * ورقم بنائه أعلى من المثبت فعلاً، وبصمة شهادة توقيعه
- * مطابقة لشهادة المثبت حالياً. أي اختلاف يرفض فلا يفتح
- * المثبت أصلاً. التثبيت نفسه بمثبت نظام Android وحده
- * وبإذن المستخدم وتأكيده، بلا تثبيت صامت أبداً، وبلا
- * فتح GitHub أو Google Play أو متصفح في أي خطوة.
+ * بقرار حازم ألغي المحدّث الداخلي المباشر وإذن التثبيت
+ * حالياً لكي لا تحصل مشاكل: لا تنزيل APK ذاتياً، ولا
+ * مثبت نظام Android، ولا إذن تثبيت حزم، ولا
+ * فحص GitHub للتنزيل، ولا تحديث ذاتي خارج Google Play
+ * أبداً. كل إصدار كبيراً أو صغيراً ينشر في GitHub
+ * أيضاً، لكن تحديث التطبيق نفسه بـGoogle Play In-App
+ * Updates الرسمي وحده داخل التطبيق: مرن للبسيط ينزّل
+ * في الخلفية بمواصلة الاستعمال ثم يكمل بإعادة تشغيل
+ * بضغط المستخدم، وفوري للكبير بواجهة Play الكاملة.
  *
- * إذن REQUEST_INSTALL_PACKAGES في المانيفست، ومن
- * Android 8 يمنح المستخدم هذا التطبيق إذن التثبيت من
- * صفحة النظام الخاصة به؛ نفتحها بضغطه وحده.
+ * إن لم يرفع التطبيق إلى Google Play بعد أو لم تثبّت
+ * هذه النسخة منه، أعاد الفحص حالة غير محسومة بصدق
+ * وعرضتها الواجهة كما هي، بلا بديل ذاتي. إشعار
+ * Firebase بميزة قادمة يبقى إعلاناً وحده
+ * (AppUpdateSync) يفتح قسم التحديث فيفحص Play هنا.
  */
 class AppUpdateChannelHandler(private val activity: Activity) :
     MethodChannel.MethodCallHandler {
 
+    private val updateManager: AppUpdateManager =
+        AppUpdateManagerFactory.create(activity)
+
+    /**
+     * متابعة تنزيل Play المرن: عند اكتماله إشعار جاهزية
+     * يفتح قسم التحديث ليكمله المستخدم بإعادة التشغيل،
+     * ولو كان اللوح مغلقاً. لا إكمال صامتاً أبداً.
+     */
+    private val installListener = InstallStateUpdatedListener { state ->
+        if (state.installStatus() == InstallStatus.DOWNLOADED) {
+            AppUpdateSync.notifyPlayUpdateDownloaded(activity)
+        }
+    }
+
+    init {
+        runCatching { updateManager.registerListener(installListener) }
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "installedInfo" -> result.success(installedInfo())
-            "canRequestInstalls" -> result.success(canRequestInstalls())
-            "updatesDirectory" -> result.success(
-                File(activity.filesDir, "updates").absolutePath,
+            // إلغاء فحص ذاتي مجدول من بناء سابق وملفاته؛
+            // يستدعيه Dart عند فتح التطبيق.
+            "cancelLegacySelfUpdate" -> {
+                AppUpdateSync.cancelLegacySelfUpdate(activity)
+                result.success(true)
+            }
+            // اسم الجدولة القديم من بناء سابق: معناه اليوم
+            // إلغاء الذاتي وحده، فلا يجدول شيئاً أبداً.
+            "scheduleBackgroundCheck" -> {
+                AppUpdateSync.cancelLegacySelfUpdate(activity)
+                result.success(true)
+            }
+            "checkPlayUpdate" -> checkPlayUpdate(result)
+            "startPlayUpdate" -> startPlayUpdate(
+                call.argument<String>("flow") ?: "flexible",
+                result,
             )
-            "openInstallPermissionSettings" ->
-                result.success(openInstallPermissionSettings())
-            "installApk" -> result.success(
-                installApk(call.argument<String>("path") ?: ""),
+            "completePlayUpdate" -> completePlayUpdate(result)
+            "featureAnnouncement" -> result.success(
+                AppUpdateSync.featureAnnouncement(activity),
             )
             else -> result.notImplemented()
         }
@@ -51,159 +84,34 @@ class AppUpdateChannelHandler(private val activity: Activity) :
 
     private fun installedInfo(): Map<String, Any?> {
         val info = runCatching {
-            packageInfo(activity.packageName)
+            activity.packageManager.getPackageInfo(activity.packageName, 0)
         }.getOrNull()
         return mapOf(
             "versionName" to (info?.versionName ?: ""),
             "versionCode" to (info?.let { versionCodeOf(it) } ?: 0L),
             "packageName" to activity.packageName,
-            "signingSha256" to info?.let {
-                signingDigests(it).firstOrNull()
-            },
+            "installerPackage" to installerPackage(),
         )
     }
 
-    private fun canRequestInstalls(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            activity.packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
-    }
-
-    private fun openInstallPermissionSettings(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        return try {
-            activity.startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}"),
-                ),
-            )
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    /**
-     * تحقق ثم فتح مثبت النظام. النتيجة خريطة بحصيلة
-     * ورسالة عربية بسيطة عند الرفض أو الفشل.
-     */
-    private fun installApk(path: String): Map<String, Any?> {
-        fun outcome(name: String, message: String = ""): Map<String, Any?> =
-            mapOf("outcome" to name, "message" to message)
-
-        val file = File(path)
-        // الملف المقبول وحده ما نزّله التطبيق في مجلد
-        // تحديثاته الخاص؛ لا ملف آخر يمر من هذه القناة.
-        val updatesDir = File(activity.filesDir, "updates").canonicalFile
-        val canonical = runCatching { file.canonicalFile }.getOrNull()
-            ?: return outcome("rejected", "تعذر قراءة ملف التحديث.")
-        if (!canonical.path.startsWith(updatesDir.path + File.separator) ||
-            !canonical.isFile || canonical.length() <= 0L
-        ) {
-            return outcome("rejected", "ملف التحديث غير صالح، فلم نثبّت شيئاً.")
-        }
-        val archive = archiveInfo(canonical.path)
-            ?: return outcome(
-                "rejected",
-                "ملف التحديث ليس حزمة تطبيق صالحة، فلم نثبّت شيئاً.",
-            )
-        if (archive.packageName != activity.packageName) {
-            return outcome(
-                "rejected",
-                "ملف التحديث ليس لهذا التطبيق، فلم نثبّت شيئاً.",
-            )
-        }
-        val installed = runCatching {
-            packageInfo(activity.packageName)
-        }.getOrNull() ?: return outcome(
-            "failed",
-            "تعذر قراءة النسخة المثبتة الآن. حاول مرة أخرى.",
-        )
-        if (versionCodeOf(archive) <= versionCodeOf(installed)) {
-            return outcome(
-                "rejected",
-                "هذا الملف ليس أحدث من نسختك المثبتة، فلم نثبّت شيئاً.",
-            )
-        }
-        val archiveDigests = signingDigests(archive)
-        val installedDigests = signingDigests(installed)
-        if (archiveDigests.isEmpty() || installedDigests.isEmpty() ||
-            archiveDigests.intersect(installedDigests.toSet()).isEmpty()
-        ) {
-            return outcome(
-                "rejected",
-                "توقيع ملف التحديث لا يطابق توقيع نسختك، فلم نثبّت شيئاً.",
-            )
-        }
-        if (!canRequestInstalls()) {
-            return outcome(
-                "installPermissionNeeded",
-                "اسمح لهذا التطبيق بتثبيت التحديث من إعدادات النظام، " +
-                    "ثم عد واضغط التثبيت.",
-            )
-        }
-        return try {
-            val uri = FileProvider.getUriForFile(
-                activity,
-                "${activity.packageName}.fileprovider",
-                canonical,
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, APK_MIME)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            activity.startActivity(intent)
-            outcome("installerOpened")
-        } catch (_: Throwable) {
-            outcome(
-                "failed",
-                "تعذر فتح مثبت النظام الآن. حاول مرة أخرى.",
-            )
-        }
-    }
-
-    private fun packageInfo(packageName: String): PackageInfo {
-        val manager = activity.packageManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            manager.getPackageInfo(
-                packageName,
-                PackageManager.PackageInfoFlags.of(signingFlags().toLong()),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            manager.getPackageInfo(packageName, signingFlags())
-        }
-    }
-
-    private fun archiveInfo(path: String): PackageInfo? {
-        val manager = activity.packageManager
+    /** حزمة المثبّت الذي جاءت منه هذه النسخة، إن عرفت. */
+    private fun installerPackage(): String {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                manager.getPackageArchiveInfo(
-                    path,
-                    PackageManager.PackageInfoFlags.of(signingFlags().toLong()),
-                )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.packageManager
+                    .getInstallSourceInfo(activity.packageName)
+                    .installingPackageName
             } else {
                 @Suppress("DEPRECATION")
-                manager.getPackageArchiveInfo(path, signingFlags())
+                activity.packageManager
+                    .getInstallerPackageName(activity.packageName)
             }
-        }.getOrNull()
+        }.getOrNull().orEmpty()
     }
 
-    private fun signingFlags(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            @Suppress("DEPRECATION")
-            PackageManager.GET_SIGNATURES
-        }
-    }
-
-    private fun versionCodeOf(info: PackageInfo): Long {
+    private fun versionCodeOf(
+        info: android.content.pm.PackageInfo,
+    ): Long {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode
         } else {
@@ -212,27 +120,226 @@ class AppUpdateChannelHandler(private val activity: Activity) :
         }
     }
 
-    /** بصمات SHA-256 لشهادات توقيع حزمة، سداسية صغيرة. */
-    private fun signingDigests(info: PackageInfo): List<String> {
-        val signatures: Array<Signature> =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                info.signingInfo?.apkContentsSigners ?: emptyArray()
-            } else {
-                @Suppress("DEPRECATION")
-                info.signatures ?: emptyArray()
+    /**
+     * فحص Google Play وحده عن إصدار أحدث لهذه النسخة
+     * وحالة تحديث جارٍ. تعذر Play (لم يرفع التطبيق
+     * إليه بعد، أو النسخة ليست منه، أو خدمته غائبة)
+     * حالة غير محسومة بصدق، لا ادعاء أن النسخة أحدث.
+     */
+    private fun checkPlayUpdate(result: MethodChannel.Result) {
+        var replied = false
+        fun reply(value: Map<String, Any?>) {
+            if (!replied) {
+                replied = true
+                result.success(value)
             }
-        return signatures.map { signature ->
-            MessageDigest.getInstance("SHA-256")
-                .digest(signature.toByteArray())
-                .joinToString("") { byte -> "%02x".format(byte) }
         }
+        runCatching {
+            updateManager.appUpdateInfo
+                .addOnSuccessListener { info -> reply(stateMap(info)) }
+                .addOnFailureListener { reply(unknownStateMap()) }
+        }.onFailure { reply(unknownStateMap()) }
+    }
+
+    private fun unknownStateMap(): Map<String, Any?> = mapOf(
+        "availability" to "unknown",
+        "availableVersionCode" to 0,
+        "updatePriority" to 0,
+        "stalenessDays" to -1,
+        "flexibleAllowed" to false,
+        "immediateAllowed" to false,
+        "installStatus" to "unknown",
+        "bytesDownloaded" to 0L,
+        "totalBytesToDownload" to 0L,
+    )
+
+    private fun stateMap(info: AppUpdateInfo): Map<String, Any?> = mapOf(
+        "availability" to when (info.updateAvailability()) {
+            UpdateAvailability.UPDATE_AVAILABLE -> "available"
+            UpdateAvailability.UPDATE_NOT_AVAILABLE -> "notAvailable"
+            UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
+                "inProgress"
+            else -> "unknown"
+        },
+        "availableVersionCode" to info.availableVersionCode(),
+        "updatePriority" to info.updatePriority(),
+        "stalenessDays" to (info.clientVersionStalenessDays() ?: -1),
+        "flexibleAllowed" to info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE),
+        "immediateAllowed" to
+            info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE),
+        "installStatus" to when (info.installStatus()) {
+            InstallStatus.PENDING -> "pending"
+            InstallStatus.DOWNLOADING -> "downloading"
+            InstallStatus.DOWNLOADED -> "downloaded"
+            InstallStatus.INSTALLING -> "installing"
+            InstallStatus.INSTALLED -> "installed"
+            InstallStatus.FAILED -> "failed"
+            InstallStatus.CANCELED -> "canceled"
+            InstallStatus.REQUIRES_UI_INTENT -> "requiresUiIntent"
+            else -> "unknown"
+        },
+        "bytesDownloaded" to info.bytesDownloaded(),
+        "totalBytesToDownload" to info.totalBytesToDownload(),
+    )
+
+    /**
+     * بدء تدفق Play الرسمي داخل التطبيق. معلومة تحديث
+     * Play تستعمل مرة واحدة، فيعاد فحصها لحظة البدء،
+     * ولا يبدأ تدفق لا يسمح به Play لهذا التحديث؛ إن
+     * منع المختار وأتاح الآخر بدأ الآخر وأعلن فعلياً.
+     */
+    private fun startPlayUpdate(
+        requestedFlow: String,
+        result: MethodChannel.Result,
+    ) {
+        var replied = false
+        fun reply(outcome: String, flow: String, message: String = "") {
+            if (!replied) {
+                replied = true
+                result.success(
+                    mapOf(
+                        "outcome" to outcome,
+                        "flow" to flow,
+                        "message" to message,
+                    ),
+                )
+            }
+        }
+        val requestedType = if (requestedFlow == "immediate") {
+            AppUpdateType.IMMEDIATE
+        } else {
+            AppUpdateType.FLEXIBLE
+        }
+        runCatching {
+            updateManager.appUpdateInfo
+                .addOnSuccessListener { info ->
+                    if (info.installStatus() == InstallStatus.DOWNLOADED) {
+                        // منزل جاهز عند Play: قسم التحديث
+                        // يعرض إكماله بإعادة التشغيل.
+                        reply("started", "flexible")
+                        return@addOnSuccessListener
+                    }
+                    val availability = info.updateAvailability()
+                    if (availability != UpdateAvailability.UPDATE_AVAILABLE &&
+                        availability !=
+                        UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                    ) {
+                        reply(
+                            "notAvailable",
+                            requestedFlow,
+                            "لا إصدار أحدث في Google Play لهذه " +
+                                "النسخة الآن، ولا تحديث ذاتي خارج Play.",
+                        )
+                        return@addOnSuccessListener
+                    }
+                    val otherType = if (requestedType ==
+                        AppUpdateType.IMMEDIATE
+                    ) {
+                        AppUpdateType.FLEXIBLE
+                    } else {
+                        AppUpdateType.IMMEDIATE
+                    }
+                    val type = when {
+                        info.isUpdateTypeAllowed(requestedType) ->
+                            requestedType
+                        info.isUpdateTypeAllowed(otherType) -> otherType
+                        else -> {
+                            reply(
+                                "notAllowed",
+                                requestedFlow,
+                                "Google Play لا يتيح تدفق تحديث " +
+                                    "لهذه النسخة الآن، ولا تحديث " +
+                                    "ذاتي خارج Play.",
+                            )
+                            return@addOnSuccessListener
+                        }
+                    }
+                    val flowName = if (type == AppUpdateType.IMMEDIATE) {
+                        "immediate"
+                    } else {
+                        "flexible"
+                    }
+                    runCatching {
+                        updateManager.startUpdateFlow(
+                            info,
+                            activity,
+                            AppUpdateOptions.newBuilder(type).build(),
+                        ).addOnSuccessListener { resultCode ->
+                            when (resultCode) {
+                                Activity.RESULT_OK ->
+                                    reply("started", flowName)
+                                Activity.RESULT_CANCELED ->
+                                    reply("cancelled", flowName)
+                                ActivityResult.RESULT_IN_APP_UPDATE_FAILED ->
+                                    reply(
+                                        "failed",
+                                        flowName,
+                                        "تعذر تحديث Google Play " +
+                                            "الآن. حاول مرة أخرى.",
+                                    )
+                                else -> reply(
+                                    "failed",
+                                    flowName,
+                                    "تعذر تحديث Google Play " +
+                                        "الآن. حاول مرة أخرى.",
+                                )
+                            }
+                        }.addOnFailureListener {
+                            reply(
+                                "failed",
+                                flowName,
+                                "تعذر بدء تحديث Google Play " +
+                                    "الآن. حاول مرة أخرى.",
+                            )
+                        }
+                    }.onFailure {
+                        reply(
+                            "failed",
+                            flowName,
+                            "تعذر بدء تحديث Google Play الآن. " +
+                                "حاول مرة أخرى.",
+                        )
+                    }
+                }
+                .addOnFailureListener {
+                    reply(
+                        "failed",
+                        requestedFlow,
+                        "تعذر فحص Google Play الآن؛ قد لا يكون " +
+                            "التطبيق رفع إليه بعد، ولا تحديث " +
+                            "ذاتي خارج Play حالياً.",
+                    )
+                }
+        }.onFailure {
+            reply(
+                "failed",
+                requestedFlow,
+                "تعذر بدء تحديث Google Play الآن. حاول مرة أخرى.",
+            )
+        }
+    }
+
+    /**
+     * إكمال تحديث Play المرن المنزّل: Play يثبّت ويعيد
+     * تشغيل التطبيق. بضغط المستخدم وحده من قسم التحديث.
+     */
+    private fun completePlayUpdate(result: MethodChannel.Result) {
+        var replied = false
+        fun reply(value: Boolean) {
+            if (!replied) {
+                replied = true
+                result.success(value)
+            }
+        }
+        runCatching {
+            updateManager.completeUpdate()
+                .addOnSuccessListener { reply(true) }
+                .addOnFailureListener { reply(false) }
+        }.onFailure { reply(false) }
     }
 
     companion object {
         /** اسم القناة حرفياً كما في Dart. */
         const val CHANNEL = "app.hamishalmushaf.quran/app_update"
-
-        private const val APK_MIME =
-            "application/vnd.android.package-archive"
     }
 }

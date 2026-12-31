@@ -15,7 +15,11 @@ enum AppSection {
   ayah('ayah'),
   qibla('qibla'),
   ramadan('ramadan'),
-  lectures('lectures');
+  lectures('lectures'),
+
+  /// قسم تحديث التطبيق من إشعار إصدار أحدث: يفتح لوح
+  /// التحديث داخل التطبيق مباشرة للتنزيل والتثبيت.
+  update('update');
 
   const AppSection(this.id);
 
@@ -44,6 +48,8 @@ enum AppSection {
         AppSection.prayer || AppSection.qibla => 4,
         // المحاضرات تفتح فوق باب اليوم من الهيكل نفسه.
         AppSection.lectures => 0,
+        // التحديث لوح فوق باب اليوم من الهيكل نفسه.
+        AppSection.update => 0,
       };
 }
 

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.hamishalmushaf.quran.lectures.LectureFeedSync
+import app.hamishalmushaf.quran.update.AppUpdateSync
 import app.hamishalmushaf.quran.widgets.WidgetUpdateScheduler
 
 /**
@@ -39,6 +40,8 @@ class BootReceiver : BroadcastReceiver() {
                 WidgetUpdateScheduler.refreshAll(context)
                 // فحص جديد المحاضرات الدوري يستأنف بعد الإقلاع.
                 LectureFeedSync.schedule(context)
+                // وفحص تحديث التطبيق الدوري وإشعاره عند أحدث.
+                AppUpdateSync.schedule(context)
             }
         }
     }

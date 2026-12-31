@@ -45,8 +45,12 @@ object NotificationChannels {
     /** قناة جديد المحاضرات والبودكاست والقنوات. */
     const val LECTURES = "hamish_lectures"
 
+    /** قناة تحديث التطبيق: فحص خلفي دوري وإشعار عند أحدث فقط. */
+    const val APP_UPDATE = "hamish_app_update"
+
     /** كل القنوات الحالية؛ ما عداها مرفوض عند الجدولة. */
-    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS, LECTURES)
+    val ALL: Set<String> =
+        setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS, LECTURES, APP_UPDATE)
 
     /** قنوات قديمة منخفضة الظهور ومعرف فئتها الحالي. */
     private val LEGACY: Map<String, String> = mapOf(
@@ -119,6 +123,14 @@ object NotificationChannels {
                 ).apply {
                     description =
                         "تنبيه عند حلقة بودكاست أو فيديو جديد لشيوخ المحاضرات"
+                },
+                NotificationChannel(
+                    APP_UPDATE,
+                    "تحديثات التطبيق",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description =
+                        "تنبيه عند نزول إصدار أحدث من هامش المصحف"
                 },
                 NotificationChannel(
                     RAMADAN,
