@@ -683,18 +683,37 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('.xml'))
           .toList();
-      // سبعة ودجتات بثلاثة مقاسات بثلاث عائلات خط
-      // (plex أساساً وamiri وruqaa نسختين) = 63 تخطيطاً
+      // تسعة ودجتات بثلاثة مقاسات بثلاث عائلات خط
+      // (plex أساساً وamiri وruqaa نسختين) = 81 تخطيطاً
       // كاملاً، والاحتياطية المستقلة widget_fallback.xml
       // تخطيط أخير بسيط عمداً (LinearLayout وTextView فقط
       // بلا خط ولا رسم) فلا يظهر Can't load أبداً،
       // وتستثنى من شروط الرقعة والأيقونة وتؤكد وحدها.
-      expect(widgetLayouts, hasLength(64),
-          reason: '63 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
+      // السبعة الكلاسيكية (63) تحمل اسم التطبيق بالرقعة؛
+      // بطاقتا الصلاة القادمة المخصصتان في 0.3.3 (18:
+      // مسجد وزجاجي) بتصميم الصورة/الشفافية بلا اسم
+      // تطبيق عمداً كما في مرجع حازم، وتؤكدان وحدهما
+      // بمعرّفي الوقت والعدّ.
+      expect(widgetLayouts, hasLength(82),
+          reason: '81 تخطيطاً كاملاً واحتياطية مستقلة واحدة');
       final List<File> fullLayouts = widgetLayouts
-          .where((File f) => !f.path.endsWith('widget_fallback.xml'))
+          .where((File f) =>
+              !f.path.endsWith('widget_fallback.xml') &&
+              !f.path.contains('widget_prayer_card_') &&
+              !f.path.contains('widget_prayer_glass_'))
           .toList();
       expect(fullLayouts, hasLength(63));
+      final List<File> dedicatedLayouts = widgetLayouts
+          .where((File f) =>
+              f.path.contains('widget_prayer_card_') ||
+              f.path.contains('widget_prayer_glass_'))
+          .toList();
+      expect(dedicatedLayouts, hasLength(18));
+      for (final File file in dedicatedLayouts) {
+        final String xml = file.readAsStringSync();
+        expect(xml, contains('@+id/widget_primary'), reason: file.path);
+        expect(xml, contains('@+id/widget_secondary'), reason: file.path);
+      }
       expect(
         widgetLayouts.any((File f) => f.path.endsWith('widget_fallback.xml')),
         isTrue,
@@ -808,8 +827,13 @@ void main() {
       final List<String> small = <String>[];
       // الاحتياطية المستقلة بلا أيقونة عمداً: أبسط ما يدعمه
       // RemoteViews فلا تنكسر أبداً، وشروط الأيقونة للكاملة.
-      for (final File file in widgetLayouts
-          .where((File f) => !f.path.endsWith('widget_fallback.xml'))) {
+      // بطاقتا 0.3.3 المخصصتان بلا أيقونة مقاسة عمداً:
+      // المسجد صورة تملأ البطاقة match_parent، والزجاجي
+      // نص شفاف وحده؛ تؤكدان في اختبار RemoteViews.
+      for (final File file in widgetLayouts.where((File f) =>
+          !f.path.endsWith('widget_fallback.xml') &&
+          !f.path.contains('widget_prayer_card_') &&
+          !f.path.contains('widget_prayer_glass_'))) {
         final String xml = file.readAsStringSync();
         // الأيقونة الرئيسة هي أكبر ImageView مقاسة؛ النجوم
         // الزخرفية 13dp والفواصل 1dp تسبقها في التخطيط وليست
@@ -1554,11 +1578,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets('سبعة ودجتات بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
+    testWidgets('تسعة ودجتات بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
         (WidgetTester tester) async {
       await pumpWidgets(tester);
       for (final String name in <String>[
         'مواقيت الصلاة',
+        'الصلاة القادمة: بطاقة مسجد',
+        'الصلاة القادمة: زجاجي شفاف',
         'ورد وحضور',
         'ذكر اليوم',
         'تلاوة سريعة',
@@ -1570,13 +1596,13 @@ void main() {
             reason: 'الودجت «$name» غائب من قسم الودجتات');
       }
       for (final String size in <String>['٢×٢', '٤×٢', '٤×٤']) {
-        expect(find.text(size), findsNWidgets(7),
-            reason: 'مقاس داوم «$size» ليس لكل ودجت من السبعة');
+        expect(find.text(size), findsNWidgets(9),
+            reason: 'مقاس داوم «$size» ليس لكل ودجت من التسعة');
       }
       final List<String> texts = _allTexts(tester);
       expect(
         texts.where((String t) => t.startsWith('يفتح')).length,
-        greaterThanOrEqualTo(7),
+        greaterThanOrEqualTo(9),
         reason: 'باب فتح كل ودجت عند لمسه غير مكتوب',
       );
     });
@@ -1643,7 +1669,7 @@ void main() {
           reason: 'محتوى الودجت لا يتغير بين ٢×٢ و٤×٤');
     });
 
-    test('مقدمو الودجت الأصليون: سبعة قابلة للتحجيم بمعاينة ومقاس هدف', () {
+    test('مقدمو الودجت الأصليون: تسعة قابلة للتحجيم بمعاينة ومقاس هدف', () {
       final Directory xmlDir = Directory('android/app/src/main/res/xml');
       final List<File> infos = xmlDir
           .listSync()
@@ -1652,7 +1678,7 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('_info.xml'))
           .toList();
-      expect(infos, hasLength(7), reason: 'مقدمو الودجت السبعة ناقصون');
+      expect(infos, hasLength(9), reason: 'مقدمو الودجت التسعة ناقصون');
       for (final File file in infos) {
         final String xml = file.readAsStringSync();
         expect(xml, contains('android:resizeMode="horizontal|vertical"'),
@@ -1676,8 +1702,8 @@ void main() {
         RegExp(r'android\.appwidget\.action\.APPWIDGET_UPDATE')
             .allMatches(manifest)
             .length,
-        greaterThanOrEqualTo(7),
-        reason: 'مستقبلات الودجت السبعة غير مسجلة في المانيفست',
+        greaterThanOrEqualTo(9),
+        reason: 'مستقبلات الودجت التسعة غير مسجلة في المانيفست',
       );
     });
   });
