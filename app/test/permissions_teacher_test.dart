@@ -313,7 +313,8 @@ void main() {
       expect(find.text('1 الفاتحة'), findsOneWidget);
 
       // بحث سورة بالاسم واختيارها، ثم آية بداية منها.
-      await tester.enterText(find.byType(TextField), 'الإخلاص');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'بحث في المصحف'), 'الإخلاص');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.ensureVisible(find.text('112 الإخلاص'));
       await tester.tap(find.text('112 الإخلاص'));
@@ -327,8 +328,10 @@ void main() {
       expect(find.textContaining('الآية 3 من 4'), findsWidgets);
 
       // بحث نص آية في المصحف كله والبدء منها.
-      await tester.ensureVisible(find.byType(TextField));
-      await tester.enterText(find.byType(TextField), 'اياك نعبد');
+      await tester
+          .ensureVisible(find.widgetWithText(TextField, 'بحث في المصحف'));
+      await tester.enterText(
+          find.widgetWithText(TextField, 'بحث في المصحف'), 'اياك نعبد');
       await tester.pump(const Duration(milliseconds: 600));
       expect(repository.searchCalls, greaterThan(0));
       await tester.ensureVisible(find.text('سورة الفاتحة · آية 5'));
@@ -337,8 +340,10 @@ void main() {
       expect(find.textContaining('الآية 5 من 7'), findsWidgets);
 
       // سورة طويلة: آياتها كلها للاختيار والبدء من آية بعيدة.
-      await tester.ensureVisible(find.byType(TextField));
-      await tester.enterText(find.byType(TextField), 'البقرة');
+      await tester
+          .ensureVisible(find.widgetWithText(TextField, 'بحث في المصحف'));
+      await tester.enterText(
+          find.widgetWithText(TextField, 'بحث في المصحف'), 'البقرة');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.ensureVisible(find.text('2 البقرة'));
       await tester.tap(find.text('2 البقرة'));

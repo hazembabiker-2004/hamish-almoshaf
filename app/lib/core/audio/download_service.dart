@@ -167,6 +167,94 @@ final class DownloadService {
     );
   }
 
+  /// يحفظ ملفاً محلياً جاهزاً على الهاتف إلى [fileName] في
+  /// Music/هامش المصحف بايتاً ببايت، ويبث تقدمه كما
+  /// [download] حتى حالة نهائية واحدة. به يصدّر ملف آية
+  /// مفرد جلب بنطاقه من حزمة مصدره وتحقق من بصمته إلى
+  /// ذاكرة الهاتف العامة، فلا رابط مباشر له ولا يعاد جلبه
+  /// ولا يمس بايت منه. طلب حفظ الملف نفسه أثناء جريانه
+  /// يعيد البث نفسه، والإلغاء بـ[cancel] كما التنزيل.
+  Stream<DownloadProgress> saveLocalFile({
+    required String sourcePath,
+    required String fileName,
+    String? title,
+    String? artist,
+  }) {
+    final String cleanName = sanitizeFileName(fileName);
+    final _ActiveDownload? existing = _active[cleanName];
+    if (existing != null) {
+      return existing.stream;
+    }
+    final _ActiveDownload active = _ActiveDownload(
+      cleanName,
+      StreamController<DownloadProgress>.broadcast(),
+    );
+    _active[cleanName] = active;
+    unawaited(_runLocal(active, sourcePath, title, artist));
+    return active.stream;
+  }
+
+  Future<void> _runLocal(
+    _ActiveDownload active,
+    String sourcePath,
+    String? title,
+    String? artist,
+  ) async {
+    try {
+      final DownloadPlatform platform = _platform;
+      if (platform is! LocalFileDownloadPlatform) {
+        throw const AudioException(
+          'تعذّر حفظ الملف في ذاكرة الهاتف الآن، حاول مرة أخرى.',
+          code: 'local_save_unsupported',
+        );
+      }
+      final DownloadedAudioFile file =
+          await (platform as LocalFileDownloadPlatform).saveLocalFile(
+        downloadId: active.fileName,
+        sourcePath: sourcePath,
+        fileName: active.fileName,
+        title: title,
+        artist: artist,
+      );
+      _finish(
+        active,
+        DownloadProgress(
+          downloadId: active.fileName,
+          fileName: file.fileName,
+          receivedBytes: file.sizeBytes,
+          totalBytes: file.sizeBytes,
+          status: DownloadStatus.completed,
+          file: file,
+        ),
+      );
+    } on AudioException catch (error) {
+      final bool cancelled = error.code == 'cancelled';
+      _finish(
+        active,
+        DownloadProgress(
+          downloadId: active.fileName,
+          fileName: active.fileName,
+          receivedBytes: active.receivedBytes,
+          totalBytes: active.totalBytes,
+          status: cancelled ? DownloadStatus.cancelled : DownloadStatus.error,
+          errorMessage: cancelled ? null : error.message,
+        ),
+      );
+    } on Object {
+      _finish(
+        active,
+        DownloadProgress(
+          downloadId: active.fileName,
+          fileName: active.fileName,
+          receivedBytes: active.receivedBytes,
+          totalBytes: active.totalBytes,
+          status: DownloadStatus.error,
+          errorMessage: 'تعذّر إكمال التنزيل، حاول مرة أخرى.',
+        ),
+      );
+    }
+  }
+
   Future<void> _run(
     _ActiveDownload active,
     Uri url,

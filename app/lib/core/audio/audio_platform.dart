@@ -217,3 +217,21 @@ abstract interface class DownloadPlatform {
   /// منزلة سابقاً. يعيد هل الإذن ممنوح الآن.
   Future<bool> requestMediaAccess();
 }
+
+/// قدرة إضافية لمنصة التنزيل: حفظ ملف محلي جاهز على الهاتف
+/// (ملف آية مفرد جلب بنطاقه من حزمة مصدره وتحقق من بصمته)
+/// إلى المجلد العام نفسه بايتاً ببايت بلا أي تعديل، فلا
+/// يحتاج رابطاً مباشراً ولا يعاد جلبه. عقد منفصل حتى لا
+/// تنكسر منصات لا تدعمه؛ خدمة التنزيل تتحقق منه قبل النداء.
+abstract interface class LocalFileDownloadPlatform {
+  /// ينسخ [sourcePath] إلى [fileName] في Music/هامش المصحف
+  /// ويكمل بالملف المحفوظ أو يرمي [AudioException]، والتقدم
+  /// والإلغاء كما في [DownloadPlatform.start].
+  Future<DownloadedAudioFile> saveLocalFile({
+    required String downloadId,
+    required String sourcePath,
+    required String fileName,
+    String? title,
+    String? artist,
+  });
+}

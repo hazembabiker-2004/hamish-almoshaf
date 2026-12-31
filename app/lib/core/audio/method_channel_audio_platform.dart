@@ -577,7 +577,8 @@ final class MethodChannelAudioEnginePlatform
 }
 
 /// تنزيل أصلي إلى Music/هامش المصحف عبر قناتي أوامر وأحداث.
-final class MethodChannelDownloadPlatform implements DownloadPlatform {
+final class MethodChannelDownloadPlatform
+    implements DownloadPlatform, LocalFileDownloadPlatform {
   /// ينشئ التنفيذ بقنواته الافتراضية، أو بقنوات محقونة للاختبار.
   MethodChannelDownloadPlatform({
     MethodChannel? methodChannel,
@@ -642,6 +643,29 @@ final class MethodChannelDownloadPlatform implements DownloadPlatform {
           'title': title,
           'artist': artist,
           'headers': headers,
+        },
+      );
+      return _fileFromMap(_asMap(result));
+    });
+  }
+
+  @override
+  Future<DownloadedAudioFile> saveLocalFile({
+    required String downloadId,
+    required String sourcePath,
+    required String fileName,
+    String? title,
+    String? artist,
+  }) {
+    return _guard<DownloadedAudioFile>(() async {
+      final Object? result = await _methods.invokeMethod<Object?>(
+        'saveLocalFile',
+        <String, Object?>{
+          'downloadId': downloadId,
+          'sourcePath': sourcePath,
+          'fileName': fileName,
+          'title': title,
+          'artist': artist,
         },
       );
       return _fileFromMap(_asMap(result));

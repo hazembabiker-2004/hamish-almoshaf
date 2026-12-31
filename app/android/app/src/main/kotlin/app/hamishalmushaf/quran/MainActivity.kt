@@ -484,6 +484,7 @@ private class DownloadHandler(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "startDownload" -> startDownload(call, result)
+            "saveLocalFile" -> startSaveLocalFile(call, result)
             "cancelDownload" -> {
                 val downloadId = call.argument<String>("downloadId") ?: ""
                 val task = tasks[downloadId]
@@ -569,17 +570,43 @@ private class DownloadHandler(
     }
 
     private fun startDownload(call: MethodCall, result: MethodChannel.Result) {
-        val downloadId = call.argument<String>("downloadId") ?: ""
         val url = call.argument<String>("url") ?: ""
-        val fileName = call.argument<String>("fileName") ?: ""
-        val title = call.argument<String>("title")
-        val artist = call.argument<String>("artist")
         // ترويسات المصدر عند حاجته (Referer عند IslamWeb
         // لتلاوات وضاح): بدونها يرد المصدر صفحة لا صوتاً.
         @Suppress("UNCHECKED_CAST")
         val headers = (call.argument<Map<String, String>>("headers")
             ?: emptyMap()).filterKeys { it.isNotBlank() }
-        if (downloadId.isBlank() || url.isBlank() || fileName.isBlank()) {
+        beginTask(call, result, url.isNotBlank()) { task, title, artist ->
+            runDownload(task, url, title, artist, headers)
+        }
+    }
+
+    // حفظ ملف محلي جاهز على الهاتف (ملف آية مفرد جلب بنطاقه
+    // من حزمة مصدره وتحقق من بصمته في دارت) إلى المجلد
+    // العام نفسه بايتاً ببايت بلا تعديل، فلا رابط مباشر له
+    // ولا يعاد جلبه. التقدم والإلغاء والحذف والفحص كما
+    // التنزيل تماماً لأن الهدف والمجلد والاسم نفسها.
+    private fun startSaveLocalFile(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val sourcePath = call.argument<String>("sourcePath") ?: ""
+        beginTask(call, result, sourcePath.isNotBlank()) { task, title, artist ->
+            runSaveLocalFile(task, sourcePath, title, artist)
+        }
+    }
+
+    private fun beginTask(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        sourceReady: Boolean,
+        run: (DownloadTask, String?, String?) -> Unit,
+    ) {
+        val downloadId = call.argument<String>("downloadId") ?: ""
+        val fileName = call.argument<String>("fileName") ?: ""
+        val title = call.argument<String>("title")
+        val artist = call.argument<String>("artist")
+        if (downloadId.isBlank() || !sourceReady || fileName.isBlank()) {
             result.error("download_failed", null, null)
             return
         }
@@ -590,7 +617,7 @@ private class DownloadHandler(
         val task = DownloadTask(downloadId, fileName, result)
         tasks[downloadId] = task
         val begin = {
-            executor.execute { runDownload(task, url, title, artist, headers) }
+            executor.execute { run(task, title, artist) }
         }
         if (Build.VERSION.SDK_INT < 29 &&
             !hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -610,6 +637,56 @@ private class DownloadHandler(
         }
     }
 
+    private fun runSaveLocalFile(
+        task: DownloadTask,
+        sourcePath: String,
+        title: String?,
+        artist: String?,
+    ) {
+        try {
+            val source = File(sourcePath)
+            if (!source.isFile || source.length() <= 0L) {
+                throw IOException("missing local source")
+            }
+            val fileMap = FileInputStream(source).use { input ->
+                storeStream(task, title, artist, input, source.length())
+            }
+            sendProgress(
+                task,
+                task.receivedBytes,
+                task.totalBytes,
+                "completed",
+                fileMap,
+            )
+            replySuccess(task, fileMap)
+        } catch (cancelled: DownloadCancelled) {
+            sendProgress(task, task.receivedBytes, task.totalBytes, "cancelled", null)
+            replyError(task, "cancelled")
+        } catch (error: Exception) {
+            if (task.cancelled.get()) {
+                sendProgress(
+                    task,
+                    task.receivedBytes,
+                    task.totalBytes,
+                    "cancelled",
+                    null,
+                )
+                replyError(task, "cancelled")
+            } else {
+                sendProgress(
+                    task,
+                    task.receivedBytes,
+                    task.totalBytes,
+                    "error",
+                    null,
+                )
+                replyError(task, "download_failed")
+            }
+        } finally {
+            tasks.remove(task.downloadId)
+        }
+    }
+
     private fun runDownload(
         task: DownloadTask,
         url: String,
@@ -617,12 +694,64 @@ private class DownloadHandler(
         artist: String?,
         headers: Map<String, String> = emptyMap(),
     ) {
-        var mediaStoreUri: Uri? = null
-        var legacyPartFile: File? = null
         try {
             val connection = openConnection(task, url, headers)
             val totalBytes = connection.contentLengthLong
             val input = connection.inputStream
+            val fileMap = try {
+                storeStream(task, title, artist, input, totalBytes)
+            } finally {
+                try {
+                    input.close()
+                } catch (ignored: Exception) {
+                    // إغلاق مصدر منتهٍ لا يغير نتيجة الحفظ.
+                }
+            }
+            sendProgress(task, task.receivedBytes, totalBytes, "completed", fileMap)
+            replySuccess(task, fileMap)
+        } catch (cancelled: DownloadCancelled) {
+            sendProgress(task, task.receivedBytes, task.totalBytes, "cancelled", null)
+            replyError(task, "cancelled")
+        } catch (error: Exception) {
+            if (task.cancelled.get()) {
+                sendProgress(
+                    task,
+                    task.receivedBytes,
+                    task.totalBytes,
+                    "cancelled",
+                    null,
+                )
+                replyError(task, "cancelled")
+            } else {
+                sendProgress(
+                    task,
+                    task.receivedBytes,
+                    task.totalBytes,
+                    "error",
+                    null,
+                )
+                replyError(task, "download_failed")
+            }
+        } finally {
+            task.connection?.disconnect()
+            tasks.remove(task.downloadId)
+        }
+    }
+
+    // يحفظ تيار صوت في Music/هامش المصحف: MediaStore على
+    // أندرويد 10 فأحدث والمجلد العام نفسه على الأقدم، وينشر
+    // الملف عند اكتماله وحده وينظف أثره الناقص عند أي تعذر
+    // أو إلغاء. مصدر التيار تنزيل شبكي أو ملف محلي جاهز.
+    private fun storeStream(
+        task: DownloadTask,
+        title: String?,
+        artist: String?,
+        input: InputStream,
+        totalBytes: Long,
+    ): Map<String, Any> {
+        var mediaStoreUri: Uri? = null
+        var legacyPartFile: File? = null
+        try {
             val output: OutputStream
             if (Build.VERSION.SDK_INT >= 29) {
                 // إعادة التنزيل تستبدل الملف السابق بالاسم نفسه إن
@@ -665,7 +794,6 @@ private class DownloadHandler(
                 output = FileOutputStream(legacyPartFile)
             }
             val received = copyWithProgress(task, input, output, totalBytes)
-            input.close()
             output.close()
             if (task.cancelled.get()) {
                 throw DownloadCancelled()
@@ -706,36 +834,10 @@ private class DownloadHandler(
                     "kind" to "localFile",
                 )
             }
-            sendProgress(task, received, totalBytes, "completed", fileMap)
-            replySuccess(task, fileMap)
-        } catch (cancelled: DownloadCancelled) {
-            cleanupPartial(mediaStoreUri, legacyPartFile)
-            sendProgress(task, task.receivedBytes, task.totalBytes, "cancelled", null)
-            replyError(task, "cancelled")
+            return fileMap
         } catch (error: Exception) {
             cleanupPartial(mediaStoreUri, legacyPartFile)
-            if (task.cancelled.get()) {
-                sendProgress(
-                    task,
-                    task.receivedBytes,
-                    task.totalBytes,
-                    "cancelled",
-                    null,
-                )
-                replyError(task, "cancelled")
-            } else {
-                sendProgress(
-                    task,
-                    task.receivedBytes,
-                    task.totalBytes,
-                    "error",
-                    null,
-                )
-                replyError(task, "download_failed")
-            }
-        } finally {
-            task.connection?.disconnect()
-            tasks.remove(task.downloadId)
+            throw error
         }
     }
 

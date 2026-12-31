@@ -1,17 +1,21 @@
-/// بث آية بآية الحي: مقطع الآية من ملف السورة الكامل على
-/// archive.org بتوقيتات المصدر v1.0 تجلب مرة وتخزن وتتحقق
-/// 114/6,236/112، ومرآة الملفات المفردة عقداً مستقبلياً،
-/// وتنزيل الآية معطّل بصدق، والنسبة والترخيص في الواجهة.
+/// بث آية بآية: ملف الآية المفرد من حزمة مصدرها أولاً
+/// ومقطعها الحي من ملف السورة الكامل على archive.org
+/// بتوقيتات المصدر v1.0 بديلاً تجلب مرة وتخزن وتتحقق
+/// 114/6,236/112، وتنزيل الآية وآيات السورة آية آية إلى
+/// ذاكرة الهاتف العامة بملف المصدر نفسه، والنسبة
+/// والترخيص في الواجهة.
 library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/audio/audio.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
 import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
+import 'package:hamish_almushaf/features/reciters/ayah_zip_source.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/teacher_sheet.dart';
 
@@ -63,12 +67,16 @@ final class _FakeEngine implements AudioEnginePlatform {
   Future<void> dispose() async => controller.close();
 }
 
-final class _FakeDownloads implements DownloadPlatform {
+final class _FakeDownloads
+    implements DownloadPlatform, LocalFileDownloadPlatform {
   final StreamController<DownloadProgress> controller =
       StreamController<DownloadProgress>.broadcast();
   final List<String> startedFileNames = <String>[];
   final List<Uri> startedUrls = <Uri>[];
   final List<String?> startedTitles = <String?>[];
+  final List<String> savedLocalFileNames = <String>[];
+  final Map<String, DownloadedAudioFile> saved =
+      <String, DownloadedAudioFile>{};
 
   /// روابط يفشل تنزيلها، لمحاكاة بديل jsDelivr.
   final Set<String> failingUrls = <String>{};
@@ -100,10 +108,29 @@ final class _FakeDownloads implements DownloadPlatform {
   }
 
   @override
+  Future<DownloadedAudioFile> saveLocalFile({
+    required String downloadId,
+    required String sourcePath,
+    required String fileName,
+    String? title,
+    String? artist,
+  }) async {
+    savedLocalFileNames.add(fileName);
+    final DownloadedAudioFile file = DownloadedAudioFile(
+      fileName: fileName,
+      uri: 'content://media/external/audio/media/$fileName',
+      sizeBytes: File(sourcePath).lengthSync(),
+      kind: AudioSourceKind.mediaStore,
+    );
+    saved[fileName] = file;
+    return file;
+  }
+
+  @override
   Future<bool> cancel(String downloadId) async => true;
 
   @override
-  Future<DownloadedAudioFile?> find(String fileName) async => null;
+  Future<DownloadedAudioFile?> find(String fileName) async => saved[fileName];
 
   @override
   Future<bool> delete(String fileName) async => true;
@@ -112,6 +139,31 @@ final class _FakeDownloads implements DownloadPlatform {
   Future<bool> requestMediaAccess() async => true;
 
   Future<void> dispose() => controller.close();
+}
+
+/// مصدر ملف آية وهمي: متعذر افتراضياً فيرجع البث لمقطع
+/// السورة الحي، ومتاح عند طلب اختبار التنزيل فيعيد ملفاً
+/// محلياً حقيقياً على القرص المؤقت.
+final class _FakeAyahZip extends AyahZipSource {
+  bool available = false;
+  final List<String> requested = <String>[];
+
+  @override
+  Future<File> ayahFile(
+    AyahTeacher teacher,
+    int surahNumber,
+    int ayahNumber,
+  ) async {
+    requested.add('${teacher.mirrorId}/$surahNumber:$ayahNumber');
+    if (!available) {
+      throw const AyahZipException('متعذر في الاختبار');
+    }
+    final Directory dir =
+        await Directory.systemTemp.createTemp('teacher_ayah_test');
+    final File file = File('${dir.path}/ayah.mp3');
+    await file.writeAsBytes(List<int>.filled(2048, 7), flush: true);
+    return file;
+  }
 }
 
 /// بوابة وهمية للوح المعلّم تسجل طلبات البث والتنزيل.
@@ -313,7 +365,7 @@ void main() {
       }
     });
 
-    test('النسبة كاملة وسبب تعطيل تنزيل الآية مكتوب بصدق', () {
+    test('النسبة كاملة ونص تنزيل الآية بترخيصه مكتوب بصدق', () {
       expect(AyahMirrorAttribution.licenseName, 'CC BY-NC-ND 4.0');
       expect(AyahMirrorAttribution.notice, contains('وقف لوجه الله'));
       expect(AyahMirrorAttribution.notice, contains('ذكر القارئ والمصدر'));
@@ -321,12 +373,20 @@ void main() {
       expect(AyahMirrorAttribution.notice, contains('archive.org'));
       expect(AyahMirrorAttribution.notice, contains('إصدار v1.0'));
       expect(
-        AyahMirrorAttribution.ayahDownloadBlockReason,
-        contains('غير متاح الآن'),
+        AyahMirrorAttribution.ayahDownloadNotice,
+        contains('Music/هامش المصحف'),
       );
       expect(
-        AyahMirrorAttribution.ayahDownloadBlockReason,
-        contains('لا نقصّ التلاوة'),
+        AyahMirrorAttribution.ayahDownloadNotice,
+        contains('بلا قص ولا تعديل'),
+      );
+      expect(
+        AyahMirrorAttribution.ayahDownloadNotice,
+        contains('CC BY-NC-ND 4.0'),
+      );
+      expect(
+        AyahMirrorAttribution.ayahDownloadNotice,
+        contains('بلا إنترنت'),
       );
     });
 
@@ -543,6 +603,7 @@ void main() {
     late List<Uri> fetchedUrls;
     late Set<String> failingTimingsUrls;
     late CoreReciterAudioGateway gateway;
+    late _FakeAyahZip ayahZip;
 
     AyahTimingsRepository repository() => AyahTimingsRepository(
           store: timingsStore,
@@ -569,10 +630,12 @@ void main() {
       timingsStore = _FakeTimingsStore();
       fetchedUrls = <Uri>[];
       failingTimingsUrls = <String>{};
+      ayahZip = _FakeAyahZip();
       gateway = CoreReciterAudioGateway(
         player: player,
         downloads: downloadService,
         timings: repository(),
+        ayahZip: ayahZip,
       );
     });
 
@@ -583,7 +646,7 @@ void main() {
       await downloads.dispose();
     });
 
-    test('طلب الشيخ: ملف السورة الحي وتنزيل آية معطّل بسببه', () {
+    test('طلب الشيخ: ملف السورة الحي وتنزيل آية مسموح بترخيصه', () {
       final AudioTrackRequest request = AudioTrackRequest.forTeacherAyah(
         kTeachers.first,
         112,
@@ -592,11 +655,9 @@ void main() {
       expect(request.audioUrl, surahFileUrl(AyahTeacher.hajali, 112));
       expect(request.fallbackAudioUrl, isNull);
       expect(request.ayahTeacher, AyahTeacher.hajali);
-      expect(request.downloadAllowed, isFalse);
-      expect(
-        request.downloadBlockReason,
-        AyahMirrorAttribution.ayahDownloadBlockReason,
-      );
+      expect(request.downloadAllowed, isTrue);
+      expect(request.downloadBlockReason, isNull);
+      expect(request.downloadFileName, contains('112000'));
       expect(request.isBasmala, isTrue);
       expect(request.label, contains('البسملة'));
       expect(
@@ -743,36 +804,78 @@ void main() {
       );
     });
 
-    test('تنزيل الآية معطّل بسببه ولا يبدأ أي تنزيل', () async {
+    test('تنزيل الآية يحفظ ملف مصدرها في التخزين العام ويظهر منزّلاً',
+        () async {
+      ayahZip.available = true;
       final AudioTrackRequest request =
           AudioTrackRequest.forTeacherAyah(kTeachers.first, 1, 2);
       await gateway.download(request);
+      expect(ayahZip.requested, <String>['hajali/1:2']);
       expect(downloads.startedUrls, isEmpty);
-      expect(downloads.startedFileNames, isEmpty);
+      expect(
+        downloads.savedLocalFileNames,
+        <String>[request.downloadFileName],
+      );
       final AudioDownloadState? state =
           gateway.downloadStates.value[request.key];
-      expect(state?.status, AudioDownloadStatus.unavailable);
-      expect(
-        state?.message,
-        AyahMirrorAttribution.ayahDownloadBlockReason,
-      );
+      expect(state?.status, AudioDownloadStatus.downloaded);
+      expect(state?.sizeBytes, 2048);
+      // تنزيلها مرة أخرى لا يعيد جلبها ولا حفظها.
+      await gateway.download(request);
+      expect(ayahZip.requested, hasLength(1));
+      expect(downloads.savedLocalFileNames, hasLength(1));
+      // وتشغّل من المنزّل في التخزين العام بلا شبكة ولا قص.
+      await gateway.play(request);
+      await _tick();
+      expect(engine.loaded.single.kind, AudioSourceKind.mediaStore);
+      expect(engine.loaded.single.clipStart, isNull);
+      expect(gateway.playbackState.value.isPlaying, isTrue);
     });
 
-    test('تنزيل آيات سورة آية آية يعطّل كله بصدق بلا تنزيل سورة', () async {
+    test('تنزيل آيات سورة آية آية ببسملتها، كل آية ملفها وحده', () async {
+      ayahZip.available = true;
       for (int ayah = 0; ayah <= 4; ayah++) {
         await gateway.download(
           AudioTrackRequest.forTeacherAyah(kTeachers[2], 112, ayah),
         );
       }
       expect(downloads.startedUrls, isEmpty);
+      expect(downloads.savedLocalFileNames, hasLength(5));
       expect(
         gateway.downloadStates.value.values.every(
-          (state) =>
-              state.status == AudioDownloadStatus.unavailable &&
-              state.message == AyahMirrorAttribution.ayahDownloadBlockReason,
+          (state) => state.status == AudioDownloadStatus.downloaded,
         ),
         isTrue,
       );
+      // فحص المنزّلة عند الفتح يظهر آيات السورة منزّلة.
+      final CoreReciterAudioGateway gateway2 = CoreReciterAudioGateway(
+        player: player,
+        downloads: downloadService,
+        timings: repository(),
+        ayahZip: ayahZip,
+      );
+      addTearDown(gateway2.dispose);
+      await gateway2.refreshDownloadedStates(<AudioTrackRequest>[
+        for (int ayah = 0; ayah <= 4; ayah++)
+          AudioTrackRequest.forTeacherAyah(kTeachers[2], 112, ayah),
+      ]);
+      expect(
+        gateway2.downloadStates.value.values.every(
+          (state) => state.isDownloaded && state.sizeBytes == 2048,
+        ),
+        isTrue,
+      );
+    });
+
+    test('تعذر جلب ملف الآية خطأ صادق ولا يحفظ شيئاً', () async {
+      final AudioTrackRequest request =
+          AudioTrackRequest.forTeacherAyah(kTeachers.first, 1, 2);
+      await gateway.download(request);
+      expect(downloads.savedLocalFileNames, isEmpty);
+      final AudioDownloadState? state =
+          gateway.downloadStates.value[request.key];
+      expect(state?.status, AudioDownloadStatus.error);
+      expect(state?.message, contains('تعذّر تنزيل الآية'));
     });
   });
 
@@ -799,30 +902,34 @@ void main() {
         surahFileUrl(AyahTeacher.hajali, 1),
       );
       expect(gateway.played.single.fallbackAudioUrl, isNull);
-      expect(gateway.played.single.downloadAllowed, isFalse);
+      expect(gateway.played.single.downloadAllowed, isTrue);
       expect(find.text('إيقاف الترديد'), findsOneWidget);
 
-      // تنزيل الآية والسورة آية آية معطّلان بصدق وباسمهما
-      // الصريح، وسبب التعطيل مكتوب، والضغط لا ينزّل شيئاً.
+      // تنزيل الآية والسورة آية آية يعملان باسمهما الصريح،
+      // ونص الترخيص مكتوب، والضغط ينزّل فعلاً عبر البوابة.
+      await tester.ensureVisible(find.text('تنزيل هذه الآية'));
+      expect(
+        find.textContaining('تنزيل آيات السورة آية آية'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AyahMirrorAttribution.ayahDownloadNotice),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('تنزيل هذه الآية'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(gateway.downloaded, hasLength(1));
+      expect(gateway.downloaded.single.ayahNumber, 1);
+      expect(find.textContaining('الآية منزّلة على هاتفك'), findsWidgets);
       await tester.ensureVisible(
-        find.text('تنزيل هذه الآية غير متاح الآن'),
+        find.textContaining('تنزيل آيات السورة آية آية'),
       );
-      expect(
-        find.text('تنزيل آيات السورة آية آية غير متاح الآن'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(AyahMirrorAttribution.ayahDownloadBlockReason),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('تنزيل هذه الآية غير متاح الآن'));
-      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(
-        find.text('تنزيل آيات السورة آية آية غير متاح الآن'),
+        find.textContaining('تنزيل آيات السورة آية آية'),
       );
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(gateway.downloaded, isEmpty);
-      expect(find.textContaining('على هاتفك'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      // الفاتحة سبع آيات بلا بسملة مفردة، كلها نزلت آية آية.
+      expect(gateway.downloaded.length, greaterThanOrEqualTo(7));
 
       await tester.ensureVisible(
         find.textContaining('CC BY-NC-ND 4.0').first,

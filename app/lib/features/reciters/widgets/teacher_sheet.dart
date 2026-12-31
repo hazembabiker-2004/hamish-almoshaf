@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:hamish_almushaf/core/data/arabic_search.dart'
     show normalizeArabic;
 import 'package:hamish_almushaf/core/data/models.dart';
@@ -14,17 +15,23 @@ import 'package:hamish_almushaf/features/reciters/ayah_mirror.dart';
 import 'package:hamish_almushaf/features/reciters/live_follow.dart';
 import 'package:hamish_almushaf/features/reciters/reciters_data.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/drawn_portrait.dart';
+import 'package:hamish_almushaf/features/share_ayah/share_ayah_sheet.dart'
+    show showShareAyahSheet;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// درس «تعلّم التلاوة» يفتح من الأسفل كما اعتمد: نص المصحف
 /// كاملاً من بذرة Tanzil عبر مستودع المصحف، 114 سورة و6236
-/// آية، باختيار سورة وآية بداية وبحث في السور والآيات، آية
-/// كبيرة بهامش مذهب، تظليل كلمة كلمة مع بث الآية حياً مقطعاً
-/// من ملف السورة الكامل على archive.org بتوقيتات مصدر آية بآية
-/// عبر بوابة الصوت وحالة مشغلها الواحدة، تكرار وسرعة وإخفاء
-/// واكشف وإتقان، ونسبة المصدر وترخيصه. تنزيل الآية المفردة أو
-/// آيات السورة آية آية معطّل بصدق الآن وسبب التعطيل مكتوب في
-/// اللوح نفسه، فلا ملف آية مفرد ينزّل كما هو بالمقطع الحي.
-/// لا عينة سور ولا نص مكتوب في الواجهة.
+/// آية، باختيار سورة وآية بداية وبحث وانتقال سريع في السور
+/// والآيات، آية كبيرة بهامش مذهب، تتبع آية وكلمة وحرف مع
+/// موضع الصوت الفعلي عبر بوابة الصوت وحالة مشغلها الواحدة،
+/// تكرار آية ومقطع بعدد مرات وسرعة، إخفاء واكشف وإتقان،
+/// حفظ موضع وهدف يومي وتقدم لكل شيخ، تنزيل الآية المفردة
+/// وآيات السورة آية آية ملف مصدرها نفسه إلى ذاكرة الهاتف
+/// العامة بترخيصه CC BY-NC-ND 4.0 مع النسبة وبلا تعديل
+/// فتظهر منزّلة وتشغّل بلا إنترنت، مشاركة الآية صورة ونسخاً
+/// بنسبتها، ونسبة المصدر وترخيصه. الآية تكتمل كاملة فلا
+/// قطع ولا انتقال قبل انتهائها الفعلي. لا عينة سور ولا نص
+/// مكتوب في الواجهة.
 class TeacherSheet extends StatefulWidget {
   const TeacherSheet({
     super.key,
@@ -69,6 +76,8 @@ class _TeacherSheetState extends State<TeacherSheet> {
 
   int _surahNumber = 1;
   int _ayahIndex = 0;
+
+  /// هدف التكرار؛ صفر يعني بلا نهاية حتى يوقف الطالب بنفسه.
   int _repeatTarget = 3;
   int _repeatDone = 0;
   String _speed = 'متوسطة';
@@ -77,22 +86,48 @@ class _TeacherSheetState extends State<TeacherSheet> {
   String? _gatewayMessage;
   final Set<String> _mastered = <String>{};
 
+  /// تكرار مقطع: من آية إلى آية داخل السورة نفسها، ينتقل
+  /// للآية التالية داخل المقطع بعد اكتمال الحالية وحدها،
+  /// ويعيد المقطع من أوله حتى يكتمل عدد مراته.
+  bool _segmentMode = false;
+  int _segmentFrom = 1;
+  int _segmentTo = 5;
+
+  /// هدف إتقان اليوم وعدد ما أتقن اليوم فعلاً، يحفظان مع
+  /// الموضع والتقدم فيعود الدرس كما ترك.
+  int _dailyGoal = 5;
+  int _masteredToday = 0;
+  String _goalDate = '';
+
+  /// تنزيل آيات السورة آية آية جارٍ الآن وتقدمه وإلغاؤه.
+  bool _downloadingSurah = false;
+  bool _cancelSurahDownload = false;
+  int _surahDownloadDone = 0;
+  int _surahDownloadTotal = 0;
+  String? _downloadMessage;
+
+  final TextEditingController _jumpController = TextEditingController();
+  String? _jumpMessage;
+
   /// موضع الصوت المستكمل بسلاسة بين تحديثات المشغل، منه
   /// كلمة الآية الجارية، ونبض خفيف أثناء التشغيل وحده.
   final SmoothPosition _smooth = SmoothPosition();
   Timer? _ticker;
 
-  /// كلمة الآية الجارية من موضع الصوت الفعلي داخل مدتها،
-  /// و-1 بلا تشغيل لهذه الآية.
-  int get _wordIndex {
+  /// كلمة الآية الجارية وكسر تقدمها من موضع الصوت الفعلي
+  /// داخل مدتها، وفهرس -1 بلا تشغيل لهذه الآية. به يمسح
+  /// التظليل الكلمة حرفاً حرفاً بلا قفز ولا سبق للصوت.
+  ({int wordIndex, double wordFraction}) get _sweep {
     final state = widget.audioGateway.playbackState.value;
     if (!state.isCurrent(_currentRequest) ||
         state.duration <= Duration.zero ||
         (!state.isPlaying && !state.isPaused)) {
-      return -1;
+      return (wordIndex: -1, wordFraction: 0);
     }
-    return wordIndexAt(_words, _smooth.fraction());
+    return wordSweepAt(_words, _smooth.fraction());
   }
+
+  int get _wordIndex => _sweep.wordIndex;
 
   Surah? get _surah {
     for (final Surah surah in _surahs) {
@@ -143,17 +178,114 @@ class _TeacherSheetState extends State<TeacherSheet> {
         ayahNumber,
       );
 
+  String get _prefsKey => 'teacher_lesson_v1_${widget.teacher.id}';
+
+  static String get _today {
+    final DateTime now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  /// يستعيد موضع الدرس وهدفه وتقدمه لهذا الشيخ: السورة
+  /// والآية وعدد التكرار والسرعة والمقطع والآيات المتقنة
+  /// وهدف اليوم، فيكمل الطالب من حيث وقف ولو أغلق التطبيق.
+  Future<void> _restoreLesson() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      if (!mounted) {
+        return;
+      }
+      final int surah = prefs.getInt('${_prefsKey}_surah') ?? 1;
+      final int ayah = prefs.getInt('${_prefsKey}_ayah') ?? 1;
+      setState(() {
+        _surahNumber = surah.clamp(1, 114);
+        _ayahIndex =
+            (ayah - 1).clamp(0, kSurahAyahCounts[_surahNumber - 1] - 1);
+        _repeatTarget = prefs.getInt('${_prefsKey}_repeat') ?? 3;
+        _speed = prefs.getString('${_prefsKey}_speed') ?? 'متوسطة';
+        _segmentMode = prefs.getBool('${_prefsKey}_segment') ?? false;
+        _segmentFrom = (prefs.getInt('${_prefsKey}_segment_from') ?? 1)
+            .clamp(1, kSurahAyahCounts[_surahNumber - 1]);
+        _segmentTo = (prefs.getInt('${_prefsKey}_segment_to') ?? 5)
+            .clamp(_segmentFrom, kSurahAyahCounts[_surahNumber - 1]);
+        _mastered
+          ..clear()
+          ..addAll(
+              prefs.getStringList('${_prefsKey}_mastered') ?? const <String>[]);
+        _dailyGoal = prefs.getInt('${_prefsKey}_goal') ?? 5;
+        _goalDate = prefs.getString('${_prefsKey}_goal_date') ?? _today;
+        _masteredToday = _goalDate == _today
+            ? (prefs.getInt('${_prefsKey}_goal_done') ?? 0)
+            : 0;
+        _goalDate = _today;
+      });
+    } on Object {
+      // تعذر استعادة الدرس لا يمنع فتحه من أول المصحف.
+    }
+  }
+
+  /// يحفظ موضع الدرس وهدفه وتقدمه فور كل تغيير.
+  Future<void> _saveLesson() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('${_prefsKey}_surah', _surahNumber);
+      await prefs.setInt('${_prefsKey}_ayah', _ayahIndex + 1);
+      await prefs.setInt('${_prefsKey}_repeat', _repeatTarget);
+      await prefs.setString('${_prefsKey}_speed', _speed);
+      await prefs.setBool('${_prefsKey}_segment', _segmentMode);
+      await prefs.setInt('${_prefsKey}_segment_from', _segmentFrom);
+      await prefs.setInt('${_prefsKey}_segment_to', _segmentTo);
+      await prefs.setStringList(
+        '${_prefsKey}_mastered',
+        _mastered.toList()..sort(),
+      );
+      await prefs.setInt('${_prefsKey}_goal', _dailyGoal);
+      await prefs.setString('${_prefsKey}_goal_date', _goalDate);
+      await prefs.setInt('${_prefsKey}_goal_done', _masteredToday);
+    } on Object {
+      // تعذر الحفظ لا يوقف الدرس؛ يعاد عند التغيير التالي.
+    }
+  }
+
+  /// يفحص ما نزّل فعلاً من آيات السورة الحالية في ذاكرة
+  /// الهاتف العامة فتظهر منزّلة بحجمها ولو نزّلت في جلسة
+  /// سابقة، بلا حجب للدرس.
+  void _refreshDownloaded() {
+    final ReciterAudioGateway gateway = widget.audioGateway;
+    if (gateway is! ReciterDownloadManager) {
+      return;
+    }
+    final int count = kSurahAyahCounts[_surahNumber - 1];
+    unawaited(
+      (gateway as ReciterDownloadManager)
+          .refreshDownloadedStates(<AudioTrackRequest>[
+        if (AyahAudioMirror.hasBasmala(_surahNumber)) _requestFor(0),
+        for (int ayah = 1; ayah <= count; ayah++) _requestFor(ayah),
+      ]),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     widget.audioGateway.playbackState.addListener(_onPlaybackChanged);
+    widget.audioGateway.downloadStates.addListener(_onDownloadsChanged);
     // توقيتات الشيخ تجلب وتخزن عند فتح الدرس، فلا يحجب
     // جلبها بدء أول آية عند ضغط التشغيل.
     final AyahTeacher? teacher = widget.teacher.ayahTeacher;
     if (teacher != null) {
       unawaited(widget.audioGateway.ayahTimings(teacher));
     }
-    unawaited(_load());
+    unawaited(() async {
+      await _restoreLesson();
+      await _load();
+      _refreshDownloaded();
+    }());
+  }
+
+  void _onDownloadsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   /// تحميل السور الـ114 وآيات سورة البداية من بذرة Tanzil.
@@ -205,7 +337,14 @@ class _TeacherSheetState extends State<TeacherSheet> {
       _hidden = false;
       _loadingAyahs = true;
       _loadFailed = false;
+      final int count = kSurahAyahCounts[surahNumber - 1];
+      _segmentFrom = _segmentFrom.clamp(1, count);
+      _segmentTo = _segmentTo.clamp(_segmentFrom, count);
+      _downloadMessage = null;
+      _jumpMessage = null;
     });
+    unawaited(_saveLesson());
+    _refreshDownloaded();
     try {
       final List<Ayah> ayahs = await _repository.ayahsInSurah(surahNumber);
       if (!mounted || generation != _loadGeneration) {
@@ -298,7 +437,7 @@ class _TeacherSheetState extends State<TeacherSheet> {
       );
     }
     if (mine && state.isPlaying && !state.buffering && _ticker == null) {
-      _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      _ticker = Timer.periodic(const Duration(milliseconds: 50), (_) {
         if (mounted) {
           setState(() {});
         }
@@ -308,14 +447,35 @@ class _TeacherSheetState extends State<TeacherSheet> {
       _ticker = null;
     }
     if (mine && state.completed && _playing) {
-      // انتهاء الآية كاملة يقود التكرار وحده: يعيدها حتى
-      // يكتمل هدف الترديد ثم يقف عند نهايتها بلا قطع.
-      if (_repeatDone + 1 < _repeatTarget) {
+      // انتهاء الآية كاملة وحده يقود التكرار والانتقال:
+      // داخل المقطع ينتقل للآية التالية بعد تمام الحالية،
+      // وعند آخر المقطع يعيده من أوله حتى يكتمل عدد
+      // مراته، وفي الآية المفردة يعيدها حتى هدف الترديد،
+      // ثم يقف عند نهايتها بلا قطع ولا انتقال مبكر أبداً.
+      final int ayahNo = _ayahIndex + 1;
+      if (_segmentMode && ayahNo < _segmentTo) {
+        setState(() {
+          _ayahIndex++;
+          _hidden = false;
+        });
+        unawaited(_saveLesson());
+        unawaited(() async {
+          await widget.audioGateway.setSpeed(_speedValue);
+          await widget.audioGateway.play(_currentRequest);
+        }());
+      } else if (_repeatTarget == 0 || _repeatDone + 1 < _repeatTarget) {
         setState(() {
           _repeatDone++;
-          _playing = false;
+          if (_segmentMode) {
+            _ayahIndex = _segmentFrom - 1;
+            _hidden = false;
+          }
         });
-        unawaited(widget.audioGateway.play(_currentRequest));
+        unawaited(_saveLesson());
+        unawaited(() async {
+          await widget.audioGateway.setSpeed(_speedValue);
+          await widget.audioGateway.play(_currentRequest);
+        }());
       } else {
         setState(() {
           _repeatDone = _repeatTarget;
@@ -347,7 +507,9 @@ class _TeacherSheetState extends State<TeacherSheet> {
   /// سرعة المشغل الفعلية لكل زر سرعة، وتظليل الكلمات يتبع
   /// موضع الصوت نفسه فتتبع السرعة تلقائياً بلا مؤقت موازٍ.
   double get _speedValue => switch (_speed) {
+        'هادئة' => 0.5,
         'بطيئة' => 0.7,
+        'أسرع' => 1.25,
         'عادية' => 1.7,
         _ => 1,
       };
@@ -355,9 +517,11 @@ class _TeacherSheetState extends State<TeacherSheet> {
   @override
   void dispose() {
     widget.audioGateway.playbackState.removeListener(_onPlaybackChanged);
+    widget.audioGateway.downloadStates.removeListener(_onDownloadsChanged);
     _ticker?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _jumpController.dispose();
     super.dispose();
   }
 
@@ -399,7 +563,15 @@ class _TeacherSheetState extends State<TeacherSheet> {
     setState(() {
       _repeatDone = 0;
       _gatewayMessage = null;
+      // بدء المقطع من أوله إن كان الموضع خارجه، ومن
+      // الموضع نفسه إن كان داخله فيكمل الطالب مقطعه.
+      if (_segmentMode &&
+          (_ayahIndex + 1 < _segmentFrom || _ayahIndex + 1 > _segmentTo)) {
+        _ayahIndex = _segmentFrom - 1;
+        _hidden = false;
+      }
     });
+    unawaited(_saveLesson());
     unawaited(() async {
       await widget.audioGateway.setSpeed(_speedValue);
       await widget.audioGateway.play(_currentRequest);
@@ -417,11 +589,241 @@ class _TeacherSheetState extends State<TeacherSheet> {
       _repeatDone = 0;
       _hidden = false;
     });
+    unawaited(_saveLesson());
+  }
+
+  /// انتقال سريع برقم آية داخل السورة الحالية، برسالة
+  /// عربية صادقة إن خرج الرقم عن آياتها.
+  void _jumpToAyah() {
+    final int? ayahNo = int.tryParse(_jumpController.text.trim());
+    if (ayahNo == null || ayahNo < 1 || ayahNo > _ayahCount) {
+      setState(() {
+        _jumpMessage =
+            'اكتب رقم آية بين 1 و$_ayahCount من سورة ${_surah?.nameAr ?? ''}.';
+      });
+      return;
+    }
+    setState(() => _jumpMessage = null);
+    _goToAyah(ayahNo - 1);
+  }
+
+  /// تنزيل هذه الآية وحدها إلى ذاكرة الهاتف العامة، أو
+  /// إلغاء جاريها، أو حذف منزّلتها.
+  Future<void> _downloadCurrentAyah() async {
+    setState(() => _downloadMessage = null);
+    await widget.audioGateway.download(_currentRequest);
+    if (!mounted) {
+      return;
+    }
+    final AudioDownloadState? state =
+        widget.audioGateway.downloadStates.value[_currentRequest.key];
+    setState(() {
+      _downloadMessage = switch (state?.status) {
+        AudioDownloadStatus.downloaded =>
+          'نزّلت الآية ${_ayahIndex + 1} إلى هاتفك في '
+              'Music/هامش المصحف، وتشغّل الآن بلا إنترنت.',
+        AudioDownloadStatus.error ||
+        AudioDownloadStatus.unavailable =>
+          state?.message ?? 'تعذّر تنزيل الآية إلى هاتفك الآن، حاول مرة أخرى.',
+        _ => null,
+      };
+    });
+  }
+
+  Future<void> _cancelCurrentDownload() async {
+    final ReciterAudioGateway gateway = widget.audioGateway;
+    if (gateway is ReciterDownloadManager) {
+      await (gateway as ReciterDownloadManager).cancelDownload(_currentRequest);
+    }
+  }
+
+  Future<void> _deleteCurrentDownload() async {
+    final ReciterAudioGateway gateway = widget.audioGateway;
+    if (gateway is ReciterDownloadManager) {
+      final bool deleted = await (gateway as ReciterDownloadManager)
+          .deleteDownload(_currentRequest);
+      if (mounted) {
+        setState(() {
+          _downloadMessage = deleted
+              ? 'حذفت الآية المنزّلة من هاتفك، وبثها وتكرارها يعملان كما هما.'
+              : 'تعذّر حذف الآية المنزّلة الآن؛ حالتها الظاهرة هي الحقيقية.';
+        });
+      }
+    }
+  }
+
+  /// تنزيل آيات السورة كلها آية آية ببسملتها حيث توجد،
+  /// ملف مصدر كل آية كما هو إلى ذاكرة الهاتف العامة،
+  /// بتقدم ظاهر وإلغاء يقف عند الآية الجارية، وما نزّل
+  /// قبلاً لا يعاد جلبه.
+  Future<void> _downloadSurahAyahs() async {
+    if (_downloadingSurah) {
+      setState(() => _cancelSurahDownload = true);
+      await _cancelCurrentDownload();
+      return;
+    }
+    final int count = _ayahCount;
+    final List<int> ayahs = <int>[
+      if (AyahAudioMirror.hasBasmala(_surahNumber)) 0,
+      for (int ayah = 1; ayah <= count; ayah++) ayah,
+    ];
+    setState(() {
+      _downloadingSurah = true;
+      _cancelSurahDownload = false;
+      _surahDownloadDone = 0;
+      _surahDownloadTotal = ayahs.length;
+      _downloadMessage = null;
+    });
+    int failed = 0;
+    for (final int ayah in ayahs) {
+      if (_cancelSurahDownload || !mounted) {
+        break;
+      }
+      final AudioTrackRequest request = _requestFor(ayah);
+      await widget.audioGateway.download(request);
+      if (!mounted) {
+        return;
+      }
+      final AudioDownloadStatus? status =
+          widget.audioGateway.downloadStates.value[request.key]?.status;
+      if (status == AudioDownloadStatus.error ||
+          status == AudioDownloadStatus.unavailable) {
+        failed++;
+      }
+      setState(() => _surahDownloadDone++);
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _downloadingSurah = false;
+      _downloadMessage = _cancelSurahDownload
+          ? 'أوقف تنزيل آيات السورة عند $_surahDownloadDone من '
+              '$_surahDownloadTotal، وما نزّل باقٍ على هاتفك ويشغّل بلا إنترنت.'
+          : failed == 0
+              ? 'نزّلت آيات سورة ${_surah?.nameAr ?? ''} كلها آية آية '
+                  'إلى هاتفك، وتشغّل بلا إنترنت.'
+              : 'نزّل ما أمكن من آيات السورة وتعذر $failed منها الآن؛ '
+                  'حاول مرة أخرى فيكمل من حيث وقف بلا إعادة ما نزّل.';
+    });
+    _refreshDownloaded();
+  }
+
+  /// عدد آيات السورة الحالية المنزّلة فعلاً على الهاتف
+  /// ببسملتها، من حالة التنزيل الحقيقية لا من ادعاء.
+  int get _surahDownloadedCount {
+    final Map<String, AudioDownloadState> states =
+        widget.audioGateway.downloadStates.value;
+    int downloaded = 0;
+    final int count = kSurahAyahCounts[_surahNumber - 1];
+    for (int ayah = AyahAudioMirror.hasBasmala(_surahNumber) ? 0 : 1;
+        ayah <= count;
+        ayah++) {
+      if (states[_requestFor(ayah).key]?.isDownloaded ?? false) {
+        downloaded++;
+      }
+    }
+    return downloaded;
+  }
+
+  int get _surahDownloadTotalCount =>
+      _ayahCount + (AyahAudioMirror.hasBasmala(_surahNumber) ? 1 : 0);
+
+  /// مشاركة الآية صورة بهوية الهامش من لوح المشاركة نفسه.
+  void _shareAyahImage() {
+    final Surah? surah = _surah;
+    if (surah == null || !_hasAyah) {
+      return;
+    }
+    unawaited(
+      showShareAyahSheet(context, surah: surah, ayah: _ayahs[_ayahIndex]),
+    );
+  }
+
+  /// نسخ نص الآية مع سورتها ورقمها وشيخها ومصدر تلاوتها
+  /// وترخيصها، جاهزاً للصق والمشاركة.
+  Future<void> _copyAyah() async {
+    if (!_hasAyah) {
+      return;
+    }
+    const String notice = AyahMirrorAttribution.notice;
+    const String sourceUrl = AyahMirrorAttribution.sourceUrl;
+    await Clipboard.setData(
+      ClipboardData(
+        text: '$_ayahText ﴿${_ayahIndex + 1}﴾\n'
+            'سورة ${_surah?.nameAr ?? _surahNumber}، الآية '
+            '${_ayahIndex + 1}، بتلاوة ${widget.teacher.name}.\n'
+            '$notice\n$sourceUrl',
+      ),
+    );
+    if (mounted) {
+      setState(() {
+        _downloadMessage = 'نسخت الآية بنسبتها، الصقها حيث تشاركها.';
+      });
+    }
   }
 
   void _toggleFavorite() {
     setState(() => _favorite = !_favorite);
     widget.onToggleFavorite?.call();
+  }
+
+  /// نص الآية مقاطع تظليل: كلمات مضت مذهبة، والكلمة
+  /// الجارية يمسحها التظليل حرفاً حرفاً بمقدار ما نطق
+  /// منها فعلاً، وما بعدها بحبره، فالتتبع آية وكلمة
+  /// وحرف مع موضع الصوت بلا قفز ولا سبق.
+  List<TextSpan> _ayahSpans() {
+    final ({int wordIndex, double wordFraction}) sweep = _sweep;
+    final List<TextSpan> spans = <TextSpan>[];
+    for (int i = 0; i < _words.length; i++) {
+      final String word = _words[i];
+      final String suffix = i == _words.length - 1 ? '' : ' ';
+      if (i == sweep.wordIndex) {
+        final List<String> clusters = letterClusters(word);
+        final List<double> letters = letterSweep(word, sweep.wordFraction);
+        for (int j = 0; j < clusters.length; j++) {
+          spans.add(
+            TextSpan(
+              text: clusters[j],
+              style: TextStyle(
+                backgroundColor: AppColors.mist.withValues(
+                  alpha: 0.25 + 0.75 * letters[j],
+                ),
+                color: AppColors.mosqueDark,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          );
+        }
+        if (suffix.isNotEmpty) {
+          spans.add(const TextSpan(text: ' '));
+        }
+      } else {
+        spans.add(
+          TextSpan(
+            text: '$word$suffix',
+            style: TextStyle(
+              color: sweep.wordIndex >= 0 && i < sweep.wordIndex
+                  ? AppColors.goldDark
+                  : AppColors.ink,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        );
+      }
+    }
+    spans.add(
+      TextSpan(
+        text: '  ﴿${_ayahIndex + 1}﴾',
+        style: TextStyle(
+          fontFamily: 'Amiri',
+          fontSize: 22,
+          color: AppColors.goldDark,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    return spans;
   }
 
   @override
@@ -578,46 +980,40 @@ class _TeacherSheetState extends State<TeacherSheet> {
                               ),
                             ],
                           )
-                        : RichText(
-                            textAlign: TextAlign.center,
-                            textDirection: TextDirection.rtl,
-                            text: TextSpan(
-                              style: TextStyle(
-                                fontFamily: 'Amiri',
-                                fontSize: 32,
-                                height: 2,
-                                color: AppColors.ink,
-                              ),
-                              children: [
-                                for (var i = 0; i < _words.length; i++)
-                                  TextSpan(
-                                    text: i == _words.length - 1
-                                        ? _words[i]
-                                        : '${_words[i]} ',
-                                    style: TextStyle(
-                                      backgroundColor: i == _wordIndex
-                                          ? AppColors.mist
-                                          : null,
-                                      color: i == _wordIndex
-                                          ? AppColors.mosqueDark
-                                          : _wordIndex >= 0 && i < _wordIndex
-                                              ? AppColors.goldDark
-                                              : AppColors.ink,
-                                      fontWeight: i == _wordIndex
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                    ),
-                                  ),
-                                TextSpan(
-                                  text: '  ﴿${_ayahIndex + 1}﴾',
-                                  style: TextStyle(
-                                    fontFamily: 'Amiri',
-                                    fontSize: 22,
-                                    color: AppColors.goldDark,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        : AnimatedSwitcher(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 320),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder:
+                                (Widget child, Animation<double> animation) {
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.04),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
                                 ),
-                              ],
+                              );
+                            },
+                            child: RichText(
+                              key: ValueKey<String>(
+                                '$_surahNumber:${_ayahIndex + 1}',
+                              ),
+                              textAlign: TextAlign.center,
+                              textDirection: TextDirection.rtl,
+                              text: TextSpan(
+                                style: TextStyle(
+                                  fontFamily: 'Amiri',
+                                  fontSize: 32,
+                                  height: 2,
+                                  color: AppColors.ink,
+                                ),
+                                children: _ayahSpans(),
+                              ),
                             ),
                           ),
               ),
@@ -644,10 +1040,13 @@ class _TeacherSheetState extends State<TeacherSheet> {
               Text(
                 'تقدم الدرس: سورة ${_surah?.nameAr ?? _surahNumber}، '
                 'الآية ${_ayahIndex + 1} من $_ayahCount، '
-                'التكرار $_repeatDone من $_repeatTarget، '
-                'أتقنت ${_mastered.length} آية في هذا الدرس. '
-                'الآية تكتمل كاملة ثم تتكرر، لا تقطع ولا توقف '
-                'قبل تمامها.',
+                '${_segmentMode ? 'المقطع من $_segmentFrom إلى $_segmentTo، ' : ''}'
+                'التكرار $_repeatDone من '
+                '${_repeatTarget == 0 ? 'بلا نهاية' : _repeatTarget}، '
+                'أتقنت ${_mastered.length} آية في هذا الدرس، '
+                'وهدف اليوم $_masteredToday من $_dailyGoal آية. '
+                'الآية تكتمل كاملة ثم تتكرر أو ينتقل داخل '
+                'المقطع، لا تقطع ولا توقف قبل تمامها.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 14,
@@ -697,79 +1096,6 @@ class _TeacherSheetState extends State<TeacherSheet> {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              // معطّلان بصدق: بالمقطع الحي لا ملف آية مفرد
-              // ينزّل كما هو، والسبب مكتوب تحتهما حرفياً من
-              // AyahMirrorAttribution.ayahDownloadBlockReason.
-              const Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _ActionButton(
-                    label: 'تنزيل هذه الآية غير متاح الآن',
-                    icon: HamishIcon.download,
-                    active: false,
-                    onTap: null,
-                  ),
-                  _ActionButton(
-                    label: 'تنزيل آيات السورة آية آية غير متاح الآن',
-                    icon: HamishIcon.download,
-                    active: false,
-                    onTap: null,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                AyahMirrorAttribution.ayahDownloadBlockReason,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  height: 1.6,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.goldDark,
-                ),
-              ),
-              const SectionTitle(title: 'عدد مرات التكرار'),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final count in [1, 3, 5, 10])
-                    _ChoiceChip(
-                      label: '$count مرات',
-                      selected: _repeatTarget == count,
-                      onTap: () => setState(() {
-                        _repeatTarget = count;
-                        _repeatDone = 0;
-                      }),
-                    ),
-                ],
-              ),
-              const SectionTitle(title: 'سرعة الترديد'),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final speed in ['بطيئة', 'متوسطة', 'عادية'])
-                    _ChoiceChip(
-                      label: switch (speed) {
-                        'بطيئة' => 'بطيئة نحو ٠٫٧×',
-                        'متوسطة' => 'متوسطة ١×',
-                        _ => 'سريعة نحو ١٫٧×',
-                      },
-                      selected: _speed == speed,
-                      onTap: () {
-                        setState(() => _speed = speed);
-                        // تغيير السرعة أثناء الآية لا يقطعها
-                        // ولا يعيدها؛ يطبق على موضعها الجاري.
-                        unawaited(
-                          widget.audioGateway.setSpeed(_speedValue),
-                        );
-                      },
-                    ),
-                ],
-              ),
               const SizedBox(height: 18),
               Wrap(
                 spacing: 10,
@@ -803,14 +1129,343 @@ class _TeacherSheetState extends State<TeacherSheet> {
                         : 'أتقنت هذه الآية؟ علّمها',
                     icon: HamishIcon.check,
                     active: masteredHere,
-                    onTap: () => setState(() {
-                      if (masteredHere) {
-                        _mastered.remove(_masteryKey);
-                      } else {
-                        _mastered.add(_masteryKey);
-                      }
-                    }),
+                    onTap: () {
+                      setState(() {
+                        if (_goalDate != _today) {
+                          _goalDate = _today;
+                          _masteredToday = 0;
+                        }
+                        if (masteredHere) {
+                          _mastered.remove(_masteryKey);
+                          if (_masteredToday > 0) {
+                            _masteredToday--;
+                          }
+                        } else {
+                          _mastered.add(_masteryKey);
+                          _masteredToday++;
+                        }
+                      });
+                      unawaited(_saveLesson());
+                    },
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // تنزيل فعلي: ملف المصدر نفسه إلى ذاكرة الهاتف
+              // العامة، بحالته الحقيقية من بوابة الصوت:
+              // جارٍ بتقدمه، أو منزّل بحجمه، أو خطأ برسائله.
+              Builder(
+                builder: (BuildContext context) {
+                  final AudioDownloadState? state = widget
+                      .audioGateway.downloadStates.value[_currentRequest.key];
+                  final bool downloaded = state?.isDownloaded ?? false;
+                  final bool downloading = state?.isDownloading ?? false;
+                  final int percent = ((state?.progress ?? 0) * 100).round();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          _ActionButton(
+                            label: downloaded
+                                ? 'الآية منزّلة على هاتفك'
+                                    '${state?.sizeBytes != null ? ' · ${formatDownloadSize(state!.sizeBytes!)}' : ''}'
+                                : downloading
+                                    ? 'جارٍ تنزيل الآية $percent٪ · اضغط للإلغاء'
+                                    : 'تنزيل هذه الآية',
+                            icon: downloaded
+                                ? HamishIcon.check
+                                : HamishIcon.download,
+                            active: downloaded,
+                            onTap: !_hasAyah
+                                ? null
+                                : downloaded
+                                    ? null
+                                    : downloading
+                                        ? () => unawaited(
+                                              _cancelCurrentDownload(),
+                                            )
+                                        : () => unawaited(
+                                              _downloadCurrentAyah(),
+                                            ),
+                          ),
+                          if (downloaded)
+                            _ActionButton(
+                              label: 'حذف الآية المنزّلة',
+                              icon: HamishIcon.chevron,
+                              active: false,
+                              onTap: () => unawaited(_deleteCurrentDownload()),
+                            ),
+                          _ActionButton(
+                            label: _downloadingSurah
+                                ? 'جارٍ تنزيل آيات السورة '
+                                    '$_surahDownloadDone من '
+                                    '$_surahDownloadTotal · اضغط للإيقاف'
+                                : 'تنزيل آيات السورة آية آية '
+                                    '($_surahDownloadedCount من '
+                                    '$_surahDownloadTotalCount منزّلة)',
+                            icon: HamishIcon.download,
+                            active: _downloadingSurah,
+                            onTap: !_hasAyah
+                                ? null
+                                : () => unawaited(_downloadSurahAyahs()),
+                          ),
+                          _ActionButton(
+                            label: 'مشاركة الآية صورة',
+                            icon: HamishIcon.star,
+                            active: false,
+                            onTap: _hasAyah ? _shareAyahImage : null,
+                          ),
+                          _ActionButton(
+                            label: 'نسخ الآية بنسبتها',
+                            icon: HamishIcon.bookmark,
+                            active: false,
+                            onTap:
+                                _hasAyah ? () => unawaited(_copyAyah()) : null,
+                          ),
+                        ],
+                      ),
+                      if (downloading || _downloadingSurah) ...[
+                        const SizedBox(height: 10),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            end: _downloadingSurah && _surahDownloadTotal > 0
+                                ? _surahDownloadDone / _surahDownloadTotal
+                                : (state?.progress ?? 0),
+                          ),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          builder: (BuildContext context, double value, _) {
+                            return LinearProgressIndicator(
+                              value: value.clamp(0, 1).toDouble(),
+                              minHeight: 5,
+                              backgroundColor: AppColors.mist,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                AppColors.goldDark,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              if (_downloadMessage != null) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _downloadMessage!,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      height: 1.6,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mosque,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Text(
+                AyahMirrorAttribution.ayahDownloadNotice,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  height: 1.6,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
+              ),
+              const SectionTitle(title: 'عدد مرات التكرار'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final count in [1, 3, 5, 10, 0])
+                    _ChoiceChip(
+                      label: count == 0 ? 'بلا نهاية' : '$count مرات',
+                      selected: _repeatTarget == count,
+                      onTap: () {
+                        setState(() {
+                          _repeatTarget = count;
+                          _repeatDone = 0;
+                        });
+                        unawaited(_saveLesson());
+                      },
+                    ),
+                ],
+              ),
+              const SectionTitle(title: 'تكرار مقطع من السورة'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _ChoiceChip(
+                    label: 'آية واحدة',
+                    selected: !_segmentMode,
+                    onTap: () {
+                      setState(() => _segmentMode = false);
+                      unawaited(_saveLesson());
+                    },
+                  ),
+                  _ChoiceChip(
+                    label: 'مقطع من آية إلى آية',
+                    selected: _segmentMode,
+                    onTap: () {
+                      setState(() {
+                        _segmentMode = true;
+                        _segmentFrom = _ayahIndex + 1;
+                        _segmentTo = (_ayahIndex + 5).clamp(1, _ayahCount);
+                        if (_segmentTo < _segmentFrom) {
+                          _segmentTo = _segmentFrom;
+                        }
+                      });
+                      unawaited(_saveLesson());
+                    },
+                  ),
+                ],
+              ),
+              if (_segmentMode) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'المقطع من الآية $_segmentFrom إلى الآية '
+                  '$_segmentTo: كل آية تكتمل كاملة ثم ينتقل '
+                  'للتالية داخل المقطع، ويعيد المقطع من أوله '
+                  'بعدد مرات التكرار فوقه.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    _ActionButton(
+                      label: 'بداية المقطع: الآية الحالية',
+                      icon: HamishIcon.bookmark,
+                      active: _segmentFrom == _ayahIndex + 1,
+                      onTap: () {
+                        setState(() {
+                          _segmentFrom = _ayahIndex + 1;
+                          if (_segmentTo < _segmentFrom) {
+                            _segmentTo = _segmentFrom;
+                          }
+                        });
+                        unawaited(_saveLesson());
+                      },
+                    ),
+                    _ActionButton(
+                      label: 'نهاية المقطع: الآية الحالية',
+                      icon: HamishIcon.check,
+                      active: _segmentTo == _ayahIndex + 1,
+                      onTap: () {
+                        setState(() {
+                          _segmentTo = _ayahIndex + 1;
+                          if (_segmentFrom > _segmentTo) {
+                            _segmentFrom = _segmentTo;
+                          }
+                        });
+                        unawaited(_saveLesson());
+                      },
+                    ),
+                  ],
+                ),
+              ],
+              const SectionTitle(title: 'هدف إتقان اليوم'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final goal in [3, 5, 10, 20])
+                    _ChoiceChip(
+                      label: '$goal آيات اليوم',
+                      selected: _dailyGoal == goal,
+                      onTap: () {
+                        setState(() => _dailyGoal = goal);
+                        unawaited(_saveLesson());
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(
+                  end: _dailyGoal == 0
+                      ? 0
+                      : (_masteredToday / _dailyGoal).clamp(0, 1).toDouble(),
+                ),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                builder: (BuildContext context, double value, _) {
+                  return LinearProgressIndicator(
+                    value: value,
+                    minHeight: 6,
+                    backgroundColor: AppColors.mist,
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(AppColors.goldDark),
+                  );
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _masteredToday >= _dailyGoal
+                    ? 'أتممت هدف اليوم: أتقنت $_masteredToday آية، '
+                        'بارك الله فيك، واصل إن شئت.'
+                    : 'تقدم هدف اليوم: أتقنت $_masteredToday من '
+                        '$_dailyGoal آية، وموضعك وتقدمك محفوظان '
+                        'لعودتك.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  height: 1.6,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.goldDark,
+                ),
+              ),
+              const SectionTitle(title: 'سرعة الترديد'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final speed in [
+                    'هادئة',
+                    'بطيئة',
+                    'متوسطة',
+                    'أسرع',
+                    'عادية',
+                  ])
+                    _ChoiceChip(
+                      label: switch (speed) {
+                        'هادئة' => 'هادئة نحو ٠٫٥×',
+                        'بطيئة' => 'بطيئة نحو ٠٫٧×',
+                        'متوسطة' => 'متوسطة ١×',
+                        'أسرع' => 'أسرع قليلاً ١٫٢٥×',
+                        _ => 'سريعة نحو ١٫٧×',
+                      },
+                      selected: _speed == speed,
+                      onTap: () {
+                        setState(() => _speed = speed);
+                        unawaited(_saveLesson());
+                        // تغيير السرعة أثناء الآية لا يقطعها
+                        // ولا يعيدها؛ يطبق على موضعها الجاري.
+                        unawaited(
+                          widget.audioGateway.setSpeed(_speedValue),
+                        );
+                      },
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1086,6 +1741,84 @@ class _TeacherSheetState extends State<TeacherSheet> {
                         ],
                       ),
                     const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _jumpController,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.go,
+                            onSubmitted: (_) => _jumpToAyah(),
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 16,
+                              color: AppColors.ink,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: 'انتقال سريع لآية برقمها',
+                              hintText: 'رقم بين 1 و$_ayahCount',
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 18,
+                              ),
+                              hintStyle: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                color: AppColors.goldDark,
+                              ),
+                              filled: true,
+                              fillColor: AppColors.paperWarm,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide:
+                                    BorderSide(color: AppColors.goldDark),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide:
+                                    BorderSide(color: AppColors.goldDark),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                  color: AppColors.mosque,
+                                  width: 1.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          height: 56,
+                          child: FilledButton(
+                            onPressed: _jumpToAyah,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.mosque,
+                              foregroundColor: AppColors.paper,
+                              textStyle: const TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            child: const Text('انتقل للآية'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_jumpMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _jumpMessage!,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
                     Text(
                       'آية البداية من سورة ${_surah?.nameAr ?? ''}:',
                       style: TextStyle(
@@ -1192,7 +1925,11 @@ class _ChoiceChip extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
-          child: Container(
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
             constraints: const BoxConstraints(minHeight: 56, minWidth: 76),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             decoration: BoxDecoration(
@@ -1265,7 +2002,11 @@ class _ActionButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          child: Container(
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
             constraints: const BoxConstraints(minHeight: 56, minWidth: 118),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
