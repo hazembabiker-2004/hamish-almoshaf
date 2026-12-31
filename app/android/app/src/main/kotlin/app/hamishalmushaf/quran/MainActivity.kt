@@ -34,11 +34,14 @@ import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
 import app.hamishalmushaf.quran.push.PushChannelHandler
 import app.hamishalmushaf.quran.share.ShareAyahChannelHandler
+import app.hamishalmushaf.quran.update.AppUpdateChannelHandler
 import app.hamishalmushaf.quran.prayer.AdhanChannelHandler
 import app.hamishalmushaf.quran.prayer.CompassChannelHandler
 import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
 import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
 import app.hamishalmushaf.quran.widgets.HamishWidgetData
+import app.hamishalmushaf.quran.widgets.PrayerCardWidgetProvider
+import app.hamishalmushaf.quran.widgets.PrayerGlassWidgetProvider
 import app.hamishalmushaf.quran.widgets.PrayerWidgetProvider
 import app.hamishalmushaf.quran.widgets.QiblaWidgetProvider
 import app.hamishalmushaf.quran.widgets.RamadanWidgetProvider
@@ -111,6 +114,28 @@ class MainActivity : FlutterActivity() {
     /** قسم فتح التطبيق من نقر ودجت، يستهلكه Dart مرة واحدة. */
     private var pendingSection: String? = null
 
+    /**
+     * هدف إشعار محاضرة جديدة بعينها، يستهلكه Dart مرة
+     * واحدة فيفتح مكان المحاضرة نفسها داخل التطبيق.
+     */
+    private var pendingLectureTarget: Map<String, String>? = null
+
+    /** هدف المحاضرة من extras ضغط إشعارها، أو null. */
+    private fun lectureTargetFrom(intent: Intent?): Map<String, String>? {
+        val sourceId = intent?.getStringExtra("hamish_lecture_source_id")
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        return mapOf(
+            "sourceId" to sourceId,
+            "sheikhId" to (intent.getStringExtra("hamish_lecture_sheikh_id") ?: ""),
+            "kind" to (intent.getStringExtra("hamish_lecture_kind") ?: ""),
+            "episodeId" to (intent.getStringExtra("hamish_lecture_episode_id") ?: ""),
+            "episodeTitle" to
+                (intent.getStringExtra("hamish_lecture_episode_title") ?: ""),
+            "audioUrl" to (intent.getStringExtra("hamish_lecture_audio_url") ?: ""),
+            "videoId" to (intent.getStringExtra("hamish_lecture_video_id") ?: ""),
+        )
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // 0.1.5: تسجيل قنواتنا الأصلية مؤجل إلى ما بعد أول إطار
@@ -130,6 +155,7 @@ class MainActivity : FlutterActivity() {
             // تعذر التسجيل يبقي بديل الفتح عند المصدر في Dart.
         }
         pendingSection = intent?.getStringExtra(HamishWidgetData.EXTRA_SECTION)
+        pendingLectureTarget = lectureTargetFrom(intent)
         Handler(Looper.getMainLooper()).postDelayed({
             registerChannels(flutterEngine)
         }, CHANNEL_REGISTRATION_DELAY_MS)
@@ -170,6 +196,12 @@ class MainActivity : FlutterActivity() {
         guarded {
             // مزامنة جديد المحاضرات الخلفية وإشعاراتها.
             LectureFeedSync.registerChannel(messenger, this)
+        }
+        guarded {
+            // تحديث التطبيق داخل التطبيق: تحقق توقيع وحزمة
+            // ورقم بناء ثم مثبت النظام بإذن المستخدم.
+            MethodChannel(messenger, AppUpdateChannelHandler.CHANNEL)
+                .setMethodCallHandler(AppUpdateChannelHandler(this))
         }
         guarded { PushChannelHandler.register(messenger, this) }
         guarded {
@@ -238,6 +270,11 @@ class MainActivity : FlutterActivity() {
                             pendingSection = null
                             result.success(section)
                         }
+                        "getInitialLectureTarget" -> {
+                            val target = pendingLectureTarget
+                            pendingLectureTarget = null
+                            result.success(target)
+                        }
                         else -> result.notImplemented()
                     }
                 }
@@ -252,6 +289,34 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // إشعار محاضرة جديدة والتطبيق حي: هدفه الدقيق أولاً
+        // فيفتح مكان المحاضرة بعينها، وقسمه احتياطاً.
+        lectureTargetFrom(intent)?.let { target ->
+            pendingLectureTarget = target
+            widgetsChannel?.invokeMethod(
+                "onLectureTarget",
+                target,
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (result == true) {
+                            pendingLectureTarget = null
+                        }
+                    }
+
+                    override fun error(
+                        errorCode: String,
+                        errorMessage: String?,
+                        errorDetails: Any?,
+                    ) {
+                        // يبقى الهدف محفوظاً ليقرأه الهيكل عند جاهزيته.
+                    }
+
+                    override fun notImplemented() {
+                        // يبقى الهدف محفوظاً ليقرأه الهيكل عند جاهزيته.
+                    }
+                },
+            )
+        }
         val section = intent.getStringExtra(HamishWidgetData.EXTRA_SECTION)
             ?: return
         pendingSection = section
@@ -283,7 +348,7 @@ class MainActivity : FlutterActivity() {
     /**
      * يكتب بيانات الودجتات التي جمعها Dart في SharedPreferences
      * باسم hamish_widgets بالمفاتيح نفسها في HamishWidgetData،
-     * ثم يبث APPWIDGET_UPDATE لمعرفات الودجتات السبعة الموجودة
+     * ثم يبث APPWIDGET_UPDATE لمعرفات الودجتات التسعة الموجودة
      * فعلاً على الشاشة. القيمة الفارغة تحذف مفتاحها فلا تعرض
      * بيانات قديمة أو نموذجية مزيفة.
      */
@@ -338,6 +403,8 @@ class MainActivity : FlutterActivity() {
     private fun requestPinWidget(call: MethodCall, result: MethodChannel.Result) {
         val provider = when (call.argument<String>("key")) {
             "prayer" -> PrayerWidgetProvider::class.java
+            "prayer_card" -> PrayerCardWidgetProvider::class.java
+            "prayer_glass" -> PrayerGlassWidgetProvider::class.java
             "wird" -> WirdWidgetProvider::class.java
             "dhikr" -> DhikrWidgetProvider::class.java
             "recitation" -> RecitationWidgetProvider::class.java
@@ -437,9 +504,11 @@ class MainActivity : FlutterActivity() {
         const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
         const val CASTING_CHANNEL = "app.hamishalmushaf.quran/casting"
 
-        /** مقدمو الودجتات السبعة لبث تحديثهم بعد كتابة بياناتهم. */
+        /** مقدمو الودجتات التسعة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
             PrayerWidgetProvider::class.java,
+            PrayerCardWidgetProvider::class.java,
+            PrayerGlassWidgetProvider::class.java,
             WirdWidgetProvider::class.java,
             DhikrWidgetProvider::class.java,
             RecitationWidgetProvider::class.java,
