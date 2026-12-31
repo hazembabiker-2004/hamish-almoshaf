@@ -265,6 +265,77 @@ void main() {
       expect(find.textContaining('حصن المسلم'), findsWidgets);
     });
 
+    testWidgets('الدوائر بجانب بعضها شبكة في كل عرض لا تحت بعضها',
+        (WidgetTester tester) async {
+      addTearDown(tester.view.reset);
+      // عمودان على أضيق عرض، وثلاثة فأكثر من 320 إلى
+      // الواسع: أول دائرتين دائماً في صف واحد، ومن 320
+      // أول ثلاث في صف واحد بلا فيض في أي عرض.
+      for (final double width in <double>[
+        280,
+        320,
+        360,
+        390,
+        540,
+        760,
+        1024,
+        1440,
+      ]) {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(_app());
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'عرض $width');
+        final Offset first = tester.getCenter(find.text('1 من 99'));
+        final Offset second = tester.getCenter(find.text('2 من 99'));
+        final Offset third = tester.getCenter(find.text('3 من 99'));
+        expect(second.dy, closeTo(first.dy, 1),
+            reason: 'عرض $width: أول دائرتين ليستا بجانب بعضهما');
+        expect(second.dx, isNot(closeTo(first.dx, 1)),
+            reason: 'عرض $width: الدائرتان في عمود واحد');
+        if (width >= 320) {
+          expect(third.dy, closeTo(first.dy, 1),
+              reason: 'عرض $width: ثالث دائرة نزلت تحت الصف الأول');
+        } else {
+          expect(third.dy, greaterThan(first.dy),
+              reason: 'عرض $width: الصف الثاني لم يبدأ بعد عمودين');
+        }
+      }
+
+      // الأدعية بالشبكة نفسها على هاتف معتاد: أول ثلاث
+      // دوائر دعاء في صف واحد.
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('أدعية قرآنية (14)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أدعية قرآنية (14)'));
+      await tester.pumpAndSettle();
+      final NamesDuasContent content =
+          NamesDuasRepository.parseNamesDuas(_fixtureJson);
+      final List<DuaText> duas = content.duasOf(NamesDuasCategory.quranic);
+      final Offset firstDua = tester.getCenter(find.text(duas[0].title));
+      final Offset secondDua = tester.getCenter(find.text(duas[1].title));
+      final Offset thirdDua = tester.getCenter(find.text(duas[2].title));
+      expect(secondDua.dy, closeTo(firstDua.dy, 1));
+      expect(thirdDua.dy, closeTo(firstDua.dy, 1));
+      expect(tester.takeException(), isNull);
+
+      // خط 200% على هاتف معتاد: عمودان بجانب بعضهما
+      // بلا فيض، لا عمود واحد تحت بعضه.
+      await tester.pumpWidget(_app(textScale: 2));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('أسماء الله الحسنى (99)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أسماء الله الحسنى (99)'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final Offset bigFirst = tester.getCenter(find.text('1 من 99'));
+      final Offset bigSecond = tester.getCenter(find.text('2 من 99'));
+      expect(bigSecond.dy, closeTo(bigFirst.dy, 1));
+    });
+
     testWidgets('تجاوب 280 وخط 200% بلا فيض', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(280, 900);
       tester.view.devicePixelRatio = 1;
