@@ -3,4 +3,4 @@
      وأيقونة إشعارات ic_stat_hamish وخطوط الودجت الزجاجية):
      تبقى صراحة عند تقليص الموارد حتى لا يحذفها المقلّص. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@layout/widget_*,@drawable/ic_stat_hamish,@drawable/widget_*,@xml/widget_*" />
+    tools:keep="@layout/widget_*,@drawable/ic_stat_hamish,@drawable/widget_*,@xml/widget_*,@font/poppins_light,@font/oswald_bold,@font/almarai_extrabold,@font/katibeh_regular" />
