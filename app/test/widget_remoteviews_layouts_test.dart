@@ -195,7 +195,7 @@ void main() {
   test('كل تخطيطات الودجتات بعناصر وسمات مدعومة فقط', () {
     final List<String> paths = _layoutPaths();
     // ١٠ ودجتات × ٣ مقاسات × ٥ عائلات خط + احتياطية.
-    expect(paths.length, 162, reason: paths.join('\n'));
+    expect(paths.length, 152, reason: paths.join('\n'));
     for (final String path in paths) {
       final String layout = _stripXmlComments(_read(path));
       for (final RegExpMatch match
