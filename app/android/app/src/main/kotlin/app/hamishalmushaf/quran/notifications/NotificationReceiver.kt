@@ -173,6 +173,9 @@ object NotificationPoster {
         snoozeMinutes: Int = 0,
         triggerAtMillis: Long = System.currentTimeMillis(),
         bigPicture: Bitmap? = null,
+        // بيانات فتح دقيقة داخل التطبيق (هدف محاضرة بعينها
+        // مثلاً) تمر في Intent الضغط إلى MainActivity.
+        openExtras: Map<String, String> = emptyMap(),
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -233,8 +236,10 @@ object NotificationPoster {
         (bigPicture ?: appIconBitmap(context))?.let { builder.setLargeIcon(it) }
         val actionIcon =
             Icon.createWithResource(context, R.drawable.ic_stat_hamish)
-        openIntent(context, id, section)?.let { builder.setContentIntent(it) }
-        openIntent(context, id + 1_000_000, section)?.let { open ->
+        openIntent(context, id, section, openExtras)?.let {
+            builder.setContentIntent(it)
+        }
+        openIntent(context, id + 1_000_000, section, openExtras)?.let { open ->
             builder.addAction(
                 Notification.Action.Builder(actionIcon, "فتح", open).build(),
             )
@@ -286,6 +291,7 @@ object NotificationPoster {
         context: Context,
         requestCode: Int,
         section: String,
+        openExtras: Map<String, String> = emptyMap(),
     ): PendingIntent? {
         val launch = context.packageManager
             .getLaunchIntentForPackage(context.packageName)
@@ -294,6 +300,17 @@ object NotificationPoster {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (section.isNotEmpty()) {
                     putExtra(EXTRA_SECTION, section)
+                }
+                for ((key, value) in openExtras) {
+                    if (value.isNotEmpty()) putExtra(key, value)
+                }
+                // بيانات فريدة لكل إشعار: extras لا تدخل في
+                // مساواة Intent، وبلا هذا قد يخلط PendingIntent
+                // هدف محاضرة بهدف أخرى عند تحديثه.
+                if (openExtras.isNotEmpty()) {
+                    data = android.net.Uri.parse(
+                        "hamish://notification/$requestCode",
+                    )
                 }
             } ?: return null
         return PendingIntent.getActivity(
