@@ -145,7 +145,10 @@ final class NotificationSettings {
     this.dailyAyahEnabled = false,
     this.dailyAyahTime = const DayTime(7, 0),
     this.frequentDhikrEnabled = true,
+    this.frequentDhikrIntervalMinutes = 3,
     this.frequentDhikrQuietNightEnabled = true,
+    this.frequentDhikrQuietStart = const DayTime(23, 0),
+    this.frequentDhikrQuietEnd = const DayTime(5, 0),
     this.vibrationEnabled = true,
     this.adhanEnabled = false,
     this.adhanMuezzinId = '',
@@ -202,8 +205,17 @@ final class NotificationSettings {
       // ذكر كل ٣ دقائق يعمل وهدوؤه الليلي يعمل، حتى يوقفهما
       // المستخدم صراحة فيحفظ false.
       frequentDhikrEnabled: json['frequentDhikrEnabled'] != false,
+      frequentDhikrIntervalMinutes: switch (
+          json['frequentDhikrIntervalMinutes']) {
+        final int value => value.clamp(1, 120),
+        _ => defaults.frequentDhikrIntervalMinutes,
+      },
       frequentDhikrQuietNightEnabled:
           json['frequentDhikrQuietNightEnabled'] != false,
+      frequentDhikrQuietStart:
+          time('frequentDhikrQuietStart', defaults.frequentDhikrQuietStart),
+      frequentDhikrQuietEnd:
+          time('frequentDhikrQuietEnd', defaults.frequentDhikrQuietEnd),
       vibrationEnabled: json['vibrationEnabled'] != false,
       adhanEnabled: json['adhanEnabled'] == true,
       adhanMuezzinId: text('adhanMuezzinId'),
@@ -264,10 +276,16 @@ final class NotificationSettings {
   /// ومن إعدادات الإشعارات.
   final bool frequentDhikrEnabled;
 
-  /// هدوء ليلي لذكر كل ٣ دقائق: لا إشعار من ٢٣:٠٠ إلى
-  /// ٠٥:٠٠ على ساعة الجهاز، ويستأنف وحده بعدها. يعمل
-  /// افتراضياً ويوقف وحده إن أراد المستخدم الذكر ليلاً.
+  /// كل كم دقيقة يأتي الذكر المتكرر؛ يختارها المستخدم
+  /// بسهولة من إعدادات الإشعارات (افتراضياً ٣).
+  final int frequentDhikrIntervalMinutes;
+
+  /// هدوء ليلي للذكر المتكرر: لا إشعار بين وقتيه على
+  /// ساعة الجهاز، ويستأنف وحده بعدها. يعمل افتراضياً
+  /// ووقتاه يعدّلان من الإعدادات.
   final bool frequentDhikrQuietNightEnabled;
+  final DayTime frequentDhikrQuietStart;
+  final DayTime frequentDhikrQuietEnd;
 
   /// اهتزاز الهاتف مع كل إشعار يعرضه التطبيق: مواقيت
   /// وأذكار وذكر كل ٣ دقائق وورد ورمضان ومناسبات وانتهاء
@@ -347,7 +365,10 @@ final class NotificationSettings {
     bool? dailyAyahEnabled,
     DayTime? dailyAyahTime,
     bool? frequentDhikrEnabled,
+    int? frequentDhikrIntervalMinutes,
     bool? frequentDhikrQuietNightEnabled,
+    DayTime? frequentDhikrQuietStart,
+    DayTime? frequentDhikrQuietEnd,
     bool? vibrationEnabled,
     bool? adhanEnabled,
     String? adhanMuezzinId,
@@ -371,8 +392,14 @@ final class NotificationSettings {
       dailyAyahEnabled: dailyAyahEnabled ?? this.dailyAyahEnabled,
       dailyAyahTime: dailyAyahTime ?? this.dailyAyahTime,
       frequentDhikrEnabled: frequentDhikrEnabled ?? this.frequentDhikrEnabled,
+      frequentDhikrIntervalMinutes:
+          frequentDhikrIntervalMinutes ?? this.frequentDhikrIntervalMinutes,
       frequentDhikrQuietNightEnabled:
           frequentDhikrQuietNightEnabled ?? this.frequentDhikrQuietNightEnabled,
+      frequentDhikrQuietStart:
+          frequentDhikrQuietStart ?? this.frequentDhikrQuietStart,
+      frequentDhikrQuietEnd:
+          frequentDhikrQuietEnd ?? this.frequentDhikrQuietEnd,
       vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
       adhanEnabled: adhanEnabled ?? this.adhanEnabled,
       adhanMuezzinId: adhanMuezzinId ?? this.adhanMuezzinId,
@@ -397,7 +424,10 @@ final class NotificationSettings {
         'dailyAyahEnabled': dailyAyahEnabled,
         'dailyAyahTime': dailyAyahTime.toJson(),
         'frequentDhikrEnabled': frequentDhikrEnabled,
+        'frequentDhikrIntervalMinutes': frequentDhikrIntervalMinutes,
         'frequentDhikrQuietNightEnabled': frequentDhikrQuietNightEnabled,
+        'frequentDhikrQuietStart': frequentDhikrQuietStart.toJson(),
+        'frequentDhikrQuietEnd': frequentDhikrQuietEnd.toJson(),
         'vibrationEnabled': vibrationEnabled,
         'adhanEnabled': adhanEnabled,
         'adhanMuezzinId': adhanMuezzinId,
@@ -423,7 +453,10 @@ final class NotificationSettings {
       other.dailyAyahEnabled == dailyAyahEnabled &&
       other.dailyAyahTime == dailyAyahTime &&
       other.frequentDhikrEnabled == frequentDhikrEnabled &&
+      other.frequentDhikrIntervalMinutes == frequentDhikrIntervalMinutes &&
       other.frequentDhikrQuietNightEnabled == frequentDhikrQuietNightEnabled &&
+      other.frequentDhikrQuietStart == frequentDhikrQuietStart &&
+      other.frequentDhikrQuietEnd == frequentDhikrQuietEnd &&
       other.vibrationEnabled == vibrationEnabled &&
       other.adhanEnabled == adhanEnabled &&
       other.adhanMuezzinId == adhanMuezzinId &&
@@ -447,7 +480,10 @@ final class NotificationSettings {
         dailyAyahEnabled,
         dailyAyahTime,
         frequentDhikrEnabled,
+        frequentDhikrIntervalMinutes,
         frequentDhikrQuietNightEnabled,
+        frequentDhikrQuietStart,
+        frequentDhikrQuietEnd,
         vibrationEnabled,
         adhanEnabled,
         adhanMuezzinId,
@@ -473,6 +509,8 @@ final class ScheduledNotificationItem {
     this.snoozed = false,
     this.repeatEveryMinutes = 0,
     this.quietNight = false,
+    this.quietStartMinutes = 23 * 60,
+    this.quietEndMinutes = 5 * 60,
     this.dhikrPool = const <({String text, String source, int repeat})>[],
     this.poolIndex = 0,
     this.adhanFilePath = '',
@@ -524,6 +562,11 @@ final class ScheduledNotificationItem {
   /// الجهاز، والمنبه التالي يؤجل إلى نهاية الهدوء.
   final bool quietNight;
 
+  /// بداية الهدوء ونهايته بدقائق من منتصف الليل على
+  /// ساعة الجهاز، كما اختارهما المستخدم في الإعدادات.
+  final int quietStartMinutes;
+  final int quietEndMinutes;
+
   /// مجموعة الأذكار التي يدور عليها التكرار، نصاً ومصدراً
   /// وعدد تكرار، تحفظ مع المجدول عند Android فيستمر الدوران
   /// والتطبيق مغلق وبعد إعادة الإقلاع.
@@ -572,6 +615,8 @@ final class ScheduledNotificationItem {
         'snoozed': snoozed,
         'repeatEveryMinutes': repeatEveryMinutes,
         'quietNight': quietNight,
+        'quietStartMinutes': quietStartMinutes,
+        'quietEndMinutes': quietEndMinutes,
         'poolIndex': poolIndex,
         'adhanFilePath': adhanFilePath,
         'adhanMuezzinNameAr': rtlFirst(adhanMuezzinNameAr),
@@ -601,6 +646,8 @@ final class ScheduledNotificationItem {
       other.snoozed == snoozed &&
       other.repeatEveryMinutes == repeatEveryMinutes &&
       other.quietNight == quietNight &&
+      other.quietStartMinutes == quietStartMinutes &&
+      other.quietEndMinutes == quietEndMinutes &&
       other.poolIndex == poolIndex &&
       other.adhanFilePath == adhanFilePath &&
       other.adhanMuezzinNameAr == adhanMuezzinNameAr &&
@@ -620,6 +667,8 @@ final class ScheduledNotificationItem {
         snoozed,
         repeatEveryMinutes,
         quietNight,
+        quietStartMinutes,
+        quietEndMinutes,
         poolIndex,
         adhanFilePath,
         adhanMuezzinNameAr,

@@ -400,13 +400,14 @@ void main() {
         final int iftar =
             values['ramadan_iftar_${offset}_at_epoch_millis']! as int;
         expect(imsak, lessThan(iftar), reason: 'يوم $offset');
+        // الساعة فقط بلا صباحاً/مساءً بقرار حازم.
         expect(
           values['ramadan_imsak_${offset}_time_label'],
-          contains('صباحاً'),
+          isNot(contains('صباحاً')),
         );
         expect(
           values['ramadan_iftar_${offset}_time_label'],
-          contains('مساءً'),
+          isNot(contains('مساءً')),
         );
         if (offset > 0) {
           final int previousIftar =
@@ -519,7 +520,7 @@ void main() {
           'android/app/src/main/res/layout/widget_ramadan_$size.xml',
         ).readAsStringSync();
         expect(layout, contains('@drawable/widget_ic_ramadan'));
-        expect(layout, contains('@string/widget_ramadan_name'));
+        expect(layout, contains('android:text="رمضان"'));
         expect(layout, contains('android:layoutDirection="rtl"'));
         expect(layout, contains('@+id/widget_primary'));
         expect(layout, contains('@+id/widget_secondary'));
@@ -573,15 +574,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('قسم الودجتات يعرض ودجت رمضان ضمن التسعة بمقاساته',
+    testWidgets('قسم الودجتات يعرض ودجت رمضان ضمن العشرة بمقاساته',
         (WidgetTester tester) async {
       await pump(tester, const WidgetsSection());
-      expect(find.textContaining('تسع قصاصات'), findsOneWidget);
+      expect(find.textContaining('عشر قصاصات'), findsOneWidget);
       expect(find.text('رمضان: الإفطار والإمساك'), findsWidgets);
       expect(find.text('يفتح باب اليوم وبطاقة وضع رمضان'), findsOneWidget);
-      expect(find.text('٢×٢'), findsNWidgets(9));
-      expect(find.text('٤×٢'), findsNWidgets(9));
-      expect(find.text('٤×٤'), findsNWidgets(9));
+      expect(find.text('٢×٢'), findsNWidgets(10));
+      expect(find.text('٤×٢'), findsNWidgets(10));
+      expect(find.text('٤×٤'), findsNWidgets(10));
       // مظهر Liquid وكل الأساليب والألوان، وصورة الشيخ في التلاوة.
       expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
       expect(find.text('زجاجي سائل'), findsOneWidget);
@@ -634,11 +635,11 @@ void main() {
       );
       expect(find.text('ذكر اليوم'), findsOneWidget);
       expect(find.text('وقت ذكر اليوم'), findsOneWidget);
-      expect(find.text('١٠:٣٠ صباحاً'), findsOneWidget);
+      expect(find.text('١٠:٣٠'), findsOneWidget);
       expect(find.text('تجربة تنبيه ذكر اليوم'), findsOneWidget);
       expect(find.text('آية اليوم'), findsOneWidget);
       expect(find.text('وقت آية اليوم'), findsOneWidget);
-      expect(find.text('٧:١٥ صباحاً'), findsOneWidget);
+      expect(find.text('٧:١٥'), findsOneWidget);
       expect(find.text('تجربة تنبيه آية اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -181,6 +181,14 @@ object NotificationScheduler {
                 item.quietNight,
             )
             .putExtra(
+                NotificationReceiver.EXTRA_QUIET_START,
+                item.quietStartMinutes,
+            )
+            .putExtra(
+                NotificationReceiver.EXTRA_QUIET_END,
+                item.quietEndMinutes,
+            )
+            .putExtra(
                 NotificationReceiver.EXTRA_ADHAN_FILE,
                 item.adhanFilePath,
             )

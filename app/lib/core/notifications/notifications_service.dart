@@ -579,8 +579,14 @@ final class NotificationsService {
       for (final ScheduledNotificationItem old in oldItems)
         if (old.id == NotificationPlanner.frequentDhikrId &&
             settings.frequentDhikrEnabled &&
-            old.repeatEveryMinutes > 0 &&
+            old.repeatEveryMinutes == settings.frequentDhikrIntervalMinutes &&
             old.quietNight == settings.frequentDhikrQuietNightEnabled &&
+            old.quietStartMinutes ==
+                settings.frequentDhikrQuietStart.hour * 60 +
+                    settings.frequentDhikrQuietStart.minute &&
+            old.quietEndMinutes ==
+                settings.frequentDhikrQuietEnd.hour * 60 +
+                    settings.frequentDhikrQuietEnd.minute &&
             old.triggerAt.isAfter(now))
           old.id,
     };

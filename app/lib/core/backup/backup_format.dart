@@ -745,7 +745,10 @@ abstract final class BackupFormat {
         'dailyAyahEnabled',
         'dailyAyahTime',
         'frequentDhikrEnabled',
+        'frequentDhikrIntervalMinutes',
         'frequentDhikrQuietNightEnabled',
+        'frequentDhikrQuietStart',
+        'frequentDhikrQuietEnd',
         'vibrationEnabled',
         'adhanEnabled',
         'adhanMuezzinId',
@@ -812,6 +815,15 @@ abstract final class BackupFormat {
     }
     if (json.containsKey('dailyAyahTime')) {
       _dayTimeOf(json['dailyAyahTime']);
+    }
+    if (json.containsKey('frequentDhikrIntervalMinutes')) {
+      _intIn(json['frequentDhikrIntervalMinutes'], 1, 120, 'فاصل الذكر');
+    }
+    if (json.containsKey('frequentDhikrQuietStart')) {
+      _dayTimeOf(json['frequentDhikrQuietStart']);
+    }
+    if (json.containsKey('frequentDhikrQuietEnd')) {
+      _dayTimeOf(json['frequentDhikrQuietEnd']);
     }
     return NotificationSettings.fromJson(json);
   }

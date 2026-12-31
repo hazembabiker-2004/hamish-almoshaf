@@ -52,8 +52,7 @@ void main() {
       // نفسه يأخذ كل المساحة الباقية بوزنه.
       expect(follow, contains('android:layout_height="match_parent"'),
           reason: size);
-      expect(layout, contains('@drawable/widget_photo_kiswah_slant'),
-          reason: size);
+      expect(layout, contains('@drawable/widget_photo_kiswah"'), reason: size);
       expect(layout, contains('android:layout_weight="1"'), reason: size);
       expect(follow, isNot(contains('maxLines')), reason: size);
       expect(follow, isNot(contains('ellipsize')), reason: size);
@@ -134,6 +133,9 @@ void main() {
       'android/app/src/main/res/drawable/widget_background_mihrab.xml',
     );
     expect(mihrab, contains('android:topLeftRadius="120dp"'));
+    // الهوية الجديدة مثل صور حازم: لا شريط زخرفة ولا
+    // ميلان، واسم التطبيق بالرقعة في الكلاسيكية،
+    // والثابتة التصميم ببطلها الواضح وحده.
     for (final String kind in <String>[
       'prayer',
       'wird',
@@ -142,20 +144,32 @@ void main() {
       'ayah',
       'qibla',
       'ramadan',
+      'prayer_card',
+      'prayer_glass',
+      'date',
     ]) {
       for (final String size in <String>['small', 'medium', 'large']) {
         final String layout = _read(
           'android/app/src/main/res/layout/widget_${kind}_$size.xml',
         );
-        expect(layout, contains('شريط هامش صفحة المواقيت'), reason: kind);
-        expect(layout, contains('@drawable/widget_ic_star'), reason: kind);
-        expect(layout, contains('@+id/widget_ornament"'), reason: kind);
-        expect(
-          layout,
-          contains('@font/ibm_plex_sans_arabic_bold'),
-          reason: kind,
-        );
+        expect(layout, isNot(contains('widget_ornament')), reason: kind);
+        expect(layout, isNot(contains('_slant')), reason: kind);
+        expect(layout, contains('@+id/widget_primary'), reason: kind);
+        expect(layout, contains('@+id/widget_secondary'), reason: kind);
       }
+    }
+    for (final String kind in <String>[
+      'wird',
+      'recitation',
+      'ayah',
+      'qibla',
+      'ramadan',
+    ]) {
+      final String layout = _read(
+        'android/app/src/main/res/layout/widget_${kind}_medium.xml',
+      );
+      expect(layout, contains('@string/widget_app_name'), reason: kind);
+      expect(layout, contains('@font/aref_ruqaa'), reason: kind);
     }
     // الأساس بعائلة plex الافتراضية، ونسخة أميري
     // المولدة تحمل خطها في التخطيط نفسه.
@@ -193,7 +207,7 @@ void main() {
     expect(appearance, contains(r'remove("widget_mode_$id")'));
     expect(appearance, contains('fun clearChoice('));
     expect(appearance, contains('setViewVisibility(viewId, View.GONE)'));
-    expect(appearance, contains('R.id.widget_ornament'));
+    expect(appearance, isNot(contains('R.id.widget_ornament')));
     // شاشة الإعداد تختار الكل لهذا الودجت وحده وتحفظه.
     final String configure = _read(
       '$_widgetsDir/HamishWidgetConfigureActivity.kt',
@@ -219,20 +233,10 @@ void main() {
     // في 0.2.6): الأساس plex ونسختا amiri/ruqaa،
     // والمقياس وحده بفعل رسمي.
     expect(appearance, contains('fun layoutForFamily('));
-    expect(
-      appearance,
-      contains(
-        'R.layout.widget_prayer_medium -> '
-        'R.layout.widget_prayer_medium_amiri',
-      ),
-    );
-    expect(
-      appearance,
-      contains(
-        'R.layout.widget_prayer_medium -> '
-        'R.layout.widget_prayer_medium_ruqaa',
-      ),
-    );
+    expect(appearance, contains('getResourceEntryName(baseLayout)'));
+    expect(appearance, contains('getIdentifier('));
+    expect(appearance, contains('"cairo" to "القاهرة العريض"'));
+    expect(appearance, contains('"tajawal" to "تجوال"'));
     expect(appearance, contains('setTextViewTextSize('));
     final String amiri = _read(
       'android/app/src/main/res/layout/widget_prayer_medium_amiri.xml',

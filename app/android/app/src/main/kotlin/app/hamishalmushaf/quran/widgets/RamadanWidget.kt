@@ -84,15 +84,14 @@ class RamadanWidgetProvider : HamishWidgetProvider() {
             footer = join(
                 hijriLabel(hijri),
                 city,
-                "يتحدث وحده عند الإفطار والإمساك",
+                tomorrow,
+                if (hijri.month == 9) {
+                    "جزء اليوم ${arabicDigits(hijri.day)} من ٣٠"
+                } else {
+                    ""
+                },
             ),
             actionLabel = "باب رمضان",
-            dense1 = tomorrow,
-            dense2 = if (hijri.month == 9) {
-                "جزء اليوم ${arabicDigits(hijri.day)} من ٣٠"
-            } else {
-                headline
-            },
         )
     }
 

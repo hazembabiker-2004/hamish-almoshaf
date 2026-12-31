@@ -62,6 +62,7 @@ object WidgetUpdateScheduler {
         PrayerWidgetProvider::class.java,
         PrayerCardWidgetProvider::class.java,
         PrayerGlassWidgetProvider::class.java,
+        DateWidgetProvider::class.java,
         WirdWidgetProvider::class.java,
         DhikrWidgetProvider::class.java,
         RecitationWidgetProvider::class.java,
@@ -70,7 +71,7 @@ object WidgetUpdateScheduler {
         RamadanWidgetProvider::class.java,
     )
 
-    /** هل على الشاشة أي ودجت من التسعة؟ */
+    /** هل على الشاشة أي ودجت من العشرة؟ */
     fun hasWidgets(context: Context): Boolean {
         val manager = AppWidgetManager.getInstance(context)
         return PROVIDERS.any { provider ->

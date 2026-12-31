@@ -76,8 +76,11 @@ internal class HamishWidgetConfigureActivity : Activity() {
         val providerClass = AppWidgetManager.getInstance(this)
             .getAppWidgetInfo(appWidgetId)?.provider?.className.orEmpty()
         dedicatedDesign =
-            providerClass.endsWith("PrayerCardWidgetProvider") ||
-                providerClass.endsWith("PrayerGlassWidgetProvider")
+            providerClass.endsWith("PrayerWidgetProvider") ||
+                providerClass.endsWith("PrayerCardWidgetProvider") ||
+                providerClass.endsWith("PrayerGlassWidgetProvider") ||
+                providerClass.endsWith("DateWidgetProvider") ||
+                providerClass.endsWith("DhikrWidgetProvider")
         val current = HamishWidgetAppearance.choice(prefs, appWidgetId)
         style = current.style
         accent = current.accent
@@ -421,6 +424,8 @@ internal class HamishWidgetConfigureActivity : Activity() {
             if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else INK
         val typeface = fontOf(
             when (fontFamily) {
+                "cairo" -> R.font.cairo_extrabold
+                "tajawal" -> R.font.tajawal_bold
                 "amiri" -> R.font.amiri_bold
                 "ruqaa" -> R.font.aref_ruqaa
                 else -> R.font.ibm_plex_sans_arabic_bold

@@ -1659,7 +1659,7 @@ class _DisplayChooserCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'تصميم الساعة، وكلها بنظام ١٢ ساعة وصباحاً/مساءً. '
+            'تصميم الساعة، وكلها بنظام ١٢ ساعة فقط. '
             'المس تصميماً فيتغير فوراً ويحفظ على هاتفك.',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',

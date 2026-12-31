@@ -163,6 +163,8 @@ final class MethodChannelNotificationsPlatform
         snoozed: map['snoozed'] == true,
         repeatEveryMinutes: _asInt(map['repeatEveryMinutes']),
         quietNight: map['quietNight'] == true,
+        quietStartMinutes: _asInt(map['quietStartMinutes'], fallback: 23 * 60),
+        quietEndMinutes: _asInt(map['quietEndMinutes'], fallback: 5 * 60),
         poolIndex: _asInt(map['poolIndex']),
         adhanFilePath: _asString(map['adhanFilePath']),
         adhanMuezzinNameAr: _asString(map['adhanMuezzinNameAr']),
@@ -192,7 +194,8 @@ Map<String, Object?> _asMap(Object? value) {
   return const <String, Object?>{};
 }
 
-int _asInt(Object? value) => value is num ? value.toInt() : 0;
+int _asInt(Object? value, {int fallback = 0}) =>
+    value is num ? value.toInt() : fallback;
 
 String _asString(Object? value) => value is String ? value : '';
 

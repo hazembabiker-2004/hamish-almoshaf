@@ -8,7 +8,6 @@ import 'package:hamish_almushaf/core/theme/app_theme.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/developer_links.dart';
-import 'package:hamish_almushaf/features/update/update_section.dart';
 
 /// قسم «عن التطبيق» في الإعدادات، وهو المكان الواحد لتفاصيل
 /// التطبيق ومصادره وحقوقه وعن مطوره: الاسم بالرقعة والإصدار
@@ -117,10 +116,6 @@ class AboutCard extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        // تحديث التطبيق من داخل التطبيق نفسه: فحص وتنزيل
-        // بتقدم وتثبيت بمثبت النظام، بلا GitHub ولا Play.
-        const AppUpdateSection(),
         const SizedBox(height: 14),
         MarginFrame(
           marginLabel: 'إهداء',

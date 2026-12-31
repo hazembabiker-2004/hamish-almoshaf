@@ -63,43 +63,64 @@ abstract final class NotificationPlanner {
   /// تكدس في الدرج ولا آلاف المنبهات المجدولة مقدماً.
   static const int frequentDhikrId = 210000;
 
-  /// كل كم دقيقة يأتي ذكر جديد بلا وقت ثابت.
+  /// كل كم دقيقة يأتي ذكر جديد افتراضياً؛ يعدّله
+  /// المستخدم من إعدادات إشعارات الذكر بسهولة.
   static const int frequentDhikrEveryMinutes = 3;
 
-  /// بداية الهدوء الليلي ونهايته على ساعة الجهاز.
+  /// بداية الهدوء الليلي ونهايته افتراضياً على ساعة
+  /// الجهاز؛ وقتاهما يعدّلان من الإعدادات أيضاً.
   static const int quietNightStartHour = 23;
   static const int quietNightEndHour = 5;
 
-  /// هل اللحظة داخل الهدوء الليلي ٢٣:٠٠–٠٥:٠٠؟
-  static bool isQuietNight(DateTime moment) {
-    final int hour = moment.toLocal().hour;
-    return hour >= quietNightStartHour || hour < quietNightEndHour;
+  /// هل اللحظة داخل نافذة الهدوء؟ النافذة قد تعبر
+  /// منتصف الليل (٢٣:٠٠–٠٥:٠٠) أو لا تعبره.
+  static bool isQuietNight(
+    DateTime moment, {
+    int startMinutes = quietNightStartHour * 60,
+    int endMinutes = quietNightEndHour * 60,
+  }) {
+    if (startMinutes == endMinutes) return false;
+    final DateTime local = moment.toLocal();
+    final int minute = local.hour * 60 + local.minute;
+    return startMinutes < endMinutes
+        ? minute >= startMinutes && minute < endMinutes
+        : minute >= startMinutes || minute < endMinutes;
   }
 
-  /// أول لحظة يجوز فيها ذكر متكرر عند [candidate] أو بعدها:
-  /// داخل الهدوء الليلي تؤجل إلى ٠٥:٠٠، وخارجه كما هي.
+  /// أول لحظة يجوز فيها ذكر متكرر عند [candidate] أو
+  /// بعدها: داخل الهدوء تؤجل إلى نهايته، وخارجه كما هي.
   static DateTime nextFrequentTrigger(
     DateTime candidate, {
     required bool quietNight,
+    int startMinutes = quietNightStartHour * 60,
+    int endMinutes = quietNightEndHour * 60,
   }) {
-    if (!quietNight || !isQuietNight(candidate)) {
+    if (!quietNight ||
+        !isQuietNight(
+          candidate,
+          startMinutes: startMinutes,
+          endMinutes: endMinutes,
+        )) {
       return candidate;
     }
     final DateTime local = candidate.toLocal();
-    final DateTime endToday = DateTime(
+    DateTime end = DateTime(
       local.year,
       local.month,
       local.day,
-      quietNightEndHour,
+      endMinutes ~/ 60,
+      endMinutes % 60,
     );
-    return local.hour >= quietNightStartHour
-        ? endToday.add(const Duration(days: 1))
-        : endToday;
+    if (!end.isAfter(local)) {
+      end = end.add(const Duration(days: 1));
+    }
+    return end;
   }
 
-  /// عنصر «ذكر كل ٣ دقائق» الأول من [pool]، أو null إن
-  /// أوقف أو خلت المجموعة. الذكر يختار بموضع يدور مع
-  /// الزمن، وAndroid يكمل الدوران بذكر جديد كل مرة.
+  /// عنصر الذكر المتكرر الأول من [pool]، أو null إن
+  /// أوقف أو خلت المجموعة. الفاصل ووقتا الهدوء من
+  /// إعدادات المستخدم، وAndroid يكمل الدوران بذكر
+  /// جديد كل مرة.
   static ScheduledNotificationItem? frequentDhikrItem({
     required NotificationSettings settings,
     required DateTime now,
@@ -108,9 +129,13 @@ abstract final class NotificationPlanner {
     if (!settings.frequentDhikrEnabled || pool.isEmpty) {
       return null;
     }
+    final int interval = settings.frequentDhikrIntervalMinutes.clamp(1, 120);
+    final int quietStart = settings.frequentDhikrQuietStart.hour * 60 +
+        settings.frequentDhikrQuietStart.minute;
+    final int quietEnd = settings.frequentDhikrQuietEnd.hour * 60 +
+        settings.frequentDhikrQuietEnd.minute;
     final int index =
-        (now.millisecondsSinceEpoch ~/ (frequentDhikrEveryMinutes * 60000)) %
-            pool.length;
+        (now.millisecondsSinceEpoch ~/ (interval * 60000)) % pool.length;
     final ({String text, String source, int repeat}) dhikr = pool[index];
     return ScheduledNotificationItem(
       id: frequentDhikrId,
@@ -118,8 +143,10 @@ abstract final class NotificationPlanner {
       title: 'ذكر',
       body: dhikr.text,
       triggerAt: nextFrequentTrigger(
-        now.add(const Duration(minutes: frequentDhikrEveryMinutes)),
+        now.add(Duration(minutes: interval)),
         quietNight: settings.frequentDhikrQuietNightEnabled,
+        startMinutes: quietStart,
+        endMinutes: quietEnd,
       ),
       subText: _joinData(<String>[
         dhikr.source,
@@ -127,8 +154,10 @@ abstract final class NotificationPlanner {
       ]),
       section: 'adhkar',
       listenSection: 'adhkar',
-      repeatEveryMinutes: frequentDhikrEveryMinutes,
+      repeatEveryMinutes: interval,
       quietNight: settings.frequentDhikrQuietNightEnabled,
+      quietStartMinutes: quietStart,
+      quietEndMinutes: quietEnd,
       dhikrPool: pool,
       poolIndex: index,
     );
@@ -487,7 +516,7 @@ abstract final class NotificationPlanner {
     return '$head\nمن أذكار بعد الصلاة: ${dhikr.text}$repeat';
   }
 
-  /// ساعة عربية بأرقام مشرقية وصباحاً/مساءً على ساعة الجهاز.
+  /// ساعة عربية بأرقام مشرقية والساعة فقط على ساعة الجهاز.
   static String _clockAr(DateTime moment) {
     final DateTime local = moment.toLocal();
     final int hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
@@ -497,8 +526,7 @@ abstract final class NotificationPlanner {
         .split('')
         .map(arabicIndicDigits)
         .join();
-    final String suffix = local.hour < 12 ? 'صباحاً' : 'مساءً';
-    return '${arabicIndicDigits(hour12)}:$minute $suffix';
+    return '${arabicIndicDigits(hour12)}:$minute';
   }
 
   static String _joinData(List<String> parts) =>

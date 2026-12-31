@@ -1,13 +1,10 @@
 /// تنسيق الساعة الواحد للتطبيق كله: نظام ١٢ ساعة دائماً
-/// بأرقام عربية مشرقية و«صباحاً/مساءً» مكتوبة، في المواقيت
-/// والودجت والإشعارات والإعدادات والنسخ الاحتياطي والمشاركة.
+/// بأرقام عربية مشرقية والساعة فقط، بلا «صباحاً/مساءً»
+/// بقرار حازم، في المواقيت والودجت والإشعارات والإعدادات.
 ///
 /// لا موضع في التطبيق يعرض ساعة بنظام ٢٤؛ كل موضع تنسيق
 /// وقت يمر من هنا (ويطابقه `clockLabel` الأصلي في
-/// `HamishWidgetNativeData.kt` للودجت حين لا يعمل Dart)،
-/// فلا تتفرق الصيغ ولا يرى المستخدم ١٨:٣٠ في مكان
-/// و٦:٣٠ مساءً في آخر. مدد التشغيل والعد التنازلي ليست
-/// ساعة يوم فتبقى بصيغتها المدة.
+/// `HamishWidgetNativeData.kt` للودجت حين لا يعمل Dart).
 library;
 
 import 'package:hamish_almushaf/core/calendar/hijri_date.dart'
@@ -20,14 +17,11 @@ int hour12Of(int hour24) {
   return rest == 0 ? 12 : rest;
 }
 
-/// فترة اليوم مكتوبة من ساعة ٢٤: قبل الظهر صباحاً وبعده مساءً.
-String clockPeriodAr(int hour24) => hour24 % 24 < 12 ? 'صباحاً' : 'مساءً';
-
-/// ساعة ودقيقة بنظام ١٢: «٦:٠٥ مساءً» و«١٢:٠٠ صباحاً».
+/// ساعة ودقيقة بنظام ١٢ والساعة فقط: «٦:٠٥» و«١٢:٠٠».
 String formatClock12ArParts(int hour24, int minute) {
   final String minuteText = minute.toString().padLeft(2, '0');
   return '${arabicIndicDigits(hour12Of(hour24))}:'
-      '${arabicIndicDigits(minuteText)} ${clockPeriodAr(hour24)}';
+      '${arabicIndicDigits(minuteText)}';
 }
 
 /// لحظة على ساعة الجهاز بنظام ١٢، وهي صيغة كل ساعة معروضة.

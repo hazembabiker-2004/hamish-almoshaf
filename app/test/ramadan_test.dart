@@ -181,8 +181,8 @@ void main() {
       expect(formatRemainingAr(const Duration(minutes: 1)), 'دقيقة');
       expect(formatRemainingAr(const Duration(hours: 2)), 'ساعتان');
       expect(formatRemainingAr(Duration.zero), 'أقل من دقيقة');
-      expect(formatClockAr(DateTime(2027, 2, 17, 18, 5)), '٦:٠٥ مساءً');
-      expect(formatClockAr(DateTime(2027, 2, 17, 4, 40)), '٤:٤٠ صباحاً');
+      expect(formatClockAr(DateTime(2027, 2, 17, 18, 5)), '٦:٠٥');
+      expect(formatClockAr(DateTime(2027, 2, 17, 4, 40)), '٤:٤٠');
     });
   });
 

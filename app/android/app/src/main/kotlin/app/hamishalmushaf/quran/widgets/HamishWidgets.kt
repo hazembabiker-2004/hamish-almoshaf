@@ -8,6 +8,9 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -30,25 +33,28 @@ import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
  * [HamishWidgetData])، والنقر يفتح باب كل ودجت في التطبيق.
  *
  * صور البطل حقيقية مرخصة CC0 من Wikimedia Commons، لا رسم
- * ولا نسخ من صور مرجعية محمية، وعدلت بقص وميل قصي وقناع
- * متوازي الأضلاع وتظليل وتكميم لوني إلى ألواح 9-patch
- * مائلة الحافة تتمدد في كل الأحجام:
- * - `widget_photo_kaaba_slant`: «Kaaba at night in 2024»
+ * ولا نسخ من صور مرجعية محمية، قصّت مستقيمة بزوايا مدورة
+ * إلى ألواح 9-patch تتمدد في كل الأحجام:
+ * - `widget_photo_kaaba_slant (محفوظة)`: «Kaaba at night in 2024»
  *   لـBjelica، عمله الخاص، CC0 1.0:
  *   https://commons.wikimedia.org/wiki/File:Kaaba_at_night_in_2024.jpg
- * - `widget_photo_nabawi_slant`: «Wide shot of the Green
+ * - `widget_photo_mosque` (قصّ مستقيم من لوحها): «Wide shot of the Green
  *   Dome at The Prophet's Mosque» لـTheHadiRahim، عمله
  *   الخاص، CC0 1.0:
  *   https://commons.wikimedia.org/wiki/File:Wide_shot_of_the_Green_Dome_at_The_Prophet%27s_Mosque_(Al_Masjid-e-Nabawi).jpg
- * - `widget_photo_kiswah_slant`: «Kiswah, Kaaba - 7 May
+ * - `widget_photo_kiswah` (قصّ مستقيم من لوحها): «Kiswah, Kaaba - 7 May
  *   2016» لـAbdullah Shakoor عبر Pixabay، CC0 1.0:
  *   https://commons.wikimedia.org/wiki/File:Kiswah,_Kaaba_-_7_May_2016.jpg
  */
 
-/** مواقيت الصلاة — يفتح باب المواقيت والقبلة (`prayer`). */
+/** مواقيت الصلاة الداكنة — وقت بطل وحبة حمراء وصف مواقيت. */
 class PrayerWidgetProvider : HamishWidgetProvider() {
     override val section = "prayer"
     override val requestCode = 4101
+    override val dedicatedDesign = true
+
+    override fun heroPrimary(prefs: SharedPreferences): Boolean =
+        text(prefs, "prayer_next_time").isNotBlank()
 
     override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
         HamishWidgetSize.SMALL -> R.layout.widget_prayer_small
@@ -66,10 +72,6 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
         if (name.isBlank() || time.isBlank()) {
             return fallback(context, "مواقيت الصلاة")
         }
-        // إعادة الحساب الأصلية تجعل الصلاة القادمة حديثة
-        // دائماً ما دامت المدينة معروفة؛ فإن فاتت لحظتها
-        // المحفوظة بلا إعادة حساب (لا مدينة معروفة بعد)
-        // دعونا لفتح التطبيق بدل متبقٍّ قديم كاذب.
         val nextAt = HamishWidgetData.long(prefs, "prayer_next_at_epoch_millis", 0L)
         val remaining = dynamicPrayerRemaining(prefs).ifBlank {
             if (nextAt > 0L && nextAt <= System.currentTimeMillis()) {
@@ -78,41 +80,15 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
                 text(prefs, "prayer_next_remaining_label")
             }
         }
-        // الوقت وحده بطلاً ضخماً فوق صورة الكعبة،
-        // وفترته (صباحاً/مساءً) في حبة العدّ الحمراء.
         return HamishWidgetLines(
             primary = time.substringBefore(' '),
-            secondary = join(
-                remaining.ifBlank { openAppLine(context) },
-                time.substringAfter(' ', ""),
-            ),
+            title = "الصلاة القادمة · $name",
+            secondary = countdownLine(remaining),
             tertiary = join(
-                "القادمة $name",
-                labelled(
-                    "بعدها",
-                    join(
-                        text(prefs, "prayer_after_name"),
-                        text(prefs, "prayer_after_time"),
-                    ),
-                ),
-                prayerProgressLabel(prefs),
-            ),
-            footer = join(
-                text(prefs, "prayer_city"),
-                text(prefs, "qibla_hijri_label"),
                 text(prefs, "prayer_date_label"),
+                text(prefs, "qibla_hijri_label"),
             ),
-            actionLabel = "المواقيت والقبلة",
-            dense1 = join(
-                labelled("الفجر", text(prefs, "prayer_fajr")),
-                labelled("الشروق", text(prefs, "prayer_sunrise")),
-                labelled("الظهر", text(prefs, "prayer_dhuhr")),
-            ),
-            dense2 = join(
-                labelled("العصر", text(prefs, "prayer_asr")),
-                labelled("المغرب", text(prefs, "prayer_maghrib")),
-                labelled("العشاء", text(prefs, "prayer_isha")),
-            ),
+            footer = text(prefs, "prayer_city"),
         )
     }
 
@@ -125,7 +101,67 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
         widthDp: Int,
         heightDp: Int,
     ) {
+        // يوم الأسبوع بخط رقعة ذهبي كبير بجانب الوقت،
+        // كما في صورة حازم الدائرية.
+        val weekday = text(prefs, "prayer_date_label").substringBefore(' ')
+        views.setTextViewText(R.id.widget_weekday, weekday)
+        // الدقائق حمراء والساعات بيضاء، كما في الصورة.
+        val time = text(prefs, "prayer_next_time").substringBefore(' ')
+        val colon = time.indexOf(':')
+        if (colon > 0) {
+            val spanned = SpannableString(time)
+            spanned.setSpan(
+                ForegroundColorSpan(0xFFFF5252.toInt()),
+                colon,
+                time.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+            views.setTextViewText(R.id.widget_primary, spanned)
+        }
+        // صف المواقيت الستة أعمدة، والقادمة حمراء.
+        val names = listOf("الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء")
+        val keys = listOf(
+            "prayer_fajr", "prayer_sunrise", "prayer_dhuhr",
+            "prayer_asr", "prayer_maghrib", "prayer_isha",
+        )
+        val nameIds = intArrayOf(
+            R.id.widget_prayer_name_1, R.id.widget_prayer_name_2,
+            R.id.widget_prayer_name_3, R.id.widget_prayer_name_4,
+            R.id.widget_prayer_name_5, R.id.widget_prayer_name_6,
+        )
+        val timeIds = intArrayOf(
+            R.id.widget_prayer_time_1, R.id.widget_prayer_time_2,
+            R.id.widget_prayer_time_3, R.id.widget_prayer_time_4,
+            R.id.widget_prayer_time_5, R.id.widget_prayer_time_6,
+        )
         bindPrayerProgress(prefs, views)
+        val nextName = text(prefs, "prayer_next_name")
+        for (index in names.indices) {
+            val isNext = names[index] == nextName
+            views.setTextViewText(nameIds[index], names[index])
+            views.setTextViewText(
+                timeIds[index],
+                text(prefs, keys[index]).substringBefore(' '),
+            )
+            views.setTextColor(
+                nameIds[index],
+                if (isNext) 0xFFFF5252.toInt() else 0xFFB0BEC5.toInt(),
+            )
+            views.setTextColor(
+                timeIds[index],
+                if (isNext) 0xFFFF5252.toInt() else 0xFFFFFFFF.toInt(),
+            )
+        }
+    }
+}
+
+/** «متبقٍّ ٣ ساعات» تصير «بعد ٣ ساعات» عدّاً واضحاً. */
+internal fun countdownLine(remaining: String): String {
+    val rest = remaining.removePrefix("متبقٍّ ")
+    return when {
+        remaining.isBlank() -> ""
+        rest == remaining -> remaining
+        else -> "بعد $rest"
     }
 }
 
@@ -143,16 +179,6 @@ internal fun dynamicPrayerRemaining(prefs: SharedPreferences): String {
     }
 }
 
-
-/** مواقيت اليوم الستة سطراً كثيفاً واحداً لبطاقتي الصلاة. */
-internal fun prayerTimesDense(prefs: SharedPreferences): String = join(
-    labelled("الفجر", text(prefs, "prayer_fajr")),
-    labelled("الشروق", text(prefs, "prayer_sunrise")),
-    labelled("الظهر", text(prefs, "prayer_dhuhr")),
-    labelled("العصر", text(prefs, "prayer_asr")),
-    labelled("المغرب", text(prefs, "prayer_maghrib")),
-    labelled("العشاء", text(prefs, "prayer_isha")),
-)
 
 /**
  * نسبة ما انقضى بين الصلاة السابقة والقادمة، من
@@ -230,18 +256,20 @@ class WirdWidgetProvider : HamishWidgetProvider() {
         return HamishWidgetLines(
             primary = presence,
             secondary = done,
-            tertiary = text(prefs, "wird_today_label"),
+            tertiary = join(
+                text(prefs, "wird_today_label"),
+                text(prefs, "wird_last_position_label"),
+                if (percent >= 0) {
+                    "تقدم اليوم ${arabicDigits(percent.coerceIn(0, 100))}٪"
+                } else {
+                    ""
+                },
+            ),
             footer = join(
                 text(prefs, "qibla_hijri_label"),
                 text(prefs, "qibla_gregorian_label"),
             ),
             actionLabel = "إتمام الورد في التطبيق",
-            dense1 = text(prefs, "wird_last_position_label"),
-            dense2 = if (percent >= 0) {
-                "تقدم اليوم ${arabicDigits(percent.coerceIn(0, 100))}٪"
-            } else {
-                ""
-            },
         )
     }
 
@@ -337,6 +365,10 @@ class WirdWidgetProvider : HamishWidgetProvider() {
 class DhikrWidgetProvider : HamishWidgetProvider() {
     override val section = "adhkar"
     override val requestCode = 4103
+    override val dedicatedDesign = true
+
+    override fun heroPrimary(prefs: SharedPreferences): Boolean =
+        text(prefs, "dhikr_text").isNotBlank()
 
     override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
         HamishWidgetSize.SMALL -> R.layout.widget_dhikr_small
@@ -387,31 +419,19 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
             null
         }
         return HamishWidgetLines(
-            primary = dhikr,
-            secondary = join(count, goal)
-                .ifBlank { openAppLine(context) },
-            tertiary = text(prefs, "dhikr_period_text"),
-            footer = join(
-                text(prefs, "qibla_hijri_label"),
-                text(prefs, "qibla_gregorian_label"),
+            primary = count.ifBlank { "٠" },
+            title = dhikr,
+            secondary = goal,
+            tertiary = join(
+                text(prefs, "dhikr_period_label"),
+                text(prefs, "dhikr_period_text"),
+                if (percent != null && countValue >= goalValue && goalValue > 0) {
+                    "أتممت الهدف، تقبل الله"
+                } else {
+                    ""
+                },
             ),
             actionLabel = "سبّح",
-            dense1 = if (percent != null) {
-                join(
-                    "أنجزت ${arabicDigits(percent)}٪",
-                    if (countValue < goalValue) {
-                        "بقي ${arabicDigits(goalValue - countValue)}"
-                    } else {
-                        "أتممت الهدف، تقبل الله"
-                    },
-                )
-            } else {
-                ""
-            },
-            dense2 = join(
-                text(prefs, "dhikr_period_label"),
-                goal,
-            ),
         )
     }
 
@@ -433,15 +453,29 @@ class DhikrWidgetProvider : HamishWidgetProvider() {
         } else {
             0
         }
-        views.setProgressBar(
-            R.id.widget_progress,
-            goal.coerceAtLeast(1),
-            count.coerceIn(0, goal.coerceAtLeast(1)),
-            false,
-        )
-        views.setViewVisibility(
-            R.id.widget_progress,
-            if (goal > 0) View.VISIBLE else View.GONE,
+        // حلقة نقاط برتقالية تمتلئ مع العدّ، كما في الصورة.
+        val step = if (goal > 0) {
+            (count.coerceIn(0, goal) * 12 / goal).coerceIn(0, 12)
+        } else {
+            0
+        }
+        views.setImageViewResource(
+            R.id.widget_hero_photo,
+            when (step) {
+                0 -> R.drawable.widget_dhikr_ring_0
+                1 -> R.drawable.widget_dhikr_ring_1
+                2 -> R.drawable.widget_dhikr_ring_2
+                3 -> R.drawable.widget_dhikr_ring_3
+                4 -> R.drawable.widget_dhikr_ring_4
+                5 -> R.drawable.widget_dhikr_ring_5
+                6 -> R.drawable.widget_dhikr_ring_6
+                7 -> R.drawable.widget_dhikr_ring_7
+                8 -> R.drawable.widget_dhikr_ring_8
+                9 -> R.drawable.widget_dhikr_ring_9
+                10 -> R.drawable.widget_dhikr_ring_10
+                11 -> R.drawable.widget_dhikr_ring_11
+                else -> R.drawable.widget_dhikr_ring_12
+            },
         )
     }
 
@@ -791,23 +825,16 @@ class RecitationWidgetProvider : HamishWidgetProvider() {
         // بارتفاع زر التشغيل، ثم هامش الآية وحشوها.
         // اسم التطبيق وسطر القارئ والتحكم والشريط
         // المائل فوق إطار الآية.
-        val headerDp = 25 + 48 + 13 + 6
+        val headerDp = 25 + 48 + 13
         // حشو الإطار الخارجي ٣dp من كل جهة فوق حشو المحتوى.
         var chromeDp = 6 + paddingDp * 2 + headerDp
         if (showProgress) chromeDp += 6 + 7
         // شريط نجوم الهامش ١٨dp وفاصله ١dp وحشو الإطار
         // ٨dp وحشو نص الآية ١٢dp تخصم من عرضها، وفي
         // وضعية تخفي الشريط تعود مساحته للآية كلها.
-        val ornamentDp =
-            if (mode == "hamish") {
-                25
-            } else {
-                0
-            }
-        // حشو نص الآية المائل ٢٢dp من كل جهة داخل
-        // صورة الكسوة، وحشو الإطار الخارجي ٦dp.
+        // حشو نص الآية ١٨dp من كل جهة داخل صورة الكسوة.
         val areaWidth =
-            (widthDp - paddingDp * 2 - 44 - ornamentDp - 6).toFloat()
+            (widthDp - paddingDp * 2 - 36).toFloat()
         val areaHeight = (heightDp - chromeDp).toFloat()
         val paint = Paint().apply {
             // قياس بخط أميري نفسه المعروض في التخطيط،
@@ -908,10 +935,11 @@ class AyahWidgetProvider : HamishWidgetProvider() {
             primary = ayah,
             secondary = text(prefs, "ayah_ref_label"),
             tertiary = text(prefs, "ayah_explanation_label"),
-            footer = "آية جديدة كل يوم من هامش المصحف",
+            footer = join(
+                text(prefs, "qibla_hijri_label"),
+                text(prefs, "qibla_gregorian_label"),
+            ),
             actionLabel = "افتح الآية في المصحف",
-            dense1 = text(prefs, "qibla_hijri_label"),
-            dense2 = text(prefs, "qibla_gregorian_label"),
         )
     }
 }
@@ -938,14 +966,15 @@ class QiblaWidgetProvider : HamishWidgetProvider() {
         return HamishWidgetLines(
             primary = degrees,
             secondary = city,
-            tertiary = text(prefs, "qibla_friday_label"),
+            tertiary = join(
+                text(prefs, "qibla_friday_label"),
+                text(prefs, "qibla_distance_label"),
+            ),
             footer = join(
                 text(prefs, "qibla_hijri_label"),
                 text(prefs, "qibla_gregorian_label"),
             ),
             actionLabel = "اتجاه القبلة",
-            dense1 = text(prefs, "qibla_distance_label"),
-            dense2 = join(city, text(prefs, "qibla_distance_label")),
         )
     }
 

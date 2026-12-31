@@ -45,6 +45,7 @@ const List<String> _widgets = <String>[
   'prayer',
   'prayer_card',
   'prayer_glass',
+  'date',
   'wird',
   'dhikr',
   'recitation',
@@ -58,6 +59,8 @@ const List<String> _sizes = <String>['small', 'medium', 'large'];
 /// عائلة الأساس plex، ونسخة مولدة لكل عائلة أخرى.
 const Map<String, String> _familyFonts = <String, String>{
   'plex': '@font/ibm_plex_sans_arabic_bold',
+  'cairo': '@font/cairo_extrabold',
+  'tajawal': '@font/tajawal_bold',
   'amiri': '@font/amiri_bold',
   'ruqaa': '@font/aref_ruqaa',
 };
@@ -72,6 +75,11 @@ const Set<String> _familyTextIds = <String>{
   'widget_action',
   'widget_dense_1',
   'widget_dense_2',
+  // صف مواقيت الودجت الداكنة بخط العائلة نفسه.
+  'widget_prayer_name_1', 'widget_prayer_name_2', 'widget_prayer_name_3',
+  'widget_prayer_name_4', 'widget_prayer_name_5', 'widget_prayer_name_6',
+  'widget_prayer_time_1', 'widget_prayer_time_2', 'widget_prayer_time_3',
+  'widget_prayer_time_4', 'widget_prayer_time_5', 'widget_prayer_time_6',
   // داوم الورد: سلسلة وحلقات أسبوع بخط العائلة نفسه.
   'widget_wird_streak',
   'widget_wird_day_1',
@@ -187,8 +195,8 @@ String _baseLayout(String widget, String size) =>
 void main() {
   test('كل تخطيطات الودجتات بعناصر وسمات مدعومة فقط', () {
     final List<String> paths = _layoutPaths();
-    // ٩ ودجتات × ٣ مقاسات × ٣ عائلات خط + احتياطية.
-    expect(paths.length, 82, reason: paths.join('\n'));
+    // ١٠ ودجتات × ٣ مقاسات × ٥ عائلات خط + احتياطية.
+    expect(paths.length, 151, reason: paths.join('\n'));
     for (final String path in paths) {
       final String layout = _stripXmlComments(_read(path));
       for (final RegExpMatch match
@@ -222,8 +230,16 @@ void main() {
       // الأفقي وحده، وفي كل ودجت له نسبة صادقة:
       // الكل إلا آية اليوم.
       final int progressBars = '<ProgressBar'.allMatches(layout).length;
-      if (!path.contains('widget_ayah_') &&
-          !path.endsWith('widget_fallback.xml')) {
+      final bool hasProgress = <String>[
+            'widget_prayer_',
+            'widget_wird_',
+            'widget_recitation_',
+            'widget_qibla_',
+            'widget_ramadan_',
+          ].any(path.contains) &&
+          !path.contains('widget_prayer_card_') &&
+          !path.contains('widget_prayer_glass_');
+      if (hasProgress) {
         expect(progressBars, 1, reason: path);
         expect(
           layout,
@@ -264,46 +280,25 @@ void main() {
     // setBackgroundResource، فتدخل الفحص أيضاً.
     final String appearance =
         _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
-    for (final RegExpMatch match
-        in RegExp(r'R\.drawable\.([A-Za-z0-9_]+)').allMatches(appearance)) {
-      referenced.add(match.group(1)!);
-    }
-    expect(referenced, isNotEmpty);
-    for (final String name in referenced) {
-      final File png = File('$_drawableNodpiDir/$name.png');
-      final File ninePatch = File('$_drawableNodpiDir/$name.9.png');
-      final File xml = File('$_drawableDir/$name.xml');
-      final int kinds = <bool>[
-        png.existsSync(),
-        ninePatch.existsSync(),
-        xml.existsSync(),
-      ].where((bool exists) => exists).length;
-      expect(
-        kinds,
-        1,
-        reason: '$name: مورد رسم واحد بالضبط (PNG أو 9-patch أو XML)',
-      );
-      if (png.existsSync() || ninePatch.existsSync()) {
-        // توقيع PNG الحقيقي، لا ملف متنكر. حدود
-        // 9-patch السوداء/الشفافة يتحقق منها aapt2
-        // عند تجميع الموارد، ولوح مائل بلا حدود
-        // صحيحة يفشل البناء لا الشاشة الرئيسية.
-        final File file = png.existsSync() ? png : ninePatch;
-        expect(
-          file.readAsBytesSync().take(8).toList(),
-          <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
-          reason: name,
-        );
-        expect(file.lengthSync(), greaterThan(500), reason: name);
-      } else {
-        final String drawable = _stripXmlComments(xml.readAsStringSync());
-        for (final RegExpMatch match
-            in RegExp('<([A-Za-z][A-Za-z0-9._-]*)').allMatches(drawable)) {
+    // البحث بالاسم بلاحقة العائلة يصل كل نسخة مولدة،
+    // وغيابها يرجع الأساسي فلا Can't load.
+    expect(appearance, contains('getResourceEntryName(baseLayout)'));
+    expect(appearance, contains('getIdentifier('));
+    expect(appearance, contains('"cairo" to "القاهرة العريض"'));
+    expect(appearance, contains('"tajawal" to "تجوال"'));
+    for (final String widget in _widgets) {
+      for (final String size in _sizes) {
+        for (final String family in <String>[
+          'amiri',
+          'ruqaa',
+          'cairo',
+          'tajawal',
+        ]) {
           expect(
-            _supportedDrawableElements,
-            contains(match.group(1)),
-            reason: '$name.xml: <${match.group(1)}> خارج القائمة البيضاء '
-                '(vector مرفوض في الودجتات)',
+            File('$_layoutDir/widget_${widget}_${size}_$family.xml')
+                .existsSync(),
+            isTrue,
+            reason: '$widget/$size/$family',
           );
         }
       }
@@ -341,7 +336,7 @@ void main() {
                 .group(1)!;
             final String expected = _familyTextIds.contains(id)
                 ? family.value
-                : id == 'widget_app_name'
+                : id == 'widget_app_name' || id == 'widget_weekday'
                     ? _familyFonts['ruqaa']!
                     : _familyFonts['amiri']!;
             expect(font, expected, reason: '$path: $id');
@@ -357,18 +352,46 @@ void main() {
     expect(provider, contains('fontChoice(prefs, appWidgetId).family'));
     final String appearance =
         _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
+    // البحث بالاسم بلاحقة العائلة يصل كل نسخة مولدة،
+    // وغيابها يرجع الأساسي فلا Can't load.
+    expect(appearance, contains('getResourceEntryName(baseLayout)'));
+    expect(appearance, contains('getIdentifier('));
+    expect(appearance, contains('"cairo" to "القاهرة العريض"'));
+    expect(appearance, contains('"tajawal" to "تجوال"'));
     for (final String widget in _widgets) {
       for (final String size in _sizes) {
-        for (final String family in <String>['amiri', 'ruqaa']) {
+        for (final String family in <String>[
+          'amiri',
+          'ruqaa',
+          'cairo',
+          'tajawal',
+        ]) {
           expect(
-            appearance,
-            contains(
-              'R.layout.widget_${widget}_$size -> '
-              'R.layout.widget_${widget}_${size}_$family',
-            ),
+            File('$_layoutDir/widget_${widget}_${size}_$family.xml')
+                .existsSync(),
+            isTrue,
             reason: '$widget/$size/$family',
           );
         }
+      }
+    }
+  });
+
+  test('موارد رسم الودجتات بعناصر بسيطة مدعومة فقط', () {
+    for (final File file in Directory(_drawableDir)
+        .listSync()
+        .whereType<File>()
+        .where((File f) =>
+            f.uri.pathSegments.last.startsWith('widget_') &&
+            f.path.endsWith('.xml'))) {
+      final String xml = _stripXmlComments(_read(file.path));
+      for (final RegExpMatch match
+          in RegExp('<([A-Za-z][A-Za-z0-9._-]*)').allMatches(xml)) {
+        expect(
+          _supportedDrawableElements,
+          contains(match.group(1)),
+          reason: '${file.path}: <${match.group(1)}>',
+        );
       }
     }
   });
@@ -486,7 +509,13 @@ void main() {
     // مثبت (لا maxResize) فلا تتوقفان إن تغير حجمهما في
     // الهاتف، وفترة تحديث النظام، وشاشة إعداد لخط كل
     // واحدة وحجمه وحدهما (تصميمهما ثابت لا يبدل).
-    for (final String widget in <String>['prayer_card', 'prayer_glass']) {
+    for (final String widget in <String>[
+      'prayer',
+      'prayer_card',
+      'prayer_glass',
+      'date',
+      'dhikr',
+    ]) {
       final String info = _stripXmlComments(
         _read('android/app/src/main/res/xml/widget_${widget}_info.xml'),
       );
@@ -513,14 +542,17 @@ void main() {
     final String manifest = _read('android/app/src/main/AndroidManifest.xml');
     expect(manifest, contains('.widgets.PrayerCardWidgetProvider'));
     expect(manifest, contains('.widgets.PrayerGlassWidgetProvider'));
+    expect(manifest, contains('.widgets.DateWidgetProvider'));
     final String scheduler = _read('$_widgetsDir/WidgetUpdateScheduler.kt');
     expect(scheduler, contains('PrayerCardWidgetProvider::class.java'));
     expect(scheduler, contains('PrayerGlassWidgetProvider::class.java'));
+    expect(scheduler, contains('DateWidgetProvider::class.java'));
     final String mainActivity = _read(
       'android/app/src/main/kotlin/app/hamishalmushaf/quran/MainActivity.kt',
     );
     expect(mainActivity, contains('"prayer_card"'));
     expect(mainActivity, contains('"prayer_glass"'));
+    expect(mainActivity, contains('"date"'));
     // التصميم ثابت: الأساس يتخطى أسلوب الودجتات العام
     // للودجتين وحدهما، والخط العام يصلهما.
     final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
@@ -541,7 +573,7 @@ void main() {
       final String layout = _read(_baseLayout('prayer_card', size));
       expect(
         layout,
-        contains('android:src="@drawable/widget_photo_kaaba_slant"'),
+        contains('android:src="@drawable/widget_photo_mosque"'),
         reason: size,
       );
       expect(layout, contains('android:scaleType="fitXY"'), reason: size);
@@ -549,14 +581,14 @@ void main() {
       final String glass = _read(_baseLayout('prayer_glass', size));
       expect(
         glass,
-        contains('android:src="@drawable/widget_photo_kiswah_slant"'),
+        contains('android:src="@drawable/widget_glass_disc"'),
         reason: size,
       );
     }
   });
 
   test('العام يصل كل ودجت: الخاص المختلف وحده يثبّت، والقديم يرحّل', () {
-    // كل الودجتات التسعة بشاشة إعداد وإعادة إعداد،
+    // كل الودجتات العشرة بشاشة إعداد وإعادة إعداد،
     // فلكل ودجت خطه الخاص أو وراثة العام.
     for (final String widget in _widgets) {
       final String info = _stripXmlComments(
@@ -608,63 +640,66 @@ void main() {
     expect(configure, contains('dedicatedDesign'));
     expect(configure, contains('PrayerCardWidgetProvider'));
     expect(configure, contains('PrayerGlassWidgetProvider'));
+    expect(configure, contains('DateWidgetProvider'));
+    expect(configure, contains('DhikrWidgetProvider'));
     expect(configure, contains('if (!dedicatedDesign)'));
     // سلسلة داوم الورد تقاس بمقياس الخط كسائر النصوص.
     expect(appearance, contains('R.id.widget_wird_streak to'));
-    expect(
-      appearance,
-      contains('if (section == "mushaf") ids += R.id.widget_wird_streak'),
-    );
+    expect(appearance, contains('"mushaf" -> common + setOf('));
+    expect(appearance, contains('R.id.widget_wird_streak,'));
   });
-  test('كثافة وميل وصور حقيقية في الودجتات التسعة كلها', () {
-    // كل تخطيط أساسي: صورة بطل مائلة وشريط مائل،
-    // وصفا كثافة في غير التلاوة (ثانويها كثيفها).
-    const List<String> photos = <String>[
-      'widget_photo_kaaba_slant',
-      'widget_photo_nabawi_slant',
-      'widget_photo_kiswah_slant',
-    ];
-    for (final String widget in _widgets) {
-      for (final String size in _sizes) {
-        final String layout = _read(_baseLayout(widget, size));
-        expect(layout, contains('@+id/widget_hero_photo'),
-            reason: '$widget/$size');
-        expect(layout, contains('@drawable/widget_slant_strip'),
-            reason: '$widget/$size');
-        expect(
-          photos.any(
-            (String photo) => layout.contains('@drawable/$photo'),
-          ),
-          isTrue,
-          reason: '$widget/$size: بلا صورة حقيقية مائلة',
-        );
-        if (widget != 'recitation') {
-          expect(layout, contains('@+id/widget_dense_1'),
-              reason: '$widget/$size');
-          expect(layout, contains('@+id/widget_dense_2'),
-              reason: '$widget/$size');
-          expect(layout, contains('@drawable/widget_panel_slant_red'),
-              reason: '$widget/$size');
-        }
-      }
+  test('وضوح أول نظرة: بطل وحبة حمراء وصف مواقيت وحلقة وقرص', () {
+    // لا ميل ولا كثافة في أي تخطيط: التصميم الجديد
+    // من صور حازم الأربع، بطل واحد وسطر أو سطران.
+    for (final String path in _layoutPaths()) {
+      final String layout = _stripXmlComments(_read(path));
+      expect(layout, isNot(contains('slant')), reason: path);
+      expect(layout, isNot(contains('widget_ornament')), reason: path);
     }
-    // مصادر الصور موثقة بترخيصها في كود الودجتات،
-    // لا نسخ من صور مرجعية محمية.
+    for (final String size in _sizes) {
+      // الداكنة: حبة حمراء ووقت بطل ويوم رقعة وصف مواقيت.
+      final String prayer = _read(_baseLayout('prayer', size));
+      expect(prayer, contains('@drawable/widget_bg_black'), reason: size);
+      expect(prayer, contains('@drawable/widget_pill_red'), reason: size);
+      expect(prayer, contains('@+id/widget_weekday'), reason: size);
+      expect(prayer, contains('@+id/widget_prayer_row'), reason: size);
+      expect(prayer, contains('@+id/widget_prayer_time_6'), reason: size);
+      // البطاقة البيضاء بصورة مسجد حقيقية.
+      final String card = _read(_baseLayout('prayer_card', size));
+      expect(card, contains('@drawable/widget_bg_white'), reason: size);
+      expect(card, contains('@drawable/widget_photo_mosque'), reason: size);
+      expect(card, contains('الصلاة القادمة'), reason: size);
+      // الدائرية الزجاجية بيوم الأسبوع كبيراً.
+      final String glass = _read(_baseLayout('prayer_glass', size));
+      expect(glass, contains('@drawable/widget_glass_disc'), reason: size);
+      expect(glass, contains('@+id/widget_weekday'), reason: size);
+      expect(glass, contains('@font/aref_ruqaa'), reason: size);
+      // التاريخ بحبة حمراء، والذكر بحلقة نقاط.
+      final String date = _read(_baseLayout('date', size));
+      expect(date, contains('@drawable/widget_pill_red'), reason: size);
+      final String dhikr = _read(_baseLayout('dhikr', size));
+      expect(dhikr, contains('@drawable/widget_dhikr_ring_0'), reason: size);
+    }
+    // مصادر الصور الحقيقية موثقة بترخيصها، لا نسخ من
+    // صور مرجعية محمية.
     final String widgets = _read('$_widgetsDir/HamishWidgets.kt');
     expect(widgets, contains('CC0 1.0'));
     expect(widgets, contains('File:Kaaba_at_night_in_2024.jpg'));
     expect(widgets, contains('Green'));
     expect(widgets, contains('File:Kiswah,_Kaaba_-_7_May_2016.jpg'));
+    expect(widgets, contains('widget_dhikr_ring_12'));
+    expect(widgets, contains('ForegroundColorSpan'));
     // الكثافة على المساحة الفعلية في المزود، بأفعال
     // رسمية وحدها، فلا قص ولا Can't load في أي حجم.
     final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
     expect(provider, contains('applyDensity('));
-    expect(provider, contains('heightDp < 200'));
-    expect(provider, contains('widthDp < 150'));
+    expect(provider, contains('heightDp < 170'));
+    expect(provider, contains('widthDp < 105'));
+    expect(provider, contains('heroPrimary(prefs)'));
     // نسبة تقدم الصلاة من لحظتي السابقة والقادمة.
     final String native = _read('$_widgetsDir/HamishWidgetNativeData.kt');
     expect(native, contains('prayer_previous_at_epoch_millis'));
     expect(widgets, contains('prayerProgressPercent('));
-    expect(widgets, contains('prayerTimesDense('));
+    expect(widgets, contains('countdownLine('));
   });
 }

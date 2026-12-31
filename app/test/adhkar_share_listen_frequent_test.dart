@@ -431,7 +431,7 @@ void main() {
       );
       await tester.pumpWidget(_host(FrequentDhikrCard(service: service)));
       await tester.pumpAndSettle();
-      expect(find.text('ذكر كل ٣ دقائق'), findsOneWidget);
+      expect(find.text('ذكر متكرر كل ٣ دقائق'), findsOneWidget);
       expect(find.text('هدوء ليلي'), findsOneWidget);
       final List<Switch> switches =
           tester.widgetList<Switch>(find.byType(Switch)).toList();

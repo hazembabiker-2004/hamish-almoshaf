@@ -12,6 +12,8 @@ abstract final class AppFonts {
 
   /// اسم التطبيق «هامش المصحف» حيث يظهر.
   static const String ruqaa = 'ArefRuqaa';
+  static const String cairo = 'Cairo';
+  static const String tajawal = 'Tajawal';
 
   /// ارتفاع سطر آمن لاسم التطبيق بالرقعة.
   ///

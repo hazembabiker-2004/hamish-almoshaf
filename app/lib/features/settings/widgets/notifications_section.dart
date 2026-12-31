@@ -449,6 +449,29 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                       _testButton(NotificationCategory.prayer),
                     ],
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14, bottom: 2),
+                      child: Text(
+                        'إشعارات الذكر',
+                        style: TextStyle(
+                          fontFamily: 'ArefRuqaa',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.mosque,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'كل إشعارات الذكر هنا: أذكار الصباح والمساء '
+                      'وذكر اليوم والذكر المتكرر، ووقت ظهور كل '
+                      'منها يعدّل بضغطة واحدة.',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 13.5,
+                        height: 1.6,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
                     _categoryRow(
                       icon: HamishIcon.tasbih,
                       title: 'الأذكار',
@@ -517,27 +540,70 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     ],
                     _categoryRow(
                       icon: HamishIcon.tasbih,
-                      title: 'ذكر كل ٣ دقائق',
+                      title: 'ذكر متكرر كل '
+                          '${arabicDigits(settings.frequentDhikrIntervalMinutes)} '
+                          'دقائق',
                       explanation: 'إشعار بلا وقت ثابت يأتيك كل '
-                          '٣ دقائق بذكر جديد من القرآن والسنة '
+                          '${arabicDigits(settings.frequentDhikrIntervalMinutes)} '
+                          'دقائق بذكر جديد من القرآن والسنة '
                           'بمصدره، ويستبدل نفسه فلا تكدس في '
-                          'الدرج. يعمل من أول فتح للتطبيق، '
-                          'وأوقفه متى شئت من هنا أو من شاشة '
-                          'الأذكار.',
+                          'الدرج. عدّل فاصله ووقت هدوئه من '
+                          'هنا بسهولة، وأوقفه متى شئت من هنا '
+                          'أو من شاشة الأذكار.',
                       enabled: settings.frequentDhikrEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(frequentDhikrEnabled: value),
                         enabling: value,
                       )),
                     ),
-                    if (settings.frequentDhikrEnabled)
+                    if (settings.frequentDhikrEnabled) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        'كل كم دقيقة يأتي الذكر؟',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final int minutes in <int>[
+                            1,
+                            3,
+                            5,
+                            10,
+                            15,
+                            30,
+                            60,
+                          ])
+                            _choiceChip(
+                              label: 'كل ${arabicDigits(minutes)} '
+                                  '${minutes == 1 ? 'دقيقة' : 'دقائق'}',
+                              selected: settings.frequentDhikrIntervalMinutes ==
+                                  minutes,
+                              onTap: _busy
+                                  ? null
+                                  : () => unawaited(_apply(
+                                        settings.copyWith(
+                                          frequentDhikrIntervalMinutes: minutes,
+                                        ),
+                                        enabling: false,
+                                      )),
+                            ),
+                        ],
+                      ),
                       _categoryRow(
                         icon: HamishIcon.star,
-                        title: 'الهدوء الليلي لذكر كل ٣ دقائق',
-                        explanation: 'لا ذكر من ١١ ليلاً إلى '
-                            '٥ فجراً على ساعة هاتفك، ويستأنف '
-                            'وحده بعدها. أوقفه إن أردت الذكر '
-                            'ليلاً أيضاً.',
+                        title: 'الهدوء الليلي للذكر المتكرر',
+                        explanation: 'لا ذكر بين وقتي الهدوء '
+                            'على ساعة هاتفك، ويستأنف وحده '
+                            'بعدها. عدّل وقتيه من هنا، أو '
+                            'أوقفه إن أردت الذكر ليلاً أيضاً.',
                         enabled: settings.frequentDhikrQuietNightEnabled,
                         onChanged: (bool value) => unawaited(_apply(
                           settings.copyWith(
@@ -546,6 +612,33 @@ class _NotificationsSectionState extends State<NotificationsSection>
                           enabling: false,
                         )),
                       ),
+                      if (settings.frequentDhikrQuietNightEnabled) ...<Widget>[
+                        _timeRow(
+                          label: 'بداية الهدوء',
+                          time: settings.frequentDhikrQuietStart,
+                          onTap: _busy
+                              ? null
+                              : () => unawaited(_pickTime(
+                                    settings.frequentDhikrQuietStart,
+                                    (DayTime picked) => settings.copyWith(
+                                      frequentDhikrQuietStart: picked,
+                                    ),
+                                  )),
+                        ),
+                        _timeRow(
+                          label: 'نهاية الهدوء واستئناف الذكر',
+                          time: settings.frequentDhikrQuietEnd,
+                          onTap: _busy
+                              ? null
+                              : () => unawaited(_pickTime(
+                                    settings.frequentDhikrQuietEnd,
+                                    (DayTime picked) => settings.copyWith(
+                                      frequentDhikrQuietEnd: picked,
+                                    ),
+                                  )),
+                        ),
+                      ],
+                    ],
                     _categoryRow(
                       icon: HamishIcon.bookmark,
                       title: 'الورد اليومي',
