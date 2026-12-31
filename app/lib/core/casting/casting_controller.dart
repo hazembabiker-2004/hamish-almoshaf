@@ -403,10 +403,18 @@ class CastingController extends ChangeNotifier {
       case CastingAction.openSection:
         final CastingSectionKind? section = command.section;
         if (section != null) {
-          _setShared(_shared.copyWith(
-            section: section,
-            reciterId: command.reciterId,
-          ));
+          _setShared(
+            _shared.copyWith(
+              section: section,
+              reciterId: command.reciterId,
+            ),
+            // صفحات تقرأ حالة الهاتف لحظة فتحها: الورد
+            // والإعدادات والأسماء تجدد محتواها فوراً فلا
+            // تعرض الشاشة لقطة قديمة من قبل تغيير على الهاتف.
+            refresh: section == CastingSectionKind.names ||
+                section == CastingSectionKind.wird ||
+                section == CastingSectionKind.settings,
+          );
         }
       case CastingAction.openSurah:
         final int? surah = command.surahNumber;
@@ -426,6 +434,7 @@ class CastingController extends ChangeNotifier {
               adhkarCategory: command.category ?? _shared.adhkarCategory,
               adhkarIndex: command.index ?? 0,
               adhkarCount: 0,
+              hisnChapter: -1,
             ),
             refresh: true);
       case CastingAction.countDhikr:
@@ -441,6 +450,25 @@ class CastingController extends ChangeNotifier {
               lectureId: command.lectureId,
             ),
             refresh: true);
+      case CastingAction.openHisn:
+        final int encoded = command.index ?? 0;
+        if (encoded >= 0 && encoded <= 133) {
+          _setShared(
+            _shared.copyWith(
+              section: CastingSectionKind.adhkar,
+              hisnChapter: encoded - 1,
+            ),
+            refresh: true,
+          );
+        }
+      case CastingAction.openNames:
+        _setShared(
+          _shared.copyWith(
+            section: CastingSectionKind.names,
+            namesCategory: command.category ?? _shared.namesCategory,
+          ),
+          refresh: true,
+        );
       case CastingAction.playRecitation:
       case CastingAction.playLecture:
       case CastingAction.playEpisode:
@@ -528,6 +556,25 @@ class CastingController extends ChangeNotifier {
       case CastingAction.countDhikr:
       case CastingAction.resetDhikr:
       case CastingAction.openLecture:
+      case CastingAction.openHisn:
+        final int encoded = command.index ?? 0;
+        if (encoded >= 0 && encoded <= 133) {
+          _setShared(
+            _shared.copyWith(
+              section: CastingSectionKind.adhkar,
+              hisnChapter: encoded - 1,
+            ),
+            refresh: true,
+          );
+        }
+      case CastingAction.openNames:
+        _setShared(
+          _shared.copyWith(
+            section: CastingSectionKind.names,
+            namesCategory: command.category ?? _shared.namesCategory,
+          ),
+          refresh: true,
+        );
       case CastingAction.playRecitation:
       case CastingAction.playLecture:
       case CastingAction.playEpisode:

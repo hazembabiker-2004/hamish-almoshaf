@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/wird_models.dart';
 import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/features/wird/wird_screen.dart';
+import 'package:hamish_almushaf/features/wird/wird_widgets.dart';
 
 import 'helpers/hamish_harness.dart';
 
@@ -18,6 +19,7 @@ void main() {
     Size size = const Size(390, 844),
     double textScale = 1.0,
     void Function(int ayahId)? onOpenAyah,
+    bool disableAnimations = false,
   }) async {
     final InMemoryWirdRepository repository = InMemoryWirdRepository(initial);
     await pumpScreen(
@@ -29,6 +31,7 @@ void main() {
       ),
       size: size,
       textScale: textScale,
+      disableAnimations: disableAnimations,
     );
     await tester.pump(const Duration(milliseconds: 100));
     return repository;
@@ -162,5 +165,101 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -500));
     await tester.pump(const Duration(milliseconds: 300));
     expectNoLayoutException(tester, '280 وخط 200%');
+  });
+
+  testWidgets('بطل المحراب والنظرة السريعة وأبواب الأقسام',
+      (WidgetTester tester) async {
+    await pumpWird(
+      tester,
+      initial: WirdState(
+        days: <String, WirdDayRecord>{
+          wirdDayKey(today): const WirdDayRecord(wirdAyahs: 5),
+        },
+        khatma: KhatmaPlan(
+          startDayKey: wirdDayKey(today),
+          positionAyahId: 1000,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.byType(WirdMihrabHero), findsOneWidget);
+    expect(find.byType(WirdOverviewTile), findsNWidgets(3));
+    expect(find.byType(WirdDoorTab), findsNWidgets(3));
+    expect(find.text('داوم على وردك'), findsOneWidget);
+    expect(find.byType(WirdWeekStrip), findsOneWidget);
+    // الضغط على بلاطة نظرة الختمة ينقل لبابها وبطل رحلتها.
+    await tester.tap(find.text('الختمة'));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text('رحلة الختمة'), findsOneWidget);
+    await tapText(tester, 'الحفظ والمراجعة');
+    expect(find.text('ثبّت حفظك'), findsOneWidget);
+    expectNoLayoutException(tester, 'الأبطال والأبواب');
+  });
+
+  testWidgets('إتمام ورد اليوم يظهر احتفالاً هادئاً',
+      (WidgetTester tester) async {
+    await pumpWird(
+      tester,
+      initial: WirdState(
+        days: <String, WirdDayRecord>{
+          wirdDayKey(today): const WirdDayRecord(wirdAyahs: 20),
+        },
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('تقبل الله وردك'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byType(WirdCelebration), findsOneWidget);
+    expect(find.text('تقبل الله وردك'), findsOneWidget);
+    expectNoLayoutException(tester, 'احتفال الإتمام');
+  });
+
+  testWidgets('تجاوب 1440 والأقسام الثلاثة بلا فيض',
+      (WidgetTester tester) async {
+    await pumpWird(tester, size: const Size(1440, 900));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('داوم على وردك'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expectNoLayoutException(tester, '1440 ورد');
+    await tester.drag(find.byType(ListView), const Offset(0, 1200));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tapText(tester, 'خطة الختمة');
+    expect(find.text('رحلة الختمة'), findsOneWidget);
+    await tapText(tester, 'الحفظ والمراجعة');
+    expect(find.text('ثبّت حفظك'), findsOneWidget);
+    expectNoLayoutException(tester, '1440 ختمة وحفظ');
+  });
+
+  testWidgets('خط 200% على 280 في الأقسام الثلاثة بلا فيض',
+      (WidgetTester tester) async {
+    await pumpWird(tester, size: const Size(280, 640), textScale: 2);
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pump(const Duration(milliseconds: 400));
+    expectNoLayoutException(tester, '280 خط كبير ورد');
+    await tester.drag(find.byType(ListView), const Offset(0, 1600));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tapText(tester, 'خطة الختمة');
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pump(const Duration(milliseconds: 400));
+    expectNoLayoutException(tester, '280 خط كبير ختمة');
+    await tester.drag(find.byType(ListView), const Offset(0, 1600));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tapText(tester, 'الحفظ والمراجعة');
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pump(const Duration(milliseconds: 400));
+    expectNoLayoutException(tester, '280 خط كبير حفظ');
+  });
+
+  testWidgets('تقليل الحركة يعرض الصفحة كاملة فوراً',
+      (WidgetTester tester) async {
+    await pumpWird(tester, disableAnimations: true);
+    expect(find.text('داوم على وردك'), findsOneWidget);
+    await tapText(tester, 'أتممت ورد اليوم');
+    expect(
+        find.textContaining('أتممت ورد اليوم، بارك الله لك'), findsOneWidget);
+    expectNoLayoutException(tester, 'تقليل الحركة');
   });
 }

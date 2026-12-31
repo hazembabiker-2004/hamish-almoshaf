@@ -223,7 +223,7 @@ class _WirdScreenState extends State<WirdScreen> {
           children: <Widget>[
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 860),
+                constraints: const BoxConstraints(maxWidth: 940),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
@@ -243,7 +243,9 @@ class _WirdScreenState extends State<WirdScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
-                      _tabChips(),
+                      HamishEntrance(index: 0, child: _overview(state)),
+                      const SizedBox(height: 12),
+                      HamishEntrance(index: 1, child: _tabChips()),
                       const SizedBox(height: 14),
                       AnimatedSwitcher(
                         duration: HamishMotion.durationFor(
@@ -254,14 +256,23 @@ class _WirdScreenState extends State<WirdScreen> {
                         switchOutCurve: HamishMotion.curve,
                         transitionBuilder:
                             (Widget child, Animation<double> animation) {
+                          final Animation<double> curved = CurvedAnimation(
+                            parent: animation,
+                            curve: HamishMotion.enterCurve,
+                            reverseCurve: HamishMotion.exitCurve,
+                          );
                           return FadeTransition(
-                            opacity: animation,
+                            opacity: curved,
                             child: SlideTransition(
                               position: Tween<Offset>(
-                                begin: const Offset(0, 0.02),
+                                begin: const Offset(0, 0.03),
                                 end: Offset.zero,
-                              ).animate(animation),
-                              child: child,
+                              ).animate(curved),
+                              child: ScaleTransition(
+                                scale: Tween<double>(begin: 0.99, end: 1)
+                                    .animate(curved),
+                                child: child,
+                              ),
                             ),
                           );
                         },
@@ -281,158 +292,304 @@ class _WirdScreenState extends State<WirdScreen> {
     );
   }
 
+  /// ترويسة الصفحة: محراب عميق بأقواس مذهبة وفانوس معلق،
+  /// عنوان أميري كبير، وزر رجوع زجاجي إن وجد.
   Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    final HamishPalette palette = AppColors.palette;
+    final Color onHero = palette.onPrimaryButton;
+    final Color heroGold = Color.lerp(palette.gold, onHero, 0.42)!;
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.paperWarm, AppColors.paper],
+          colors: <Color>[
+            palette.primaryButton,
+            Color.lerp(
+              palette.primaryButton,
+              onHero.computeLuminance() > 0.4 ? Colors.black : Colors.white,
+              0.38,
+            )!,
+          ],
         ),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.65)),
+        border: Border.all(color: palette.gold, width: 1.7),
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(28),
-          bottom: Radius.circular(20),
+          top: Radius.circular(44),
+          bottom: Radius.circular(26),
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: AppColors.ink.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
+            color: palette.primaryButton.withValues(alpha: 0.38),
+            blurRadius: 24,
+            offset: const Offset(0, 11),
           ),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (widget.onBack != null) ...<Widget>[
-            Semantics(
-              button: true,
-              label: 'رجوع',
-              onTap: widget.onBack,
-              child: ExcludeSemantics(
-                child: Material(
-                  color: AppColors.paperWarm,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: AppColors.gold.withValues(alpha: 0.6),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: InkWell(
-                    onTap: widget.onBack,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      constraints:
-                          const BoxConstraints(minWidth: 116, minHeight: 56),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          HamishIconView(
-                            icon: HamishIcon.chevron,
-                            size: 24,
-                            color: AppColors.mosqueDark,
-                            flipHorizontal: true,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'رجوع',
-                              style: TextStyle(
-                                fontFamily: AppFonts.plexArabic,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(44),
+          bottom: Radius.circular(26),
+        ),
+        child: Stack(
+          children: <Widget>[
+            // قوسا محراب متداخلان خلف العنوان بتذهيب مطفي.
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _HeaderArchPainter(
+                  gold: heroGold,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'الورد والختمة والحفظ',
-                    style: TextStyle(
-                      fontFamily: AppFonts.amiri,
-                      fontSize: 28,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mosqueDark,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (widget.onBack != null) ...<Widget>[
+                    Semantics(
+                      button: true,
+                      label: 'رجوع',
+                      onTap: widget.onBack,
+                      child: ExcludeSemantics(
+                        child: WirdPressScale(
+                          child: Material(
+                            color: onHero.withValues(alpha: 0.14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              side: BorderSide(
+                                color: heroGold,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: InkWell(
+                              onTap: widget.onBack,
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 104,
+                                  minHeight: 56,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    HamishIconView(
+                                      icon: HamishIcon.chevron,
+                                      size: 24,
+                                      color: onHero,
+                                      flipHorizontal: true,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'رجوع',
+                                        style: TextStyle(
+                                          fontFamily: AppFonts.plexArabic,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          color: onHero,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'الورد والختمة والحفظ',
+                            style: TextStyle(
+                              fontFamily: AppFonts.amiri,
+                              fontSize: 32,
+                              height: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: onHero,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'كل شيء محفوظ على هاتفك وحده، بلا حساب.',
+                          style: TextStyle(
+                            fontFamily: AppFonts.plexArabic,
+                            fontSize: 15,
+                            height: 1.7,
+                            color: onHero.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const WirdBodyText(
-                  'كل شيء محفوظ على هاتفك وحده، بلا حساب.',
-                  muted: true,
-                ),
-              ],
+                  if (MediaQuery.textScalerOf(context).scale(1) <= 1.4)
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          width: 1.6,
+                          height: 14,
+                          color: heroGold.withValues(alpha: 0.8),
+                        ),
+                        HamishIconView(
+                          icon: HamishIcon.lantern,
+                          size: 38,
+                          color: heroGold,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (MediaQuery.textScalerOf(context).scale(1) <= 1.4)
-            HamishIconView(
-              icon: HamishIcon.lantern,
-              size: 34,
-              color: AppColors.goldDark,
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  /// أقسام الشاشة الثلاثة في إطار واحد كأبواب صغيرة،
-  /// المختار منها مميز بلونه وظله وينساب التمييز بينها.
-  Widget _tabChips() {
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: AppColors.mist.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.55)),
+  /// نظرة سريعة على الأقسام الثلاثة قبل أبوابها: قيمة كل
+  /// قسم وشريط تقدمه، والضغط ينقل لبابه.
+  Widget _overview(WirdState state) {
+    final DateTime today = _today;
+    final int done = state.wirdDoneToday(today);
+    final int goal = state.daily.goal;
+    final bool byAyahs = state.daily.unit == WirdUnit.ayahs;
+    final int mastered = state.hifz
+        .where((HifzItem item) => item.mastery == HifzMastery.mastered)
+        .length;
+    final List<Widget> tiles = <Widget>[
+      WirdOverviewTile(
+        label: 'ورد اليوم',
+        value: '${wirdArabicNumber(done)}/${wirdArabicNumber(goal)} '
+            '${byAyahs ? 'آية' : 'صفحة'}',
+        fraction: goal <= 0 ? 0 : done / goal,
+        tone: WirdTone.daily,
+        selected: _tab == _WirdTab.daily,
+        onTap: () => setState(() => _tab = _WirdTab.daily),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: WirdChoiceChip(
-              label: 'الورد اليومي',
-              selected: _tab == _WirdTab.daily,
-              onTap: () => setState(() => _tab = _WirdTab.daily),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: WirdChoiceChip(
-              label: 'خطة الختمة',
-              selected: _tab == _WirdTab.khatma,
-              onTap: () => setState(() => _tab = _WirdTab.khatma),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: WirdChoiceChip(
-              label: 'الحفظ والمراجعة',
-              selected: _tab == _WirdTab.hifz,
-              onTap: () => setState(() => _tab = _WirdTab.hifz),
-            ),
-          ),
-        ],
+      WirdOverviewTile(
+        label: 'الختمة',
+        value: state.khatma.started
+            ? 'قطعت ${wirdArabicNumber((state.khatma.progress * 100).round())}٪'
+            : 'لم تبدأ بعد',
+        fraction: state.khatma.progress,
+        tone: WirdTone.khatma,
+        selected: _tab == _WirdTab.khatma,
+        onTap: () => setState(() => _tab = _WirdTab.khatma),
+      ),
+      WirdOverviewTile(
+        label: 'الحفظ',
+        value: state.hifz.isEmpty
+            ? 'لا مقاطع بعد'
+            : 'متقن ${wirdArabicNumber(mastered)}/'
+                '${wirdArabicNumber(state.hifz.length)}',
+        fraction: state.hifz.isEmpty ? 0 : mastered / state.hifz.length,
+        tone: WirdTone.hifz,
+        selected: _tab == _WirdTab.hifz,
+        onTap: () => setState(() => _tab = _WirdTab.hifz),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints box) {
+        final bool stack = box.maxWidth < 340 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.6;
+        if (stack) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (int i = 0; i < tiles.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 10),
+                tiles[i],
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (int i = 0; i < tiles.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: tiles[i]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// أبواب الأقسام الثلاثة: أقواس محراب صغيرة بأيقوناتها،
+  /// المختار ممتلئ ومميز وينساب التمييز بينها.
+  Widget _tabChips() {
+    final List<Widget> doors = <Widget>[
+      WirdDoorTab(
+        label: 'الورد اليومي',
+        icon: HamishIcon.bookmark,
+        selected: _tab == _WirdTab.daily,
+        onTap: () => setState(() => _tab = _WirdTab.daily),
+      ),
+      WirdDoorTab(
+        label: 'خطة الختمة',
+        icon: HamishIcon.lantern,
+        selected: _tab == _WirdTab.khatma,
+        onTap: () => setState(() => _tab = _WirdTab.khatma),
+      ),
+      WirdDoorTab(
+        label: 'الحفظ والمراجعة',
+        icon: HamishIcon.mushaf,
+        selected: _tab == _WirdTab.hifz,
+        onTap: () => setState(() => _tab = _WirdTab.hifz),
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            AppColors.mist.withValues(alpha: 0.55),
+            AppColors.paperWarm,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+      ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) {
+          final bool stack = box.maxWidth < 330 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.4;
+          if (stack) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int i = 0; i < doors.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(height: 8),
+                  doors[i],
+                ],
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (int i = 0; i < doors.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: doors[i]),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -646,4 +803,32 @@ class _WirdLoading extends StatelessWidget {
       ),
     );
   }
+}
+
+/// قوسا محراب متداخلان خلف ترويسة الصفحة ونجمتا هامش،
+/// زخرف تذهيب مطفي لا يحمل معنى وحده.
+class _HeaderArchPainter extends CustomPainter {
+  const _HeaderArchPainter({required this.gold});
+
+  final Color gold;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (int i = 0; i < 2; i++) {
+      final double inset = 8.0 + i * 11;
+      canvas.drawPath(
+        wirdArchPath(
+          Rect.fromLTRB(inset, 8 + i * 8, size.width - inset, size.height),
+        ),
+        Paint()
+          ..color = gold.withValues(alpha: 0.5 - i * 0.18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HeaderArchPainter oldDelegate) =>
+      oldDelegate.gold != gold;
 }

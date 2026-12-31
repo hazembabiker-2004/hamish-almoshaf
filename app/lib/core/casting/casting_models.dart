@@ -57,6 +57,13 @@ enum CastingAction {
   /// اختيار محاضرة في قسم المحاضرات الحي.
   openLecture,
 
+  /// فتح باب من «حصن المسلم» أو قائمة أبوابه؛ `index`
+  /// صفر للقائمة، وبعده رقم الباب زائد واحد (المقدمة ١).
+  openHisn,
+
+  /// اختيار فئة أسماء الله والأدعية والرقية.
+  openNames,
+
   /// تشغيل سورة لقارئ من كتالوج التطبيق على المشغل الواحد.
   playRecitation,
 
@@ -85,10 +92,13 @@ enum CastingAction {
 enum CastingSectionKind {
   today('اليوم'),
   mushaf('المصحف'),
-  recitation('التلاوة'),
-  lectures('المحاضرات'),
+  recitation('القراء'),
   adhkar('الأذكار'),
-  prayer('المواقيت');
+  prayer('المواقيت'),
+  lectures('المحاضرات'),
+  names('أسماء الله'),
+  wird('الورد والختمة'),
+  settings('الإعدادات');
 
   const CastingSectionKind(this.labelAr);
 
@@ -222,6 +232,8 @@ final class CastingSharedState {
     this.adhkarCount = 0,
     this.lectureId,
     this.reciterId,
+    this.hisnChapter = -1,
+    this.namesCategory = 'names',
   });
 
   final CastingSectionKind section;
@@ -233,6 +245,13 @@ final class CastingSharedState {
   final String? lectureId;
   final String? reciterId;
 
+  /// باب «حصن المسلم» المفتوح: ‎-1 لقائمة الأبواب،
+  /// وصفر للمقدمة، ثم 1..132 للأبواب بترتيب المؤلف.
+  final int hisnChapter;
+
+  /// فئة أسماء الله والأدعية المفتوحة بقيمتها في الأصل.
+  final String namesCategory;
+
   CastingSharedState copyWith({
     CastingSectionKind? section,
     int? surahNumber,
@@ -242,6 +261,8 @@ final class CastingSharedState {
     int? adhkarCount,
     String? lectureId,
     String? reciterId,
+    int? hisnChapter,
+    String? namesCategory,
     bool clearLecture = false,
   }) {
     return CastingSharedState(
@@ -253,6 +274,8 @@ final class CastingSharedState {
       adhkarCount: adhkarCount ?? this.adhkarCount,
       lectureId: clearLecture ? null : lectureId ?? this.lectureId,
       reciterId: reciterId ?? this.reciterId,
+      hisnChapter: hisnChapter ?? this.hisnChapter,
+      namesCategory: namesCategory ?? this.namesCategory,
     );
   }
 
@@ -265,6 +288,8 @@ final class CastingSharedState {
         'adhkarCount': adhkarCount,
         'lectureId': lectureId,
         'reciterId': reciterId,
+        'hisnChapter': hisnChapter,
+        'namesCategory': namesCategory,
       };
 
   @override
@@ -277,11 +302,23 @@ final class CastingSharedState {
       other.adhkarIndex == adhkarIndex &&
       other.adhkarCount == adhkarCount &&
       other.lectureId == lectureId &&
-      other.reciterId == reciterId;
+      other.reciterId == reciterId &&
+      other.hisnChapter == hisnChapter &&
+      other.namesCategory == namesCategory;
 
   @override
-  int get hashCode => Object.hash(section, surahNumber, ayahNumber,
-      adhkarCategory, adhkarIndex, adhkarCount, lectureId, reciterId);
+  int get hashCode => Object.hash(
+        section,
+        surahNumber,
+        ayahNumber,
+        adhkarCategory,
+        adhkarIndex,
+        adhkarCount,
+        lectureId,
+        reciterId,
+        hisnChapter,
+        namesCategory,
+      );
 }
 
 /// لقطة التلاوة الحية كما تراها الأجهزة الأخرى لحظة بلحظة.
