@@ -22,6 +22,7 @@ final class LectureSyncSource {
   const LectureSyncSource({
     required this.id,
     required this.kind,
+    required this.sheikhId,
     required this.sheikhName,
     required this.title,
     this.url,
@@ -36,6 +37,9 @@ final class LectureSyncSource {
   /// podcast أو youtube أو playlist.
   final String kind;
 
+  /// معرف الشيخ في الكتالوج، لفتح إشعار الجديد عند
+  /// شيخه ومحاضرته بعينهما داخل التطبيق.
+  final String sheikhId;
   final String sheikhName;
   final String title;
   final String? url;
@@ -46,6 +50,7 @@ final class LectureSyncSource {
   Map<String, Object?> toChannelMap() => <String, Object?>{
         'id': id,
         'kind': kind,
+        'sheikhId': sheikhId,
         'sheikhName': sheikhName,
         'title': title,
         'url': url,
@@ -69,6 +74,7 @@ List<LectureSyncSource> lectureSyncSources() {
             LectureSyncSource(
               id: lecture.id,
               kind: 'podcast',
+              sheikhId: sheikh.id,
               sheikhName: sheikh.name,
               title: lecture.title,
               url: lecture.url,
@@ -80,6 +86,7 @@ List<LectureSyncSource> lectureSyncSources() {
             LectureSyncSource(
               id: lecture.id,
               kind: 'youtube',
+              sheikhId: sheikh.id,
               sheikhName: sheikh.name,
               title: lecture.title,
               url: lecture.url,
@@ -94,6 +101,7 @@ List<LectureSyncSource> lectureSyncSources() {
               LectureSyncSource(
                 id: lecture.id,
                 kind: 'playlist',
+                sheikhId: sheikh.id,
                 sheikhName: sheikh.name,
                 title: lecture.title,
                 playlistId: lecture.playlistId,
