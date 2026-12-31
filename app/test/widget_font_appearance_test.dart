@@ -46,6 +46,7 @@ void main() {
           AppFonts.tajawal,
           AppFonts.amiri,
           AppFonts.ruqaa,
+          AppFonts.amiri,
         ],
       );
     });

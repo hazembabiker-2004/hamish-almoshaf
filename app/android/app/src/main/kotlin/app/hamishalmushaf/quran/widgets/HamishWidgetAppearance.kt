@@ -62,6 +62,7 @@ internal object HamishWidgetAppearance {
         "tajawal" to "تجوال",
         "amiri" to "أميري",
         "ruqaa" to "رقعة",
+        "thuluth" to "ثلث",
     )
 
     private val FONT_FAMILY_IDS = FONT_FAMILIES.map { it.first }.toSet()

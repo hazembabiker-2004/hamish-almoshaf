@@ -10,8 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
-import android.util.TypedValue
-import android.view.View
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 
@@ -88,6 +86,29 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         widthDp: Int,
         heightDp: Int,
     ) = Unit
+
+    /** النقر العام فعل الودجت نفسه (التسبيح) لا فتح الباب. */
+    protected open val rootIsAction: Boolean = false
+
+    /** مناطق النقر السفلية الثلاث؛ الوسط فعل الرئيسي. */
+    protected open fun bindZones(
+        context: Context,
+        views: RemoteViews,
+        appWidgetId: Int,
+    ) {
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_center,
+            actionPendingIntent(context, appWidgetId),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_left,
+            openAppPendingIntent(context),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_zone_right,
+            openAppPendingIntent(context),
+        )
+    }
 
     /** فعل الزر الرئيسي؛ الافتراضي فتح باب الودجت. */
     protected open fun actionPendingIntent(
@@ -240,37 +261,37 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             RemoteViews(
                 mapOf(
                     SizeF(40f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 110, 110,
                     ),
                     SizeF(110f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 160, 110,
                     ),
                     SizeF(40f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 110, 160,
                     ),
                     SizeF(110f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 160, 160,
                     ),
                     SizeF(180f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 220, 140,
                     ),
                     SizeF(250f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 320, 140,
                     ),
                     SizeF(110f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 160, 320,
                     ),
                     SizeF(250f, 180f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 320, 220,
                     ),
                     SizeF(250f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 320, 320,
                     ),
                     SizeF(360f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 440, 320,
                     ),
                     SizeF(360f, 360f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, widthDp, heightDp,
+                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 440, 440,
                     ),
                 ),
             )
@@ -294,125 +315,30 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         heightDp: Int,
     ): RemoteViews {
         val lines = lines(context, prefs, size)
-        // عائلة الخط من التخطيط نفسه (نسخ مولدة لكل
-        // عائلة)، لا بانعكاس setTextAppearance الذي
-        // ينهار في عملية المشغّل: انظر layoutForFamily.
-        val layout = HamishWidgetAppearance.layoutForFamily(
-            context,
-            layoutFor(size),
-            HamishWidgetAppearance.fontChoice(prefs, appWidgetId).family,
+        // رسم صورة واحدة بخط زجاجي مثل صور حازم، على
+        // أبعاد الخلية نفسها فالحجم مرن ولا قص ولا
+        // «Can't load widget»: ImageView وحده في القصاصة.
+        val bitmap = WidgetGlassRenderer.render(
+            context, prefs, layoutKind, lines,
+            widthDp, heightDp, appWidgetId,
         )
-        return RemoteViews(context.packageName, layout).apply {
-            setTextViewText(R.id.widget_primary, lines.primary)
-            val presentIds = HamishWidgetAppearance
-                .presentIds(size, layoutKind)
-            if (lines.title.isNotBlank() &&
-                R.id.widget_title in presentIds
-            ) {
-                setTextViewText(R.id.widget_title, lines.title)
-            }
-            bindOptional(R.id.widget_secondary, lines.secondary)
-            // كل المقاسات كثيفة: الثالثي والكثيفان
-            // والتذييل في التخطيطات كلها، وbindOptional
-            // وحده على معرّفات حاضرة فعلاً (التلاوة بلا
-            // ثالثي ولا كثيف ولا تذييل).
-            val present = HamishWidgetAppearance
-                .presentIds(size, layoutKind)
-            if (R.id.widget_tertiary in present) {
-                bindOptional(R.id.widget_tertiary, lines.tertiary)
-            }
-            if (R.id.widget_dense_1 in present) {
-                bindOptional(R.id.widget_dense_1, lines.dense1)
-            }
-            if (R.id.widget_footer in present) {
-                bindOptional(R.id.widget_footer, lines.footer)
-            }
-            // زر الإجراء غائب من تخطيطات التلاوة (تحكمها
-            // أزرار التشغيل نفسها): لا فعل RemoteViews على
-            // معرّف غائب أبداً، فبعض المشغّلات يفشل
-            // القصاصة كلها بدل تجاهله.
-            val hasAction = R.id.widget_action in present
-            if (hasAction && lines.actionLabel.isNotBlank()) {
-                setTextViewText(R.id.widget_action, lines.actionLabel)
-                setViewVisibility(R.id.widget_action, View.VISIBLE)
-            }
+        return RemoteViews(context.packageName, R.layout.widget_bitmap).apply {
+            setImageViewBitmap(R.id.widget_bitmap_image, bitmap)
+            setContentDescription(
+                R.id.widget_bitmap_image,
+                listOf(lines.title, lines.primary, lines.secondary)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · "),
+            )
             setOnClickPendingIntent(
                 R.id.widget_root,
-                openAppPendingIntent(context),
+                if (rootIsAction) {
+                    actionPendingIntent(context, appWidgetId)
+                } else {
+                    openAppPendingIntent(context)
+                },
             )
-            if (hasAction) {
-                setOnClickPendingIntent(
-                    R.id.widget_action,
-                    actionPendingIntent(context, appWidgetId),
-                )
-            }
-            HamishWidgetAppearance.applyFont(
-                this, prefs, appWidgetId, size, layoutKind,
-            )
-            if (!dedicatedDesign) {
-                HamishWidgetAppearance.apply(
-                    this,
-                    HamishWidgetAppearance.choice(prefs, appWidgetId),
-                    size,
-                    layoutKind,
-                )
-            }
-            bindExtra(context, prefs, this, size, appWidgetId, widthDp, heightDp)
-            applyDensity(prefs, appWidgetId, size, widthDp, heightDp)
-        }
-    }
-
-    /**
-     * كثافة على المساحة الحقيقية: الصفوف الكثيفة كلها
-     * في التخطيط، وعند ضيق الارتفاع أو العرض الفعلي
-     * تخفى الأقل أهمية أولاً فيبقى البطل وحبته دائماً
-     * ولا يقص المحتوى ولا ينهار التحميل في أي حجم
-     * يختاره المشغّل، من خلية صغيرة إلى مساحة واسعة.
-     * أفعال رسمية وحدها وعلى معرّفات حاضرة فعلاً.
-     */
-    private fun RemoteViews.applyDensity(
-        prefs: SharedPreferences,
-        appWidgetId: Int,
-        size: HamishWidgetSize,
-        widthDp: Int,
-        heightDp: Int,
-    ) {
-        val present = HamishWidgetAppearance.presentIds(size, layoutKind)
-        fun hide(viewId: Int) {
-            if (viewId in present) setViewVisibility(viewId, View.GONE)
-        }
-        // أول نظرة أولاً: عند الضيق تخفى الصفوف الثانوية
-        // ويبقى البطل وحبته وعدّه، فلا يقص ولا يزدحم.
-        if (heightDp < 170) hide(R.id.widget_footer)
-        if (heightDp < 150) {
-            hide(R.id.widget_progress)
-        }
-        if (heightDp < 135) hide(R.id.widget_tertiary)
-        if (heightDp < 120) hide(R.id.widget_action)
-        if (heightDp < 115) hide(R.id.widget_prayer_row)
-        if (widthDp < 150) hide(R.id.widget_app_name)
-        if (widthDp < 105 && !dedicatedDesign) hide(R.id.widget_title)
-        // سقف خط البطل على المساحة الحقيقية وحدها،
-        // بمقياس خط المستخدم نفسه، فلا يقص وقت كبير في
-        // خلية قصيرة ولا يصغر في مساحة واسعة.
-        val heroKinds = setOf(
-            "prayer", "prayer_card", "prayer_glass", "date", "adhkar",
-        )
-        if (layoutKind in heroKinds && heroPrimary(prefs)) {
-            val heightCap = when {
-                heightDp < 110 -> 34f
-                heightDp < 150 -> 46f
-                heightDp < 200 -> 60f
-                else -> 80f
-            }
-            val widthCap = (widthDp / 3.7f).coerceIn(28f, 80f)
-            val scale = HamishWidgetAppearance
-                .fontChoice(prefs, appWidgetId).scalePercent / 100f
-            setTextViewTextSize(
-                R.id.widget_primary,
-                TypedValue.COMPLEX_UNIT_SP,
-                minOf(heightCap, widthCap) * scale,
-            )
+            bindZones(context, this, appWidgetId)
         }
     }
 

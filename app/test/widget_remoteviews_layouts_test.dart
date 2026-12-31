@@ -195,7 +195,7 @@ void main() {
   test('كل تخطيطات الودجتات بعناصر وسمات مدعومة فقط', () {
     final List<String> paths = _layoutPaths();
     // ١٠ ودجتات × ٣ مقاسات × ٥ عائلات خط + احتياطية.
-    expect(paths.length, 151, reason: paths.join('\n'));
+    expect(paths.length, 162, reason: paths.join('\n'));
     for (final String path in paths) {
       final String layout = _stripXmlComments(_read(path));
       for (final RegExpMatch match
@@ -217,12 +217,25 @@ void main() {
           reason: '$path: السمة $attribute خارج القائمة البيضاء',
         );
       }
-      // المعرّفات التي يربطها الأساس في كل قصاصة.
-      for (final String id in <String>[
-        'widget_root',
-        'widget_primary',
-        'widget_secondary',
-      ]) {
+      // المعرّفات التي يربطها الأساس في كل قصاصة،
+      // وقصاصة الصورة الواحدة بمعرّفاتها وحدها.
+      final List<String> requiredIds = (path.endsWith('widget_bitmap.xml') ||
+              path.contains('widget_preview_'))
+          ? <String>[
+              'widget_root',
+              'widget_bitmap_image',
+              if (path.endsWith('widget_bitmap.xml')) ...<String>[
+                'widget_zone_left',
+                'widget_zone_center',
+                'widget_zone_right',
+              ],
+            ]
+          : <String>[
+              'widget_root',
+              'widget_primary',
+              'widget_secondary',
+            ];
+      for (final String id in requiredIds) {
         expect(layout, contains('@+id/$id'), reason: '$path: $id');
       }
       // ProgressBar مدعوم رسمياً، لكن بأسلوب النظام
@@ -347,8 +360,17 @@ void main() {
     // كل نسخة مولدة تصل من layoutForFamily.
     final String provider =
         _stripKotlinComments(_read('$_widgetsDir/HamishWidgetProvider.kt'));
-    expect(provider, contains('layoutForFamily('));
-    expect(provider, contains('fontChoice(prefs, appWidgetId).family'));
+    // القصاصة الحية صورة واحدة مرسومة بخط زجاجي،
+    // وعائلة خط المستخدم تصل الرسم نفسه.
+    expect(provider, contains('WidgetGlassRenderer.render('));
+    expect(provider, contains('R.layout.widget_bitmap'));
+    final String renderer =
+        _stripKotlinComments(_read('$_widgetsDir/WidgetGlassRenderer.kt'));
+    expect(renderer, contains('fontChoice(prefs, appWidgetId).family'));
+    expect(renderer, contains('glassText('));
+    expect(renderer, contains('katibeh_regular'));
+    expect(renderer, contains('poppins_light'));
+    expect(renderer, contains('oswald_bold'));
     final String appearance =
         _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
     // البحث بالاسم بلاحقة العائلة يصل كل نسخة مولدة،
@@ -469,9 +491,11 @@ void main() {
   test('لا فعل على معرّف غائب، والاحتياطية والتحديث مضمونان', () {
     final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
     final String appearance = _read('$_widgetsDir/HamishWidgetAppearance.kt');
-    // حضور المعرّفات يحسب بحسب المقاس والودجت قبل أي فعل.
+    // حضور المعرّفات يحسب بحسب المقاس والودجت،
+    // والقصاصة الحية صورة واحدة فلا فعل على غائب.
     expect(appearance, contains('fun presentIds('));
-    expect(provider, contains('presentIds(size, layoutKind)'));
+    expect(provider, contains('R.id.widget_bitmap_image'));
+    expect(provider, contains('R.id.widget_zone_center'));
     // الاحتياطية تخطيط مستقل بأبسط العناصر: بلا
     // خطوط ولا رسوم ولا صور ولا تقدم.
     expect(provider, contains('R.layout.widget_fallback'));
@@ -555,7 +579,7 @@ void main() {
     // التصميم ثابت: الأساس يتخطى أسلوب الودجتات العام
     // للودجتين وحدهما، والخط العام يصلهما.
     final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
-    expect(provider, contains('if (!dedicatedDesign)'));
+    expect(provider, contains('WidgetGlassRenderer.render('));
     expect(provider, contains('layoutKind'));
     final String nextPrayer = _read('$_widgetsDir/NextPrayerWidgets.kt');
     expect(nextPrayer, contains('override val dedicatedDesign = true'));
@@ -691,10 +715,12 @@ void main() {
     // الكثافة على المساحة الفعلية في المزود، بأفعال
     // رسمية وحدها، فلا قص ولا Can't load في أي حجم.
     final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
-    expect(provider, contains('applyDensity('));
-    expect(provider, contains('heightDp < 170'));
-    expect(provider, contains('widthDp < 105'));
-    expect(provider, contains('heroPrimary(prefs)'));
+    expect(provider, contains('widthDp, heightDp, appWidgetId'));
+    final String renderer = _read('$_widgetsDir/WidgetGlassRenderer.kt');
+    expect(renderer, contains('fun prayerCard('));
+    expect(renderer, contains('fun prayerDark('));
+    expect(renderer, contains('fun days('));
+    expect(renderer, contains('glassText('));
     // نسبة تقدم الصلاة من لحظتي السابقة والقادمة.
     final String native = _read('$_widgetsDir/HamishWidgetNativeData.kt');
     expect(native, contains('prayer_previous_at_epoch_millis'));
