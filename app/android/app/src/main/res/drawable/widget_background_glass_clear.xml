@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- زجاجي شفاف: زجاج مدخن شفاف فوق خلفية الهاتف تظهر
+     منه، بحافة بيضاء رفيعة ولمعة علوية كودجتات الزجاج
+     الواقعية، وتدخينه يبقي النص الأبيض مقروءاً على
+     الخلفيات الفاتحة والداكنة معاً. shape/layer-list
+     فقط من القائمة البيضاء، بلا vector ولا tint ولا
+     ضبابية نظام لا يدعمها RemoteViews. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:startColor="#7326333D" android:endColor="#4D16202A" android:angle="135" />
+            <stroke android:width="1.2dp" android:color="#B3FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient android:startColor="#40FFFFFF" android:endColor="#00FFFFFF" android:angle="270" />
+        </shape>
+    </item>
+    <item android:left="5dp" android:top="5dp" android:right="5dp" android:bottom="5dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="23dp" />
+            <solid android:color="#00000000" />
+            <stroke android:width="1dp" android:color="#40FFFFFF" />
+        </shape>
+    </item>
+</layer-list>
