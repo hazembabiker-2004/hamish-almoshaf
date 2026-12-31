@@ -34,8 +34,13 @@ import 'package:hamish_almushaf/features/reciters/reciters_screen.dart';
 import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
+import 'package:hamish_almushaf/features/shell/page_scroll_scope.dart';
+import 'package:hamish_almushaf/features/update/update_section.dart';
 import 'package:hamish_almushaf/features/wird/wird_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+export 'package:hamish_almushaf/features/shell/page_scroll_scope.dart'
+    show HamishPageScrollScope;
 
 /// هيكل «هامش المصحف»: يبدأ بالإنترو، ثم خمسة أبواب سفلية ثابتة
 /// (اليوم، المصحف، القراء، الأذكار، المواقيت)، وLoading أساسي قصير
@@ -109,6 +114,14 @@ class _HamishShellState extends State<HamishShell> {
   /// قسم فتح من ودجت وصل قبل انتهاء الإنترو، يطبق بعده فوراً.
   AppSection? _pendingSection;
 
+  /// هدف إشعار محاضرة جديدة وصل قبل انتهاء الإنترو.
+  LectureNotificationTarget? _pendingLectureTarget;
+
+  /// هدف محاضرة الإشعار الحالي وعدّاد وصوله، يمرران
+  /// لشاشة المحاضرات فتفتح مكان المحاضرة بعينها.
+  LectureNotificationTarget? _lectureTarget;
+  int _lectureTargetToken = 0;
+
   /// null حتى تُقرأ حالة الإنترو المحفوظة؛ عندها يبدأ الإنترو فوراً.
   bool? _fullIntro;
 
@@ -120,7 +133,10 @@ class _HamishShellState extends State<HamishShell> {
     // والإشعارات والودجتات وقاعدة البذرة كلها بعد ظهور
     // «اليوم» واستقرارها، خطوة خطوة بمهلات وبدائل.
     _resolveIntro();
-    _sectionReceiver.listen(_routeSection);
+    _sectionReceiver.listen(
+      _routeSection,
+      onLectureTarget: _routeLectureTarget,
+    );
   }
 
   /// قسم الفتح الابتدائي من نقر ودجت والتطبيق مغلق.
@@ -159,6 +175,18 @@ class _HamishShellState extends State<HamishShell> {
 
   Future<void> _readInitialSection() async {
     try {
+      // هدف إشعار محاضرة بعينها أولاً: يفتح مكانها مباشرة
+      // ولا يكتفي بقسم المحاضرات.
+      final LectureNotificationTarget? target =
+          await _guarded<LectureNotificationTarget?>(
+        _sectionReceiver.initialLectureTarget(),
+        const Duration(seconds: 3),
+        null,
+      );
+      if (target != null && mounted) {
+        _routeLectureTarget(target);
+        return;
+      }
       final AppSection? section = await _guarded<AppSection?>(
         _sectionReceiver.initialSection(),
         const Duration(seconds: 3),
@@ -198,6 +226,12 @@ class _HamishShellState extends State<HamishShell> {
     await _readInitialSection();
     await _refreshOnOpen();
     CrashLog.shared.markStage(StartupStage.stable);
+    // فحص تحديث مهذب بعد الاستقرار وبمهلة بين الفحوص:
+    // صامت إن لم يوجد جديد أو تعذر، ولوح داخل التطبيق
+    // إن وجد أحدث، بلا فتح GitHub أو Google Play.
+    if (mounted) {
+      unawaited(maybeShowAppUpdatePrompt(context));
+    }
   }
 
   /// عند فتح التطبيق: تجديد أفق الإشعارات باختيار المواقيت
@@ -263,6 +297,23 @@ class _HamishShellState extends State<HamishShell> {
     } else {
       _selectDoor(section.doorIndex);
     }
+    return true;
+  }
+
+  /// توجيه إشعار محاضرة جديدة إلى مكان المحاضرة بعينها
+  /// داخل التطبيق؛ قبل انتهاء الإنترو يحفظ ويطبق بعده.
+  /// يعيد true عند استلامه فيمسحه الأصلي.
+  bool _routeLectureTarget(LectureNotificationTarget target) {
+    if (!_introDone) {
+      _pendingLectureTarget = target;
+      return true;
+    }
+    // لوح مفتوح فوق الشاشات يغلق أولاً حتى يظهر لوح
+    // المحاضرة الجديدة فوق قسمها لا فوق لوح آخر.
+    Navigator.of(context).popUntil(
+      (Route<dynamic> route) => route.isFirst,
+    );
+    _openLectures(target: target);
     return true;
   }
 
@@ -409,9 +460,13 @@ class _HamishShellState extends State<HamishShell> {
       setState(() => _introDone = true);
       _startBackgroundAfterToday();
       _maybeShowFirstOpenPermissions();
+      final LectureNotificationTarget? pendingTarget = _pendingLectureTarget;
+      _pendingLectureTarget = null;
       final AppSection? pending = _pendingSection;
       _pendingSection = null;
-      if (pending != null) {
+      if (pendingTarget != null) {
+        _routeLectureTarget(pendingTarget);
+      } else if (pending != null) {
         _routeSection(pending);
       }
     }
@@ -569,9 +624,18 @@ class _HamishShellState extends State<HamishShell> {
   }
 
   /// فتح المحاضرات الدينية ودوائر المشايخ فوق الأبواب،
-  /// من مدخلها في «اليوم».
-  void _openLectures() {
+  /// من مدخلها في «اليوم» أو من إشعار محاضرة جديدة
+  /// بهدفها الدقيق فيفتح مكانها مباشرة ولو كانت الشاشة
+  /// مفتوحة أصلاً على غيرها.
+  void _openLectures({LectureNotificationTarget? target}) {
+    if (target != null) {
+      _lectureTarget = target;
+      _lectureTargetToken++;
+    }
     if (_lecturesOpen) {
+      if (target != null) {
+        setState(() {});
+      }
       return;
     }
     _openWithLoading('المحاضرات الدينية', () {
@@ -787,6 +851,15 @@ class _HamishShellState extends State<HamishShell> {
         ),
       ),
     ];
+    // معرف تمرير مستقل لكل باب: تمرير القراء لأسفل لا ينزل
+    // بقية الصفحات، وكل باب يحتفظ بموضعه وحده عند العودة.
+    const List<String> doorScrollIds = <String>[
+      'today',
+      'mushaf',
+      'reciters',
+      'adhkar',
+      'prayer',
+    ];
     return Stack(
       children: <Widget>[
         for (int i = 0; i < pages.length; i++)
@@ -795,7 +868,11 @@ class _HamishShellState extends State<HamishShell> {
               offstage: _anyOverlay || i != _index,
               child: TickerMode(
                 enabled: !_anyOverlay && i == _index,
-                child: _entered(i, pages[i]),
+                child: HamishPageScrollScope(
+                  key: ValueKey<String>('scroll-${doorScrollIds[i]}'),
+                  pageId: doorScrollIds[i],
+                  child: _entered(i, pages[i]),
+                ),
               ),
             ),
           ),
@@ -803,12 +880,16 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _wirdEntryToken,
-                child: WirdScreen(
-                  quranRepository: _quranRepository,
-                  onBack: _closeWird,
-                  onOpenAyah: _openMushafAtAyah,
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-wird'),
+                pageId: 'wird',
+                child: _PageEntry(
+                  entryToken: _wirdEntryToken,
+                  child: WirdScreen(
+                    quranRepository: _quranRepository,
+                    onBack: _closeWird,
+                    onOpenAyah: _openMushafAtAyah,
+                  ),
                 ),
               ),
             ),
@@ -817,14 +898,18 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _namesEntryToken,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _OverlayBackBar(onBack: _closeOverlay),
-                    const Expanded(child: NamesDuasScreen()),
-                  ],
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-names-duas'),
+                pageId: 'names-duas',
+                child: _PageEntry(
+                  entryToken: _namesEntryToken,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _OverlayBackBar(onBack: _closeOverlay),
+                      const Expanded(child: NamesDuasScreen()),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -833,9 +918,13 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _calendarEntryToken,
-                child: CalendarScreen(onBack: _closeOverlay),
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-calendar'),
+                pageId: 'calendar',
+                child: _PageEntry(
+                  entryToken: _calendarEntryToken,
+                  child: CalendarScreen(onBack: _closeOverlay),
+                ),
               ),
             ),
           ),
@@ -843,13 +932,17 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _backupEntryToken,
-                child: BackupScreen(
-                  onBack: _closeOverlay,
-                  service: BackupService(
-                    userRepository: _userRepository,
-                    wirdRepository: const SharedPreferencesWirdRepository(),
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-backup'),
+                pageId: 'backup',
+                child: _PageEntry(
+                  entryToken: _backupEntryToken,
+                  child: BackupScreen(
+                    onBack: _closeOverlay,
+                    service: BackupService(
+                      userRepository: _userRepository,
+                      wirdRepository: const SharedPreferencesWirdRepository(),
+                    ),
                   ),
                 ),
               ),
@@ -859,19 +952,25 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _lecturesEntryToken,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    _OverlayBackBar(onBack: _closeOverlay),
-                    Expanded(
-                      child: LecturesScreen(
-                        onOpenSurah: (int surahNumber) =>
-                            _openMushafAtSurahAyah(surahNumber, 1),
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-lectures'),
+                pageId: 'lectures',
+                child: _PageEntry(
+                  entryToken: _lecturesEntryToken,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _OverlayBackBar(onBack: _closeOverlay),
+                      Expanded(
+                        child: LecturesScreen(
+                          onOpenSurah: (int surahNumber) =>
+                              _openMushafAtSurahAyah(surahNumber, 1),
+                          initialTarget: _lectureTarget,
+                          targetToken: _lectureTargetToken,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -880,16 +979,20 @@ class _HamishShellState extends State<HamishShell> {
           Positioned.fill(
             child: ColoredBox(
               color: AppColors.paper,
-              child: _PageEntry(
-                entryToken: _settingsEntryToken,
-                child: SettingsScreen(
-                  onBack: _closeSettings,
-                  repository: _quranRepository,
-                  citiesRepository: _citiesRepository,
-                  notificationsService: _notificationsService,
-                  onOpenBackup: () => _openBackup(fromSettings: true),
-                  onOpenNamesDuas: () => _openNames(fromSettings: true),
-                  onOpenCalendar: () => _openCalendar(fromSettings: true),
+              child: HamishPageScrollScope(
+                key: const ValueKey<String>('scroll-settings'),
+                pageId: 'settings',
+                child: _PageEntry(
+                  entryToken: _settingsEntryToken,
+                  child: SettingsScreen(
+                    onBack: _closeSettings,
+                    repository: _quranRepository,
+                    citiesRepository: _citiesRepository,
+                    notificationsService: _notificationsService,
+                    onOpenBackup: () => _openBackup(fromSettings: true),
+                    onOpenNamesDuas: () => _openNames(fromSettings: true),
+                    onOpenCalendar: () => _openCalendar(fromSettings: true),
+                  ),
                 ),
               ),
             ),
