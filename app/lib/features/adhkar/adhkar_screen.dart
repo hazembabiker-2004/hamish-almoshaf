@@ -8,6 +8,8 @@ import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_reciter_picker.dart';
+import 'package:hamish_almushaf/features/adhkar/adhkar_reciter_player.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_tts.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_voice_picker.dart';
 import 'package:hamish_almushaf/features/adhkar/dhikr_share_sheet.dart';
@@ -28,7 +30,8 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 /// كاملة ثابتة في مكانها بعدّاد يعمل وأهداف وتصفير آمن.
 /// البيانات حقيقية من أصل محلي على الهاتف، والعدّ محفوظ في
 /// الجلسة متزامناً بين اللوح والسبحة. كل ذكر يستمع إليه
-/// صوتياً بنطق الهاتف العربي ويشارك وينزّل صورة، وبطاقة
+/// صوتياً بقارئ حقيقي يختاره المستخدم من قراء الأذكار أو
+/// بنطق الهاتف العربي بجانبه، ويشارك وينزّل صورة، وبطاقة
 /// «ذكر كل ٣ دقائق» تشغّل إشعاره المتكرر وتوقفه وهدوءه
 /// الليلي من هنا.
 class AdhkarScreen extends StatefulWidget {
@@ -37,6 +40,7 @@ class AdhkarScreen extends StatefulWidget {
     this.repository,
     this.onOpenNamesDuas,
     this.ttsController,
+    this.reciterController,
   });
 
   /// مستودع الأذكار الحقيقي يمرره الهيكل؛ بلا تمرير ينشأ هنا.
@@ -47,6 +51,9 @@ class AdhkarScreen extends StatefulWidget {
 
   /// متحكم استماع الأذكار؛ بلا تمرير ينشأ هنا لعمر الشاشة.
   final AdhkarTtsController? ttsController;
+
+  /// متحكم قراء الأذكار الحقيقيين؛ بلا تمرير ينشأ هنا.
+  final AdhkarReciterController? reciterController;
 
   @override
   State<AdhkarScreen> createState() => _AdhkarScreenState();
@@ -67,6 +74,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   late final AdhkarTtsController _tts =
       widget.ttsController ?? AdhkarTtsController();
   late final bool _ownsTts = widget.ttsController == null;
+  late final AdhkarReciterController _reciters = widget.reciterController ??
+      AdhkarReciterController(onBeforePlay: () => _tts.stop());
+  late final bool _ownsReciters = widget.reciterController == null;
   final GlobalKey _tasbihKey = GlobalKey();
 
   /// ذكر أتمّته السبحة للتو: تصفيرها التلقائي بعد الانتقال لا
@@ -78,6 +88,9 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     _scrollController.dispose();
     if (_ownsTts) {
       _tts.dispose();
+    }
+    if (_ownsReciters) {
+      _reciters.dispose();
     }
     super.dispose();
   }
@@ -115,6 +128,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   void initState() {
     super.initState();
     _category = adhkarOfTheTime(DateTime.now()).category;
+    unawaited(_reciters.restore());
     unawaited(_load());
   }
 
@@ -244,6 +258,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         onOpenDhikr: _openDhikrSheet,
         onSendToTasbih: _sendToTasbih,
         tts: _tts,
+        reciters: _reciters,
       ),
     );
   }
@@ -270,6 +285,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         },
         onSendToTasbih: () => _sendToTasbih(item),
         tts: _tts,
+        reciters: _reciters,
       ),
     );
   }
@@ -423,7 +439,17 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           ),
         ],
         const SizedBox(height: 18),
-        AdhkarVoicePicker(controller: _tts),
+        AdhkarReciterPicker(controller: _reciters),
+        const SizedBox(height: 18),
+        AdhkarVoicePicker(
+          controller: _tts,
+          onChoose: () {
+            // اختيار متحدث نطق يعيد الاستماع لنطق الهاتف
+            // ويوقف صوت القارئ فلا يتداخل صوتان.
+            unawaited(_reciters.stop());
+            unawaited(_reciters.selectReciter(null));
+          },
+        ),
         const SizedBox(height: 18),
         const FrequentDhikrCard(),
         _TtsNote(controller: _tts),
@@ -714,6 +740,7 @@ class _CategorySheet extends StatefulWidget {
     required this.onOpenDhikr,
     required this.onSendToTasbih,
     required this.tts,
+    required this.reciters,
   });
 
   final AdhkarCategory category;
@@ -728,6 +755,9 @@ class _CategorySheet extends StatefulWidget {
 
   /// متحكم الاستماع المشترك مع الشاشة.
   final AdhkarTtsController tts;
+
+  /// متحكم قراء الأذكار المشترك مع الشاشة.
+  final AdhkarReciterController reciters;
 
   @override
   State<_CategorySheet> createState() => _CategorySheetState();
@@ -753,6 +783,24 @@ class _CategorySheetState extends State<_CategorySheet> {
       }
     }
     return null;
+  }
+
+  /// استماع المجموعة بصوت القارئ المختار إن وجد، وإلا
+  /// بنطق الهاتف؛ وإن لم يغط القارئ أي ذكر منها قرئت
+  /// كلها بنطق الهاتف بإعلان صادق، وبلا تداخل صوتين.
+  Future<void> _listenCategory(List<Dhikr> items) async {
+    if (widget.reciters.selectedReciter != null) {
+      final int played = await widget.reciters.playCategory(items);
+      if (played != 0) {
+        return;
+      }
+      widget.reciters.showMessage(
+        'لا تسجيل عند ${widget.reciters.selectedReciter!.name} '
+        'لأذكار هذه المجموعة بعد، تقرأ بنطق هاتفك.',
+      );
+    }
+    await widget.reciters.stop();
+    await widget.tts.speakCategory(items);
   }
 
   @override
@@ -827,14 +875,16 @@ class _CategorySheetState extends State<_CategorySheet> {
               const SizedBox(height: 14),
               if (items.isNotEmpty)
                 ListenableBuilder(
-                  listenable: widget.tts,
+                  listenable: Listenable.merge(
+                    <Listenable>[widget.tts, widget.reciters],
+                  ),
                   builder: (BuildContext context, Widget? child) {
-                    final bool speaking = widget.tts.speakingCategory;
+                    final bool speaking = widget.tts.speakingCategory ||
+                        widget.reciters.playingCategory;
                     return ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 56),
                       child: OutlinedButton.icon(
-                        onPressed: () =>
-                            unawaited(widget.tts.speakCategory(items)),
+                        onPressed: () => unawaited(_listenCategory(items)),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.mosqueDark,
                           backgroundColor:
@@ -864,6 +914,7 @@ class _CategorySheetState extends State<_CategorySheet> {
                   },
                 ),
               _TtsNote(controller: widget.tts),
+              _ReciterNote(controller: widget.reciters),
               const SizedBox(height: 18),
               if (items.isEmpty)
                 Text(
@@ -1158,7 +1209,8 @@ class _CategorySheetState extends State<_CategorySheet> {
             ],
           ),
           const SizedBox(height: 10),
-          _DhikrListenShareRow(item: item, tts: widget.tts),
+          _DhikrListenShareRow(
+              item: item, tts: widget.tts, reciters: widget.reciters),
         ],
       ),
     );
@@ -1166,12 +1218,34 @@ class _CategorySheetState extends State<_CategorySheet> {
 }
 
 /// صف استماع الذكر ومشاركته صورة وتنزيلها، في بطاقة الذكر
-/// ولوحه الكبير معاً.
+/// ولوحه الكبير معاً. الاستماع بصوت القارئ المختار إن غطى
+/// هذا الذكر، وإلا بنطق الهاتف بإعلان صادق، وبلا تداخل
+/// صوتين أبداً.
 class _DhikrListenShareRow extends StatelessWidget {
-  const _DhikrListenShareRow({required this.item, required this.tts});
+  const _DhikrListenShareRow({
+    required this.item,
+    required this.tts,
+    required this.reciters,
+  });
 
   final Dhikr item;
   final AdhkarTtsController tts;
+  final AdhkarReciterController reciters;
+
+  Future<void> _listen() async {
+    if (reciters.selectedReciter != null) {
+      final bool handled = await reciters.toggleDhikr(item);
+      if (handled) {
+        return;
+      }
+      reciters.showMessage(
+        'لا تسجيل عند ${reciters.selectedReciter!.name} لهذا '
+        'الذكر بعد، يقرأ بنطق هاتفك.',
+      );
+    }
+    await reciters.stop();
+    await tts.toggleDhikr(item);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1179,13 +1253,14 @@ class _DhikrListenShareRow extends StatelessWidget {
       children: [
         Expanded(
           child: ListenableBuilder(
-            listenable: tts,
+            listenable: Listenable.merge(<Listenable>[tts, reciters]),
             builder: (BuildContext context, Widget? child) {
-              final bool speaking = tts.speakingDhikrId == item.id;
+              final bool speaking = tts.speakingDhikrId == item.id ||
+                  reciters.playingDhikrId == item.id;
               return ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
                 child: OutlinedButton.icon(
-                  onPressed: () => unawaited(tts.toggleDhikr(item)),
+                  onPressed: () => unawaited(_listen()),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.mosqueDark,
                     backgroundColor: speaking ? AppColors.mist : null,
@@ -1229,6 +1304,70 @@ class _DhikrListenShareRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// رسالة قارئ الأذكار الصادقة وزر إيقاف صوته، تظهر حيث
+/// ضغط المستخدم الاستماع في لوح المجموعة ولوح الذكر.
+class _ReciterNote extends StatelessWidget {
+  const _ReciterNote({required this.controller});
+
+  final AdhkarReciterController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? child) {
+        final String? message = controller.message;
+        if (message == null && !controller.isPlaying) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (message != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14.5,
+                      height: 1.7,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.clay,
+                    ),
+                  ),
+                ),
+              if (controller.isPlaying) ...[
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: OutlinedButton.icon(
+                    onPressed: () => unawaited(controller.stop()),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.clay,
+                      side: BorderSide(color: AppColors.clay, width: 1.4),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: const Text('أوقف صوت القارئ'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -1328,6 +1467,7 @@ class _DhikrSheet extends StatefulWidget {
     required this.onCountChanged,
     required this.onSendToTasbih,
     required this.tts,
+    required this.reciters,
   });
 
   final Dhikr item;
@@ -1338,6 +1478,9 @@ class _DhikrSheet extends StatefulWidget {
 
   /// متحكم الاستماع المشترك مع الشاشة.
   final AdhkarTtsController tts;
+
+  /// متحكم قراء الأذكار المشترك مع الشاشة.
+  final AdhkarReciterController reciters;
 
   @override
   State<_DhikrSheet> createState() => _DhikrSheetState();
@@ -1583,8 +1726,10 @@ class _DhikrSheetState extends State<_DhikrSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              _DhikrListenShareRow(item: item, tts: widget.tts),
+              _DhikrListenShareRow(
+                  item: item, tts: widget.tts, reciters: widget.reciters),
               _TtsNote(controller: widget.tts),
+              _ReciterNote(controller: widget.reciters),
               const SizedBox(height: 10),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),

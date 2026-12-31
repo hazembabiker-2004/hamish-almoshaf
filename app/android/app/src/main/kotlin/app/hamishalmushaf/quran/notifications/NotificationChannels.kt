@@ -42,8 +42,11 @@ object NotificationChannels {
     /** قناة المناسبات والتحديثات: دفع Firebase وحده. */
     const val OCCASIONS = "hamish_occasions_v2"
 
+    /** قناة جديد المحاضرات والبودكاست والقنوات. */
+    const val LECTURES = "hamish_lectures"
+
     /** كل القنوات الحالية؛ ما عداها مرفوض عند الجدولة. */
-    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS)
+    val ALL: Set<String> = setOf(PRAYER, ADHKAR, WIRD, RAMADAN, OCCASIONS, LECTURES)
 
     /** قنوات قديمة منخفضة الظهور ومعرف فئتها الحالي. */
     private val LEGACY: Map<String, String> = mapOf(
@@ -108,6 +111,14 @@ object NotificationChannels {
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     description = "مناسبات إسلامية وتحديثات التطبيق"
+                },
+                NotificationChannel(
+                    LECTURES,
+                    "جديد المحاضرات والبودكاست",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description =
+                        "تنبيه عند حلقة بودكاست أو فيديو جديد لشيوخ المحاضرات"
                 },
                 NotificationChannel(
                     RAMADAN,

@@ -172,6 +172,7 @@ object NotificationPoster {
         listenSection: String = "",
         snoozeMinutes: Int = 0,
         triggerAtMillis: Long = System.currentTimeMillis(),
+        bigPicture: Bitmap? = null,
     ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -208,10 +209,18 @@ object NotificationPoster {
             .setContentTitle(rtlTitle)
             .setContentText(rtlBody)
             .setStyle(
-                Notification.BigTextStyle()
-                    .setBigContentTitle(rtlTitle)
-                    .bigText(rtlBody)
-                    .setSummaryText(rtlSubText),
+                if (bigPicture != null) {
+                    Notification.BigPictureStyle()
+                        .setBigContentTitle(rtlTitle)
+                        .bigPicture(bigPicture)
+                        .bigLargeIcon(null as Bitmap?)
+                        .setSummaryText(rtlBody)
+                } else {
+                    Notification.BigTextStyle()
+                        .setBigContentTitle(rtlTitle)
+                        .bigText(rtlBody)
+                        .setSummaryText(rtlSubText)
+                },
             )
             .setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -221,7 +230,7 @@ object NotificationPoster {
         if (rtlSubText.isNotEmpty()) {
             builder.setSubText(rtlSubText)
         }
-        appIconBitmap(context)?.let { builder.setLargeIcon(it) }
+        (bigPicture ?: appIconBitmap(context))?.let { builder.setLargeIcon(it) }
         val actionIcon =
             Icon.createWithResource(context, R.drawable.ic_stat_hamish)
         openIntent(context, id, section)?.let { builder.setContentIntent(it) }

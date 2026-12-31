@@ -20,6 +20,7 @@ import 'package:hamish_almushaf/features/first_open/first_open_permissions.dart'
 import 'package:hamish_almushaf/features/home/today_screen.dart';
 import 'package:hamish_almushaf/features/intro/intro_screen.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_screen.dart';
+import 'package:hamish_almushaf/features/lectures/lectures_sync.dart';
 import 'package:hamish_almushaf/features/mushaf/mushaf_screen.dart';
 import 'package:hamish_almushaf/features/names_duas/names_duas_screen.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
@@ -230,6 +231,14 @@ class _HamishShellState extends State<HamishShell> {
       // تجديد الأفق ينتظر الفتح التالي؛ الإعدادات محفوظة.
     }
     try {
+      // تسجيل مصادر جديد المحاضرات للفحص الخلفي الدوري
+      // وإشعاراته؛ صامت تماماً عند التعذر.
+      await _guarded<bool>(
+          registerLectureSync(), const Duration(seconds: 6), false);
+    } on Object {
+      // التسجيل ينتظر الفتح التالي؛ المحاضرات تعمل حية.
+    }
+    try {
       await _guarded<int>(
         _homeWidgetDataService.refresh(),
         const Duration(seconds: 10),
@@ -249,6 +258,8 @@ class _HamishShellState extends State<HamishShell> {
     }
     if (section == AppSection.ayah) {
       unawaited(_openAyahOfDay());
+    } else if (section == AppSection.lectures) {
+      _openLectures();
     } else {
       _selectDoor(section.doorIndex);
     }

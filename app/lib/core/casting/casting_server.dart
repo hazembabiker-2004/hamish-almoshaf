@@ -1,29 +1,47 @@
-/// خادم الواجهة الحية على الشبكة المحلية في «هامش المصحف».
+/// خادم الواجهة الحية الكاملة على الشبكة المحلية في
+/// «هامش المصحف».
 ///
-/// عند تشغيله من قسم الأجهزة يفتح خادم HTTP صغيراً على واي فاي
-/// البيت وحده: صفحة عربية كبيرة لشاشة التلفاز أو هاتف آخر
-/// تعرض التلاوة العاملة الآن وتتحدث لحظياً ببث أحداث الخادم
-/// (SSE)، وفيها أزرار تحكم ترجع إلى المشغل الواحد نفسه.
+/// عند تشغيله من قسم الأجهزة يفتح خادم HTTP صغيراً على
+/// واي فاي البيت وحده: صفحة عربية كبيرة لشاشة التلفاز أو
+/// هاتف آخر فيها اليوم والمصحف والتلاوة والمحاضرات
+/// والأذكار والمواقيت، تتحدث لحظياً ببث أحداث الخادم
+/// (SSE)، وأزرارها تحكم راجع إلى المشغل الواحد والحالة
+/// المشتركة. صوت المقطع نفسه يبث إلى الشاشة أو جهاز DLNA
+/// من نقطة /media: الرابط البعيد يوكّل بترويسات مصدره،
+/// والملف المحلي يقرأ نطاقياً، وملف MediaStore يقرأ عبر
+/// الجسر الأصلي بقطع، فلا روابط مصدر ولا مسارات تخرج.
+///
 /// الرابط يحمل رمز اقتران عشوائياً يولد مع كل تشغيل، وبلا
-/// الرمز لا تعرض الحالة ولا ينفذ أي أمر، فلا يتحكم بالتلاوة
-/// كل من على الشبكة. لا شيء يخرج إلى الإنترنت: الخادم على
-/// عنوان الهاتف المحلي، ويقف بإيقافه أو بإغلاق التطبيق.
+/// الرمز لا محتوى ولا حالة ولا صوت ولا أمر. لا شيء يخرج
+/// إلى الإنترنت من الخادم نفسه إلا جلب صوت المقطع البعيد
+/// من مصدره الذي يشغله الهاتف أصلاً، وفيديو يوتيوب إن
+/// ضغطه مستخدم الشاشة فيعرض بمشغله الرسمي من عنده.
 ///
-/// بصدق: هذه صفحة متصفح حية، ليست Chromecast ولا AirPlay
-/// ولا مرآة لشاشة الهاتف، ولا ترسل صوت التلاوة إلى التلفاز؛
-/// الصوت يبقى حيث يشغله أندرويد (الهاتف أو سماعته)، والصفحة
-/// تعرض الحالة وتتحكم بها فقط.
+/// بصدق: هذه صفحة متصفح حية وبث صوت محلي ودفع DLNA،
+/// ليست Chromecast ولا AirPlay ولا مرآة لشاشة الهاتف.
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
+import 'package:hamish_almushaf/core/casting/tv_page.dart';
 
-/// ينفذ أمر تحكم وصل من صفحة الواجهة الحية على المشغل.
-typedef CastingControlHandler = Future<void> Function(CastingAction action);
+/// ينفذ أمر تحكم وصل من صفحة الواجهة الحية.
+typedef CastingControlHandler = Future<void> Function(CastingCommand command);
+
+/// قارئ ملف MediaStore عبر الجسر الأصلي لبثه نطاقياً.
+typedef CastingMediaStoreInfo = Future<({int sizeBytes, String mimeType})?>
+    Function(String uri);
+typedef CastingMediaStoreChunk = Future<Uint8List?> Function(
+  String uri, {
+  required int offset,
+  required int length,
+});
 
 /// خادم الواجهة الحية المحلي؛ نسخة واحدة يديرها متحكم
 /// الأجهزة، وتشغيله وإيقافه بيد المستخدم وحده.
@@ -31,9 +49,13 @@ class CastingServer {
   CastingServer({
     required CastingControlHandler onControl,
     void Function(int viewers)? onViewersChanged,
+    CastingMediaStoreInfo? mediaStoreInfo,
+    CastingMediaStoreChunk? mediaStoreChunk,
     Random? random,
   })  : _onControl = onControl,
         _onViewersChanged = onViewersChanged,
+        _mediaStoreInfo = mediaStoreInfo,
+        _mediaStoreChunk = mediaStoreChunk,
         _random = random ?? Random.secure();
 
   /// المنفذ المفضل؛ إن كان مشغولاً يأخذ النظام منفذاً حراً
@@ -44,6 +66,8 @@ class CastingServer {
 
   final CastingControlHandler _onControl;
   final void Function(int viewers)? _onViewersChanged;
+  final CastingMediaStoreInfo? _mediaStoreInfo;
+  final CastingMediaStoreChunk? _mediaStoreChunk;
   final Random _random;
 
   HttpServer? _server;
@@ -51,6 +75,10 @@ class CastingServer {
   Timer? _heartbeat;
   final Set<HttpResponse> _eventClients = <HttpResponse>{};
   CastingLiveState _state = CastingLiveState.idle(DateTime.now());
+  CastingSharedState _shared = const CastingSharedState();
+  Map<String, Object?> _content = const <String, Object?>{};
+  int _contentVersion = 0;
+  AudioTrack? _track;
   String _token = '';
   int _port = 0;
   InternetAddress? _bindAddress;
@@ -70,12 +98,15 @@ class CastingServer {
   /// آخر حالة معروضة على الأجهزة الأخرى.
   CastingLiveState get state => _state;
 
+  /// الحالة المشتركة الحالية بين الشاشات.
+  CastingSharedState get shared => _shared;
+
+  /// رقم نسخة المحتوى؛ تبدله يعلم الشاشات أن تجلب
+  /// /content.json من جديد.
+  int get contentVersion => _contentVersion;
+
   /// يشغل الخادم على كل عناوين الهاتف المحلية، أو على
   /// [address] وحده إن أعطي (للاختبارات على الحلقة المحلية).
-  ///
-  /// يعيد روابط الفتح الجاهزة برمز الاقتران لكل عنوان محلي
-  /// حقيقي؛ إن لم يكن الهاتف على شبكة محلية أعيد رابط
-  /// الحلقة المحلية وحده ليقال ذلك بصدق في الواجهة.
   Future<List<String>> start({InternetAddress? address, int? port}) async {
     if (isRunning) {
       return urls();
@@ -85,8 +116,6 @@ class CastingServer {
     try {
       _server = await HttpServer.bind(bindAddress, port ?? preferredPort);
     } on SocketException {
-      // المنفذ المفضل مشغول على هذا الهاتف؛ منفذ حر من
-      // النظام خير من فشل، والرابط يعرض المنفذ الفعلي.
       _server = await HttpServer.bind(bindAddress, 0);
     }
     _port = _server!.port;
@@ -101,8 +130,8 @@ class CastingServer {
     return urls();
   }
 
-  /// يوقف الخادم ويغلق كل صفحات الواجهة المتصلة، ويموت
-  /// رمز الاقتران معه فلا يعمل الرابط القديم بعد الإيقاف.
+  /// يوقف الخادم ويغلق كل الصفحات المتصلة، ويموت رمز
+  /// الاقتران معه فلا يعمل الرابط القديم بعد الإيقاف.
   Future<void> stop() async {
     _heartbeat?.cancel();
     _heartbeat = null;
@@ -141,6 +170,36 @@ class CastingServer {
     ];
   }
 
+  /// رابط بث صوت المقطع الحالي لجهاز DLNA بعينه: يختار
+  /// عنوان الهاتف على شبكة الجهاز الفرعية نفسها إن عرف،
+  /// وإلا أول عنوان محلي حقيقي. `null` بلا بث أو مقطع.
+  Future<String?> mediaUrlFor(String deviceAddress) async {
+    final AudioTrack? track = _track;
+    if (!isRunning || track == null) {
+      return null;
+    }
+    final List<String> addresses = await localAddresses();
+    String chosen = addresses.first;
+    final List<String> deviceParts = deviceAddress.split('.');
+    if (deviceParts.length == 4) {
+      for (final String address in addresses) {
+        final List<String> parts = address.split('.');
+        if (parts.length == 4 &&
+            parts[0] == deviceParts[0] &&
+            parts[1] == deviceParts[1] &&
+            parts[2] == deviceParts[2]) {
+          chosen = address;
+          break;
+        }
+      }
+    }
+    return 'http://$chosen:$_port/media?k=$_token'
+        '&track=${Uri.encodeQueryComponent(track.id)}';
+  }
+
+  /// نوع MIME المتوقع لصوت المقطع الحالي، لبيانات DLNA.
+  String get currentMimeType => _mimeFor(_track?.uri ?? '');
+
   /// عناوين الهاتف على الشبكة المحلية، بلا حلقة محلية إلا
   /// إن لم يوجد غيرها.
   static Future<List<String>> localAddresses() async {
@@ -158,20 +217,46 @@ class CastingServer {
         return addresses;
       }
     } on Object {
-      // بلا قائمة واجهات يبقى رابط الحلقة وحده، وتقول
-      // الواجهة إن الهاتف ليس على شبكة محلية الآن.
+      // بلا قائمة واجهات يبقى رابط الحلقة وحده.
     }
     return const <String>['127.0.0.1'];
   }
 
-  /// يحدث الحالة المعروضة ويدفعها فوراً لكل صفحة مفتوحة.
-  void updateState(CastingLiveState state) {
+  /// يحدث حالة التشغيل والمقطع القابل للبث ويدفعها فوراً.
+  void updateState(CastingLiveState state, {AudioTrack? track}) {
     _state = state;
+    _track = track;
+    _broadcastState();
+  }
+
+  /// يحدث الحالة المشتركة بين الشاشات ويدفعها فوراً.
+  void updateShared(CastingSharedState shared) {
+    _shared = shared;
+    _broadcastState();
+  }
+
+  /// يحدث محتوى الأقسام ويرفع رقم نسخته فتجلبها الشاشات.
+  void updateContent(Map<String, Object?> content) {
+    _content = content;
+    _contentVersion++;
+    _broadcastState();
+  }
+
+  Map<String, Object?> _stateJson() {
+    return <String, Object?>{
+      ..._state.toJson(),
+      'shared': _shared.toJson(),
+      'contentVersion': _contentVersion,
+      'serverNowMs': DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
+  void _broadcastState() {
     if (!isRunning || _eventClients.isEmpty) {
       return;
     }
-    final String payload = 'event: state\ndata: ${jsonEncode(state.toJson())}'
-        '\n\n';
+    final String payload =
+        'event: state\ndata: ${jsonEncode(_stateJson())}\n\n';
     for (final HttpResponse client in _eventClients.toList()) {
       try {
         client.write(payload);
@@ -216,11 +301,15 @@ class CastingServer {
       if (path == '/' || path == '/index.html') {
         await _servePage(request);
       } else if (path == '/state.json') {
-        await _serveState(request);
+        await _serveJson(request, _stateJson());
+      } else if (path == '/content.json') {
+        await _serveJson(request, _content);
       } else if (path == '/events') {
         await _serveEvents(request);
       } else if (path == '/control') {
         await _serveControl(request);
+      } else if (path == '/media') {
+        await _serveMedia(request);
       } else {
         await _reply(request, HttpStatus.notFound, 'لا صفحة هنا');
       }
@@ -232,22 +321,23 @@ class CastingServer {
           'تعذر إتمام الطلب',
         );
       } on Object {
-        // الاتصال انقطع من جهة الجهاز الآخر؛ لا شيء يفعل.
+        // الاتصال انقطع من جهة الجهاز الآخر.
       }
     }
   }
 
   Future<void> _servePage(HttpRequest request) async {
     if (!_authorized(request)) {
-      // بلا رمز لا حالة ولا تحكم؛ صفحة إدخال الرمز وحدها،
-      // حتى يفتح التلفاز العنوان القصير ثم يكتب الرمز.
       await _replyHtml(request, HttpStatus.ok, _tokenEntryPage);
       return;
     }
-    await _replyHtml(request, HttpStatus.ok, _livePage);
+    await _replyHtml(request, HttpStatus.ok, castingTvPage);
   }
 
-  Future<void> _serveState(HttpRequest request) async {
+  Future<void> _serveJson(
+    HttpRequest request,
+    Map<String, Object?> data,
+  ) async {
     if (!_authorized(request)) {
       await _reply(request, HttpStatus.forbidden, 'رمز الاقتران غير صحيح');
       return;
@@ -255,9 +345,8 @@ class CastingServer {
     final HttpResponse response = request.response;
     response.headers
       ..contentType = ContentType.json
-      ..set(HttpHeaders.cacheControlHeader, 'no-store')
-      ..set('Access-Control-Allow-Origin', '*');
-    response.write(jsonEncode(_state.toJson()));
+      ..set(HttpHeaders.cacheControlHeader, 'no-store');
+    response.write(jsonEncode(data));
     await response.close();
   }
 
@@ -273,14 +362,14 @@ class CastingServer {
       ..set(HttpHeaders.cacheControlHeader, 'no-store')
       ..set(HttpHeaders.connectionHeader, 'keep-alive')
       ..set('X-Accel-Buffering', 'no');
-    response.write('event: state\ndata: ${jsonEncode(_state.toJson())}\n\n');
+    response.write('event: state\ndata: ${jsonEncode(_stateJson())}\n\n');
     await response.flush();
     _eventClients.add(response);
     _notifyViewers();
     try {
       await response.done;
     } on Object {
-      // أغلقت الصفحة من جهازها؛ التنظيف تحت على أي حال.
+      // أغلقت الصفحة من جهازها.
     } finally {
       _eventClients.remove(response);
       _notifyViewers();
@@ -296,22 +385,259 @@ class CastingServer {
       await _reply(request, HttpStatus.forbidden, 'رمز الاقتران غير صحيح');
       return;
     }
-    final String body = await utf8.decoder.bind(request).join();
+    // جسم صغير محدد؛ أمر ضخم من الشبكة يرفض ولا يقرأ كله.
+    final BytesBuilder builder = BytesBuilder();
+    await for (final List<int> chunk in request) {
+      builder.add(chunk);
+      if (builder.length > 8192) {
+        await _reply(request, HttpStatus.requestEntityTooLarge, 'أمر كبير');
+        return;
+      }
+    }
     Object? decoded;
     try {
-      decoded = jsonDecode(body);
+      decoded = jsonDecode(utf8.decode(builder.toBytes()));
     } on FormatException {
       decoded = null;
     }
-    final CastingAction? action = decoded is Map<String, Object?>
-        ? CastingAction.fromWireName(decoded['action'])
-        : null;
-    if (action == null) {
+    final CastingCommand? command = CastingCommand.fromJson(decoded);
+    if (command == null) {
       await _reply(request, HttpStatus.badRequest, 'أمر تحكم غير معروف');
       return;
     }
-    await _onControl(action);
+    await _onControl(command);
     await _reply(request, HttpStatus.ok, 'تم');
+  }
+
+  /// بث صوت المقطع الحالي نطاقياً إلى الشاشة أو DLNA.
+  /// معرف مقطع غير الحالي يرفض، فلا يبث إلا ما يعمل الآن
+  /// وبطلب حامل رمز الاقتران وحده.
+  Future<void> _serveMedia(HttpRequest request) async {
+    if (!_authorized(request)) {
+      await _reply(request, HttpStatus.forbidden, 'رمز الاقتران غير صحيح');
+      return;
+    }
+    final AudioTrack? track = _track;
+    if (track == null || request.uri.queryParameters['track'] != track.id) {
+      await _reply(request, HttpStatus.notFound, 'لا مقطع يعمل الآن');
+      return;
+    }
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      await _reply(request, HttpStatus.methodNotAllowed, 'GET فقط');
+      return;
+    }
+    switch (track.kind) {
+      case AudioSourceKind.remote:
+        await _serveRemote(request, track);
+      case AudioSourceKind.localFile:
+        await _serveFile(request, track);
+      case AudioSourceKind.mediaStore:
+        await _serveMediaStore(request, track);
+    }
+  }
+
+  Future<void> _serveRemote(HttpRequest request, AudioTrack track) async {
+    final HttpClient client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final HttpClientRequest upstream =
+          await client.getUrl(Uri.parse(track.uri));
+      upstream.followRedirects = true;
+      upstream.maxRedirects = 8;
+      track.headers.forEach(upstream.headers.set);
+      final String? range = request.headers.value(HttpHeaders.rangeHeader);
+      if (range != null) {
+        upstream.headers.set(HttpHeaders.rangeHeader, range);
+      }
+      final HttpClientResponse source = await upstream.close();
+      final HttpResponse response = request.response;
+      response.statusCode = source.statusCode;
+      response.headers
+        ..set(HttpHeaders.acceptRangesHeader, 'bytes')
+        ..set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..contentType = source.headers.contentType ??
+            ContentType.parse(_mimeFor(track.uri));
+      final String? contentRange =
+          source.headers.value(HttpHeaders.contentRangeHeader);
+      if (contentRange != null) {
+        response.headers.set(HttpHeaders.contentRangeHeader, contentRange);
+      }
+      if (source.contentLength >= 0) {
+        response.headers.contentLength = source.contentLength;
+      }
+      if (request.method == 'HEAD') {
+        await source.drain<void>();
+        await response.close();
+        return;
+      }
+      await response.addStream(source);
+      await response.close();
+    } on Object {
+      try {
+        await _reply(
+          request,
+          HttpStatus.badGateway,
+          'تعذر جلب صوت المقطع من مصدره الآن',
+        );
+      } on Object {
+        // الشاشة أغلقت البث.
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _serveFile(HttpRequest request, AudioTrack track) async {
+    final File file = File(track.uri);
+    final int length;
+    try {
+      length = file.lengthSync();
+    } on FileSystemException {
+      await _reply(request, HttpStatus.notFound, 'ملف المقطع غير موجود');
+      return;
+    }
+    final ({int start, int end})? range = _parseRange(
+      request.headers.value(HttpHeaders.rangeHeader),
+      length,
+    );
+    final HttpResponse response = request.response;
+    _setRangeHeaders(response, range, length, _mimeFor(track.uri));
+    if (request.method == 'HEAD') {
+      await response.close();
+      return;
+    }
+    final int start = range?.start ?? 0;
+    final int end = range?.end ?? length - 1;
+    if (length > 0) {
+      await response.addStream(file.openRead(start, end + 1));
+    }
+    await response.close();
+  }
+
+  Future<void> _serveMediaStore(
+    HttpRequest request,
+    AudioTrack track,
+  ) async {
+    final CastingMediaStoreInfo? infoReader = _mediaStoreInfo;
+    final CastingMediaStoreChunk? chunkReader = _mediaStoreChunk;
+    final ({int sizeBytes, String mimeType})? info =
+        infoReader == null ? null : await infoReader(track.uri);
+    if (info == null || chunkReader == null) {
+      await _reply(
+        request,
+        HttpStatus.notImplemented,
+        'تعذر قراءة الملف المنزل لبثه الآن',
+      );
+      return;
+    }
+    final int length = info.sizeBytes;
+    final ({int start, int end})? range = _parseRange(
+      request.headers.value(HttpHeaders.rangeHeader),
+      length,
+    );
+    final HttpResponse response = request.response;
+    _setRangeHeaders(response, range, length, info.mimeType);
+    if (request.method == 'HEAD') {
+      await response.close();
+      return;
+    }
+    int offset = range?.start ?? 0;
+    final int end = range?.end ?? length - 1;
+    const int chunkSize = 256 * 1024;
+    while (offset <= end) {
+      final int wanted = min(chunkSize, end - offset + 1);
+      final Uint8List? chunk = await chunkReader(
+        track.uri,
+        offset: offset,
+        length: wanted,
+      );
+      if (chunk == null || chunk.isEmpty) {
+        break;
+      }
+      response.add(chunk);
+      await response.flush();
+      offset += chunk.length;
+    }
+    await response.close();
+  }
+
+  void _setRangeHeaders(
+    HttpResponse response,
+    ({int start, int end})? range,
+    int length,
+    String mimeType,
+  ) {
+    response.headers
+      ..set(HttpHeaders.acceptRangesHeader, 'bytes')
+      ..set(HttpHeaders.cacheControlHeader, 'no-store')
+      ..contentType = ContentType.parse(mimeType);
+    if (range == null) {
+      response.statusCode = HttpStatus.ok;
+      response.headers.contentLength = length;
+    } else {
+      response.statusCode = HttpStatus.partialContent;
+      response.headers
+        ..set(
+          HttpHeaders.contentRangeHeader,
+          'bytes ${range.start}-${range.end}/$length',
+        )
+        ..contentLength = range.end - range.start + 1;
+    }
+  }
+
+  /// نطاق بايتات واحد بصيغة HTTP، أو `null` لطلب الكل.
+  static ({int start, int end})? parseRange(String? header, int length) {
+    return _parseRange(header, length);
+  }
+
+  static ({int start, int end})? _parseRange(String? header, int length) {
+    if (header == null || length <= 0) {
+      return null;
+    }
+    final RegExpMatch? match =
+        RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(header.trim());
+    if (match == null) {
+      return null;
+    }
+    final String startText = match.group(1) ?? '';
+    final String endText = match.group(2) ?? '';
+    if (startText.isEmpty && endText.isEmpty) {
+      return null;
+    }
+    if (startText.isEmpty) {
+      final int suffix = int.parse(endText);
+      if (suffix <= 0) {
+        return null;
+      }
+      return (start: max(0, length - suffix), end: length - 1);
+    }
+    final int start = int.parse(startText);
+    if (start >= length) {
+      return (start: length - 1, end: length - 1);
+    }
+    final int end =
+        endText.isEmpty ? length - 1 : min(int.parse(endText), length - 1);
+    return (start: start, end: max(start, end));
+  }
+
+  static String _mimeFor(String uri) {
+    final String lower = uri.toLowerCase();
+    if (lower.contains('.m4a') || lower.contains('.mp4')) {
+      return 'audio/mp4';
+    }
+    if (lower.contains('.ogg') || lower.contains('.opus')) {
+      return 'audio/ogg';
+    }
+    if (lower.contains('.wav')) {
+      return 'audio/wav';
+    }
+    if (lower.contains('.aac')) {
+      return 'audio/aac';
+    }
+    if (lower.contains('.flac')) {
+      return 'audio/flac';
+    }
+    return 'audio/mpeg';
   }
 
   Future<void> _reply(HttpRequest request, int status, String text) async {
@@ -337,7 +663,10 @@ class CastingServer {
       ..set(
         'Content-Security-Policy',
         "default-src 'none'; style-src 'unsafe-inline'; "
-            "script-src 'unsafe-inline'; connect-src 'self'",
+            "script-src 'unsafe-inline'; connect-src 'self'; "
+            "media-src 'self'; img-src 'self' data:; "
+            'frame-src https://www.youtube-nocookie.com '
+            'https://www.youtube.com',
       );
     response.write(html);
     await response.close();
@@ -372,7 +701,7 @@ cursor:pointer}
 <div class="card">
 <h1>هامش المصحف</h1>
 <p>اكتب رمز الاقتران الظاهر في قسم الأجهزة والمزامنة على الهاتف،
-لترى التلاوة الحية هنا على هذا الجهاز.</p>
+لترى الواجهة الحية الكاملة هنا على هذا الجهاز.</p>
 <input id="code" autocomplete="off" autocapitalize="characters"
 placeholder="رمز الاقتران" aria-label="رمز الاقتران">
 <button id="open" type="button">افتح الواجهة الحية</button>
@@ -386,132 +715,6 @@ document.getElementById('open').addEventListener('click',go);
 document.getElementById('code').addEventListener('keydown',function(e){
   if(e.key==='Enter'){go();}
 });
-</script>
-</body>
-</html>
-''';
-
-/// صفحة الواجهة الحية لشاشة التلفاز أو هاتف آخر: حالة
-/// التلاوة كبيرة واضحة من بعيد، تتحدث ببث الأحداث لحظة
-/// بلحظة، وأزرارها تتحكم بالمشغل على الهاتف. كل نص وارد
-/// يوضع بـtextContent وحده فلا حقن من عنوان مقطع أبداً.
-const String _livePage = '''
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>هامش المصحف — الواجهة الحية</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#081711;color:#F5ECD7;
-font-family:system-ui,sans-serif;display:flex;flex-direction:column;
-align-items:center;justify-content:center;text-align:center;
-padding:4vh 5vw;gap:2.2vh}
-.brand{font-size:clamp(18px,2.4vw,28px);color:#DCC9A6;letter-spacing:1px}
-#surah{font-size:clamp(42px,8vw,110px);font-weight:800;line-height:1.25}
-#title{font-size:clamp(24px,4vw,52px);color:#F5ECD7}
-#reciter{font-size:clamp(20px,3.2vw,40px);color:#A7CAB7}
-#status{font-size:clamp(17px,2.4vw,30px);color:#D3C7AF}
-.bar{width:min(920px,92vw);height:14px;border-radius:999px;
-background:#1A3A28;overflow:hidden}
-#fill{height:100%;width:0;background:#B59E6B;border-radius:999px;
-transition:width .5s linear}
-.times{width:min(920px,92vw);display:flex;justify-content:space-between;
-font-size:clamp(16px,2.2vw,28px);color:#D3C7AF;direction:ltr}
-.controls{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
-button{font-size:clamp(18px,2.6vw,30px);font-weight:700;cursor:pointer;
-padding:16px 26px;border-radius:16px;border:2px solid #B59E6B;
-background:#0E2419;color:#F5ECD7;min-height:64px;min-width:64px}
-button:focus-visible{outline:4px solid #DCC9A6;outline-offset:2px}
-#play{background:#1E5C3D;border-color:#1E5C3D;padding:16px 44px}
-.note{font-size:clamp(14px,1.8vw,20px);color:#D3C7AF;line-height:1.8;
-max-width:920px}
-</style>
-</head>
-<body>
-<div class="brand">هامش المصحف — الواجهة الحية على شبكتك</div>
-<div id="surah">لا تلاوة تعمل الآن</div>
-<div id="title"></div>
-<div id="reciter"></div>
-<div id="status">جارٍ الاتصال بالهاتف…</div>
-<div class="bar" role="progressbar" aria-label="تقدم التلاوة">
-<div id="fill"></div>
-</div>
-<div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
-<div class="controls">
-<button type="button" data-action="previous">السابق</button>
-<button type="button" data-action="seekBack">رجوع ١٠ ثوانٍ</button>
-<button type="button" id="play" data-action="togglePlayPause">تشغيل / إيقاف</button>
-<button type="button" data-action="seekForward">تقدم ١٠ ثوانٍ</button>
-<button type="button" data-action="next">التالي</button>
-</div>
-<div class="note">هذه الصفحة تعرض التلاوة العاملة على الهاتف وتتحكم بها
-من هنا، على شبكة الواي فاي نفسها فقط. صوت التلاوة يبقى على الهاتف
-أو سماعته كما اخترته في أندرويد.</div>
-<script>
-var token=new URLSearchParams(location.search).get('k')||'';
-var state=null;
-function fmt(ms){
-  if(!ms||ms<0){ms=0;}
-  var s=Math.floor(ms/1000);
-  var m=Math.floor(s/60);
-  var r=s%60;
-  return m+':'+(r<10?'0':'')+r;
-}
-function render(){
-  if(!state){return;}
-  document.getElementById('surah').textContent=state.surahAyah||'';
-  document.getElementById('title').textContent=state.title||'';
-  document.getElementById('reciter').textContent=
-    state.reciter?('بصوت '+state.reciter):'';
-  document.getElementById('status').textContent=state.statusLabel||'';
-  document.getElementById('play').textContent=
-    state.playing?'إيقاف مؤقت':'تشغيل';
-  tick();
-}
-function tick(){
-  if(!state){return;}
-  var pos=state.positionMs||0;
-  if(state.playing&&state.updatedAtMs){
-    pos=pos+(Date.now()-state.updatedAtMs)*(state.speed||1);
-  }
-  var dur=state.durationMs||0;
-  if(dur>0&&pos>dur){pos=dur;}
-  document.getElementById('pos').textContent=fmt(pos);
-  document.getElementById('dur').textContent=fmt(dur);
-  document.getElementById('fill').style.width=
-    (dur>0?(100*pos/dur):0)+'%';
-}
-setInterval(tick,500);
-function apply(data){
-  try{state=JSON.parse(data);render();}catch(e){}
-}
-function poll(){
-  fetch('/state.json?k='+encodeURIComponent(token))
-    .then(function(r){return r.text();})
-    .then(apply)
-    .catch(function(){});
-}
-if(window.EventSource){
-  var source=new EventSource('/events?k='+encodeURIComponent(token));
-  source.addEventListener('state',function(e){apply(e.data);});
-  source.onerror=function(){poll();};
-}else{
-  poll();
-  setInterval(poll,2000);
-}
-var buttons=document.querySelectorAll('button[data-action]');
-for(var i=0;i<buttons.length;i++){
-  buttons[i].addEventListener('click',function(){
-    var action=this.getAttribute('data-action');
-    fetch('/control?k='+encodeURIComponent(token),{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:action})
-    }).then(function(){setTimeout(poll,300);}).catch(function(){});
-  });
-}
 </script>
 </body>
 </html>

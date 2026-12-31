@@ -47,6 +47,7 @@ final class Lecture {
     this.seriesLabel,
     this.downloadAllowed = false,
     this.episodeFilter,
+    this.channelId,
   });
 
   /// معرف ثابت فريد في الكتالوج كله.
@@ -94,6 +95,22 @@ final class Lecture {
   /// متسامحة مع الهمزات والتشكيل، و`null` لكل الحلقات
   /// كما نشرها صاحبها.
   final String? episodeFilter;
+
+  /// معرف قناة يوتيوب `UC...` الموثق حياً من صفحتها
+  /// الرسمية (og:url) عند [LectureKind.youtubeFeed]، به
+  /// تجلب قائمة «كل المحمّلات» UU وقوائم تشغيل القناة
+  /// مباشرة بلا حل مقبض من صفحة ضخمة كل مرة قد يلتقط
+  /// معرف قناة مقترحة. `null` يحل من [url] احتياطاً.
+  final String? channelId;
+
+  /// قائمة «كل فيديوهات القناة» (المحمّلات UU) إن عرف
+  /// معرف القناة: مشغلها المضمن يشغل كل فيديوهاتها
+  /// تباعاً وكل جديد يدخلها تلقائياً.
+  String? get uploadsPlaylistId => channelId != null &&
+          channelId!.startsWith('UC') &&
+          channelId!.length == 24
+      ? 'UU${channelId!.substring(2)}'
+      : null;
 
   /// رابط المشاهدة عند المصدر للفيديو والقائمة.
   String? get watchUrl {

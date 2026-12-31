@@ -1,13 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/data/arabic_search.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/lectures/hisn_al_muslim_data.dart';
 
 /// باب «حصن المسلم» الكامل في واجهة الأذكار: يفتح من
-/// الأسفل قائمة أبوابه الـ132 كلها بترتيب المؤلف مع
+/// الأسفل أبوابه الـ132 كلها دوائر جنب بعض شبكة كدوائر
+/// القراء والأذكار بترتيب المؤلف مع
 /// المقدمة وفضل الذكر، ونسبته ووسم «وقف لله تعالى»
 /// ظاهرة في رأسه، وضغط أي باب يصعد نصوصه كاملة من
 /// الأسفل كما نشرت بلا حذف أو إضافة أو تغيير. البيانات
@@ -25,7 +27,9 @@ Future<void> showHisnAlMuslimSheet(BuildContext context) {
   );
 }
 
-/// قائمة أبواب «حصن المسلم» الـ132 والمقدمة، بحثاً وفتحاً.
+/// أبواب «حصن المسلم» الـ132 والمقدمة دوائر شبكية كسولة
+/// البناء فلا تعلق الحركة، بحثاً بلا تشكيل وفتحاً من
+/// الأسفل.
 class HisnAlMuslimSheet extends StatefulWidget {
   const HisnAlMuslimSheet({super.key});
 
@@ -41,8 +45,12 @@ class _HisnAlMuslimSheetState extends State<HisnAlMuslimSheet> {
     if (query.isEmpty) {
       return hisnAlMuslimChapters;
     }
+    final String normalized = normalizeArabic(query);
     return hisnAlMuslimChapters
-        .where((HisnChapter chapter) => chapter.title.contains(query))
+        .where(
+          (HisnChapter chapter) =>
+              normalizeArabic(chapter.title).contains(normalized),
+        )
         .toList();
   }
 
@@ -222,97 +230,168 @@ class _HisnAlMuslimSheetState extends State<HisnAlMuslimSheet> {
                       ),
                     ),
                   )
-                : ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                    itemCount: chapters.length,
-                    itemBuilder: (BuildContext context, int index) {
-                      final HisnChapter chapter = chapters[index];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Semantics(
-                          button: true,
-                          label: chapter.number == 0
-                              ? 'افتح ${chapter.title} من الأسفل'
-                              : 'افتح الباب ${chapter.number}: '
-                                  '${chapter.title} من الأسفل',
-                          onTap: () => _openChapter(chapter),
-                          child: ExcludeSemantics(
-                            child: InkWell(
-                              onTap: () => _openChapter(chapter),
-                              borderRadius: BorderRadius.circular(16),
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 64,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.paperWarm,
-                                  border: Border.all(color: AppColors.gold),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      constraints: const BoxConstraints(
-                                        minWidth: 48,
-                                        minHeight: 48,
-                                      ),
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.mist,
-                                        border: Border.all(
-                                          color: AppColors.goldDark,
-                                        ),
-                                        borderRadius: BorderRadius.circular(24),
-                                      ),
-                                      child: Text(
-                                        chapter.number == 0
-                                            ? 'مقدمة'
-                                            : '${chapter.number}',
-                                        style: TextStyle(
-                                          fontFamily: 'IBMPlexSansArabic',
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.mosqueDark,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        chapter.title,
-                                        style: TextStyle(
-                                          fontFamily: 'Amiri',
-                                          fontSize: 19,
-                                          height: 1.6,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.ink,
-                                        ),
-                                      ),
-                                    ),
-                                    HamishIconView(
-                                      icon: HamishIcon.chevron,
-                                      size: 24,
-                                      color: AppColors.mosque,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                : LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints box) {
+                      final double textScale =
+                          MediaQuery.textScalerOf(context).scale(1);
+                      final int columns = _hisnColumns(
+                        box.maxWidth - 40,
+                        textScale,
+                      );
+                      final double itemWidth =
+                          (box.maxWidth - 40 - 14 * (columns - 1)) / columns;
+                      final double diameter = (itemWidth * 0.84).clamp(64, 104);
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 18,
+                          mainAxisExtent:
+                              diameter + 9 + 17.5 * 1.45 * 2 * textScale,
                         ),
+                        itemCount: chapters.length,
+                        itemBuilder: (BuildContext context, int index) {
+                          final HisnChapter chapter = chapters[index];
+                          final Widget tile = _HisnCircleTile(
+                            chapter: chapter,
+                            diameter: diameter,
+                            onTap: () => _openChapter(chapter),
+                          );
+                          // موجة دخول لأول صفوف الشاشة وحدها،
+                          // والباقي يبنى كسولاً عند التمرير بلا
+                          // متحكمات حركة تعيد التشغيل فتعلق.
+                          return RepaintBoundary(
+                            child: index < 12
+                                ? HamishEntrance(index: index, child: tile)
+                                : tile,
+                          );
+                        },
                       );
                     },
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// أعمدة دوائر أبواب حصن المسلم بحسب العرض وخط النظام،
+/// بنفس حساب دوائر الأذكار: ثلاثة على الهاتف وأكثر على
+/// الشاشات الواسعة وأقل مع خط كبير.
+int _hisnColumns(double width, double textScale) {
+  final int base = width >= 1024
+      ? 6
+      : width >= 760
+          ? 5
+          : width >= 540
+              ? 4
+              : width >= 300
+                  ? 3
+                  : 2;
+  return textScale >= 1.6 && base > 2 ? base - 1 : base;
+}
+
+/// دائرة باب واحد من حصن المسلم كدائرة القارئ واسمه:
+/// رقم الباب داخل مدالية ذهبية الحلقة واسم الباب تحتها
+/// بسطرين، وضغطها يصعد نصوص الباب كاملة من الأسفل.
+class _HisnCircleTile extends StatelessWidget {
+  const _HisnCircleTile({
+    required this.chapter,
+    required this.diameter,
+    required this.onTap,
+  });
+
+  final HisnChapter chapter;
+  final double diameter;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: chapter.number == 0
+          ? 'افتح ${chapter.title} من الأسفل'
+          : 'افتح الباب ${chapter.number}: ${chapter.title} '
+              'من الأسفل',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          splashColor: AppColors.mist.withValues(alpha: 0.55),
+          highlightColor: AppColors.mist.withValues(alpha: 0.35),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Container(
+                width: diameter,
+                height: diameter,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      AppColors.paperWarm,
+                      AppColors.mist,
+                    ],
+                  ),
+                  border: Border.all(color: AppColors.gold, width: 2.2),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: AppColors.goldDark.withValues(alpha: 0.20),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.goldDark.withValues(alpha: 0.55),
+                      width: 1.2,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: chapter.number == 0
+                      ? HamishIconView(
+                          icon: HamishIcon.mushaf,
+                          size: (diameter * 0.44).clamp(32, 56),
+                          color: AppColors.mosqueDark,
+                        )
+                      : Text(
+                          '${chapter.number}',
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: (diameter * 0.34).clamp(24, 38),
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mosqueDark,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                chapter.title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Amiri',
+                  fontSize: 17.5,
+                  height: 1.45,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -623,6 +623,11 @@ void main() {
         NotificationCategory.wird: ('وردك اليومي', 'mushaf', 'reciters'),
         NotificationCategory.ramadan: ('حان الإفطار', 'ramadan', ''),
         NotificationCategory.occasions: ('بداية رمضان', '', ''),
+        NotificationCategory.lectures: (
+          'فيديو جديد: تدبر سورة الكافرون',
+          'lectures',
+          ''
+        ),
       };
 
       for (final NotificationCategory category in NotificationCategory.values) {
@@ -672,6 +677,7 @@ void main() {
             'hamish_wird_v2',
             'hamish_ramadan',
             'hamish_occasions_v2',
+            'hamish_lectures',
           ],
         );
         expect(

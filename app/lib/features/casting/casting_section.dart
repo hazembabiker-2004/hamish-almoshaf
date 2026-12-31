@@ -2,11 +2,11 @@
 /// الحية على شبكة الواي فاي لتلفاز أو هاتف آخر، واكتشاف
 /// أجهزة الشبكة، والسماعات وأزرار تحكمها.
 ///
-/// بصدق في الواجهة نفسها لا في التوثيق وحده: البث صفحة
-/// متصفح حية على الشبكة نفسها وليس Chromecast ولا AirPlay
-/// ولا مرآة شاشة، وصوت التلاوة يبقى على الهاتف أو سماعته
-/// كما اختاره أندرويد، والاقتران بالسماعات وتبديلها من
-/// إعدادات بلوتوث النظام. أزرار المشغل هنا حقيقية على
+/// بصدق في الواجهة نفسها لا في التوثيق وحده: البث واجهة
+/// متصفح حية كاملة على الشبكة نفسها مع بث صوت المقطع
+/// إليها ودفع DLNA لمن يعلنه، وليس Chromecast ولا
+/// AirPlay ولا مرآة شاشة. الاقتران بالسماعات وتبديلها
+/// من إعدادات بلوتوث النظام. أزرار المشغل هنا حقيقية على
 /// المشغل الواحد، وهي نفسها ما تفعله أزرار السماعة عبر
 /// جلسة وسائط أندرويد.
 library;
@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/casting/casting_controller.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/features/casting/live_content.dart';
 
 /// قسم الأجهزة والمزامنة داخل الإعدادات، يبنى كسولاً عند
 /// أول فتحه كسائر أقسامها فلا خادم ولا اكتشاف قبل طلبه.
@@ -36,16 +37,37 @@ class _CastingSectionState extends State<CastingSection> {
   late final CastingController _controller =
       widget.controller ?? CastingController.instance;
 
+  /// محتوى الواجهة الحية من مصادر التطبيق الحقيقية؛
+  /// ينشأ مرة ويعيش مع نسخة المتحكم الوحيدة.
+  static CastingLiveContent? _liveContent;
+
+  Timer? _headphonesTimer;
+  final Map<String, double> _dlnaVolumes = <String, double>{};
+
   @override
   void initState() {
     super.initState();
+    if (widget.controller == null) {
+      final CastingLiveContent content = _liveContent ??= CastingLiveContent();
+      _controller.attachContent(
+        provider: content.build,
+        catalogControl: content.handleCommand,
+      );
+    }
     _controller.addListener(_onChanged);
     _controller.ensureListening();
     unawaited(_controller.refreshHeadphones());
+    // حالة السماعة ومخرج الصوت تتجدد ما دام القسم مفتوحاً،
+    // فاتصال سماعة أو فصلها يظهر بلا ضغط تحديث.
+    _headphonesTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (Timer _) => unawaited(_controller.refreshHeadphones()),
+    );
   }
 
   @override
   void dispose() {
+    _headphonesTimer?.cancel();
     _controller.removeListener(_onChanged);
     super.dispose();
   }
@@ -93,9 +115,10 @@ class _CastingSectionState extends State<CastingSection> {
 
   Widget _intro() {
     return Text(
-      'اعرض تلاوتك حية على تلفاز بيتك أو هاتف آخر على شبكة '
-      'الواي فاي نفسها، واكتشف أجهزة شبكتك، وتحكم بتلاوتك '
-      'وسماعاتك من مكان واحد.',
+      'اعرض هامش المصحف كاملاً حياً على تلفاز بيتك أو هاتف '
+      'آخر على شبكة الواي فاي نفسها: اليوم والمصحف والتلاوة '
+      'والمحاضرات والأذكار والمواقيت، بصوت يصل الشاشة '
+      'وتحكم راجع منها، واكتشف أجهزة شبكتك وسماعاتك.',
       style: TextStyle(
         fontFamily: 'IBMPlexSansArabic',
         fontSize: 15,
@@ -200,18 +223,21 @@ class _CastingSectionState extends State<CastingSection> {
     final CastingLiveState live = _controller.liveState;
     final bool broadcasting = _controller.isBroadcasting;
     return _card(
-      title: 'الواجهة الحية على التلفاز وهاتف آخر',
+      title: 'الواجهة الحية الكاملة على التلفاز وهاتف آخر',
       children: <Widget>[
         _bodyText(
           broadcasting
               ? 'الواجهة الحية تعمل الآن على شبكتك. افتح الرابط '
                   'في متصفح التلفاز أو هاتف آخر على الواي فاي '
-                  'نفسه، فتظهر التلاوة كبيرة وتتحدث لحظة بلحظة، '
-                  'وأزرارها هناك تتحكم بالتلاوة هنا.'
+                  'نفسه، فتظهر الأقسام كلها كبيرة وتتزامن لحظة '
+                  'بلحظة، واضغط «الصوت على هذه الشاشة» هناك '
+                  'ليصلها صوت التلاوة أو المحاضرة، وأزرارها '
+                  'تتحكم بالهاتف من هناك.'
               : 'شغل الواجهة الحية، ثم افتح رابطها في متصفح '
                   'التلفاز أو هاتف آخر على شبكة الواي فاي نفسها، '
-                  'فتظهر التلاوة العاملة الآن كبيرة وتتحدث لحظة '
-                  'بلحظة، مع أزرار تحكم من هناك.',
+                  'فتظهر اليوم والمصحف والتلاوة والمحاضرات '
+                  'والأذكار والمواقيت كبيرة متزامنة، مع صوت '
+                  'يصل الشاشة وتحكم راجع منها.',
         ),
         const SizedBox(height: 10),
         _bodyText(
@@ -269,6 +295,24 @@ class _CastingSectionState extends State<CastingSection> {
             'تظهر التلاوة ولا يعمل أي تحكم من الشبكة.',
           ),
           const SizedBox(height: 12),
+          _bodyText('القسم المعروض على الشاشات الآن: '
+              '${_controller.sharedState.section.labelAr} — بدله '
+              'من هنا أو من الشاشة نفسها فيتزامن الجميع.'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final CastingSectionKind section
+                  in CastingSectionKind.values)
+                ChoiceChip(
+                  label: Text(section.labelAr),
+                  selected: _controller.sharedState.section == section,
+                  onSelected: (bool _) => _controller.openSection(section),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           _secondaryButton(
             label: 'أوقف الواجهة الحية',
             icon: Icons.cast_connected_outlined,
@@ -302,6 +346,10 @@ class _CastingSectionState extends State<CastingSection> {
           const SizedBox(height: 10),
           _bodyText(_controller.discoveryNote!),
         ],
+        if (_controller.dlnaMessage != null) ...<Widget>[
+          const SizedBox(height: 10),
+          _bodyText(_controller.dlnaMessage!),
+        ],
         for (final DiscoveredDevice device in devices) ...<Widget>[
           const SizedBox(height: 10),
           Row(
@@ -328,8 +376,89 @@ class _CastingSectionState extends State<CastingSection> {
                     ),
                     _bodyText(
                       '${device.kind.label} — ${device.address}'
-                      '${device.port == null ? '' : ':${device.port}'}',
+                      '${device.port == null ? '' : ':${device.port}'}'
+                      '${device.supportsDlna ? ' — يقبل DLNA' : ''}',
                     ),
+                    if (device.supportsDlna) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          _primaryButton(
+                            label: _controller.isDlnaBusy
+                                ? 'جارٍ الدفع…'
+                                : 'ادفع الصوت إليه DLNA',
+                            icon: Icons.speaker_outlined,
+                            onPressed: _controller.isDlnaBusy
+                                ? null
+                                : () => unawaited(
+                                      _controller.pushToDlna(device),
+                                    ),
+                          ),
+                          _secondaryButton(
+                            label: 'إيقاف مؤقت عنده',
+                            icon: Icons.pause_outlined,
+                            onPressed: _controller.isDlnaBusy
+                                ? null
+                                : () => unawaited(_controller.dlnaControl(
+                                      device,
+                                      'pause',
+                                    )),
+                          ),
+                          _secondaryButton(
+                            label: 'تشغيل عنده',
+                            icon: Icons.play_arrow_outlined,
+                            onPressed: _controller.isDlnaBusy
+                                ? null
+                                : () => unawaited(_controller.dlnaControl(
+                                      device,
+                                      'play',
+                                    )),
+                          ),
+                          _secondaryButton(
+                            label: 'زامن موضعه مع الهاتف',
+                            icon: Icons.sync_outlined,
+                            onPressed: _controller.isDlnaBusy
+                                ? null
+                                : () => unawaited(_controller.dlnaControl(
+                                      device,
+                                      'seek',
+                                    )),
+                          ),
+                          _secondaryButton(
+                            label: 'أوقف الصوت عنده',
+                            icon: Icons.stop_outlined,
+                            onPressed: _controller.isDlnaBusy
+                                ? null
+                                : () => unawaited(_controller.dlnaControl(
+                                      device,
+                                      'stop',
+                                    )),
+                          ),
+                        ],
+                      ),
+                      if (device.renderingControlUrl != null) ...<Widget>[
+                        const SizedBox(height: 6),
+                        _bodyText('حجم صوت هذا الجهاز عبر DLNA:'),
+                        Semantics(
+                          label: 'حجم صوت جهاز DLNA',
+                          child: Slider(
+                            value: _dlnaVolumes[device.address] ?? 0.5,
+                            onChanged: (double value) => setState(
+                              () => _dlnaVolumes[device.address] = value,
+                            ),
+                            onChangeEnd: (double value) => unawaited(
+                              _controller.dlnaControl(
+                                device,
+                                'volume',
+                                volume: value,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),
@@ -474,14 +603,22 @@ class _CastingSectionState extends State<CastingSection> {
       title: 'حدود صادقة تعرفها قبل أن تبدأ',
       children: <Widget>[
         _bodyText(
-          'الواجهة الحية صفحة متصفح على شبكة الواي فاي نفسها، '
-          'وليست Chromecast ولا AirPlay ولا مرآة لشاشة '
-          'الهاتف، ولا ترسل صوت التلاوة إلى التلفاز؛ الصوت '
-          'يبقى على الهاتف أو سماعته كما اخترته في أندرويد. '
-          'تقف الواجهة بإيقافها هنا أو بإغلاق التطبيق، ولا '
-          'يخرج منها شيء إلى الإنترنت. اقتران السماعات '
-          'وتبديلها وبطارية إيربودز بيد إعدادات بلوتوث '
-          'النظام، لا بيد التطبيق.',
+          'الواجهة الحية صفحة متصفح كاملة على شبكة الواي فاي '
+          'نفسها يبث الهاتف صوت مقطعها إليها، وجهاز DLNA '
+          'يعلن استقبال الوسائط يدفع الصوت إليه مباشرة. '
+          'ليست Chromecast ولا AirPlay ولا مرآة لشاشة '
+          'الهاتف؛ فتلك تحتاج حزم أصحابها ولا يدعيها '
+          'التطبيق، وجهاز لا متصفح له ولا DLNA لا تصله '
+          'الواجهة. صوت الشاشة يحتاج ضغطة عليها أول مرة '
+          'بسبب منع المتصفحات الصوت التلقائي، وقد تسمعه من '
+          'الهاتف والشاشة معاً فاخفض صوت أحدهما. فيديو '
+          'المحاضرات يعرض بمشغل يوتيوب الرسمي من الشاشة '
+          'نفسها عند ضغطه، لا يبث من الهاتف. تقف الواجهة '
+          'بإيقافها هنا أو بإغلاق التطبيق، وابق التطبيق '
+          'مفتوحاً أو التلاوة عاملة حتى لا يقتله أندرويد في '
+          'الخلفية. اقتران السماعات وتبديلها وبطارية '
+          'إيربودز بيد إعدادات بلوتوث النظام، لا بيد '
+          'التطبيق.',
         ),
       ],
     );

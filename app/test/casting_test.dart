@@ -11,8 +11,11 @@ import 'package:hamish_almushaf/core/casting/casting_controller.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/casting/casting_server.dart';
 import 'package:hamish_almushaf/core/casting/device_discovery.dart';
+import 'package:hamish_almushaf/core/casting/dlna_client.dart';
 import 'package:hamish_almushaf/core/casting/headphones_platform.dart';
+import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/features/casting/casting_section.dart';
+import 'package:hamish_almushaf/features/casting/live_content.dart';
 
 CastingLiveState _liveState() {
   return CastingLiveState.fromSnapshot(
@@ -85,9 +88,9 @@ void main() {
       HttpOverrides.global = null;
     });
     test('رمز الاقتران يحرس الصفحة والحالة والتحكم', () async {
-      final List<CastingAction> actions = <CastingAction>[];
+      final List<CastingCommand> actions = <CastingCommand>[];
       final CastingServer server = CastingServer(
-        onControl: (CastingAction action) async => actions.add(action),
+        onControl: (CastingCommand command) async => actions.add(command),
       );
       addTearDown(server.stop);
       final List<String> urls = await server.start(
@@ -140,7 +143,7 @@ void main() {
         body: jsonEncode(<String, String>{'action': 'next'}),
       );
       expect(controlStatus, HttpStatus.ok);
-      expect(actions, <CastingAction>[CastingAction.next]);
+      expect(actions.single.action, CastingAction.next);
 
       final (int badStatus, String _) = await _request(
         'POST',
@@ -160,7 +163,7 @@ void main() {
 
     test('بث الأحداث يدفع الحالة للمتصل فوراً وعند التحديث', () async {
       final CastingServer server = CastingServer(
-        onControl: (CastingAction _) async {},
+        onControl: (CastingCommand _) async {},
       );
       addTearDown(server.stop);
       await server.start(address: InternetAddress.loopbackIPv4, port: 0);
@@ -278,6 +281,386 @@ void main() {
     });
   });
 
+  group('أوامر راجعة ومحتوى كامل', () {
+    test('أمر الشبكة يحقق حدوده كلها قبل التنفيذ', () {
+      final CastingCommand? ok = CastingCommand.fromJson(
+        <String, Object?>{
+          'action': 'playRecitation',
+          'reciterId': 'mishari-rashid-alafasy',
+          'surah': 112,
+        },
+      );
+      expect(ok?.action, CastingAction.playRecitation);
+      expect(ok?.surahNumber, 112);
+      expect(
+        CastingCommand.fromJson(<String, Object?>{
+          'action': 'openSurah',
+          'surah': 999,
+        }),
+        isNull,
+      );
+      expect(
+        CastingCommand.fromJson(<String, Object?>{
+          'action': 'openSection',
+          'section': 'settings',
+        }),
+        isNull,
+      );
+      expect(
+        CastingCommand.fromJson(<String, Object?>{
+          'action': 'seekTo',
+          'value': 'الآن',
+        }),
+        isNull,
+      );
+    });
+
+    testWidgets('محتوى الأقسام الستة من مصادر التطبيق الحقيقية',
+        (WidgetTester tester) async {
+      final CastingLiveContent content = CastingLiveContent(
+        quranRepository: _FakeQuranRepository(),
+      );
+      // أصول الأذكار والمدن وتفضيلات المواقيت حقيقية؛
+      // runAsync يخرجها من زمن الودجت المحاكى.
+      final Map<String, Object?> data = await tester.runAsync(
+            () => content.build(
+              const CastingSharedState(surahNumber: 112),
+            ),
+          ) ??
+          const <String, Object?>{};
+      expect(
+          data.keys,
+          containsAll(<String>[
+            'today',
+            'mushaf',
+            'recitation',
+            'lectures',
+            'adhkar',
+            'prayer',
+          ]));
+      final Map<String, Object?> mushaf =
+          data['mushaf']! as Map<String, Object?>;
+      final Map<String, Object?> selected =
+          mushaf['selected']! as Map<String, Object?>;
+      expect(selected['name'], 'الإخلاص');
+      expect((selected['ayahs']! as List<Object?>).length, 4);
+      final Map<String, Object?> recitation =
+          data['recitation']! as Map<String, Object?>;
+      expect(
+        (recitation['reciters']! as List<Object?>).length,
+        greaterThan(50),
+      );
+      final Map<String, Object?> lectures =
+          data['lectures']! as Map<String, Object?>;
+      expect((lectures['sheikhs']! as List<Object?>).length, greaterThan(5));
+      final Map<String, Object?> adhkar =
+          data['adhkar']! as Map<String, Object?>;
+      expect((adhkar['items']! as List<Object?>).length, greaterThan(5));
+      final Map<String, Object?> prayer =
+          data['prayer']! as Map<String, Object?>;
+      expect((prayer['entries']! as List<Object?>).length, 6);
+      expect(data.toString(), isNot(contains('latitude')));
+      expect(data.toString(), isNot(contains('.mp3')));
+    });
+
+    test('المحتوى والحالة المشتركة يصلان الشاشة برمز الاقتران', () async {
+      final CastingServer server = CastingServer(
+        onControl: (CastingCommand _) async {},
+      );
+      addTearDown(server.stop);
+      await server.start(address: InternetAddress.loopbackIPv4, port: 0);
+      server.updateShared(
+        const CastingSharedState(
+          section: CastingSectionKind.adhkar,
+          adhkarCount: 33,
+        ),
+      );
+      server.updateContent(<String, Object?>{
+        'today': <String, Object?>{'weekdayLabel': 'الخميس'},
+      });
+      final Uri base = Uri.parse('http://127.0.0.1:${server.port}');
+      final (int contentStatus, String contentBody) = await _request(
+        'GET',
+        base.replace(
+          path: '/content.json',
+          queryParameters: <String, String>{'k': server.token},
+        ),
+      );
+      expect(contentStatus, HttpStatus.ok);
+      expect(contentBody, contains('الخميس'));
+      final (int deniedStatus, String _) = await _request(
+        'GET',
+        base.replace(path: '/content.json'),
+      );
+      expect(deniedStatus, HttpStatus.forbidden);
+      final (int stateStatus, String stateBody) = await _request(
+        'GET',
+        base.replace(
+          path: '/state.json',
+          queryParameters: <String, String>{'k': server.token},
+        ),
+      );
+      expect(stateStatus, HttpStatus.ok);
+      final Map<String, Object?> state =
+          jsonDecode(stateBody) as Map<String, Object?>;
+      expect(state['contentVersion'], 1);
+      final Map<String, Object?> shared =
+          state['shared']! as Map<String, Object?>;
+      expect(shared['section'], 'adhkar');
+      expect(shared['adhkarCount'], 33);
+
+      final (int pageStatus, String pageBody) = await _request(
+        'GET',
+        base.replace(queryParameters: <String, String>{'k': server.token}),
+      );
+      expect(pageStatus, HttpStatus.ok);
+      for (final String label in <String>[
+        'اليوم',
+        'المصحف',
+        'التلاوة',
+        'المحاضرات',
+        'الأذكار',
+        'المواقيت',
+        'الصوت على هذه الشاشة',
+        '/media',
+      ]) {
+        expect(pageBody, contains(label), reason: label);
+      }
+    });
+  });
+
+  group('بث الصوت إلى الشاشة وDLNA', () {
+    setUpAll(() {
+      HttpOverrides.global = null;
+    });
+
+    test('ملف محلي يبث نطاقياً وبرمز الاقتران وحده', () async {
+      final Directory dir =
+          await Directory.systemTemp.createTemp('hamish-casting-');
+      addTearDown(() => dir.delete(recursive: true));
+      final File file = File('${dir.path}/112.mp3');
+      await file.writeAsBytes(List<int>.generate(1000, (int i) => i % 251));
+      final CastingServer server = CastingServer(
+        onControl: (CastingCommand _) async {},
+      );
+      addTearDown(server.stop);
+      await server.start(address: InternetAddress.loopbackIPv4, port: 0);
+      server.updateState(
+        _liveState(),
+        track: AudioTrack.localFile(
+          id: 'test-112',
+          title: 'سورة الإخلاص',
+          uri: file.path,
+        ),
+      );
+      final HttpClient client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final HttpClientRequest request = await client.getUrl(
+        Uri.parse(
+          'http://127.0.0.1:${server.port}/media'
+          '?k=${server.token}&track=test-112',
+        ),
+      );
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=100-199');
+      final HttpClientResponse response = await request.close();
+      expect(response.statusCode, HttpStatus.partialContent);
+      expect(
+        response.headers.value(HttpHeaders.contentRangeHeader),
+        'bytes 100-199/1000',
+      );
+      final List<int> bytes = await response.fold<List<int>>(
+        <int>[],
+        (List<int> all, List<int> chunk) => all..addAll(chunk),
+      );
+      expect(bytes.length, 100);
+      expect(bytes.first, 100);
+
+      final (int deniedStatus, String _) = await _request(
+        'GET',
+        Uri.parse(
+          'http://127.0.0.1:${server.port}/media?track=test-112',
+        ),
+      );
+      expect(deniedStatus, HttpStatus.forbidden);
+      expect(
+        CastingServer.parseRange('bytes=-10', 100),
+        (start: 90, end: 99),
+      );
+    });
+
+    test('رابط بعيد يوكّل بترويسات مصدره ونطاقه', () async {
+      String? seenReferer;
+      String? seenRange;
+      final HttpServer upstream =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => upstream.close(force: true));
+      upstream.listen((HttpRequest request) async {
+        seenReferer = request.headers.value('referer');
+        seenRange = request.headers.value(HttpHeaders.rangeHeader);
+        request.response
+          ..statusCode = HttpStatus.partialContent
+          ..headers.contentType = ContentType('audio', 'mpeg')
+          ..headers.set(HttpHeaders.contentRangeHeader, 'bytes 0-3/4')
+          ..headers.contentLength = 4
+          ..add(<int>[1, 2, 3, 4]);
+        await request.response.close();
+      });
+      final CastingServer server = CastingServer(
+        onControl: (CastingCommand _) async {},
+      );
+      addTearDown(server.stop);
+      await server.start(address: InternetAddress.loopbackIPv4, port: 0);
+      server.updateState(
+        _liveState(),
+        track: AudioTrack.remote(
+          id: 'remote-1',
+          title: 'محاضرة',
+          uri: 'http://127.0.0.1:${upstream.port}/lecture.mp3',
+          headers: const <String, String>{
+            'Referer': 'https://audio.islamweb.net/',
+          },
+        ),
+      );
+      final HttpClient client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final HttpClientRequest request = await client.getUrl(
+        Uri.parse(
+          'http://127.0.0.1:${server.port}/media'
+          '?k=${server.token}&track=remote-1',
+        ),
+      );
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-3');
+      final HttpClientResponse response = await request.close();
+      expect(response.statusCode, HttpStatus.partialContent);
+      final List<int> bytes = await response.fold<List<int>>(
+        <int>[],
+        (List<int> all, List<int> chunk) => all..addAll(chunk),
+      );
+      expect(bytes, <int>[1, 2, 3, 4]);
+      expect(seenReferer, 'https://audio.islamweb.net/');
+      expect(seenRange, 'bytes=0-3');
+    });
+
+    test('ملف MediaStore يبث بقطع الجسر الأصلي', () async {
+      final List<int> data = List<int>.generate(500, (int i) => i % 256);
+      final CastingServer server = CastingServer(
+        onControl: (CastingCommand _) async {},
+        mediaStoreInfo: (String uri) async =>
+            (sizeBytes: data.length, mimeType: 'audio/mpeg'),
+        mediaStoreChunk: (
+          String uri, {
+          required int offset,
+          required int length,
+        }) async =>
+            Uint8List.fromList(data.sublist(offset, offset + length)),
+      );
+      addTearDown(server.stop);
+      await server.start(address: InternetAddress.loopbackIPv4, port: 0);
+      server.updateState(
+        _liveState(),
+        track: const AudioTrack.mediaStore(
+          id: 'stored-1',
+          title: 'سورة الإخلاص',
+          uri: 'content://media/external/audio/media/1',
+        ),
+      );
+      final HttpClient client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final HttpClientRequest request = await client.getUrl(
+        Uri.parse(
+          'http://127.0.0.1:${server.port}/media'
+          '?k=${server.token}&track=stored-1',
+        ),
+      );
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=10-19');
+      final HttpClientResponse response = await request.close();
+      final List<int> bytes = await response.fold<List<int>>(
+        <int>[],
+        (List<int> all, List<int> chunk) => all..addAll(chunk),
+      );
+      expect(bytes, List<int>.generate(10, (int i) => i + 10));
+    });
+
+    test('وصف DLNA يستخرج روابط التحكم ودفع SOAP يعمل', () async {
+      const String description = '<root><device>  '
+          '<friendlyName>تلفاز المجلس</friendlyName> '
+          '<serviceList> '
+          '<service> '
+          '<serviceType>urn:schemas-upnp-org:service:AVTransport:1 '
+          '</serviceType> '
+          '<controlURL>/upnp/control/avtransport</controlURL> '
+          '</service> '
+          '<service> '
+          '<serviceType>urn:schemas-upnp-org:service:RenderingControl:1 '
+          '</serviceType> '
+          '<controlURL>/upnp/control/rendering</controlURL> '
+          '</service> '
+          '</serviceList></device></root>';
+      final DiscoveredDevice parsed = parseDeviceDescription(
+        description,
+        'http://192.168.1.40:8060/description.xml',
+        const DiscoveredDevice(
+          name: 'TV',
+          address: '192.168.1.40',
+          kind: DiscoveredDeviceKind.television,
+          service: 'urn:schemas-upnp-org:device:MediaRenderer:1',
+        ),
+      );
+      expect(parsed.name, 'تلفاز المجلس');
+      expect(parsed.supportsDlna, isTrue);
+      expect(
+        parsed.avTransportControlUrl,
+        'http://192.168.1.40:8060/upnp/control/avtransport',
+      );
+      expect(parsed.renderingControlUrl, contains('/upnp/control/rendering'));
+
+      final List<String> soapActions = <String>[];
+      final List<String> soapBodies = <String>[];
+      final HttpServer renderer =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => renderer.close(force: true));
+      renderer.listen((HttpRequest request) async {
+        soapActions.add(request.headers.value('soapaction') ?? '');
+        soapBodies.add(await utf8.decoder.bind(request).join());
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..write('<s:Envelope><s:Body/></s:Envelope>');
+        await request.response.close();
+      });
+      final DiscoveredDevice device = DiscoveredDevice(
+        name: 'تلفاز المجلس',
+        address: '127.0.0.1',
+        kind: DiscoveredDeviceKind.television,
+        service: 'urn:schemas-upnp-org:service:AVTransport:1',
+        avTransportControlUrl:
+            'http://127.0.0.1:${renderer.port}/upnp/control/avtransport',
+        avTransportServiceType: 'urn:schemas-upnp-org:service:AVTransport:1',
+        renderingControlUrl:
+            'http://127.0.0.1:${renderer.port}/upnp/control/rendering',
+        renderingServiceType: 'urn:schemas-upnp-org:service:RenderingControl:1',
+      );
+      const DlnaClient client = DlnaClient();
+      final DlnaResult pushed = await client.pushAndPlay(
+        device,
+        mediaUrl: 'http://192.168.1.20:8765/media?k=TEST&track=1',
+        title: 'سورة الإخلاص',
+        artist: 'مشاري راشد العفاسي',
+        mimeType: 'audio/mpeg',
+        startAt: const Duration(seconds: 65),
+      );
+      expect(pushed.ok, isTrue);
+      expect(soapActions.join(), contains('SetAVTransportURI'));
+      expect(soapActions.join(), contains('Seek'));
+      expect(soapActions.join(), contains('Play'));
+      expect(soapBodies.join(), contains('DIDL-Lite'));
+      expect(soapBodies.join(), contains('0:01:05'));
+      final DlnaResult volume = await client.setVolume(device, 0.4);
+      expect(volume.ok, isTrue);
+      expect(soapBodies.last, contains('<DesiredVolume>40</DesiredVolume>'));
+      expect(formatDlnaTime(const Duration(hours: 1, seconds: 5)), '1:00:05');
+    });
+  });
+
   group('متحكم وقسم الأجهزة', () {
     testWidgets('القسم يعرض البث والأجهزة والسماعات بحدودها',
         (WidgetTester tester) async {
@@ -316,7 +699,8 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('الواجهة الحية على التلفاز وهاتف آخر'), findsOneWidget);
+      expect(find.text('الواجهة الحية الكاملة على التلفاز وهاتف آخر'),
+          findsOneWidget);
       expect(find.textContaining('ليست Chromecast'), findsOneWidget);
       expect(find.textContaining('AirPods Pro'), findsOneWidget);
 
@@ -422,7 +806,7 @@ Uint8List _mdnsCastPacket() {
 }
 
 final class _FakeCastingServer extends CastingServer {
-  _FakeCastingServer() : super(onControl: (CastingAction _) async {});
+  _FakeCastingServer() : super(onControl: (CastingCommand _) async {});
 
   bool _running = false;
 
@@ -444,7 +828,7 @@ final class _FakeCastingServer extends CastingServer {
   }
 
   @override
-  void updateState(CastingLiveState state) {}
+  void updateState(CastingLiveState state, {AudioTrack? track}) {}
 }
 
 final class _FakeDiscovery extends DeviceDiscovery {
@@ -490,4 +874,100 @@ final class _FakeHeadphones implements HeadphonesPlatform {
 
   @override
   Future<bool> openBluetoothSettings() async => true;
+
+  @override
+  Future<bool> acquireMulticastLock() async => true;
+
+  @override
+  Future<bool> releaseMulticastLock() async => true;
+
+  @override
+  Future<({int sizeBytes, String mimeType})?> mediaStoreInfo(
+    String uri,
+  ) async =>
+      null;
+
+  @override
+  Future<Uint8List?> readMediaStoreChunk(
+    String uri, {
+    required int offset,
+    required int length,
+  }) async =>
+      null;
+}
+
+/// مستودع مصحف محاكاة بمحتوى الإخلاص الحقيقي لاختبار
+/// بناء محتوى الواجهة الحية بلا قاعدة بذرة.
+final class _FakeQuranRepository implements QuranRepository {
+  static const Surah _ikhlas = Surah(
+    id: 112,
+    ayahCount: 4,
+    startAyahId: 6222,
+    nameAr: 'الإخلاص',
+    nameTranslit: 'Al-Ikhlas',
+    nameEn: 'The Sincerity',
+    revelationType: RevelationType.meccan,
+    revelationOrder: 22,
+    rukuCount: 1,
+  );
+
+  static const List<String> _texts = <String>[
+    'قُلْ هُوَ ٱللَّهُ أَحَدٌ',
+    'ٱللَّهُ ٱلصَّمَدُ',
+    'لَمْ يَلِدْ وَلَمْ يُولَدْ',
+    'وَلَمْ يَكُن لَّهُۥ كُفُوًا أَحَدٌۢ',
+  ];
+
+  Ayah _ayah(int surahId, int ayahNo) {
+    return Ayah(
+      id: 6221 + ayahNo,
+      surahId: surahId,
+      ayahNo: ayahNo,
+      textUthmani: _texts[(ayahNo - 1) % _texts.length],
+      juz: 30,
+      hizbQuarter: 240,
+      manzil: 7,
+      ruku: 556,
+      page: 604,
+      sajdahType: null,
+    );
+  }
+
+  @override
+  Future<List<Surah>> surahs() async => const <Surah>[_ikhlas];
+
+  @override
+  Future<Surah> surah(int surahId) async => _ikhlas;
+
+  @override
+  Future<List<Ayah>> ayahsInSurah(int surahId) async =>
+      <Ayah>[for (int i = 1; i <= 4; i++) _ayah(surahId, i)];
+
+  @override
+  Future<List<Ayah>> ayahsInDivision(DivisionKind kind, int index) async =>
+      ayahsInSurah(112);
+
+  @override
+  Future<Ayah> ayahById(int ayahId) async => _ayah(112, 1);
+
+  @override
+  Future<Ayah> ayahByRef(int surahId, int ayahNo) async =>
+      _ayah(surahId, ayahNo);
+
+  @override
+  Future<List<Ayah>> ayahsRange(int fromId, int toId) async =>
+      ayahsInSurah(112);
+
+  @override
+  Future<List<int>> divisionStarts(DivisionKind kind) async => const <int>[1];
+
+  @override
+  Future<List<SearchHit>> search(String query, {int limit = 100}) async =>
+      const <SearchHit>[];
+
+  @override
+  Future<Map<String, String>> meta() async => const <String, String>{};
+
+  @override
+  Future<void> close() async {}
 }
