@@ -92,6 +92,117 @@ internal object WidgetGlassRenderer {
     private fun cairo(context: Context) =
         font(context, "almarai_extrabold", R.font.almarai_extrabold)
 
+    /**
+     * حد آمن لمجموع بكسلات صورة الودجت الواحدة
+     * (إصلاح 0.3.8): نحو 350 ألف بكسل ARGB_8888
+     * أي نحو 1.4MB خاماً، تحت حد Binder/Parcel
+     * بمسافة آمنة، والمشغّل يكبّرها fitXY لملء
+     * الخلية فتبقى حادة عملياً في مقاسات الودجت.
+     */
+    private const val MAX_PIXELS = 350_000
+
+    /** أبعاد رسم محدودة البكسلات تناسبياً أبداً فوق الحد. */
+    private fun boundedSize(
+        context: Context,
+        widthDp: Int,
+        heightDp: Int,
+    ): Pair<Int, Int> {
+        val density = context.resources.displayMetrics.density
+        var w = (widthDp * density).toInt().coerceIn(120, 960)
+        var h = (heightDp * density).toInt().coerceIn(120, 960)
+        val pixels = w.toLong() * h.toLong()
+        if (pixels > MAX_PIXELS) {
+            val factor = kotlin.math.sqrt(
+                MAX_PIXELS.toDouble() / pixels.toDouble(),
+            )
+            w = (w * factor).toInt().coerceAtLeast(80)
+            h = (h * factor).toInt().coerceAtLeast(80)
+        }
+        return w to h
+    }
+
+    /**
+     * صورة زجاجية أبسط عند أي فشل جزئي في الرسم
+     * الكامل: تدرج وهلال وإطار ذهبي وأسطر الودجت
+     * نفسها بخط النظام، بلا صور وبلا خطوط خاصة
+     * وبلا قصاصة نصية احتياطية.
+     */
+    fun renderSimple(
+        context: Context,
+        lines: HamishWidgetLines,
+        widthDp: Int,
+        heightDp: Int,
+    ): Bitmap {
+        val (w, h) = boundedSize(context, widthDp, heightDp)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val radius = min(wf, hf) * 0.11f
+        val path = Path().apply {
+            addRoundRect(RectF(0f, 0f, wf, hf), radius, radius, Path.Direction.CW)
+        }
+        canvas.clipPath(path)
+        canvas.drawRect(
+            RectF(0f, 0f, wf, hf),
+            Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, wf, hf,
+                    Color.rgb(0x07, 0x1E, 0x2A),
+                    Color.rgb(0x0B, 0x3D, 0xC9),
+                    Shader.TileMode.CLAMP,
+                )
+            },
+        )
+        val gold = Color.rgb(0xE3, 0xC5, 0x78)
+        val inset = min(wf, hf) * 0.045f
+        canvas.drawRoundRect(
+            RectF(inset, inset, wf - inset, hf - inset),
+            radius * 0.8f, radius * 0.8f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.5f, min(wf, hf) * 0.008f)
+                color = Color.argb(170, Color.red(gold), Color.green(gold), Color.blue(gold))
+            },
+        )
+        // هلال زجاجي في الزاوية.
+        val cr = min(wf, hf) * 0.13f
+        val cx = wf - cr * 1.5f
+        val cy = cr * 1.5f
+        canvas.drawCircle(cx, cy, cr, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(210, 255, 255, 255)
+        })
+        canvas.drawCircle(
+            cx + cr * 0.45f, cy - cr * 0.25f, cr * 0.85f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(0x0A, 0x2A, 0x44)
+            },
+        )
+        fun simpleText(value: String, size: Float, y: Float, color: Int, bold: Boolean) {
+            if (value.isBlank()) return
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                textSize = size
+                this.color = color
+                textAlign = Paint.Align.CENTER
+            }
+            var fitted = size
+            val measured = paint.measureText(value)
+            if (measured > wf * 0.86f && measured > 0f) {
+                fitted = size * wf * 0.86f / measured
+                paint.textSize = fitted
+            }
+            canvas.drawText(value, wf / 2, y, paint)
+        }
+        simpleText(lines.title, min(wf, hf) * 0.11f, hf * 0.30f, gold, true)
+        simpleText(lines.primary, min(wf, hf) * 0.20f, hf * 0.58f, Color.WHITE, true)
+        simpleText(
+            lines.secondary, min(wf, hf) * 0.10f, hf * 0.78f,
+            Color.argb(225, 255, 255, 255), false,
+        )
+        return bitmap
+    }
+
     fun render(
         context: Context,
         prefs: SharedPreferences,
@@ -101,9 +212,7 @@ internal object WidgetGlassRenderer {
         heightDp: Int,
         appWidgetId: Int,
     ): Bitmap {
-        val density = context.resources.displayMetrics.density
-        val w = (widthDp * density).toInt().coerceIn(160, 1200)
-        val h = (heightDp * density).toInt().coerceIn(160, 1200)
+        val (w, h) = boundedSize(context, widthDp, heightDp)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val scale = HamishWidgetAppearance
@@ -180,8 +289,24 @@ internal object WidgetGlassRenderer {
         }
 
         private fun photo(resId: Int, rect: RectF, darken: Float = 0f) {
-            val source = BitmapFactory.decodeResource(context.resources, resId)
-                ?: return
+            // فك ترميز مقصوص العينة على قدر المستطيل
+            // مضاعفاً، فلا صورة كاملة الحجم في الذاكرة
+            // عند كل تحديث ودجت.
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeResource(context.resources, resId, bounds)
+            var sample = 1
+            while (
+                bounds.outWidth / (sample * 2) >= rect.width() * 2 &&
+                bounds.outHeight / (sample * 2) >= rect.height() * 2
+            ) {
+                sample *= 2
+            }
+            val source = BitmapFactory.decodeResource(
+                context.resources, resId,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return
             val scaleFactor = max(rect.width() / source.width, rect.height() / source.height)
             val sw = rect.width() / scaleFactor
             val sh = rect.height() / scaleFactor
@@ -204,6 +329,7 @@ internal object WidgetGlassRenderer {
                     },
                 )
             }
+            source.recycle()
         }
 
         private fun fill(color: Int, rect: RectF = RectF(0f, 0f, w, h)) {
@@ -362,6 +488,124 @@ internal object WidgetGlassRenderer {
             }
         }
 
+        // ---- تصاميم جديدة 0.3.8 لكل الودجتات العشرة ----
+        // زخارف زجاجية خفيفة مرسومة: إطار ذهبي داخلي،
+        // هلال، نجوم، حلقة نقاط، علامات بوصلة، معينات
+        // زوايا وأقواس توهج، لكل ودجت لمسته الخاصة.
+
+        private val gold = Color.rgb(0xE3, 0xC5, 0x78)
+
+        private fun innerBorder(color: Int, alpha: Int = 150) {
+            val inset = min(w, h) * 0.035f
+            canvas.drawRoundRect(
+                RectF(inset, inset, w - inset, h - inset),
+                radius * 0.85f, radius * 0.85f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1.5f, min(w, h) * 0.007f)
+                    this.color = Color.argb(
+                        alpha, Color.red(color), Color.green(color), Color.blue(color),
+                    )
+                },
+            )
+        }
+
+        private fun crescent(cx: Float, cy: Float, r: Float, color: Int, cut: Int) {
+            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+            })
+            canvas.drawCircle(
+                cx + r * 0.45f, cy - r * 0.28f, r * 0.85f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = cut },
+            )
+        }
+
+        private fun stars(color: Int) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val points = listOf(
+                0.08f to 0.14f, 0.20f to 0.07f, 0.86f to 0.10f,
+                0.93f to 0.24f, 0.12f to 0.86f, 0.90f to 0.84f,
+                0.70f to 0.06f, 0.32f to 0.92f,
+            )
+            for ((fx, fy) in points) {
+                canvas.drawCircle(
+                    w * fx, h * fy, max(1.5f, min(w, h) * 0.008f), paint,
+                )
+            }
+        }
+
+        private fun dotsRing(cx: Float, cy: Float, r: Float, color: Int) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val dot = max(2f, min(w, h) * 0.012f)
+            for (i in 0 until 36) {
+                val angle = Math.toRadians(i * 10.0)
+                canvas.drawCircle(
+                    cx + (r * kotlin.math.cos(angle)).toFloat(),
+                    cy + (r * kotlin.math.sin(angle)).toFloat(),
+                    dot, paint,
+                )
+            }
+        }
+
+        private fun compassTicks(cx: Float, cy: Float, r: Float, color: Int) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                strokeWidth = max(1.5f, min(w, h) * 0.008f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            for (i in 0 until 24) {
+                val angle = Math.toRadians(i * 15.0)
+                val inner = if (i % 6 == 0) r * 1.12f else r * 1.20f
+                canvas.drawLine(
+                    cx + (inner * kotlin.math.cos(angle)).toFloat(),
+                    cy + (inner * kotlin.math.sin(angle)).toFloat(),
+                    cx + (r * 1.32f * kotlin.math.cos(angle)).toFloat(),
+                    cy + (r * 1.32f * kotlin.math.sin(angle)).toFloat(),
+                    paint,
+                )
+            }
+        }
+
+        private fun cornerDiamonds(color: Int) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            val s = min(w, h) * 0.028f
+            val m = min(w, h) * 0.075f
+            for ((cx, cy) in listOf(m to m, w - m to m, m to h - m, w - m to h - m)) {
+                val path = Path().apply {
+                    moveTo(cx, cy - s)
+                    lineTo(cx + s, cy)
+                    lineTo(cx, cy + s)
+                    lineTo(cx - s, cy)
+                    close()
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+
+        private fun glowArc(color: Int) {
+            canvas.drawArc(
+                RectF(-w * 0.25f, -h * 0.55f, w * 1.25f, h * 0.45f),
+                15f, 150f, false,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2f, min(w, h) * 0.02f)
+                    this.color = Color.argb(
+                        90, Color.red(color), Color.green(color), Color.blue(color),
+                    )
+                },
+            )
+        }
+
+        private fun accentBar(y: Float, color: Int) {
+            val bw = w * 0.22f
+            val bh = max(3f, h * 0.014f)
+            canvas.drawRoundRect(
+                RectF(w / 2 - bw / 2, y, w / 2 + bw / 2, y + bh),
+                bh / 2, bh / 2,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color },
+            )
+        }
+
         // ---- الصورة الأولى: بطاقة بيضاء وصورة ووقت زجاجي ----
 
         /** هدفها: الصلاة القادمة وعدّها، لا غير. */
@@ -388,6 +632,9 @@ internal object WidgetGlassRenderer {
                 lines.footer, fam, min(w, h) * 0.07f,
                 Color.rgb(0x5A, 0x6B, 0x7A), w / 2, h - pad * 0.7f,
             )
+            // تصميم جديد: شريط تمييز أزرق وإطار ذهبي.
+            accentBar(photoH + h * 0.035f, blue)
+            innerBorder(gold, 120)
         }
 
         /** هدفها: ساعة الآن كبيرة، والقادمة وعدّها تحتها. */
@@ -409,6 +656,9 @@ internal object WidgetGlassRenderer {
                 lines.dense1, cairo(context), h * 0.10f, blue,
                 w / 2, photoH + h * 0.29f,
             )
+            // تصميم جديد: حلقة نقاط حول الساعة وإطار.
+            dotsRing(w / 2, photoH * 0.46f, min(w, photoH) * 0.44f, Color.argb(120, 255, 255, 255))
+            innerBorder(gold, 110)
         }
 
         /** هدفها: ذكر اليوم وعدّاده وزر التسبيح. */
@@ -432,6 +682,12 @@ internal object WidgetGlassRenderer {
                 Color.rgb(0x5A, 0x6B, 0x7A), w / 2, photoH + h * 0.45f,
             )
             pill("سبّح", w / 2, h - h * 0.16f, blue, Color.WHITE)
+            // تصميم جديد: حلقة نقاط برتقالية حول العدد.
+            dotsRing(
+                w / 2, photoH + h * 0.22f, min(w, h) * 0.30f,
+                Color.argb(170, 0xF2, 0x8C, 0x28),
+            )
+            innerBorder(blue, 90)
         }
 
         /** هدفها: آية اليوم وحدها بمصدرها. */
@@ -452,6 +708,9 @@ internal object WidgetGlassRenderer {
                 lines.secondary, fam, min(w, h) * 0.075f, blue,
                 w / 2, min(h - pad * 0.7f, photoH + h * 0.05f + used + h * 0.09f),
             )
+            // تصميم جديد: إطار مزدوج ومعينات زوايا ذهبية.
+            innerBorder(gold, 170)
+            cornerDiamonds(gold)
         }
 
         // ---- الصورة الثانية: أسود ووقت ضخم وحبة حمراء ----
@@ -497,6 +756,9 @@ internal object WidgetGlassRenderer {
                 Color.rgb(0xFF, 0xC9, 0xC4), w / 2, baseline + h * 0.11f,
             )
             prayerRow(prefs, h - pad * 0.8f, dark = true)
+            // تصميم جديد: قوس توهج أحمر وإطار ذهبي رفيع.
+            glowArc(red)
+            innerBorder(gold, 100)
         }
 
         /** هدفها: ورد اليوم وسلسلة الحضور وأسبوعه. */
@@ -524,6 +786,21 @@ internal object WidgetGlassRenderer {
                 streak.ifBlank { lines.tertiary }, fam, min(w, h) * 0.08f,
                 Color.rgb(0xC8, 0xE6, 0xD5), w / 2, h - pad * 0.8f,
             )
+            // تصميم جديد: قوس تقدم دائري حول النسبة.
+            if (percent >= 0) {
+                val r = min(w, h) * 0.30f
+                canvas.drawArc(
+                    RectF(w / 2 - r, h * 0.44f - r, w / 2 + r, h * 0.44f + r),
+                    -90f, percent.coerceIn(0, 100) * 3.6f, false,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = max(3f, min(w, h) * 0.018f)
+                        strokeCap = Paint.Cap.ROUND
+                        color = Color.rgb(0x2E, 0xCC, 0x8F)
+                    },
+                )
+            }
+            innerBorder(gold, 90)
         }
 
         /** هدفها: التلاوة الجارية وآيتها وتحكمها. */
@@ -587,6 +864,24 @@ internal object WidgetGlassRenderer {
             }
             triangle(w * 0.82f - glyph * 0.25f, flip = false)
             bar(w * 0.82f + glyph * 0.55f)
+            // تصميم جديد: أعمدة موجة صوت زجاجية أعلى التحكم.
+            val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(150, 255, 255, 255)
+            }
+            val heights = listOf(0.35f, 0.65f, 1f, 0.55f, 0.85f, 0.45f, 0.75f, 0.3f)
+            val eqBase = h * 0.80f
+            val eqMax = h * 0.07f
+            val eqStep = w * 0.055f
+            var eqX = w / 2 - eqStep * (heights.size - 1) / 2
+            for (fraction in heights) {
+                val bh = eqMax * fraction
+                canvas.drawRoundRect(
+                    RectF(eqX - eqStep * 0.18f, eqBase - bh, eqX + eqStep * 0.18f, eqBase),
+                    eqStep * 0.18f, eqStep * 0.18f, eqPaint,
+                )
+                eqX += eqStep
+            }
+            innerBorder(gold, 90)
         }
 
         /** هدفها: اتجاه القبلة ودرجته ومسافته. */
@@ -629,6 +924,12 @@ internal object WidgetGlassRenderer {
                 lines.tertiary, fam, min(w, h) * 0.08f,
                 Color.rgb(0xB0, 0xBE, 0xC5), w / 2, h - pad * 0.8f,
             )
+            // تصميم جديد: علامات بوصلة ونجوم وإطار.
+            if (degrees >= 0) {
+                compassTicks(w * 0.78f, h * 0.48f, min(w, h) * 0.20f, Color.argb(160, 255, 255, 255))
+            }
+            stars(Color.argb(140, 255, 255, 255))
+            innerBorder(gold, 90)
         }
 
         /** هدفها: رمضان وإفطاره وإمساكه وعدّهما. */
@@ -647,6 +948,13 @@ internal object WidgetGlassRenderer {
                 lines.footer, fam, min(w, h) * 0.075f,
                 Color.argb(220, 255, 255, 255), w / 2, h - pad * 0.8f,
             )
+            // تصميم جديد: هلال ذهبي ونجوم وإطار.
+            crescent(
+                w - min(w, h) * 0.16f, min(w, h) * 0.16f,
+                min(w, h) * 0.075f, gold, Color.rgb(0x1A, 0x2A, 0x3A),
+            )
+            stars(Color.argb(180, 255, 233, 184))
+            innerBorder(gold, 130)
         }
 
         // ---- الصورة الثالثة: أيام وآية بخط الثلث ----
@@ -676,6 +984,14 @@ internal object WidgetGlassRenderer {
                 )
             }
             prayerRow(prefs, h - pad * 0.8f, dark = true)
+            // تصميم جديد: هلال ونجوم وإطار ذهبي ومعينات.
+            crescent(
+                min(w, h) * 0.16f, min(w, h) * 0.16f,
+                min(w, h) * 0.07f, gold, Color.rgb(0x06, 0x1E, 0x5E),
+            )
+            stars(Color.argb(160, 255, 255, 255))
+            innerBorder(gold, 140)
+            cornerDiamonds(gold)
         }
     }
 }

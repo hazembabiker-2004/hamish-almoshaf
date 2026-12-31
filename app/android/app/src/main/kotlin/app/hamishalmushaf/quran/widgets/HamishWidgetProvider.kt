@@ -6,11 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.util.SizeF
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 
@@ -34,8 +33,12 @@ data class HamishWidgetLines(
 /**
  * أساس الودجتات العشرة: كل الأحجام التي يسمح بها المشغّل، من
  * خلية صغيرة إلى مساحة واسعة، بلا حد أقصى مثبت في تعريف
- * الودجت. Android 12+ يختار كثافة المحتوى من خريطة [SizeF]
- * واسعة، وقبلها تقرأ خيارات الحجم الفعلية عند كل تحجيم.
+ * الودجت. صورة Bitmap واحدة فقط لكل ودجت بأبعاد خليته
+ * الفعلية من خيارات النظام عند كل تحديث وتحجيم، وبحد آمن
+ * لمجموع البكسلات في WidgetGlassRenderer، فلا تتجاوز
+ * حزمة Binder/Parcel أبداً. خريطة أحجام متعددة الصور
+ * (إصلاح 0.3.8) كانت تجمع إحدى عشرة صورة كبيرة في تحديث
+ * واحد فيفشل كله وتظهر القصاصة الاحتياطية على سامسونج.
  *
  * المظهر لكل ودجت وحده من شاشة إعداده (Liquid زجاجي وغيره
  * ولون تمييز)، والنقر العام يفتح باب الودجت، أما أفعال الذكر
@@ -168,17 +171,44 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /** قصاصة احتياطية بسيطة: لا ودجت فارغ ولا «مشكلة تحميل». */
+    /**
+     * فشل جزئي لا يظهر قصاصة نصية: صورة زجاجية أبسط
+     * مرسومة بلا صور ولا خطوط خاصة، والنص الاحتياطي
+     * آخر ملاذ فقط إن تعذر الرسم نفسه.
+     */
     private fun updateFallback(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
     ) {
         try {
-            // تخطيط احتياطي مستقل بأبسط عناصر RemoteViews،
-            // لا تخطيط الودجت نفسه: لو كان عطل القصاصة
-            // الكاملة في تخطيطها، لانهارت الاحتياطية معها
-            // وظهر «Can't load widget» على الشاشة.
+            val prefs = HamishWidgetData.prefs(context)
+            val lines = try {
+                lines(context, prefs, HamishWidgetSize.MEDIUM)
+            } catch (_: Throwable) {
+                HamishWidgetLines(
+                    primary = context.getString(R.string.widget_app_name),
+                )
+            }
+            val (widthDp, heightDp) = cellSizeDp(context, appWidgetManager, appWidgetId)
+            val bitmap = WidgetGlassRenderer.renderSimple(
+                context, lines, widthDp, heightDp,
+            )
+            val views = RemoteViews(
+                context.packageName, R.layout.widget_bitmap,
+            ).apply {
+                setImageViewBitmap(R.id.widget_bitmap_image, bitmap)
+                setOnClickPendingIntent(
+                    R.id.widget_root, openAppPendingIntent(context),
+                )
+                bindZones(context, this, appWidgetId)
+            }
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+            return
+        } catch (_: Throwable) {
+            // الرسم البسيط نفسه تعذر؛ النص آخر ملاذ.
+        }
+        try {
             val views = RemoteViews(
                 context.packageName,
                 R.layout.widget_fallback,
@@ -187,7 +217,7 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
                     R.id.widget_primary,
                     context.getString(R.string.widget_app_name),
                 )
-                bindOptional(R.id.widget_secondary, openAppLine(context))
+                bindOptional(R.id.widget_secondary, "")
                 setOnClickPendingIntent(
                     R.id.widget_root,
                     openAppPendingIntent(context),
@@ -195,7 +225,7 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         } catch (_: Throwable) {
-            // حتى الاحتياطية تعذرت؛ التحديث القادم يعيد.
+            // التحديث القادم يعيد المحاولة.
         }
     }
 
@@ -239,71 +269,50 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
     }
 
+    /**
+     * أبعاد الخلية الفعلية بالاتجاه الحالي: بورتريه
+     * (MIN_WIDTH × MAX_HEIGHT) ولاندسكيب
+     * (MAX_WIDTH × MIN_HEIGHT)، وبقيم آمنة عند غيابها.
+     */
+    private fun cellSizeDp(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+    ): Pair<Int, Int> {
+        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        val landscape = context.resources.configuration.orientation ==
+            Configuration.ORIENTATION_LANDSCAPE
+        val widthDp = (if (landscape) maxW else minW)
+            .takeIf { it > 0 } ?: minW.takeIf { it > 0 } ?: 250
+        val heightDp = (if (landscape) minH else maxH)
+            .takeIf { it > 0 } ?: minH.takeIf { it > 0 } ?: 110
+        return widthDp.coerceIn(40, 600) to heightDp.coerceIn(40, 600)
+    }
+
     private fun update(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetId: Int,
     ) {
         val prefs = HamishWidgetData.prefs(context)
-        // أبعاد الودجت الحقيقية الآن: أصغر عرض وارتفاع بين
-        // الاتجاهين، فتتكيف الكثافة والخط مع أي حجم يختاره
-        // المستخدم ويعاد الحساب عند كل تحجيم من أي جهة
-        // (onAppWidgetOptionsChanged) وكل تحديث.
-        val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-        val widthDp = options
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            .takeIf { it > 0 } ?: 250
-        val heightDp = options
-            .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-            .takeIf { it > 0 } ?: 110
-        val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // نقاط كثافة لا مقاسات ملزمة: النظام يختار أقربها
-            // لمساحة الخلية الفعلية مهما كبرت أو صغرت.
-            RemoteViews(
-                mapOf(
-                    SizeF(40f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 110, 110,
-                    ),
-                    SizeF(110f, 40f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 160, 110,
-                    ),
-                    SizeF(40f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 110, 160,
-                    ),
-                    SizeF(110f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.SMALL, appWidgetId, 160, 160,
-                    ),
-                    SizeF(180f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 220, 140,
-                    ),
-                    SizeF(250f, 110f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 320, 140,
-                    ),
-                    SizeF(110f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.MEDIUM, appWidgetId, 160, 320,
-                    ),
-                    SizeF(250f, 180f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 320, 220,
-                    ),
-                    SizeF(250f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 320, 320,
-                    ),
-                    SizeF(360f, 250f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 440, 320,
-                    ),
-                    SizeF(360f, 360f) to remoteViews(
-                        context, prefs, HamishWidgetSize.LARGE, appWidgetId, 440, 440,
-                    ),
-                ),
-            )
-        } else {
-            val size = when {
-                widthDp >= 220 && heightDp >= 170 -> HamishWidgetSize.LARGE
-                widthDp >= 160 || heightDp >= 160 -> HamishWidgetSize.MEDIUM
-                else -> HamishWidgetSize.SMALL
-            }
-            remoteViews(context, prefs, size, appWidgetId, widthDp, heightDp)
+        // صورة واحدة فقط بأبعاد الخلية الفعلية، يعاد
+        // رسمها عند كل تحديث وكل تحجيم
+        // (onAppWidgetOptionsChanged)، بلا خريطة أحجام
+        // متعددة الصور تتجاوز حد Parcel.
+        val (widthDp, heightDp) =
+            cellSizeDp(context, appWidgetManager, appWidgetId)
+        val size = when {
+            widthDp >= 220 && heightDp >= 170 -> HamishWidgetSize.LARGE
+            widthDp >= 160 || heightDp >= 160 -> HamishWidgetSize.MEDIUM
+            else -> HamishWidgetSize.SMALL
         }
+        val views = remoteViews(
+            context, prefs, size, appWidgetId, widthDp, heightDp,
+        )
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
@@ -319,10 +328,18 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         // رسم صورة واحدة بخط زجاجي مثل صور حازم، على
         // أبعاد الخلية نفسها فالحجم مرن ولا قص ولا
         // «Can't load widget»: ImageView وحده في القصاصة.
-        val bitmap = WidgetGlassRenderer.render(
-            context, prefs, layoutKind, lines,
-            widthDp, heightDp, appWidgetId,
-        )
+        val bitmap = try {
+            WidgetGlassRenderer.render(
+                context, prefs, layoutKind, lines,
+                widthDp, heightDp, appWidgetId,
+            )
+        } catch (_: Throwable) {
+            // فشل جزئي في الرسم الكامل: صورة زجاجية
+            // أبسط بنفس الأسطر، لا قصاصة نصية احتياطية.
+            WidgetGlassRenderer.renderSimple(
+                context, lines, widthDp, heightDp,
+            )
+        }
         return RemoteViews(context.packageName, R.layout.widget_bitmap).apply {
             setImageViewBitmap(R.id.widget_bitmap_image, bitmap)
             setContentDescription(
@@ -392,9 +409,13 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         )
     }
 
-    protected fun openAppLine(context: Context): String =
-        context.getString(R.string.widget_open_app)
+    /**
+     * لا سطر «افتح التطبيق لتحديث القصاصة» في مسار
+     * الودجت الطبيعي أبداً (إصلاح 0.3.8): البيانات
+     * تحسب أصلياً والودجت يعمل بلا فتح التطبيق.
+     */
+    protected fun openAppLine(context: Context): String = ""
 
     protected fun fallback(context: Context, title: String): HamishWidgetLines =
-        HamishWidgetLines(primary = title, secondary = openAppLine(context))
+        HamishWidgetLines(primary = title)
 }
