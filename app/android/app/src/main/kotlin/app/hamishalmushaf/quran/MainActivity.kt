@@ -15,17 +15,20 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import app.hamishalmushaf.quran.adhkar.AdhkarTtsChannelHandler
 import app.hamishalmushaf.quran.appicon.AppIconChannelHandler
 import app.hamishalmushaf.quran.audio.AudioChannelHandler
 import app.hamishalmushaf.quran.backup.BackupChannelHandler
 import app.hamishalmushaf.quran.focus.FocusChannelHandler
+import app.hamishalmushaf.quran.lectures.LectureFeedSync
 import app.hamishalmushaf.quran.lectures.YouTubeEmbedViewFactory
 import app.hamishalmushaf.quran.notifications.NotificationsPlugin
 import app.hamishalmushaf.quran.prayer.PreciseLocationChannelHandler
@@ -163,6 +166,10 @@ class MainActivity : FlutterActivity() {
         }
         guarded {
             notificationsPlugin = NotificationsPlugin.register(messenger, this)
+        }
+        guarded {
+            // مزامنة جديد المحاضرات الخلفية وإشعاراتها.
+            LectureFeedSync.registerChannel(messenger, this)
         }
         guarded { PushChannelHandler.register(messenger, this) }
         guarded {
@@ -1341,7 +1348,8 @@ private class PermissionsChannelHandler(
  * جسر السماعات وحجم صوت الوسائط لقسم الأجهزة والمزامنة،
  * بعقد lib/core/casting/headphones_platform.dart حرفياً:
  * getHeadphoneStatus وsetMediaVolume وadjustMediaVolume
- * وopenBluetoothSettings على قناة casting.
+ * وopenBluetoothSettings وقفل البث المتعدد وقراءة
+ * MediaStore بقطع على قناة casting.
  *
  * حدود صادقة: الاقتران والتبديل وبطارية السماعة بيد إعدادات
  * بلوتوث النظام، فلا بطارية مدعاة هنا أبداً (batteryPercent
@@ -1353,6 +1361,10 @@ private class PermissionsChannelHandler(
 private class CastingChannelHandler(
     private val activity: Activity,
 ) : MethodChannel.MethodCallHandler {
+
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -1371,6 +1383,12 @@ private class CastingChannelHandler(
                 }
                 "openBluetoothSettings" ->
                     result.success(openBluetoothSettings())
+                "acquireMulticastLock" ->
+                    result.success(acquireMulticastLock())
+                "releaseMulticastLock" ->
+                    result.success(releaseMulticastLock())
+                "mediaStoreInfo" -> mediaStoreInfo(call, result)
+                "readMediaStoreChunk" -> readMediaStoreChunk(call, result)
                 else -> result.notImplemented()
             }
         } catch (_: Throwable) {
@@ -1388,8 +1406,160 @@ private class CastingChannelHandler(
                             "الصوت من أزرار الهاتف والسماعة.",
                     ),
                 )
+                "mediaStoreInfo", "readMediaStoreChunk" ->
+                    result.success(null)
                 else -> result.success(false)
             }
+        }
+    }
+
+    /**
+     * قفل بث Wi-Fi المتعدد أثناء اكتشاف SSDP/mDNS والبث
+     * وحدهما؛ بدونه ترشح هواتف كثيرة حزم البث المتعدد
+     * فلا ترد الأجهزة. إذنه عادي يمنح بالتثبيت.
+     */
+    private fun acquireMulticastLock(): Boolean {
+        return try {
+            val wifi = activity.applicationContext
+                .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return false
+            val lock = multicastLock ?: wifi.createMulticastLock(
+                "hamish-casting",
+            ).apply { setReferenceCounted(false) }
+            multicastLock = lock
+            if (!lock.isHeld) lock.acquire()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun releaseMulticastLock(): Boolean {
+        return try {
+            val lock = multicastLock
+            if (lock != null && lock.isHeld) lock.release()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * معلومات ملف MediaStore لبثه إلى الشاشة الأخرى:
+     * الحجم ونوع MIME من موفر المحتوى نفسه.
+     */
+    private fun mediaStoreInfo(call: MethodCall, result: MethodChannel.Result) {
+        val uriText = call.argument<String>("uri")
+        if (uriText.isNullOrEmpty()) {
+            result.success(null)
+            return
+        }
+        ioExecutor.execute {
+            val reply: Map<String, Any?>? = try {
+                val uri = Uri.parse(uriText)
+                var size = -1L
+                activity.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (index >= 0 && !cursor.isNull(index)) {
+                            size = cursor.getLong(index)
+                        }
+                    }
+                }
+                if (size < 0) {
+                    activity.contentResolver.openAssetFileDescriptor(
+                        uri,
+                        "r",
+                    )?.use { descriptor -> size = descriptor.length }
+                }
+                if (size < 0) {
+                    null
+                } else {
+                    mapOf(
+                        "sizeBytes" to size,
+                        "mimeType" to (
+                            activity.contentResolver.getType(uri)
+                                ?: "audio/mpeg"
+                            ),
+                    )
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            mainHandler.post { result.success(reply) }
+        }
+    }
+
+    /**
+     * قطعة بايتات من ملف MediaStore عند إزاحة، عبر واصف
+     * ملف قابل للقفز إن أتاحه الموفر، وإلا تخطي في مجرى
+     * الإدخال. به يبث المنزّل نطاقياً بلا نسخ ولا إذن جديد.
+     */
+    private fun readMediaStoreChunk(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val uriText = call.argument<String>("uri")
+        val offset = (call.argument<Number>("offset"))?.toLong() ?: -1L
+        val length = (call.argument<Number>("length"))?.toInt() ?: -1
+        if (uriText.isNullOrEmpty() || offset < 0 || length <= 0 ||
+            length > 1024 * 1024
+        ) {
+            result.success(null)
+            return
+        }
+        ioExecutor.execute {
+            val reply: ByteArray? = try {
+                val uri = Uri.parse(uriText)
+                val buffer = ByteArray(length)
+                var read = 0
+                val descriptor = activity.contentResolver
+                    .openFileDescriptor(uri, "r")
+                if (descriptor != null) {
+                    descriptor.use { pfd ->
+                        FileInputStream(pfd.fileDescriptor).use { stream ->
+                            stream.channel.position(offset)
+                            while (read < length) {
+                                val count = stream.read(
+                                    buffer,
+                                    read,
+                                    length - read,
+                                )
+                                if (count < 0) break
+                                read += count
+                            }
+                        }
+                    }
+                } else {
+                    activity.contentResolver.openInputStream(uri)?.use { stream ->
+                        var skipped = 0L
+                        while (skipped < offset) {
+                            val count = stream.skip(offset - skipped)
+                            if (count <= 0) break
+                            skipped += count
+                        }
+                        while (read < length) {
+                            val count = stream.read(buffer, read, length - read)
+                            if (count < 0) break
+                            read += count
+                        }
+                    }
+                }
+                when {
+                    read <= 0 -> null
+                    read == length -> buffer
+                    else -> buffer.copyOf(read)
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            mainHandler.post { result.success(reply) }
         }
     }
 

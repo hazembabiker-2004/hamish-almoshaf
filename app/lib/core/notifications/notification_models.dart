@@ -29,7 +29,11 @@ enum NotificationCategory {
 
   /// المناسبات والتحديثات بدفع Firebase؛ v2 لسبب الأذكار
   /// نفسه، ولا جدولة محلية لها في المخطط.
-  occasions('hamish_occasions_v2', 'المناسبات والتحديثات');
+  occasions('hamish_occasions_v2', 'المناسبات والتحديثات'),
+
+  /// جديد المحاضرات والبودكاست والقنوات: فحص خلفي دوري
+  /// وإشعار محلي عند حلقة أو فيديو جديد فعلياً فقط.
+  lectures('hamish_lectures', 'جديد المحاضرات والبودكاست');
 
   const NotificationCategory(this.channelId, this.nameAr);
 
@@ -312,6 +316,10 @@ final class NotificationSettings {
         // الجدولة المحلية من إلغاء إشعار مناسبة مؤجل بزر
         // «ذكر لاحقاً» ما زال ينتظر وقته.
         NotificationCategory.occasions => true,
+        // جديد المحاضرات فحص خلفي لا جدولة محلية؛ حي
+        // دائماً هنا حتى لا تلغيه إعادة الجدولة، وإيقافه
+        // من قناته في إعدادات النظام.
+        NotificationCategory.lectures => true,
       };
 
   NotificationSettings copyWith({

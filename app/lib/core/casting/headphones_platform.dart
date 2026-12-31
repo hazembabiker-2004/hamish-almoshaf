@@ -32,6 +32,13 @@
 ///   الاقتران والتبديل بين السماعات هناك بيد المستخدم،
 ///   فلا اقتران من داخل التطبيق يدعى.
 ///
+/// - `acquireMulticastLock` و`releaseMulticastLock` لقفل
+///   بث Wi-Fi المتعدد أثناء الاكتشاف والبث وحدهما.
+/// - `mediaStoreInfo {uri}` يعيد `{sizeBytes, mimeType}`،
+///   و`readMediaStoreChunk {uri, offset, length}` يعيد
+///   بايتات القطعة، لبث ملف منزّل من MediaStore إلى
+///   الشاشة الأخرى وDLNA بلا نسخ الملف ولا إذن جديد.
+///
 /// القناة مسجلة أصلياً في MainActivity محروسة بعد أول إطار
 /// كغيرها؛ وإن تعذرت على جهاز ما يرجع كل نداء هنا بحالة
 /// «الجسر غير متاح» مكتوبة بصدق في الواجهة، ولا زر وهمي يعمل.
@@ -54,6 +61,25 @@ abstract interface class HeadphonesPlatform {
 
   /// فتح صفحة بلوتوث في إعدادات أندرويد للاقتران والتبديل.
   Future<bool> openBluetoothSettings();
+
+  /// إمساك قفل البث المتعدد Wi-Fi أثناء الاكتشاف والبث،
+  /// فبعض الهواتف ترشح حزم SSDP وmDNS بدونه. يحرر عند
+  /// إيقاف البث وانتهاء الاكتشاف.
+  Future<bool> acquireMulticastLock();
+
+  /// تحرير قفل البث المتعدد.
+  Future<bool> releaseMulticastLock();
+
+  /// معلومات ملف MediaStore: الحجم ونوع MIME، أو `null`.
+  Future<({int sizeBytes, String mimeType})?> mediaStoreInfo(String uri);
+
+  /// قراءة قطعة من ملف MediaStore عند إزاحة، لبثه نطاقياً
+  /// إلى الشاشة الأخرى أو جهاز DLNA. `null` عند التعذر.
+  Future<Uint8List?> readMediaStoreChunk(
+    String uri, {
+    required int offset,
+    required int length,
+  });
 }
 
 /// تنفيذ العقد عبر MethodChannel الأصلي، بغياب صادق عند
@@ -102,6 +128,60 @@ final class MethodChannelHeadphonesPlatform implements HeadphonesPlatform {
   @override
   Future<bool> openBluetoothSettings() async {
     return _invokeBool('openBluetoothSettings', null);
+  }
+
+  @override
+  Future<bool> acquireMulticastLock() {
+    return _invokeBool('acquireMulticastLock', null);
+  }
+
+  @override
+  Future<bool> releaseMulticastLock() {
+    return _invokeBool('releaseMulticastLock', null);
+  }
+
+  @override
+  Future<({int sizeBytes, String mimeType})?> mediaStoreInfo(
+    String uri,
+  ) async {
+    try {
+      final Map<Object?, Object?>? reply =
+          await _channel.invokeMapMethod<Object?, Object?>(
+        'mediaStoreInfo',
+        <String, Object?>{'uri': uri},
+      );
+      final Object? size = reply?['sizeBytes'];
+      if (size is! num || size < 0) {
+        return null;
+      }
+      final Object? mime = reply?['mimeType'];
+      return (
+        sizeBytes: size.toInt(),
+        mimeType: mime is String && mime.isNotEmpty ? mime : 'audio/mpeg',
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<Uint8List?> readMediaStoreChunk(
+    String uri, {
+    required int offset,
+    required int length,
+  }) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>(
+        'readMediaStoreChunk',
+        <String, Object?>{'uri': uri, 'offset': offset, 'length': length},
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
   }
 
   Future<bool> _invokeBool(String method, Map<String, Object?>? args) async {

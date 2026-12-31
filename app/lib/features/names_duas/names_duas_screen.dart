@@ -551,16 +551,21 @@ class _CirclesGridState extends State<_CirclesGrid>
         for (int index = 0; index < count; index++)
           SizedBox(
             width: itemWidth,
-            child: _RiseFromBottom(
-              animation: _entrance,
-              // تتابع يغطي الشبكة كلها في مدة واحدة محدودة:
-              // آخر دائرة تبدأ عند 62% وتنتهي مع نهاية الحركة،
-              // فلا انتظار طويل لآخر الأسماء التسعة والتسعين.
-              start: count <= 1 ? 0 : (index / (count - 1)) * 0.62,
-              child: RepaintBoundary(
-                child: widget.itemBuilder(context, index, diameter),
-              ),
-            ),
+            // موجة الدخول لأول ستة وثلاثين دائرة وحدها وهي
+            // ما يرى عند الفتح، وما بعدها ثابت بلا متحرك
+            // إطارات فلا تعلق الحركة ولا التمرير مع تسع
+            // وتسعين دائرة مبنية كلها دفعة واحدة.
+            child: index < 36
+                ? _RiseFromBottom(
+                    animation: _entrance,
+                    start: (index / 35) * 0.62,
+                    child: RepaintBoundary(
+                      child: widget.itemBuilder(context, index, diameter),
+                    ),
+                  )
+                : RepaintBoundary(
+                    child: widget.itemBuilder(context, index, diameter),
+                  ),
           ),
       ],
     );

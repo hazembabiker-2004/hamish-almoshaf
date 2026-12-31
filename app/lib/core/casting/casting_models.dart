@@ -3,11 +3,13 @@
 /// المكتشفة حول الهاتف، وحالة السماعات.
 ///
 /// حدود صادقة تحكم هذه الشريحة كلها ولا تخفى في الواجهة:
-/// البث صفحة ويب حية على شبكة الواي فاي نفسها يفتحها متصفح
-/// التلفاز أو هاتف آخر، وليس Chromecast ولا AirPlay ولا مرآة
-/// شاشة؛ فتلك تحتاج حزم Google Cast وتراخيصها ولا تدعي هنا.
-/// والتحكم في صوت السماعة وتوجيهه بيد نظام أندرويد وسماعته،
-/// لا يفرضه التطبيق على جهاز بلوتوث من عنده.
+/// البث صفحة ويب حية كاملة على شبكة الواي فاي نفسها يفتحها
+/// متصفح التلفاز أو هاتف آخر، مع بث صوت المقطع نفسه إليها
+/// عبر خادم الهاتف المحلي، ودفع وسائط DLNA/UPnP للأجهزة
+/// التي تعلن AVTransport. ليست Chromecast ولا AirPlay ولا
+/// مرآة شاشة؛ فتلك تحتاج حزم أصحابها وتراخيصها ولا تدعي
+/// هنا. والتحكم في صوت السماعة وتوجيهه بيد نظام أندرويد
+/// وسماعته، لا يفرضه التطبيق على جهاز بلوتوث من عنده.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -29,7 +31,40 @@ enum CastingAction {
   seekBack,
 
   /// تقدم عشر ثوانٍ داخل المقطع.
-  seekForward;
+  seekForward,
+
+  /// نقل الموضع إلى قيمة مرسلة بالملي ثانية.
+  seekTo,
+
+  /// ضبط سرعة التشغيل إلى قيمة مرسلة.
+  setSpeed,
+
+  /// فتح قسم من أقسام الواجهة الحية على كل الشاشات.
+  openSection,
+
+  /// فتح سورة في المصحف الحي.
+  openSurah,
+
+  /// اختيار فئة أذكار وذكر داخلها.
+  openAdhkar,
+
+  /// عدّ ذكر واحد في المسبحة المشتركة.
+  countDhikr,
+
+  /// تصفير عدّ الذكر الحالي.
+  resetDhikr,
+
+  /// اختيار محاضرة في قسم المحاضرات الحي.
+  openLecture,
+
+  /// تشغيل سورة لقارئ من كتالوج التطبيق على المشغل الواحد.
+  playRecitation,
+
+  /// تشغيل محاضرة صوتية من الكتالوج على المشغل الواحد.
+  playLecture,
+
+  /// تشغيل حلقة بودكاست جلبت من رابطها الرسمي وعرضت حياً.
+  playEpisode;
 
   /// اسم الأمر كما يعبر الشبكة المحلية في جسم POST.
   String get wireName => name;
@@ -44,6 +79,209 @@ enum CastingAction {
     }
     return null;
   }
+}
+
+/// قسم من أقسام الواجهة الحية الكاملة على الشاشة الأخرى.
+enum CastingSectionKind {
+  today('اليوم'),
+  mushaf('المصحف'),
+  recitation('التلاوة'),
+  lectures('المحاضرات'),
+  adhkar('الأذكار'),
+  prayer('المواقيت');
+
+  const CastingSectionKind(this.labelAr);
+
+  /// الاسم العربي المعروض في تبويبات الشاشة الأخرى والهاتف.
+  final String labelAr;
+
+  static CastingSectionKind? fromWireName(Object? value) {
+    for (final CastingSectionKind section in CastingSectionKind.values) {
+      if (section.name == value) {
+        return section;
+      }
+    }
+    return null;
+  }
+}
+
+/// أمر تحكم كامل يصل من الشاشة الأخرى أو قسم الأجهزة،
+/// بمعاملات محدودة ومحققة قبل أي تنفيذ.
+@immutable
+final class CastingCommand {
+  const CastingCommand(
+    this.action, {
+    this.section,
+    this.surahNumber,
+    this.ayahNumber,
+    this.reciterId,
+    this.lectureId,
+    this.episodeId,
+    this.category,
+    this.index,
+    this.value,
+  });
+
+  /// يقرأ أمراً وارداً من الشبكة؛ أي قيمة خارج حدودها
+  /// ترفض الأمر كله فلا ينفذ نصف أمر غريب.
+  static CastingCommand? fromJson(Object? decoded) {
+    if (decoded is! Map) {
+      return null;
+    }
+    final Map<Object?, Object?> map = decoded.cast<Object?, Object?>();
+    final CastingAction? action = CastingAction.fromWireName(map['action']);
+    if (action == null) {
+      return null;
+    }
+    int? boundedInt(String key, int min, int max) {
+      final Object? raw = map[key];
+      if (raw == null) {
+        return null;
+      }
+      if (raw is! num || raw != raw.roundToDouble()) {
+        return -1;
+      }
+      final int value = raw.toInt();
+      return value >= min && value <= max ? value : -1;
+    }
+
+    String? boundedText(String key, int maxLength) {
+      final Object? raw = map[key];
+      if (raw == null) {
+        return null;
+      }
+      if (raw is! String || raw.isEmpty || raw.length > maxLength) {
+        return '';
+      }
+      return raw;
+    }
+
+    final int? surah = boundedInt('surah', 1, 114);
+    final int? ayah = boundedInt('ayah', 1, 286);
+    final int? index = boundedInt('index', 0, 100000);
+    final String? reciterId = boundedText('reciterId', 120);
+    final String? lectureId = boundedText('lectureId', 160);
+    final String? episodeId = boundedText('episodeId', 200);
+    final String? category = boundedText('category', 40);
+    final Object? rawValue = map['value'];
+    final double? value = rawValue is num ? rawValue.toDouble() : null;
+    if (surah == -1 ||
+        ayah == -1 ||
+        index == -1 ||
+        reciterId == '' ||
+        lectureId == '' ||
+        episodeId == '' ||
+        category == '' ||
+        (rawValue != null && value == null)) {
+      return null;
+    }
+    final CastingSectionKind? section =
+        CastingSectionKind.fromWireName(map['section']);
+    if (map['section'] != null && section == null) {
+      return null;
+    }
+    return CastingCommand(
+      action,
+      section: section,
+      surahNumber: surah,
+      ayahNumber: ayah,
+      reciterId: reciterId,
+      lectureId: lectureId,
+      episodeId: episodeId,
+      category: category,
+      index: index,
+      value: value,
+    );
+  }
+
+  final CastingAction action;
+  final CastingSectionKind? section;
+  final int? surahNumber;
+  final int? ayahNumber;
+  final String? reciterId;
+  final String? lectureId;
+  final String? episodeId;
+  final String? category;
+  final int? index;
+
+  /// قيمة رقمية: موضع بالملي ثانية أو سرعة تشغيل.
+  final double? value;
+}
+
+/// حالة الواجهة الحية المشتركة بين الهاتف وكل شاشة متصلة:
+/// القسم المفتوح وموضع المصحف والأذكار والمحاضرة المختارة.
+/// تغييرها من أي شاشة يبث فوراً إلى الباقيات.
+@immutable
+final class CastingSharedState {
+  const CastingSharedState({
+    this.section = CastingSectionKind.today,
+    this.surahNumber = 1,
+    this.ayahNumber = 1,
+    this.adhkarCategory = 'morning',
+    this.adhkarIndex = 0,
+    this.adhkarCount = 0,
+    this.lectureId,
+    this.reciterId,
+  });
+
+  final CastingSectionKind section;
+  final int surahNumber;
+  final int ayahNumber;
+  final String adhkarCategory;
+  final int adhkarIndex;
+  final int adhkarCount;
+  final String? lectureId;
+  final String? reciterId;
+
+  CastingSharedState copyWith({
+    CastingSectionKind? section,
+    int? surahNumber,
+    int? ayahNumber,
+    String? adhkarCategory,
+    int? adhkarIndex,
+    int? adhkarCount,
+    String? lectureId,
+    String? reciterId,
+    bool clearLecture = false,
+  }) {
+    return CastingSharedState(
+      section: section ?? this.section,
+      surahNumber: surahNumber ?? this.surahNumber,
+      ayahNumber: ayahNumber ?? this.ayahNumber,
+      adhkarCategory: adhkarCategory ?? this.adhkarCategory,
+      adhkarIndex: adhkarIndex ?? this.adhkarIndex,
+      adhkarCount: adhkarCount ?? this.adhkarCount,
+      lectureId: clearLecture ? null : lectureId ?? this.lectureId,
+      reciterId: reciterId ?? this.reciterId,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'section': section.name,
+        'surah': surahNumber,
+        'ayah': ayahNumber,
+        'adhkarCategory': adhkarCategory,
+        'adhkarIndex': adhkarIndex,
+        'adhkarCount': adhkarCount,
+        'lectureId': lectureId,
+        'reciterId': reciterId,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CastingSharedState &&
+      other.section == section &&
+      other.surahNumber == surahNumber &&
+      other.ayahNumber == ayahNumber &&
+      other.adhkarCategory == adhkarCategory &&
+      other.adhkarIndex == adhkarIndex &&
+      other.adhkarCount == adhkarCount &&
+      other.lectureId == lectureId &&
+      other.reciterId == reciterId;
+
+  @override
+  int get hashCode => Object.hash(section, surahNumber, ayahNumber,
+      adhkarCategory, adhkarIndex, adhkarCount, lectureId, reciterId);
 }
 
 /// لقطة التلاوة الحية كما تراها الأجهزة الأخرى لحظة بلحظة.
@@ -64,6 +302,13 @@ final class CastingLiveState {
     required this.hasNext,
     required this.hasPrevious,
     required this.updatedAt,
+    this.trackId = '',
+    this.audioAvailable = false,
+    this.clipStartMs = 0,
+    this.clipEndMs = 0,
+    this.buffering = false,
+    this.surahNumber,
+    this.ayahNumber,
   });
 
   /// لا تلاوة بعد؛ الصفحة الحية تعرض دعوة هادئة للتشغيل.
@@ -102,6 +347,16 @@ final class CastingLiveState {
       hasNext: snapshot.hasNext,
       hasPrevious: snapshot.hasPrevious,
       updatedAt: now,
+      trackId: track.id,
+      // كل مصادر المشغل تبث للشاشة عبر خادم الهاتف:
+      // الرابط يوكّل، والملف المحلي يقرأ، وMediaStore
+      // يقرأ عبر الجسر الأصلي بقطع نطاقية.
+      audioAvailable: true,
+      clipStartMs: track.clipStart?.inMilliseconds ?? 0,
+      clipEndMs: track.clipEnd?.inMilliseconds ?? 0,
+      buffering: snapshot.buffering,
+      surahNumber: track.surahNumber,
+      ayahNumber: track.ayahNumber,
     );
   }
 
@@ -135,6 +390,30 @@ final class CastingLiveState {
   /// وقت بناء اللقطة على ساعة الهاتف.
   final DateTime updatedAt;
 
+  /// معرف المقطع الحالي؛ به تعرف الشاشة أن الصوت تبدل
+  /// فتعيد تحميل بثه، وفارغ بلا مقطع.
+  final String trackId;
+
+  /// هل يمكن بث صوت هذا المقطع إلى الشاشة الأخرى عبر
+  /// خادم الهاتف المحلي الآن؟
+  final bool audioAvailable;
+
+  /// بداية مقطع الآية داخل ملفه بالملي ثانية، وصفر لملف كامل.
+  final int clipStartMs;
+
+  /// نهاية مقطع الآية داخل ملفه بالملي ثانية، وصفر لملف كامل.
+  final int clipEndMs;
+
+  /// الصوت يحمل بياناته الآن فلا يستكمل موضعه على الشاشة.
+  final bool buffering;
+
+  /// سورة المقطع وآيته إن كان تلاوة، لتظليلهما في المصحف الحي.
+  final int? surahNumber;
+  final int? ayahNumber;
+
+  /// هل المقطع الحالي محاضرة صوتية لا تلاوة؟
+  bool get isLecture => trackId.startsWith('lecture:');
+
   /// هل الصوت يعمل الآن؟
   bool get isPlaying => status == PlaybackStatus.playing;
 
@@ -148,17 +427,21 @@ final class CastingLiveState {
   }
 
   /// وصف عربي قصير للحالة يعرض على الجهاز الآخر كما هو.
-  String get statusLabel => switch (status) {
-        PlaybackStatus.playing => 'التلاوة تعمل الآن',
-        PlaybackStatus.paused => 'التلاوة متوقفة مؤقتاً',
-        PlaybackStatus.loading => 'التلاوة تحمل الآن',
-        PlaybackStatus.completed => 'انتهت التلاوة',
-        PlaybackStatus.error => 'تعذر تشغيل التلاوة',
-        PlaybackStatus.idle => 'لا تلاوة تعمل الآن',
-      };
+  String get statusLabel {
+    final String what = isLecture ? 'المحاضرة' : 'التلاوة';
+    return switch (status) {
+      PlaybackStatus.playing => '$what تعمل الآن',
+      PlaybackStatus.paused => '$what متوقفة مؤقتاً',
+      PlaybackStatus.loading => '$what تحمل الآن',
+      PlaybackStatus.completed => 'انتهت $what',
+      PlaybackStatus.error => 'تعذر تشغيل $what',
+      PlaybackStatus.idle => 'لا تلاوة تعمل الآن',
+    };
+  }
 
   /// صيغة الشبكة المحلية: JSON صغير بلا أي بيانات خاصة،
-  /// لا روابط صوت ولا مسارات ملفات ولا حسابات.
+  /// لا روابط مصدر ولا مسارات ملفات ولا حسابات؛ الصوت نفسه
+  /// يطلب من نقطة /media برمز الاقتران ومعرف المقطع وحده.
   Map<String, Object?> toJson() {
     return <String, Object?>{
       'title': title,
@@ -172,6 +455,14 @@ final class CastingLiveState {
       'speed': speed,
       'hasNext': hasNext,
       'hasPrevious': hasPrevious,
+      'trackId': trackId,
+      'audioAvailable': audioAvailable,
+      'clipStartMs': clipStartMs,
+      'clipEndMs': clipEndMs,
+      'buffering': buffering,
+      'surahNumber': surahNumber,
+      'ayahNumber': ayahNumber,
+      'isLecture': isLecture,
       'updatedAtMs': updatedAt.millisecondsSinceEpoch,
     };
   }
@@ -187,7 +478,9 @@ final class CastingLiveState {
       other.duration == duration &&
       other.speed == speed &&
       other.hasNext == hasNext &&
-      other.hasPrevious == hasPrevious;
+      other.hasPrevious == hasPrevious &&
+      other.trackId == trackId &&
+      other.buffering == buffering;
 
   @override
   int get hashCode => Object.hash(
@@ -200,6 +493,8 @@ final class CastingLiveState {
         speed,
         hasNext,
         hasPrevious,
+        trackId,
+        buffering,
       );
 }
 
@@ -237,6 +532,10 @@ final class DiscoveredDevice {
     required this.service,
     this.port,
     this.location,
+    this.avTransportControlUrl,
+    this.avTransportServiceType,
+    this.renderingControlUrl,
+    this.renderingServiceType,
   });
 
   /// اسم الجهاز كما أعلنه هو، لا كما نتمنى.
@@ -255,8 +554,69 @@ final class DiscoveredDevice {
   /// منفذ خدمته إن أعلنه.
   final int? port;
 
-  /// رابط وصف الجهاز إن أعلنه SSDP، للعرض والتشخيص فقط.
+  /// رابط وصف الجهاز إن أعلنه SSDP، ومنه تستخرج خدمات
+  /// DLNA عند الاكتشاف.
   final String? location;
+
+  /// رابط تحكم AVTransport في جهاز DLNA إن أعلنه وصف
+  /// الجهاز، وبه تدفع الوسائط إليه وتشغل وتوقف.
+  final String? avTransportControlUrl;
+
+  /// نوع خدمة AVTransport كما أعلنه الجهاز حرفياً.
+  final String? avTransportServiceType;
+
+  /// رابط تحكم RenderingControl لضبط حجم صوت الجهاز.
+  final String? renderingControlUrl;
+
+  /// نوع خدمة RenderingControl كما أعلنه الجهاز حرفياً.
+  final String? renderingServiceType;
+
+  /// هل يقبل هذا الجهاز دفع وسائط DLNA فعلاً؟ لا يدعى
+  /// ذلك إلا برابط تحكم معلن في وصف الجهاز نفسه.
+  bool get supportsDlna =>
+      avTransportControlUrl != null && avTransportControlUrl!.isNotEmpty;
+
+  /// نسخة بمعلومات DLNA واسم ودود من وصف الجهاز.
+  DiscoveredDevice withDescription({
+    String? friendlyName,
+    String? avTransportControlUrl,
+    String? avTransportServiceType,
+    String? renderingControlUrl,
+    String? renderingServiceType,
+  }) {
+    return DiscoveredDevice(
+      name: friendlyName ?? name,
+      address: address,
+      kind: kind,
+      service: service,
+      port: port,
+      location: location,
+      avTransportControlUrl:
+          avTransportControlUrl ?? this.avTransportControlUrl,
+      avTransportServiceType:
+          avTransportServiceType ?? this.avTransportServiceType,
+      renderingControlUrl: renderingControlUrl ?? this.renderingControlUrl,
+      renderingServiceType: renderingServiceType ?? this.renderingServiceType,
+    );
+  }
+
+  /// دمج ردين للجهاز نفسه، مع إبقاء أي قدرة DLNA معلنة.
+  DiscoveredDevice mergedWith(DiscoveredDevice other) {
+    return DiscoveredDevice(
+      name: name.length >= other.name.length ? name : other.name,
+      address: address,
+      kind: kind.index <= other.kind.index ? kind : other.kind,
+      service: supportsDlna ? service : other.service,
+      port: port ?? other.port,
+      location: location ?? other.location,
+      avTransportControlUrl:
+          avTransportControlUrl ?? other.avTransportControlUrl,
+      avTransportServiceType:
+          avTransportServiceType ?? other.avTransportServiceType,
+      renderingControlUrl: renderingControlUrl ?? other.renderingControlUrl,
+      renderingServiceType: renderingServiceType ?? other.renderingServiceType,
+    );
+  }
 
   /// مفتاح إزالة التكرار: الجهاز نفسه قد يرد على أكثر من
   /// استعلام فيظهر مرة واحدة.

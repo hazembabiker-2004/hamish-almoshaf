@@ -1844,6 +1844,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@msayedhaj',
       sourceLabel: 'القناة الرسمية للشيخ محمد سيد حاج',
       rightsNote: _liveRights,
+      channelId: 'UC7s0vyHO9iVgOhuR_biBCKA',
     ),
   ],
   'mohamed-alamin-ismail': <Lecture>[
@@ -1854,6 +1855,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@DrMohAlamin',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCEN6b4pVBHOB3Pa9SEJ7tDw',
     ),
   ],
   'abdulhay-yusuf': <Lecture>[
@@ -1864,9 +1866,19 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@AbdulhayYousif',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCGQxRndAKLbh3YsCLTLnskw',
     ),
   ],
   'qismallah-abdulghafar': <Lecture>[
+    Lecture(
+      id: 'qismallah-live-channel',
+      title: 'جديد قناته على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      url: 'https://www.youtube.com/channel/UCIYphA2AYL1pA1wASmCq1Ng',
+      sourceLabel: 'قناة الشيخ قسم الله عبد الغفار على يوتيوب',
+      rightsNote: _liveRights,
+      channelId: 'UCIYphA2AYL1pA1wASmCq1Ng',
+    ),
     Lecture(
       id: 'qismallah-live-tayba',
       title: 'جديد حلقاته في قناة طيبة الفضائية يظهر تلقائياً',
@@ -1874,6 +1886,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@TaybaSD',
       sourceLabel: 'قناة طيبة الفضائية السودانية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCXzqL0tyxeTd01QgLOtdekA',
       episodeFilter: 'قسم الله',
     ),
   ],
@@ -1885,6 +1898,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@Dr.AdamIbrahimELsheein',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCTtqoo_p0lCB1JVbouZYjmA',
     ),
   ],
   'issam-aldin-albashir': <Lecture>[
@@ -1895,6 +1909,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/channel/UCcPOmOzl-Nl2roXwX4CQEUQ',
       sourceLabel: 'قناة الشيخ عصام البشير على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCcPOmOzl-Nl2roXwX4CQEUQ',
     ),
   ],
   'mahran-maher-othman': <Lecture>[
@@ -1905,6 +1920,22 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/channel/UCFT1cIAHN-B6K2v1FBe6b6g',
       sourceLabel: 'قناة د. مهران ماهر عثمان على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCFT1cIAHN-B6K2v1FBe6b6g',
+    ),
+  ],
+  'mustafa-abdulqader': <Lecture>[
+    Lecture(
+      id: 'mustafa-live-channel',
+      title: 'جديد دروسه على يوتيوب يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      // لا قناة رسمية باسمه موثقة؛ دروسه في الكتالوج كلها
+      // من قناة «يحي تُلُّب» التي أعلنتها قناته على
+      // تيليجرام (oEmbed حياً 2026-12-31)، فتسمى كما هي
+      // بلا ادعاء رسمية وكل جديد دروسه يظهر منها.
+      url: 'https://www.youtube.com/channel/UCrPLV62dh_PaBn3E55RB3fA',
+      sourceLabel: 'قناة يحي تُلُّب التي تنشر دروسه على يوتيوب',
+      rightsNote: _liveRights,
+      channelId: 'UCrPLV62dh_PaBn3E55RB3fA',
     ),
   ],
   'muzammil-faqiri': <Lecture>[
@@ -1915,6 +1946,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/channel/UCH1kx2NJqOWbUzDNka1QCQA',
       sourceLabel: 'قناة الشيخ مزمل فقيري على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCH1kx2NJqOWbUzDNka1QCQA',
     ),
   ],
   'amjad-samir': <Lecture>[
@@ -1925,6 +1957,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@amgad_samir',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UC_FFy2YxiElNMba-t-6VwTA',
     ),
     Lecture(
       id: 'amjad-live-fahem',
@@ -1933,6 +1966,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/channel/UCuIayeub56xP83u7u-_d-SQ',
       sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCuIayeub56xP83u7u-_d-SQ',
       seriesLabel: 'فاهم بودكاست',
       episodeFilter: 'أمجد سمير',
     ),
@@ -1940,11 +1974,16 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
   'mohamed-alarefe': <Lecture>[
     Lecture(
       id: 'arefe-live-channel',
-      title: 'جديد قناة العريفي على يوتيوب يظهر تلقائياً',
+      title: 'جديد مقاطع العريفي على يوتيوب يظهر تلقائياً',
       kind: LectureKind.youtubeFeed,
-      url: 'https://www.youtube.com/@AlarefeTV',
-      sourceLabel: 'قناة العريفي على يوتيوب @AlarefeTV',
+      // قناته الرسمية القديمة @AlarefeTV لا تعيد أي بيانات
+      // قناة حياً في 2026-12-31 (صفحة فارغة المحتوى)، فلا
+      // مدخل ميت: هذه قناة المقاطع النشطة باسمه كما هي،
+      // بلا ادعاء رسمية، ومنها قائمة خطب الجمعة في كتالوجه.
+      url: 'https://www.youtube.com/@hamode656',
+      sourceLabel: 'قناة مقاطع الشيخ محمد العريفي alarefe على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCdC_KOXojzyy8eN36X1Wiow',
     ),
   ],
   'omar-abdulkafi': <Lecture>[
@@ -1955,6 +1994,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@abdelkafytube',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCKUOmGXE9Ytlc2EzpGqimtw',
     ),
   ],
   'mohamed-ismail-almukaddem': <Lecture>[
@@ -1965,6 +2005,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@almukaddem',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UC8CDWD5SlCOfhsiX4PcFvkQ',
     ),
   ],
   'mohamed-elghaleez': <Lecture>[
@@ -1975,6 +2016,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@Mohelghaleez',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UC87hmYpPnVdgmv4bvs0V-eg',
     ),
     Lecture(
       id: 'ghaleez-live-eh-elmoshkla',
@@ -1983,6 +2025,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@eh_el_moshkla',
       sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCQ2X_YPmdjBOjVq6dLbO0pQ',
       seriesLabel: 'إيه المشكلة؟',
     ),
   ],
@@ -1994,6 +2037,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@Amirmounirofficial',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCp479sePW_R7NM8AhPyUDoQ',
     ),
     Lecture(
       id: 'amir-live-eh-elmoshkla',
@@ -2002,6 +2046,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@eh_el_moshkla',
       sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCQ2X_YPmdjBOjVq6dLbO0pQ',
       seriesLabel: 'إيه المشكلة؟',
     ),
   ],
@@ -2013,6 +2058,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@YasserMamdouh',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UC4a5m_aUZQ-PARanwoOKHAw',
     ),
     Lecture(
       id: 'yasser-live-eh-elmoshkla',
@@ -2021,6 +2067,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@eh_el_moshkla',
       sourceLabel: 'قناة بودكاست إيه المشكلة؟ الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCQ2X_YPmdjBOjVq6dLbO0pQ',
       seriesLabel: 'إيه المشكلة؟',
     ),
   ],
@@ -2032,6 +2079,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@3laaHamed',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCwLgnvgp32d8bHtQljXqWeQ',
     ),
   ],
   'samir-mustafa': <Lecture>[
@@ -2042,6 +2090,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@samirmoustafa',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCch6Y4YgssEzMa4Q5zw4xjw',
     ),
   ],
   'ahmed-alaraby': <Lecture>[
@@ -2052,6 +2101,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@Drahmedelarabyofficial',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCF3kYy_SVFZVj5-YbFriKpQ',
     ),
     Lecture(
       id: 'ahmed-alaraby-live-fahem',
@@ -2060,6 +2110,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/channel/UCuIayeub56xP83u7u-_d-SQ',
       sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UCuIayeub56xP83u7u-_d-SQ',
       seriesLabel: 'فاهم بودكاست',
       episodeFilter: 'أحمد العربي',
     ),
@@ -2072,6 +2123,7 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       url: 'https://www.youtube.com/@DrHeshamEsmat',
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
+      channelId: 'UC91r0dk-tkV_1S7NrE-W7aw',
     ),
   ],
 };

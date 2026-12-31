@@ -17,11 +17,19 @@ import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/casting/casting_server.dart';
 import 'package:hamish_almushaf/core/casting/device_discovery.dart';
+import 'package:hamish_almushaf/core/casting/dlna_client.dart';
 import 'package:hamish_almushaf/core/casting/headphones_platform.dart';
 
 /// ينفذ أمر تحكم على المشغل؛ الافتراضي المشغل الواحد،
 /// ويستبدل في الاختبارات.
 typedef CastingPlayerControl = Future<void> Function(CastingAction action);
+
+/// يبني محتوى أقسام الواجهة الحية من مصادر التطبيق.
+typedef CastingContentProvider = Future<Map<String, Object?>> Function(
+    CastingSharedState shared);
+
+/// ينفذ أمر تشغيل من الكتالوجات؛ يعيد هل عرفه.
+typedef CastingCatalogControl = Future<bool> Function(CastingCommand command);
 
 /// متحكم الأجهزة والمزامنة، يعلم قسم الأجهزة بكل تغيير.
 class CastingController extends ChangeNotifier {
@@ -32,18 +40,26 @@ class CastingController extends ChangeNotifier {
     Stream<PlayerSnapshot>? playerStates,
     PlayerSnapshot Function()? playerSnapshot,
     CastingPlayerControl? playerControl,
+    CastingContentProvider? contentProvider,
+    CastingCatalogControl? catalogControl,
+    DlnaClient? dlnaClient,
   })  : _discovery = discovery ?? const DeviceDiscovery(),
         _headphones = headphones ?? MethodChannelHeadphonesPlatform(),
         _playerStates = playerStates,
         _playerSnapshot = playerSnapshot,
-        _playerControl = playerControl {
+        _playerControl = playerControl,
+        _contentProvider = contentProvider,
+        _catalogControl = catalogControl,
+        _dlna = dlnaClient ?? const DlnaClient() {
     _server = server ??
         CastingServer(
-          onControl: control,
+          onControl: handleCommand,
           onViewersChanged: (int viewers) {
             _viewers = viewers;
             notifyListeners();
           },
+          mediaStoreInfo: _headphones.mediaStoreInfo,
+          mediaStoreChunk: _headphones.readMediaStoreChunk,
         );
   }
 
@@ -60,7 +76,18 @@ class CastingController extends ChangeNotifier {
   final Stream<PlayerSnapshot>? _playerStates;
   final PlayerSnapshot Function()? _playerSnapshot;
   final CastingPlayerControl? _playerControl;
+  CastingContentProvider? _contentProvider;
+  CastingCatalogControl? _catalogControl;
+  final DlnaClient _dlna;
   late final CastingServer _server;
+
+  CastingSharedState _shared = const CastingSharedState();
+  Timer? _contentTimer;
+  bool _contentRefreshing = false;
+  bool _contentDirty = false;
+  String? _dlnaMessage;
+  String? _dlnaDeviceName;
+  bool _dlnaBusy = false;
 
   StreamSubscription<PlayerSnapshot>? _playerSubscription;
   CastingLiveState _liveState = CastingLiveState.idle(DateTime.now());
@@ -98,6 +125,18 @@ class CastingController extends ChangeNotifier {
   /// حالة التلاوة الحية كما تراها الأجهزة الأخرى.
   CastingLiveState get liveState => _liveState;
 
+  /// الحالة المشتركة: قسم الشاشات ومواضعها الآن.
+  CastingSharedState get sharedState => _shared;
+
+  /// آخر نتيجة دفع أو تحكم DLNA بصيغة عربية، أو `null`.
+  String? get dlnaMessage => _dlnaMessage;
+
+  /// الجهاز الذي يعمل عليه DLNA الآن إن دفع إليه.
+  String? get dlnaDeviceName => _dlnaDeviceName;
+
+  /// هل أمر DLNA جارٍ الآن؟
+  bool get isDlnaBusy => _dlnaBusy;
+
   /// أجهزة الشبكة المكتشفة في آخر جولة.
   List<DiscoveredDevice> get devices => _devices;
 
@@ -130,14 +169,53 @@ class CastingController extends ChangeNotifier {
     _playerSubscription = _states.listen(_applySnapshot);
   }
 
+  /// ربط مزود المحتوى ومنفذ أوامر الكتالوجات من قسم
+  /// الأجهزة، مرة واحدة عمر التطبيق.
+  void attachContent({
+    required CastingContentProvider provider,
+    required CastingCatalogControl catalogControl,
+  }) {
+    _contentProvider ??= provider;
+    _catalogControl ??= catalogControl;
+    if (isBroadcasting) {
+      unawaited(refreshContent());
+    }
+  }
+
   void _applySnapshot(PlayerSnapshot snapshot) {
     final CastingLiveState next =
         CastingLiveState.fromSnapshot(snapshot, now: DateTime.now());
     final bool changed = next != _liveState;
     _liveState = next;
-    _server.updateState(next);
+    _server.updateState(next, track: snapshot.track);
     if (changed) {
       notifyListeners();
+    }
+  }
+
+  /// تجديد محتوى الأقسام ودفعه للشاشات؛ التغييرات
+  /// المتقاربة تجمع فلا يبنى المحتوى مرتين معاً.
+  Future<void> refreshContent() async {
+    final CastingContentProvider? provider = _contentProvider;
+    if (provider == null) {
+      return;
+    }
+    if (_contentRefreshing) {
+      _contentDirty = true;
+      return;
+    }
+    _contentRefreshing = true;
+    try {
+      do {
+        _contentDirty = false;
+        final Map<String, Object?> content = await provider(_shared);
+        _server.updateContent(content);
+      } while (_contentDirty);
+    } on Object {
+      // المحتوى السابق يبقى على الشاشات؛ التجديد التالي
+      // الدوري يحاول ثانية بلا إسقاط البث.
+    } finally {
+      _contentRefreshing = false;
     }
   }
 
@@ -151,8 +229,18 @@ class CastingController extends ChangeNotifier {
     _serverError = null;
     notifyListeners();
     try {
+      unawaited(_headphones.acquireMulticastLock());
       _urls = await _server.start();
-      _server.updateState(_liveState);
+      _server.updateShared(_shared);
+      _applySnapshot(_snapshot);
+      unawaited(refreshContent());
+      // المواقيت والعد التنازلي وآية اليوم تتجدد دورياً
+      // ما دام البث يعمل، فلا تبقى شاشة على أمس.
+      _contentTimer?.cancel();
+      _contentTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (Timer _) => unawaited(refreshContent()),
+      );
     } on Object {
       _urls = const <String>[];
       _serverError = 'تعذر بدء الواجهة الحية على هذا الهاتف الآن. '
@@ -165,7 +253,10 @@ class CastingController extends ChangeNotifier {
 
   /// يوقف البث فوراً ويميت رابط الاقتران القديم.
   Future<void> stopBroadcast() async {
+    _contentTimer?.cancel();
+    _contentTimer = null;
     await _server.stop();
+    unawaited(_headphones.releaseMulticastLock());
     _urls = const <String>[];
     _viewers = 0;
     notifyListeners();
@@ -179,6 +270,7 @@ class CastingController extends ChangeNotifier {
     _discovering = true;
     notifyListeners();
     try {
+      unawaited(_headphones.acquireMulticastLock());
       final DiscoveryResult result = await _discovery.discover();
       _devices = result.devices;
       _discoveryNote = result.note;
@@ -187,7 +279,78 @@ class CastingController extends ChangeNotifier {
       _discoveryNote = 'تعذر اكتشاف أجهزة الشبكة الآن. تأكد أن '
           'الهاتف على واي فاي البيت نفسه، ثم حاول ثانية.';
     } finally {
+      if (!isBroadcasting) {
+        unawaited(_headphones.releaseMulticastLock());
+      }
       _discovering = false;
+      notifyListeners();
+    }
+  }
+
+  /// دفع صوت المقطع الحالي إلى جهاز DLNA وتشغيله عنده.
+  /// يبدأ البث المحلي أولاً إن لم يعمل، لأن الجهاز يجلب
+  /// الصوت من خادم الهاتف نفسه.
+  Future<void> pushToDlna(DiscoveredDevice device) async {
+    if (_dlnaBusy) {
+      return;
+    }
+    _dlnaBusy = true;
+    notifyListeners();
+    try {
+      if (!isBroadcasting) {
+        await startBroadcast();
+      }
+      final String? mediaUrl = await _server.mediaUrlFor(device.address);
+      if (mediaUrl == null) {
+        _dlnaMessage = 'شغل تلاوة أو محاضرة أولاً، ثم ادفع '
+            'صوتها إلى ${device.name}.';
+        return;
+      }
+      final DlnaResult result = await _dlna.pushAndPlay(
+        device,
+        mediaUrl: mediaUrl,
+        title: _liveState.title,
+        artist: _liveState.reciterName,
+        mimeType: _server.currentMimeType,
+        startAt: _liveState.position +
+            (_liveState.clipStartMs > 0
+                ? Duration(milliseconds: _liveState.clipStartMs)
+                : Duration.zero),
+      );
+      _dlnaMessage = result.message;
+      _dlnaDeviceName = result.ok ? device.name : _dlnaDeviceName;
+    } finally {
+      _dlnaBusy = false;
+      notifyListeners();
+    }
+  }
+
+  /// تحكم DLNA بجهاز دفع إليه: تشغيل أو إيقاف أو حجم صوت.
+  Future<void> dlnaControl(
+    DiscoveredDevice device,
+    String action, {
+    double? volume,
+  }) async {
+    if (_dlnaBusy) {
+      return;
+    }
+    _dlnaBusy = true;
+    notifyListeners();
+    try {
+      final DlnaResult result = switch (action) {
+        'play' => await _dlna.play(device),
+        'pause' => await _dlna.pause(device),
+        'stop' => await _dlna.stop(device),
+        'seek' => await _dlna.seekTo(device, _liveState.position),
+        'volume' => await _dlna.setVolume(device, volume ?? 0.5),
+        _ => const DlnaResult(ok: false, message: 'أمر غير معروف.'),
+      };
+      _dlnaMessage = result.message;
+      if (action == 'stop' && result.ok) {
+        _dlnaDeviceName = null;
+      }
+    } finally {
+      _dlnaBusy = false;
       notifyListeners();
     }
   }
@@ -232,16 +395,104 @@ class CastingController extends ChangeNotifier {
     return _headphones.openBluetoothSettings();
   }
 
-  /// ينفذ أمر تحكم من قسم الأجهزة أو من صفحة الواجهة
-  /// الحية على المشغل الواحد نفسه.
-  Future<void> control(CastingAction action) async {
+  /// ينفذ أمراً من قسم الأجهزة أو الشاشة الأخرى: تحكم
+  /// بالمشغل الواحد، أو تغيير الحالة المشتركة فيبث لكل
+  /// الشاشات، أو تشغيل من الكتالوجات.
+  Future<void> handleCommand(CastingCommand command) async {
+    switch (command.action) {
+      case CastingAction.openSection:
+        final CastingSectionKind? section = command.section;
+        if (section != null) {
+          _setShared(_shared.copyWith(
+            section: section,
+            reciterId: command.reciterId,
+          ));
+        }
+      case CastingAction.openSurah:
+        final int? surah = command.surahNumber;
+        if (surah != null) {
+          _setShared(
+              _shared.copyWith(
+                section: CastingSectionKind.mushaf,
+                surahNumber: surah,
+                ayahNumber: command.ayahNumber ?? 1,
+              ),
+              refresh: true);
+        }
+      case CastingAction.openAdhkar:
+        _setShared(
+            _shared.copyWith(
+              section: CastingSectionKind.adhkar,
+              adhkarCategory: command.category ?? _shared.adhkarCategory,
+              adhkarIndex: command.index ?? 0,
+              adhkarCount: 0,
+            ),
+            refresh: true);
+      case CastingAction.countDhikr:
+        _setShared(
+          _shared.copyWith(adhkarCount: _shared.adhkarCount + 1),
+        );
+      case CastingAction.resetDhikr:
+        _setShared(_shared.copyWith(adhkarCount: 0));
+      case CastingAction.openLecture:
+        _setShared(
+            _shared.copyWith(
+              section: CastingSectionKind.lectures,
+              lectureId: command.lectureId,
+            ),
+            refresh: true);
+      case CastingAction.playRecitation:
+      case CastingAction.playLecture:
+      case CastingAction.playEpisode:
+        final CastingCatalogControl? catalog = _catalogControl;
+        if (catalog != null) {
+          final bool handled = await catalog(command);
+          if (handled && command.action == CastingAction.playRecitation) {
+            _setShared(_shared.copyWith(
+              section: CastingSectionKind.recitation,
+              reciterId: command.reciterId,
+              surahNumber: command.surahNumber,
+            ));
+          }
+        }
+      case CastingAction.togglePlayPause:
+      case CastingAction.next:
+      case CastingAction.previous:
+      case CastingAction.seekBack:
+      case CastingAction.seekForward:
+      case CastingAction.seekTo:
+      case CastingAction.setSpeed:
+        await _playerCommand(command);
+    }
+  }
+
+  void _setShared(CastingSharedState next, {bool refresh = false}) {
+    if (next == _shared && !refresh) {
+      return;
+    }
+    _shared = next;
+    _server.updateShared(next);
+    notifyListeners();
+    if (refresh) {
+      unawaited(refreshContent());
+    }
+  }
+
+  /// فتح قسم على الشاشات من الهاتف نفسه.
+  void openSection(CastingSectionKind section) {
+    unawaited(handleCommand(
+      CastingCommand(CastingAction.openSection, section: section),
+    ));
+  }
+
+  Future<void> _playerCommand(CastingCommand command) async {
     final CastingPlayerControl? injected = _playerControl;
     if (injected != null) {
-      await injected(action);
+      await injected(command.action);
       return;
     }
     final AudioPlayerService player = AudioPlayerService.instance;
-    switch (action) {
+    switch (command.action) {
       case CastingAction.togglePlayPause:
         await player.togglePlayPause();
       case CastingAction.next:
@@ -256,7 +507,37 @@ class CastingController extends ChangeNotifier {
         await player.seek(
           _clampedSeek(player.snapshot, const Duration(seconds: 10)),
         );
+      case CastingAction.seekTo:
+        final double? value = command.value;
+        if (value != null) {
+          await player.seek(
+            _clampedSeek(
+              player.snapshot,
+              Duration(milliseconds: value.round()) - player.snapshot.position,
+            ),
+          );
+        }
+      case CastingAction.setSpeed:
+        final double? value = command.value;
+        if (value != null) {
+          await player.setSpeed(value.clamp(0.5, 2).toDouble());
+        }
+      case CastingAction.openSection:
+      case CastingAction.openSurah:
+      case CastingAction.openAdhkar:
+      case CastingAction.countDhikr:
+      case CastingAction.resetDhikr:
+      case CastingAction.openLecture:
+      case CastingAction.playRecitation:
+      case CastingAction.playLecture:
+      case CastingAction.playEpisode:
+        break;
     }
+  }
+
+  /// توافق قسم الأجهزة الحالي: أمر مشغل بلا معاملات.
+  Future<void> control(CastingAction action) {
+    return handleCommand(CastingCommand(action));
   }
 
   Duration _clampedSeek(PlayerSnapshot snapshot, Duration delta) {
@@ -272,6 +553,7 @@ class CastingController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _contentTimer?.cancel();
     unawaited(_playerSubscription?.cancel() ?? Future<void>.value());
     unawaited(_server.stop());
     super.dispose();

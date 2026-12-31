@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hamish_almushaf/core/data/models.dart';
 import 'package:hamish_almushaf/features/lectures/lectures.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_feed.dart';
+import 'package:hamish_almushaf/features/lectures/lectures_sync.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 
 void main() {
@@ -179,9 +180,23 @@ void main() {
             .where((Lecture l) => l.kind == LectureKind.youtubeFeed)
             .length;
       }
-      expect(liveTotal, 24);
-      expect(liveChannelFeedsBySheikhId.length, 19);
-      expect(liveChannelFeedsBySheikhId['mustafa-abdulqader'], isNull);
+      expect(liveTotal, 26);
+      expect(liveChannelFeedsBySheikhId.length, 20);
+      // لكل شيخ مدخل حي بمعرف قناة موثق، مصطفى وقسم الله
+      // والعريفي منهم، فلا شيخ بلا جديد يزامن.
+      for (final LectureSheikh sheikh in lectureSheikhs) {
+        final List<Lecture> live =
+            liveChannelFeedsBySheikhId[sheikh.id] ?? const <Lecture>[];
+        expect(live, isNotEmpty, reason: sheikh.name);
+        for (final Lecture lecture in live) {
+          expect(
+            lecture.channelId,
+            matches(RegExp(r'^UC[A-Za-z0-9_-]{22}$')),
+            reason: lecture.id,
+          );
+          expect(lecture.uploadsPlaylistId, startsWith('UU'));
+        }
+      }
       expect(
         liveChannelFeedsBySheikhId['ahmed-alaraby']!.first.url,
         'https://www.youtube.com/@Drahmedelarabyofficial',
@@ -288,9 +303,19 @@ void main() {
     });
 
     test('استخراج معرف القناة من صفحة مقبضها الرسمية', () {
+      // og:url وحده أولاً، فلا يلتقط معرف قناة مقترحة
+      // من جسم الصفحة فيجلب جديد قناة غيرها.
+      expect(
+        extractYoutubeChannelId(
+          '<meta property="og:url" '
+          'content="https://www.youtube.com/channel/UCH1kx2NJqOWbUzDNka1QCQA">'
+          '{"channelId":"UCcPOmOzl-Nl2roXwX4CQEUQ"}',
+        ),
+        'UCH1kx2NJqOWbUzDNka1QCQA',
+      );
       expect(
         extractYoutubeChannelId('{"channelId":"UCH1kx2NJqOWbUzDNka1QCQA"}'),
-        'UCH1kx2NJqOWbUzDNka1QCQA',
+        isNull,
       );
       expect(
         extractYoutubeChannelId(
@@ -298,6 +323,56 @@ void main() {
         'UCcPOmOzl-Nl2roXwX4CQEUQ',
       );
       expect(extractYoutubeChannelId('<html>لا قناة هنا</html>'), isNull);
+    });
+  });
+
+  group('صفحة يوتيوب الرسمية وقوائمها', () {
+    const String page =
+        '''<html><script>var ytInitialData = {"contents":[{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentId":"Sszx7GLkWcg","metadata":{"lockupMetadataViewModel":{"title":{"content":"ولِيَ دينِ } | تدبر الكافرون"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"أمجد سمير"}},{"text":{"content":"279 ألف"}},{"text":{"content":"قبل 5 أيام"}}]}]}}}},"contentImage":{"thumbnailViewModel":{"overlays":[{"thumbnailBottomOverlayViewModel":{"badges":[{"thumbnailBadgeViewModel":{"text":"42:10"}}]}}]}}}},{"shortsLockupViewModel":{"accessibilityText":"مقطع قصير, 752 مشاهدة","onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"rwxis5V5H0k"}}}}},{"videoRenderer":{"videoId":"YiX8BUfQD94","title":{"runs":[{"text":"حلقة قسم الله"}]},"ownerText":{"runs":[{"text":"قناة طيبة الفضائية"}]},"publishedTimeText":{"simpleText":"قبل 5 سنوات"},"lengthText":{"simpleText":"58:01"}}}]};</script></html>''';
+
+    test('فيديو وشورت وبحث بعناوينها بلا قطع عند قوس في عنوان', () {
+      final List<YoutubeEpisode> episodes = parseYoutubePage(page);
+      expect(episodes.length, 3);
+      expect(episodes[0].videoId, 'Sszx7GLkWcg');
+      expect(episodes[0].title, contains('تدبر الكافرون'));
+      expect(episodes[0].channelName, 'أمجد سمير');
+      expect(episodes[0].publishedLabel, 'قبل 5 أيام');
+      expect(episodes[0].durationLabel, '42:10');
+      expect(episodes[1].videoId, 'rwxis5V5H0k');
+      expect(episodes[1].title, 'مقطع قصير');
+      expect(episodes[2].channelName, 'قناة طيبة الفضائية');
+    });
+
+    test('قوائم القناة كلها بعناوينها وعدد فيديوهاتها', () {
+      const String playlistsPage =
+          '''<script>var ytInitialData = {"contents":[{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"PLfXwNzxm6Q0U","metadata":{"lockupMetadataViewModel":{"title":{"content":"اهدنا | تدبر سورة الفاتحة"}}},"contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/vi/KB9__WJkSwY/hqdefault.jpg"}]},"overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"6 فيديوهات"}}]}}]}}}}}},{"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PODCAST","contentId":"PLIi5nfiD0RbOzy1OGXFlFjjrSr7k_0ToG","metadata":{"lockupMetadataViewModel":{"title":{"content":"تأملات في سورة الحجرات"}}}}}]};</script>''';
+      final List<YoutubePlaylist> playlists =
+          parseYoutubePlaylistsPage(playlistsPage);
+      expect(playlists.length, 2);
+      expect(playlists[0].playlistId, 'PLfXwNzxm6Q0U');
+      expect(playlists[0].videoCountLabel, '6 فيديوهات');
+      expect(playlists[0].thumbnailVideoId, 'KB9__WJkSwY');
+      expect(playlists[1].title, 'تأملات في سورة الحجرات');
+      expect(parseYoutubePlaylistsPage('<html></html>'), isEmpty);
+      expect(parseYoutubePage('<html></html>'), isEmpty);
+    });
+
+    test('مصادر الفحص الخلفي: بودكاست وقنوات وقوائم بلا تكرار', () {
+      final List<LectureSyncSource> sources = lectureSyncSources();
+      int count(String kind) =>
+          sources.where((LectureSyncSource s) => s.kind == kind).length;
+      expect(count('podcast'), 7);
+      expect(count('youtube'), 26);
+      // 66 مدخل قائمة في الكتالوج، 64 فريدة بعد تكرار
+      // قائمة إيه المشكلة عند مقدميها الثلاثة.
+      expect(count('playlist'), 64);
+      expect(sources.length, 97);
+      for (final LectureSyncSource source in sources) {
+        expect(source.sheikhName, isNotEmpty, reason: source.id);
+        if (source.kind == 'youtube') {
+          expect(source.channelId, startsWith('UC'), reason: source.id);
+        }
+      }
     });
   });
 

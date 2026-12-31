@@ -4,6 +4,14 @@
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- اكتشاف أجهزة الشبكة المحلية وبث الواجهة الحية:
+         حالة الواي فاي وقفل البث المتعدد حتى تصل ردود
+         SSDP وmDNS من التلفاز والسماعات؛ إذنان عاديان
+         يمنحان بالتثبيت بلا حوار، والقفل يمسك أثناء
+         الاكتشاف والبث وحدهما ويحرر بعدهما. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission
+        android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <!-- اهتزاز قصير مع كل إشعار يعرضه التطبيق، يوقف من
          إعدادات الإشعارات؛ إذن عادي يمنح بالتثبيت بلا حوار
          فلا يطلب في أول فتح. -->
@@ -317,6 +325,14 @@
             android:name=".notifications.AdhanPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <!-- فحص خلفي دوري لجديد المحاضرات والبودكاست
+             والقنوات والقوائم (lectures/LectureFeedSync):
+             JobScheduler بشبكة متاحة كل ست ساعات، وإشعار
+             محلي عند جديد فعلي فقط بلا تكرار. -->
+        <service
+            android:name=".lectures.LectureSyncJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <!-- مشاركة صورة الآية: FileProvider لملف مؤقت واحد في
              cacheDir/share_ayah فقط (res/xml/file_paths.xml)،
              غير مصدّر ومنح القراءة مؤقت لمعرف الصورة وحده. -->

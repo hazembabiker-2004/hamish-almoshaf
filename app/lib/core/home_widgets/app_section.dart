@@ -14,7 +14,8 @@ enum AppSection {
   reciters('reciters'),
   ayah('ayah'),
   qibla('qibla'),
-  ramadan('ramadan');
+  ramadan('ramadan'),
+  lectures('lectures');
 
   const AppSection(this.id);
 
@@ -41,6 +42,8 @@ enum AppSection {
         AppSection.reciters => 2,
         AppSection.adhkar => 3,
         AppSection.prayer || AppSection.qibla => 4,
+        // المحاضرات تفتح فوق باب اليوم من الهيكل نفسه.
+        AppSection.lectures => 0,
       };
 }
 

@@ -18,9 +18,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String kAdhkarVoicePrefKey = 'adhkar_voice_id';
 
 class AdhkarVoicePicker extends StatefulWidget {
-  const AdhkarVoicePicker({super.key, required this.controller});
+  const AdhkarVoicePicker({super.key, required this.controller, this.onChoose});
 
   final AdhkarTtsController controller;
+
+  /// ينادى عند اختيار متحدث، ليعيد الاستماع لنطق الهاتف
+  /// إن كان قارئ حقيقي مختاراً بجانبه.
+  final VoidCallback? onChoose;
 
   @override
   State<AdhkarVoicePicker> createState() => _AdhkarVoicePickerState();
@@ -55,6 +59,7 @@ class _AdhkarVoicePickerState extends State<AdhkarVoicePicker> {
         // الاختيار يعمل في الجلسة وإن تعذر حفظه.
       }
     }());
+    widget.onChoose?.call();
     await widget.controller.previewVoice(voice);
   }
 

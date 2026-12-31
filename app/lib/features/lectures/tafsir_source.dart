@@ -146,7 +146,13 @@ Future<List<AyahTafsir>> fetchSurahTafsir(
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException('tafsir ${response.statusCode}');
     }
-    final String body = await response.transform(utf8.decoder).join();
+    // قراءة الجسم بمهلة أيضاً فلا يعلّق اتصال بطيء بلا
+    // نهاية خلف مهلة الواجهة؛ عند انقضائها يغلق العميل
+    // في `finally` وترى الواجهة فشلاً تعرض إعادة محاولته.
+    final String body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 25));
     return parseSurahTafsir(
       body,
       surahNumber: surahNumber,

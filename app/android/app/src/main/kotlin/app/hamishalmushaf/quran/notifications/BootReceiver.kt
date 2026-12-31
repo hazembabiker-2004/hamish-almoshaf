@@ -3,6 +3,7 @@ package app.hamishalmushaf.quran.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.hamishalmushaf.quran.lectures.LectureFeedSync
 import app.hamishalmushaf.quran.widgets.WidgetUpdateScheduler
 
 /**
@@ -36,6 +37,8 @@ class BootReceiver : BroadcastReceiver() {
             -> {
                 NotificationScheduler.rescheduleAll(context)
                 WidgetUpdateScheduler.refreshAll(context)
+                // فحص جديد المحاضرات الدوري يستأنف بعد الإقلاع.
+                LectureFeedSync.schedule(context)
             }
         }
     }

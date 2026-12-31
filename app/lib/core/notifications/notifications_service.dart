@@ -186,6 +186,18 @@ final class NotificationsService {
       return false;
     }
     final DateTime now = _clock();
+    if (category == NotificationCategory.lectures) {
+      return _platform.showNow(ScheduledNotificationItem(
+        id: 900000 + category.index,
+        category: category,
+        title: 'فيديو جديد: تدبر سورة الكافرون',
+        body: 'ولِيَ دينِ | تدبر سورة الكافرون',
+        triggerAt: now,
+        subText: 'أمجد سمير · جديد قناته الرسمية على يوتيوب',
+        section: 'lectures',
+        snoozeMinutes: 15,
+      ));
+    }
     if (category == NotificationCategory.occasions) {
       final IslamicOccasion occasion = nextOccasion(now);
       return _platform.showNow(ScheduledNotificationItem(

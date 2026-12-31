@@ -11,10 +11,11 @@
 /// بصدق: الاكتشاف يرى ما تعلنه الأجهزة على الشبكة نفسها
 /// فقط؛ راوتر يعزل العملاء عن بعضهم أو شبكة ضيوف أو جهاز
 /// نائم قد يخفي أجهزة موجودة فعلاً، وغياب جهاز من القائمة
-/// لا يعني أنه غير موجود. والاكتشاف وحده لا يبث إلى الجهاز:
-/// فتح الواجهة الحية على التلفاز يكون من متصفحه بالرابط
-/// ورمز الاقتران، لأن البث الأصلي Chromecast وAirPlay
-/// يحتاج حزم أصحابها ولا يدعى هنا.
+/// لا يعني أنه غير موجود. جهاز يعلن AVTransport في وصف
+/// DLNA يقبل دفع الصوت إليه من قسم الأجهزة؛ ومن لا يعلنه
+/// تفتح الواجهة الحية الكاملة في متصفحه بالرابط ورمز
+/// الاقتران، لأن البث الأصلي Chromecast وAirPlay يحتاج
+/// حزم أصحابها ولا يدعى هنا.
 library;
 
 import 'dart:async';
@@ -42,7 +43,9 @@ class DeviceDiscovery {
   static const List<String> ssdpTargets = <String>[
     'urn:schemas-upnp-org:device:MediaRenderer:1',
     'urn:dial-multiscreen-org:service:dial:1',
+    'urn:schemas-upnp-org:service:AVTransport:1',
     'urn:schemas-upnp-org:service:RenderingControl:1',
+    'ssdp:all',
   ];
 
   /// جولة اكتشاف كاملة: SSDP وmDNS معاً حتى [timeout]،
@@ -63,7 +66,14 @@ class DeviceDiscovery {
     ]);
     final Map<String, DiscoveredDevice> byKey = <String, DiscoveredDevice>{};
     for (final DiscoveredDevice device in found) {
-      byKey.putIfAbsent(device.dedupeKey, () => device);
+      // الجهاز نفسه يرد على أكثر من استعلام SSDP وmDNS؛
+      // يدمج بعنوانه واسمه أو رابط وصفه، مع إبقاء قدرة
+      // DLNA إن أعلنها أي رد، فلا تتكرر القائمة.
+      final String key = device.location != null
+          ? '${device.address}|${device.location}'
+          : '${device.address}|${device.name.toLowerCase()}';
+      final DiscoveredDevice? existing = byKey[key];
+      byKey[key] = existing == null ? device : existing.mergedWith(device);
     }
     final List<DiscoveredDevice> devices = byKey.values.toList()
       ..sort((DiscoveredDevice a, DiscoveredDevice b) {
@@ -90,10 +100,10 @@ class DeviceDiscovery {
           'تعمل رغم ذلك: افتح رابطها في متصفح التلفاز أو '
           'هاتف آخر على الشبكة نفسها.';
     }
-    return 'وجدنا $count من الأجهزة المعلنة على شبكتك. لعرض '
-        'التلاوة على تلفاز، افتح رابط الواجهة الحية في '
-        'متصفحه واكتب رمز الاقتران؛ الاكتشاف هنا يعرفك '
-        'بأجهزتك ولا يبث إليها وحده.';
+    return 'وجدنا $count من الأجهزة المعلنة على شبكتك. جهاز '
+        'يظهر بجانبه زر DLNA يقبل دفع صوت التلاوة أو '
+        'المحاضرة إليه مباشرة؛ وللواجهة الكاملة افتح رابط '
+        'الواجهة الحية في متصفح التلفاز واكتب رمز الاقتران.';
   }
 
   Future<List<DiscoveredDevice>> _discoverSsdp(Duration timeout) async {
@@ -141,12 +151,12 @@ class DeviceDiscovery {
     // جلبه بقي الاسم المستخرج من رد SSDP كما هو بلا تخمين.
     final List<DiscoveredDevice> devices = <DiscoveredDevice>[];
     for (final DiscoveredDevice device in found.values) {
-      devices.add(await _withFriendlyName(device));
+      devices.add(await _withDescription(device));
     }
     return devices;
   }
 
-  Future<DiscoveredDevice> _withFriendlyName(DiscoveredDevice device) async {
+  Future<DiscoveredDevice> _withDescription(DiscoveredDevice device) async {
     final String? location = device.location;
     if (location == null || location.isEmpty) {
       return device;
@@ -162,18 +172,7 @@ class DeviceDiscovery {
           .bind(response)
           .join()
           .timeout(const Duration(seconds: 2));
-      final String? friendly = parseFriendlyName(body);
-      if (friendly == null || friendly.isEmpty) {
-        return device;
-      }
-      return DiscoveredDevice(
-        name: friendly,
-        address: device.address,
-        kind: device.kind,
-        service: device.service,
-        port: device.port,
-        location: device.location,
-      );
+      return parseDeviceDescription(body, location, device);
     } on Object {
       return device;
     } finally {
@@ -278,6 +277,73 @@ String? parseFriendlyName(String deviceDescriptionXml) {
   return match?.group(1)?.trim();
 }
 
+/// يقرأ ملف وصف جهاز UPnP: الاسم الودود وروابط تحكم
+/// AVTransport وRenderingControl وأنواع خدمتيهما كما
+/// أعلنها الجهاز، مع حل الروابط النسبية على رابط الوصف
+/// وURLBase إن أعلنه. بلا خدمة معلنة لا قدرة DLNA تدعى.
+DiscoveredDevice parseDeviceDescription(
+  String xml,
+  String location,
+  DiscoveredDevice device,
+) {
+  final String? friendly = parseFriendlyName(xml);
+  final String? urlBase = RegExp(
+    r'<URLBase>\s*([^<]+?)\s*</URLBase>',
+    caseSensitive: false,
+  ).firstMatch(xml)?.group(1)?.trim();
+  final Uri base = Uri.tryParse(
+        (urlBase == null || urlBase.isEmpty) ? location : urlBase,
+      ) ??
+      Uri.parse(location);
+
+  String? controlUrlFor(String serviceName) {
+    for (final RegExpMatch service in RegExp(
+      '<service>(.*?)</service>',
+      caseSensitive: false,
+      dotAll: true,
+    ).allMatches(xml)) {
+      final String block = service.group(1) ?? '';
+      final String? type = RegExp(
+        r'<serviceType>\s*([^<]+?)\s*</serviceType>',
+        caseSensitive: false,
+      ).firstMatch(block)?.group(1)?.trim();
+      if (type == null || !type.toLowerCase().contains(serviceName)) {
+        continue;
+      }
+      final String? control = RegExp(
+        r'<controlURL>\s*([^<]+?)\s*</controlURL>',
+        caseSensitive: false,
+      ).firstMatch(block)?.group(1)?.trim();
+      if (control == null || control.isEmpty) {
+        return null;
+      }
+      return base.resolve(control).toString();
+    }
+    return null;
+  }
+
+  String? serviceTypeFor(String serviceName) {
+    for (final RegExpMatch match in RegExp(
+      r'<serviceType>\s*([^<]+?)\s*</serviceType>',
+      caseSensitive: false,
+    ).allMatches(xml)) {
+      final String type = match.group(1)?.trim() ?? '';
+      if (type.toLowerCase().contains(serviceName)) {
+        return type;
+      }
+    }
+    return null;
+  }
+
+  return device.withDescription(
+    friendlyName: friendly == null || friendly.isEmpty ? null : friendly,
+    avTransportControlUrl: controlUrlFor('avtransport'),
+    avTransportServiceType: serviceTypeFor('avtransport'),
+    renderingControlUrl: controlUrlFor('renderingcontrol'),
+    renderingServiceType: serviceTypeFor('renderingcontrol'),
+  );
+}
+
 /// يصنف خدمة معلنة إلى نوع جهاز، من الخدمة وحدها.
 DiscoveredDeviceKind classifyService(String service) {
   final String lower = service.toLowerCase();
@@ -287,9 +353,10 @@ DiscoveredDeviceKind classifyService(String service) {
       lower.contains('airplay')) {
     return DiscoveredDeviceKind.television;
   }
-  if (lower.contains('raop') ||
-      lower.contains('renderingcontrol') ||
-      lower.contains('avtransport')) {
+  if (lower.contains('avtransport')) {
+    return DiscoveredDeviceKind.television;
+  }
+  if (lower.contains('raop') || lower.contains('renderingcontrol')) {
     return DiscoveredDeviceKind.speaker;
   }
   if (lower.contains('_http')) {
