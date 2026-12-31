@@ -51,14 +51,15 @@ class AudioTrackRequest {
     );
   }
 
-  /// طلب آية واحدة لشيخ آية بآية: بث حي لمقطعها من ملف السورة
-  /// الكامل على archive.org بتوقيتات المصدر v1.0، لا ملف آية
-  /// مفرد؛ مرآة الملفات المفردة لم ترفع بعد وروابطها ترد 404
-  /// فلا تستعمل ولا يدّعى أنها تعمل. الآية 0 هي البسملة حيث
-  /// توجد. تنزيل الآية المفردة معطّل بصدق وسببه مكتوب، لأن لا
-  /// ملف مفرد ينزّل كما هو ولا نقصّ التلاوة. يرمي
-  /// [ArgumentError] إن لم يكن القارئ من المشايخ الثلاثة أو
-  /// الآية غير موجودة.
+  /// طلب آية واحدة لشيخ آية بآية: ملفها المفرد من حزمة
+  /// إصدار المصدر v1.0 أولاً، فإن تعذر فبث حي لمقطعها من
+  /// ملف السورة الكامل على archive.org بتوقيتات المصدر
+  /// نفسه. الآية 0 هي البسملة حيث توجد. تنزيلها مسموح
+  /// بترخيص المصدر CC BY-NC-ND 4.0: ملف المصدر نفسه
+  /// بايتاً ببايت إلى ذاكرة الهاتف العامة بلا قص ولا
+  /// تعديل وبالنسبة، فيظهر منزّلاً ويشغّل بلا إنترنت.
+  /// يرمي [ArgumentError] إن لم يكن القارئ من المشايخ
+  /// الثلاثة أو الآية غير موجودة.
   factory AudioTrackRequest.forTeacherAyah(
     Reciter teacher,
     int surahNumber,
@@ -81,8 +82,7 @@ class AudioTrackRequest {
       surahName: kSurahNames[surahNumber - 1],
       ayahNumber: ayahNumber,
       audioUrl: surahFileUrl(ayahTeacher, surahNumber),
-      downloadAllowed: false,
-      downloadBlockReason: AyahMirrorAttribution.ayahDownloadBlockReason,
+      downloadAllowed: true,
       ayahTeacher: ayahTeacher,
       photoAsset: teacher.photoAsset,
       portraitSeed: teacher.portraitSeed,
@@ -109,9 +109,10 @@ class AudioTrackRequest {
   /// هل يجوز تنزيل هذه التلاوة إلى تخزين الهاتف العام بحقوقها؟
   final bool downloadAllowed;
 
-  /// سبب منع التنزيل مكتوباً إن كان ممنوعاً. سور الكتالوج كلها
-  /// مسموحة التنزيل بأمر حازم 2026-12-30؛ المنع الباقي لآية
-  /// مفردة لا ملف مفرداً لها ينزّل كما هو.
+  /// سبب منع التنزيل مكتوباً إن كان ممنوعاً. سور الكتالوج
+  /// وآيات مشايخ آية بآية كلها مسموحة التنزيل بأمر حازم
+  /// 2026-12-30 وبتراخيص مصادرها؛ المنع لطلب بلا سماح
+  /// صريح في طلبه وحده.
   final String? downloadBlockReason;
 
   /// مصدره يشترط ترويسة Referer من IslamWeb ليعطي الصوت.
@@ -283,8 +284,7 @@ class AudioDownloadState {
   /// تقدم التنزيل 0..1 إن أبلغه التنفيذ.
   final double? progress;
 
-  /// سبب مكتوب عند عدم التوفر، مثل تعطيل تنزيل الآية المفردة
-  /// بصدق في البث الحي، تعرضه الواجهة كما هو.
+  /// سبب مكتوب عند عدم التوفر أو الخطأ، تعرضه الواجهة كما هو.
   final String? message;
 
   /// حجم الملف المنزّل على الهاتف بالبايت عند [downloaded]،
@@ -494,9 +494,10 @@ abstract interface class ReciterAudioGateway {
   /// فلا متابعة مدّعاة بلا توقيتات.
   Future<AyahTimings?> ayahTimings(AyahTeacher teacher);
 
-  /// تنزيل سورة الطلب إلى تخزين الهاتف العام. سور القراء كلهم
-  /// مسموحة بأمر حازم 2026-12-30؛ طلب الآية الحية يعطّل
-  /// بصدق وسببه في حالة التنزيل.
+  /// تنزيل طلب السورة أو الآية إلى تخزين الهاتف العام.
+  /// سور القراء كلهم مسموحة بأمر حازم 2026-12-30، وآية
+  /// شيخ آية بآية تنزّل ملف مصدرها نفسه بايتاً ببايت
+  /// بترخيصه CC BY-NC-ND 4.0 مع النسبة وبلا تعديل.
   Future<void> download(AudioTrackRequest request);
 }
 
@@ -533,13 +534,15 @@ abstract interface class ReciterDownloadManager {
 /// - التنزيل باسم عربي إلى التخزين العام لكل قراء الكتالوج
 ///   بأمر حازم 2026-12-30، بترويسات مصدره عند حاجته،
 ///   وإدارته: فحص المنزّل عند فتح الصفحة وإلغاء وحذف.
-/// - طلب آية واحدة يبث مقطعها الحي من ملف السورة الكامل على
-///   archive.org بتوقيتات المصدر v1.0: تجلب التوقيتات مرة
-///   (raw ثم jsDelivr بديلاً) وتخزن محلياً وتتحقق 114/6,236/
-///   112، ويقفز المشغل لبداية الآية ويقف عند نهايتها، وتكرار
-///   الآية نفسها قفز لبدايتها بلا إعادة تحميل. لا يشغّل سورة
-///   كاملة مدعياً أنها آية، وتنزيل الآية المفردة معطّل بصدق
-///   وسببه مكتوب حتى ترفع مرآة الملفات المفردة يوماً.
+/// - طلب آية واحدة يشغّل ملفها المنزّل في التخزين العام
+///   أولاً إن وجد، وإلا ملفها المفرد من حزمة إصدار المصدر
+///   v1.0، فإن تعذر فمقطعها الحي من ملف السورة الكامل على
+///   archive.org بتوقيتات المصدر: تجلب التوقيتات مرة (raw
+///   ثم jsDelivr بديلاً) وتخزن محلياً وتتحقق 114/6,236/112،
+///   ويقفز المشغل لبداية الآية ويقف عند نهايتها، وتكرار
+///   الآية نفسها قفز لبدايتها بلا إعادة تحميل. لا يشغّل
+///   سورة كاملة مدعياً أنها آية، وتنزيل الآية يصدّر ملف
+///   المصدر نفسه بايتاً ببايت إلى التخزين العام.
 class CoreReciterAudioGateway
     implements ReciterAudioGateway, ReciterDownloadManager {
   CoreReciterAudioGateway({
@@ -570,6 +573,10 @@ class CoreReciterAudioGateway
   /// المستخدم، واستئنافه يعيد تشغيله هو لا مقطعاً قبله.
   int _playToken = 0;
   AudioTrackRequest? _pendingRequest;
+
+  /// تنزيلات آيات ألغيت أثناء جلب ملفها من حزمة المصدر
+  /// قبل بدء حفظها العام، فلا تحفظ بعد إلغائها.
+  final Set<String> _cancelledAyahDownloads = <String>{};
 
   final ValueNotifier<AudioPlaybackState> _playback =
       ValueNotifier<AudioPlaybackState>(const AudioPlaybackState.idle());
@@ -738,6 +745,37 @@ class CoreReciterAudioGateway
   /// ولا التكرار ولا الانتقال.
   Future<AudioTrack> _teacherTrack(AudioTrackRequest request) async {
     final AyahTeacher teacher = request.ayahTeacher!;
+    // المنزّلة في ذاكرة الهاتف العامة أولاً: تشغّل بلا
+    // إنترنت ولو حذفت ذاكرة التطبيق المؤقتة، وفحصها لا
+    // يحجب بدء الصوت إن تأخر كما في فحص السور.
+    try {
+      final DownloadedAudioFile? saved =
+          await _downloads.findDownloaded(request.downloadFileName).timeout(
+                const Duration(milliseconds: 700),
+                onTimeout: () => null,
+              );
+      if (saved != null) {
+        _setDownload(
+          request.key,
+          AudioDownloadState(
+            status: AudioDownloadStatus.downloaded,
+            sizeBytes: saved.sizeBytes,
+          ),
+        );
+        return saved.toTrack(
+          id: request.key,
+          title: request.trackTitle,
+          reciterName: request.reciterName,
+          reciterId: request.reciterId,
+          reciterPhotoAsset: request.photoAsset,
+          surahNumber: request.surahNumber,
+          surahName: request.surahName,
+          ayahNumber: request.ayahNumber,
+        );
+      }
+    } on Object {
+      // تعذر فحص المنزّلة لا يمنع التشغيل من المصدر.
+    }
     try {
       final File file = await _ayahZip
           .ayahFile(teacher, request.surahNumber, request.ayahNumber!)
@@ -1105,18 +1143,14 @@ class CoreReciterAudioGateway
 
   @override
   Future<void> download(AudioTrackRequest request) async {
-    // تنزيل الآية المفردة معطّل بصدق في البث الحي: لا ملف مفرد
-    // ينزّل كما هو ولا نقصّ التلاوة ولا نقدّم سورة كاملة على
-    // أنها آية، وسببه مكتوب في حالة التنزيل للواجهة.
-    if (request.ayahNumber != null) {
-      _setDownload(
-        request.key,
-        AudioDownloadState(
-          status: AudioDownloadStatus.unavailable,
-          message: request.downloadBlockReason ??
-              AyahMirrorAttribution.ayahDownloadBlockReason,
-        ),
-      );
+    // آية شيخ آية بآية: ملف المصدر نفسه من حزمة إصداره
+    // v1.0 بنطاقه وحده وبصمته المتحقق منها، يصدّر بايتاً
+    // ببايت إلى ذاكرة الهاتف العامة بترخيصه CC BY-NC-ND
+    // 4.0 مع النسبة وبلا قص ولا تعديل، فيظهر منزّلاً
+    // ويشغّل بعدها بلا إنترنت. لا نقدّم سورة كاملة على
+    // أنها آية ولا نقصّ التلاوة أبداً.
+    if (request.ayahNumber != null && request.ayahTeacher != null) {
+      await _downloadTeacherAyah(request);
       return;
     }
     // سور الكتالوج كلها مسموحة؛ المنع هنا لطلب بلا رابط
@@ -1208,15 +1242,104 @@ class CoreReciterAudioGateway
     }
   }
 
+  /// تنزيل آية واحدة إلى ذاكرة الهاتف العامة: موجودة
+  /// أصلاً تظهر منزّلة بحجمها بلا إعادة جلب، وإلا يجلب
+  /// ملفها المفرد من حزمة مصدرها ويتحقق من بصمته ثم
+  /// يحفظ كما هو باسم عربي في Music/هامش المصحف،
+  /// بتقدم وإلغاء وحذف كتنزيل السور تماماً.
+  Future<void> _downloadTeacherAyah(AudioTrackRequest request) async {
+    if (!request.downloadAllowed) {
+      _setDownload(
+        request.key,
+        AudioDownloadState(
+          status: AudioDownloadStatus.unavailable,
+          message: request.downloadBlockReason,
+        ),
+      );
+      return;
+    }
+    try {
+      final DownloadedAudioFile? saved =
+          await _downloads.findDownloaded(request.downloadFileName);
+      if (saved != null) {
+        _setDownload(
+          request.key,
+          AudioDownloadState(
+            status: AudioDownloadStatus.downloaded,
+            sizeBytes: saved.sizeBytes,
+          ),
+        );
+        return;
+      }
+    } on Object {
+      // يمضي التنزيل ولو تعذر الفحص المسبق.
+    }
+    _cancelledAyahDownloads.remove(request.key);
+    _setDownload(
+      request.key,
+      const AudioDownloadState(status: AudioDownloadStatus.downloading),
+    );
+    try {
+      final File file = await _ayahZip.ayahFile(
+        request.ayahTeacher!,
+        request.surahNumber,
+        request.ayahNumber!,
+      );
+      if (_cancelledAyahDownloads.remove(request.key)) {
+        _setDownload(
+          request.key,
+          const AudioDownloadState.notDownloaded(),
+        );
+        return;
+      }
+      await for (final DownloadProgress progress in _downloads.saveLocalFile(
+        sourcePath: file.path,
+        fileName: request.downloadFileName,
+        title: request.trackTitle,
+        artist: request.reciterName,
+      )) {
+        _setDownload(
+          request.key,
+          AudioDownloadState(
+            status: switch (progress.status) {
+              DownloadStatus.downloading => AudioDownloadStatus.downloading,
+              DownloadStatus.completed => AudioDownloadStatus.downloaded,
+              DownloadStatus.cancelled => AudioDownloadStatus.notDownloaded,
+              DownloadStatus.error => AudioDownloadStatus.error,
+            },
+            progress: progress.fraction,
+            sizeBytes: progress.file?.sizeBytes,
+            message: progress.status == DownloadStatus.error
+                ? 'تعذّر تنزيل الآية إلى هاتفك الآن، حاول مرة أخرى.'
+                : null,
+          ),
+        );
+      }
+    } on Object {
+      // تعذر جلب ملف الآية من حزمة مصدره: خطأ صادق برسالة
+      // عربية، والبث والتكرار يعملان كما هما.
+      if (_downloadsState.value[request.key]?.status ==
+          AudioDownloadStatus.downloading) {
+        _setDownload(
+          request.key,
+          const AudioDownloadState(
+            status: AudioDownloadStatus.error,
+            message: 'تعذّر تنزيل الآية إلى هاتفك الآن، '
+                'تحقق من الإنترنت وحاول مرة أخرى.',
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Future<void> refreshDownloadedStates(
     Iterable<AudioTrackRequest> requests,
   ) async {
     final List<AudioTrackRequest> pending = <AudioTrackRequest>[
       for (final AudioTrackRequest request in requests)
-        if (request.ayahNumber == null &&
-            _downloadsState.value[request.key]?.status !=
-                AudioDownloadStatus.downloading)
+        if (_downloadsState.value[request.key]?.status !=
+            AudioDownloadStatus.downloading)
           request,
     ];
     if (pending.isEmpty) {
@@ -1279,6 +1402,19 @@ class CoreReciterAudioGateway
 
   @override
   Future<bool> cancelDownload(AudioTrackRequest request) async {
+    // آية ما زالت تجلب من حزمة مصدرها ولم يبدأ حفظها العام:
+    // إلغاؤها يمنع حفظها عند وصول ملفها.
+    if (request.ayahNumber != null &&
+        _downloadsState.value[request.key]?.status ==
+            AudioDownloadStatus.downloading &&
+        !_downloads.isDownloading(request.downloadFileName)) {
+      _cancelledAyahDownloads.add(request.key);
+      _setDownload(
+        request.key,
+        const AudioDownloadState.notDownloaded(),
+      );
+      return true;
+    }
     final bool cancelled = await _downloads.cancel(request.downloadFileName);
     if (cancelled &&
         _downloadsState.value[request.key]?.status ==

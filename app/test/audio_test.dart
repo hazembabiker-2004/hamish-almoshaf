@@ -110,12 +110,14 @@ final class _FakeEngine implements AudioEnginePlatform {
   }
 }
 
-final class _FakeDownloads implements DownloadPlatform {
+final class _FakeDownloads
+    implements DownloadPlatform, LocalFileDownloadPlatform {
   final StreamController<DownloadProgress> controller =
       StreamController<DownloadProgress>.broadcast();
   final Map<String, Completer<DownloadedAudioFile>> pending =
       <String, Completer<DownloadedAudioFile>>{};
   final List<String> startedIds = <String>[];
+  final List<String> savedLocalPaths = <String>[];
   final List<String> cancelledIds = <String>[];
   final List<String> foundNames = <String>[];
   final List<String> deletedNames = <String>[];
@@ -156,6 +158,21 @@ final class _FakeDownloads implements DownloadPlatform {
     Map<String, String> headers = const <String, String>{},
   }) {
     startedIds.add(downloadId);
+    final Completer<DownloadedAudioFile> completer =
+        Completer<DownloadedAudioFile>();
+    pending[downloadId] = completer;
+    return completer.future;
+  }
+
+  @override
+  Future<DownloadedAudioFile> saveLocalFile({
+    required String downloadId,
+    required String sourcePath,
+    required String fileName,
+    String? title,
+    String? artist,
+  }) {
+    savedLocalPaths.add(sourcePath);
     final Completer<DownloadedAudioFile> completer =
         Completer<DownloadedAudioFile>();
     pending[downloadId] = completer;
@@ -588,6 +605,36 @@ void main() {
       expect(downloads.isDownloading('العفاسي - 112 الإخلاص'), isFalse);
     });
 
+    test('حفظ ملف آية محلي إلى التخزين العام يبث حتى الاكتمال', () async {
+      const DownloadedAudioFile file = DownloadedAudioFile(
+        fileName: 'عبد الحليم حسين - 112001 الإخلاص الآية 1.mp3',
+        uri: 'content://media/external/audio/media/9',
+        sizeBytes: 2048,
+        kind: AudioSourceKind.mediaStore,
+      );
+      final List<DownloadProgress> events = <DownloadProgress>[];
+      final Future<void> collected = downloads
+          .saveLocalFile(
+            sourcePath: '/cache/ayah_zip/halim/112001.mp3',
+            fileName: 'عبد الحليم حسين - 112001 الإخلاص الآية 1',
+            title: 'سورة الإخلاص · الآية 1',
+            artist: 'عبد الحليم حسين',
+          )
+          .forEach(events.add);
+      await _tick();
+      expect(platform.savedLocalPaths,
+          <String>['/cache/ayah_zip/halim/112001.mp3']);
+      expect(
+        downloads.isDownloading('عبد الحليم حسين - 112001 الإخلاص الآية 1'),
+        isTrue,
+      );
+      platform.completeDownload(file.fileName, file);
+      await collected;
+      expect(events.single.status, DownloadStatus.completed);
+      expect(events.single.file, file);
+      expect(events.single.fraction, 1);
+    });
+
     test('بث التقدم ينتهي بحالة مكتمل ونسبة كاملة', () async {
       final List<DownloadProgress> events = <DownloadProgress>[];
       final Stream<DownloadProgress> stream = downloads.download(
@@ -860,6 +907,16 @@ void main() {
                 'sizeBytes': 2048,
                 'kind': 'mediaStore',
               };
+            case 'saveLocalFile':
+              final Map<Object?, Object?> args =
+                  call.arguments as Map<Object?, Object?>;
+              expect(args['sourcePath'], '/cache/112001.mp3');
+              return <String, Object?>{
+                'fileName': 'الإخلاص الآية 1.mp3',
+                'uri': 'content://media/external/audio/media/12',
+                'sizeBytes': 2048,
+                'kind': 'mediaStore',
+              };
             case 'findDownload':
               return null;
             case 'cancelDownload':
@@ -900,6 +957,15 @@ void main() {
       );
       expect(file.sizeBytes, 2048);
       expect(file.kind, AudioSourceKind.mediaStore);
+      final DownloadedAudioFile saved = await platform.saveLocalFile(
+        downloadId: 'الإخلاص الآية 1.mp3',
+        sourcePath: '/cache/112001.mp3',
+        fileName: 'الإخلاص الآية 1.mp3',
+        title: 'سورة الإخلاص · الآية 1',
+        artist: 'عبد الحليم حسين',
+      );
+      expect(saved.sizeBytes, 2048);
+      expect(saved.kind, AudioSourceKind.mediaStore);
       expect(await platform.find('غير موجود.mp3'), isNull);
       expect(await platform.cancel('الإخلاص.mp3'), isTrue);
       expect(await platform.delete('الإخلاص.mp3'), isFalse);

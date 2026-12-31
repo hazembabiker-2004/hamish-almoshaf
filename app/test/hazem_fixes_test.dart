@@ -277,7 +277,7 @@ Future<void> _tapText(
   expect(finder, findsWidgets, reason: 'النص «$text» غير موجود للضغط');
   final Finder target = last ? finder.last : finder.first;
   await tester.ensureVisible(target);
-  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(seconds: 1));
   await tester.tap(target);
   await tester.pump(const Duration(milliseconds: 350));
 }
@@ -446,13 +446,26 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 400));
 
-      await tester.enterText(find.byType(TextField), 'الإخلاص');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'بحث في المصحف'),
+        'الإخلاص',
+      );
       await tester.pump(const Duration(milliseconds: 500));
+      tester.testTextInput.hide();
+      await tester.pump(const Duration(milliseconds: 300));
       await _tapText(tester, '112 الإخلاص');
       expect(repository.ayahsInSurahCalls, contains(112));
       await _tapText(tester, 'آية 3');
       expect(find.textContaining('الآية 3 من 4'), findsWidgets);
 
+      // لوح المعلّم أطول الآن بمميزاته؛ يمرر لأعلى الدرس
+      // كما يفعل الطالب قبل أزرار السابق والتالي.
+      await tester.scrollUntilVisible(
+        find.text('التالي'),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
       await _tapText(tester, 'التالي');
       expect(find.textContaining('الآية 4 من 4'), findsWidgets);
       await _tapText(tester, 'السابق');
