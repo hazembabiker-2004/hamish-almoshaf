@@ -61,15 +61,15 @@ internal object WidgetGlassRenderer {
 
     /** خط الوقت الرفيع الزجاجي في الصورة الأولى. */
     private fun thin(context: Context) =
-        font(context, "poppins_light", R.font.tajawal_bold)
+        font(context, "poppins_light", R.font.poppins_light)
 
     /** خط الوقت الضخم المكثف في الصورة الثانية. */
     private fun condensed(context: Context) =
-        font(context, "oswald_bold", R.font.cairo_extrabold)
+        font(context, "oswald_bold", R.font.oswald_bold)
 
     /** خط الثلث لليوم والآية في الصورتين الثانية والثالثة. */
     private fun thuluth(context: Context) =
-        font(context, "katibeh_regular", R.font.aref_ruqaa)
+        font(context, "katibeh_regular", R.font.katibeh_regular)
 
     /** خط عائلة المستخدم المختارة من الإعدادات، يعمل فعلاً. */
     private fun family(context: Context, family: String): Typeface =
@@ -90,7 +90,7 @@ internal object WidgetGlassRenderer {
         font(context, "amiri_bold", R.font.amiri_bold)
 
     private fun cairo(context: Context) =
-        font(context, "almarai_extrabold", R.font.cairo_extrabold)
+        font(context, "almarai_extrabold", R.font.almarai_extrabold)
 
     fun render(
         context: Context,
