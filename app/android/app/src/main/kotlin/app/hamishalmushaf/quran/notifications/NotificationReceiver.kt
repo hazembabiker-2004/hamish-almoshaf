@@ -173,6 +173,12 @@ object NotificationPoster {
         snoozeMinutes: Int = 0,
         triggerAtMillis: Long = System.currentTimeMillis(),
         bigPicture: Bitmap? = null,
+        // اسم زر الفتح؛ «نزّل الآن» لإشعار التحديث مثلاً.
+        openActionLabel: String = "فتح",
+        // رابط فتح خارجي وحيد: صفحة Google Play لميزة
+        // التحديث الكبيرة جداً المرفوعة إليه؛ فارغ يعني
+        // فتح قسم التطبيق الداخلي كالمعتاد.
+        openUri: String = "",
         // بيانات فتح دقيقة داخل التطبيق (هدف محاضرة بعينها
         // مثلاً) تمر في Intent الضغط إلى MainActivity.
         openExtras: Map<String, String> = emptyMap(),
@@ -236,12 +242,19 @@ object NotificationPoster {
         (bigPicture ?: appIconBitmap(context))?.let { builder.setLargeIcon(it) }
         val actionIcon =
             Icon.createWithResource(context, R.drawable.ic_stat_hamish)
-        openIntent(context, id, section, openExtras)?.let {
+        openIntent(context, id, section, openExtras, openUri)?.let {
             builder.setContentIntent(it)
         }
-        openIntent(context, id + 1_000_000, section, openExtras)?.let { open ->
+        openIntent(
+            context,
+            id + 1_000_000,
+            section,
+            openExtras,
+            openUri,
+        )?.let { open ->
             builder.addAction(
-                Notification.Action.Builder(actionIcon, "فتح", open).build(),
+                Notification.Action.Builder(actionIcon, openActionLabel, open)
+                    .build(),
             )
         }
         if (listenSection.isNotEmpty()) {
@@ -292,7 +305,21 @@ object NotificationPoster {
         requestCode: Int,
         section: String,
         openExtras: Map<String, String> = emptyMap(),
+        openUri: String = "",
     ): PendingIntent? {
+        if (openUri.isNotEmpty()) {
+            val external = Intent(
+                Intent.ACTION_VIEW,
+                android.net.Uri.parse(openUri),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(
+                context,
+                requestCode,
+                external,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
         val launch = context.packageManager
             .getLaunchIntentForPackage(context.packageName)
             ?.apply {

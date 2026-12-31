@@ -183,6 +183,12 @@ dependencies {
     // صراحة، لا اعتماداً على تبعية عابرة من طبقة تضمين Flutter.
     // الإصدار نفسه المحسوم في البناء اليدوي (resolved.tsv).
     implementation("androidx.core:core:1.13.1")
+    // Google Play In-App Updates الرسمي بقرار حازم: التحديث
+    // التلقائي داخل التطبيق عبر Play وحده (مرن للبسيط وفوري
+    // للكبير)، بلا محدّث ذاتي ولا إذن تثبيت ولا تنزيل APK.
+    // الإصدار من وثائق Play الرسمية (app-update وحده، بلا
+    // ktx حتى يبقى الحجم أصغر ما يمكن).
+    implementation("com.google.android.play:app-update:2.1.0")
     // Firebase Cloud Messaging بقرار حازم: تدخل التبعية فقط عند
     // وجود google-services.json محلياً خارج Git، وبدونه يبقى
     // التطبيق كاملاً بالإشعارات المحلية وبلا أي مفتاح في المستودع.

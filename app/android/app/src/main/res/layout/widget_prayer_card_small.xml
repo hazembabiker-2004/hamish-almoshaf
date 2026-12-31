@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- بطاقة الصلاة القادمة بصورة مسجد — مقاس small: صورة تملأ ما فوق
-     بخاصية centerCrop فتتكيف مع أي تحجيم بلا تشويه، ووقت كبير
-     فوقها بتظليل سفلي، والصلاة القادمة وعدّها تحتها. عناصر
-     RemoteViews المدعومة فقط (LinearLayout وFrameLayout وTextView
-     وImageView)، والنصوص تملأ من بيانات المواقيت الأصلية. -->
+<!-- بطاقة الصلاة القادمة — مقاس small: صورة الكعبة الحقيقية
+     مائلة الحافة تميل معها تملأ البطاقة، وحبة حمراء مائلة
+     باسم الصلاة ووقت ضخم أبيض وعدّ ذهبي فوق تظليل مائل،
+     وتحت الصورة التاريخ ومواقيت اليوم الستة وتقدم الوقت
+     وبعدها والمدينة. عناصر RemoteViews المدعومة فقط،
+     والصورة لوح 9-patch يتمدد بلا تشويه في كل الأحجام. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -11,77 +12,147 @@
     android:background="@drawable/widget_background_prayer_card"
     android:layoutDirection="rtl"
     android:orientation="vertical"
-    android:padding="6dp">
+    android:padding="7dp">
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:minHeight="64dp">
 
         <ImageView
+            android:id="@+id/widget_hero_photo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/widget_prayer_card_name"
-            android:scaleType="centerCrop"
-            android:src="@drawable/widget_mosque_card" />
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_photo_kaaba_slant" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_gravity="bottom"
-            android:background="@drawable/widget_hero_scrim"
-            android:gravity="center_horizontal"
+            android:background="@drawable/widget_scrim_slant"
+            android:gravity="bottom|start"
             android:orientation="vertical"
-            android:paddingTop="14dp"
-            android:paddingBottom="8dp"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp">
+            android:paddingTop="20dp"
+            android:paddingBottom="9dp"
+            android:paddingLeft="22dp"
+            android:paddingRight="22dp">
+        <TextView
+            android:id="@+id/widget_title"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_panel_slant_red"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:maxLines="1"
+            android:paddingLeft="15dp"
+            android:paddingRight="15dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
         <TextView
             android:id="@+id/widget_primary"
             android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
-            android:gravity="center"
+            android:gravity="start"
             android:maxLines="1"
             android:textColor="#FFFFFF"
-            android:textSize="38sp"
+            android:textSize="44sp"
             android:textStyle="bold" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingTop="8dp"
-        android:paddingBottom="6dp"
-        android:paddingLeft="10dp"
-        android:paddingRight="10dp">
-        <TextView
-            android:id="@+id/widget_title"
-            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textColor="#5A6B62"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:text="@string/widget_next_prayer_label" />
         <TextView
             android:id="@+id/widget_secondary"
             android:fontFamily="@font/ibm_plex_sans_arabic_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:maxLines="1"
+            android:textColor="#E3C578"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <ImageView
+        android:contentDescription="@null"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/widget_slant_strip" />
+
+        <TextView
+            android:id="@+id/widget_tertiary"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
             android:ellipsize="end"
             android:gravity="center"
             android:maxLines="1"
-            android:textColor="#17573A"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:layout_marginTop="2dp" />
+            android:textColor="#D9E6EC"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_dense_1"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="#F5ECD7"
+            android:textSize="11sp"
+            android:textStyle="normal" />
+
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="0" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
+        android:gravity="center_vertical"
+        android:layoutDirection="rtl"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/widget_footer"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:maxLines="1"
+            android:textColor="#A8D8BC"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_dense_2"
+            android:fontFamily="@font/ibm_plex_sans_arabic_bold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:textColor="#E3C578"
+            android:textSize="12sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

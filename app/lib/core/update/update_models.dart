@@ -1,54 +1,29 @@
-/// نماذج تحديث «هامش المصحف» داخل التطبيق نفسه.
+/// نماذج تحديث «هامش المصحف» عبر Google Play وحده.
 ///
-/// المصدر الرسمي الوحيد إصدارات المستودع العام نفسه الذي
-/// تنشر منه النسخ الدائمة (GitHub Releases)، لكن المستخدم
-/// لا يفتح GitHub ولا Google Play أبداً: الفحص والتنزيل
-/// والتثبيت كلها داخل التطبيق، والتثبيت الأخير بمثبت
-/// نظام Android وبإذن المستخدم وحده. لا يقبل إلا إصدار
-/// أحدث فعلاً من المثبت، وملف APK واحد محدد، وبصمة
-/// SHA-256 إن أعلنها المصدر، ثم يتحقق الأصلي قبل فتح
-/// المثبت من اسم الحزمة ورقم البناء وتوقيع الشهادة
-/// مطابقاً للمثبت حالياً.
+/// بقرار حازم ألغي المحدّث الداخلي المباشر وإذن التثبيت
+/// حالياً لكي لا تحصل مشاكل: لا تنزيل APK ذاتياً، ولا
+/// مثبت نظام، ولا فحص GitHub للتنزيل، ولا تحديث ذاتي
+/// خارج Google Play أبداً. التحديث التلقائي داخل
+/// التطبيق يكون بـGoogle Play In-App Updates الرسمي
+/// وحده (مرن للبسيط، فوري للكبير)، وكل إصدار كبيراً
+/// أو صغيراً ينشر في GitHub أيضاً كما هو، وإشعار
+/// Firebase بميزة قادمة يبقى إعلاناً بالميزة وحده.
+///
+/// إن لم يرفع التطبيق إلى Google Play بعد، أو لم تثبّت
+/// هذه النسخة منه، فلا تحديث ذاتياً ويقال ذلك بصدق في
+/// الواجهة؛ Play وحده يحسم توفر إصدار أحدث لهذه النسخة.
 library;
 
 import 'package:flutter/foundation.dart' show immutable;
 
-/// تفعيل التحديث الذاتي داخل التطبيق. نسخة Google Play
-/// إن بنيت لاحقاً تبنى بهذا `false` لأن سياسة Play تمنع
-/// التحديث الذاتي خارجها؛ نسخة الإصدارات الرسمية `true`.
-const bool kInAppUpdateEnabled = true;
-
-/// المستودع الرسمي الذي تنشر منه إصدارات التطبيق.
-const String kUpdateRepository = 'hazembabiker-2004/hamish-almoshaf';
-
-/// رابط فحص أحدث إصدار رسمي من واجهة GitHub العامة.
-Uri get latestReleaseApiUri => Uri.https(
-      'api.github.com',
-      '/repos/$kUpdateRepository/releases/latest',
-    );
-
-/// مضيفات التنزيل المسموحة وحدها: واجهة GitHub ورابط
-/// أصل الإصدار وتحويلاته الرسمية. أي مضيف آخر يرفض
-/// ولو جاء في رد، فلا ينزّل التطبيق من مصدر مجهول.
-const Set<String> kUpdateAllowedHosts = <String>{
-  'api.github.com',
-  'github.com',
-  'objects.githubusercontent.com',
-  'release-assets.githubusercontent.com',
-};
-
-/// هل الرابط HTTPS ومن مضيف رسمي مسموح؟
-bool isAllowedUpdateUri(Uri uri) =>
-    uri.scheme == 'https' && kUpdateAllowedHosts.contains(uri.host);
-
 /// رقم إصدار دلالي `major.minor.patch` قابل للمقارنة.
-/// يقبل وسم `v0.3.3` ورقم بناء `0.3.3+23` ويتجاهلهما
-/// في المقارنة؛ رقم البناء يحسمه الأصلي من الحزمة نفسها.
+/// يستعمل لعرض النسخة المثبتة ولمقارنة إعلان الميزة
+/// القادمة بها؛ حسم توفر التحديث نفسه لـGoogle Play.
 @immutable
 final class AppVersionNumber implements Comparable<AppVersionNumber> {
   const AppVersionNumber(this.major, this.minor, this.patch);
 
-  /// تحليل صارم؛ `null` لأي صيغة غير مفهومة فلا تحديث.
+  /// تحليل صارم؛ `null` لأي صيغة غير مفهومة.
   static AppVersionNumber? tryParse(String? raw) {
     if (raw == null) {
       return null;
@@ -107,170 +82,192 @@ final class AppVersionNumber implements Comparable<AppVersionNumber> {
   String toString() => '$major.$minor.$patch';
 }
 
-/// أصل APK واحد في إصدار رسمي، ببصمته إن أعلنت.
-final class UpdateAsset {
-  const UpdateAsset({
-    required this.name,
-    required this.downloadUri,
-    required this.sizeBytes,
-    this.sha256,
+/// تصنيف الإصدار كما يعلنه إشعار Firebase بالميزة:
+/// البسيط تحديث مرن ينزّل في الخلفية داخل التطبيق،
+/// والكبير تحديث فوري بواجهة Play كاملة. بلا تصنيف
+/// معلن يعامل بسيطاً مرناً، فلا يحبس المستخدم بلا داعٍ.
+enum UpdateKind {
+  /// تحديث بسيط: Play مرناً بلا إغلاق التطبيق.
+  minor,
+
+  /// ميزة كبيرة: Play فورياً بواجهته الكاملة.
+  major,
+}
+
+/// تدفق Google Play In-App Updates الرسمي المختار.
+enum PlayUpdateFlow {
+  /// مرن: ينزّل في الخلفية والمستخدم يواصل استعماله،
+  /// ثم يطلب منه إعادة التشغيل عند اكتمال التنزيل.
+  flexible,
+
+  /// فوري: واجهة Play كاملة حتى يكتمل التحديث
+  /// ويعاد تشغيل التطبيق.
+  immediate,
+}
+
+/// توفر التحديث كما يحسمه Google Play وحده لهذه النسخة.
+enum PlayUpdateAvailability {
+  /// إصدار أحدث متاح في Play لهذه النسخة فعلاً.
+  available,
+
+  /// لا إصدار أحدث متاحاً في Play لهذه النسخة الآن.
+  notAvailable,
+
+  /// تحديث بدأه المستخدم ولم يكتمل بعد؛ يستأنف أو
+  /// يكمل من هنا بحسب حالته.
+  inProgress,
+
+  /// تعذر حسم Play الآن: التطبيق لم يرفع إليه بعد، أو
+  /// هذه النسخة لم تثبّت منه، أو خدمته غير متاحة.
+  /// لا يدعى عندها أن النسخة هي الأحدث.
+  unknown,
+}
+
+/// حالة تثبيت تحديث Play الجاري كما يعلنها Play.
+enum PlayInstallStatus {
+  unknown,
+  pending,
+  downloading,
+  downloaded,
+  installing,
+  installed,
+  failed,
+  canceled,
+  requiresUiIntent,
+}
+
+/// حالة تحديث Google Play كما قرئت فعلاً من Play،
+/// بلا أي مصدر آخر وبلا ادعاء فوق ما أعلنه.
+final class PlayUpdateState {
+  const PlayUpdateState({
+    required this.availability,
+    this.availableVersionCode = 0,
+    this.updatePriority = 0,
+    this.stalenessDays,
+    this.flexibleAllowed = false,
+    this.immediateAllowed = false,
+    this.installStatus = PlayInstallStatus.unknown,
+    this.bytesDownloaded = 0,
+    this.totalBytesToDownload = 0,
   });
 
-  final String name;
-  final Uri downloadUri;
-  final int sizeBytes;
-
-  /// بصمة SHA-256 المعلنة من GitHub بصيغة سداسية صغيرة،
-  /// أو `null` إن لم يعلنها المصدر؛ عندها يبقى تحقق
-  /// التوقيع والحزمة ورقم البناء في الأصلي قبل التثبيت.
-  final String? sha256;
-}
-
-/// أحدث إصدار رسمي منشور، جاهز للعرض والتنزيل.
-final class AppUpdateRelease {
-  const AppUpdateRelease({
-    required this.version,
-    required this.tagName,
-    required this.asset,
-    this.notes = '',
-    this.publishedAt,
-  });
-
-  final AppVersionNumber version;
-  final String tagName;
-  final UpdateAsset asset;
-
-  /// ملاحظات الإصدار كما نشرها صاحب التطبيق، تعرض كما هي.
-  final String notes;
-  final DateTime? publishedAt;
-
-  /// هل هذا الإصدار أحدث فعلاً من [current]؟
-  bool isNewerThan(AppVersionNumber current) => version > current;
-}
-
-/// نتيجة فحص التحديث كما حدثت فعلاً، بلا ادعاء.
-sealed class UpdateCheckResult {
-  const UpdateCheckResult();
-}
-
-/// يوجد إصدار أحدث جاهز للتنزيل داخل التطبيق.
-final class UpdateAvailable extends UpdateCheckResult {
-  const UpdateAvailable(this.release);
-
-  final AppUpdateRelease release;
-}
-
-/// المثبت هو الأحدث، أو الأحدث المنشور ليس أحدث منه.
-final class UpdateUpToDate extends UpdateCheckResult {
-  const UpdateUpToDate(this.currentVersion);
-
-  final AppVersionNumber currentVersion;
-}
-
-/// تعذر الفحص الآن (شبكة أو رد غير مفهوم)؛ لا رسالة
-/// خطأ مخيفة، ويعاد الفحص لاحقاً أو بضغط المستخدم.
-final class UpdateCheckFailed extends UpdateCheckResult {
-  const UpdateCheckFailed(this.reasonAr);
-
-  /// سبب بسيط صادق يعرض للمستخدم عند فحصه اليدوي.
-  final String reasonAr;
-}
-
-/// يحلل رد «أحدث إصدار» من واجهة GitHub إلى إصدار قابل
-/// للتنزيل، أو `null` إن كان مسودة أو تجريبياً أو بلا
-/// APK صالح أو برابط خارج المضيفات الرسمية.
-///
-/// اختيار الملف: APK ‏arm64 أولاً كما تنشر النسخ، وإلا
-/// APK وحيد؛ تعدد ملفات APK بلا arm64 يرفض حتى لا
-/// ينزّل ملف معمارية خاطئة أو ملفاً غير مقصود.
-AppUpdateRelease? parseLatestReleaseJson(Object? json) {
-  if (json is! Map) {
-    return null;
-  }
-  if (json['draft'] == true || json['prerelease'] == true) {
-    return null;
-  }
-  final Object? rawTag = json['tag_name'];
-  final String tag = rawTag is String ? rawTag : '';
-  final AppVersionNumber? version = AppVersionNumber.tryParse(tag);
-  if (version == null) {
-    return null;
-  }
-  final Object? rawAssets = json['assets'];
-  if (rawAssets is! List) {
-    return null;
-  }
-  final List<UpdateAsset> apks = <UpdateAsset>[];
-  for (final Object? raw in rawAssets) {
-    if (raw is! Map) {
-      continue;
-    }
-    final Object? rawName = raw['name'];
-    final String name = rawName is String ? rawName : '';
-    if (!name.toLowerCase().endsWith('.apk')) {
-      continue;
-    }
-    final Object? rawUrl = raw['browser_download_url'];
-    final String url = rawUrl is String ? rawUrl : '';
-    final Uri? uri = Uri.tryParse(url);
-    if (uri == null || !isAllowedUpdateUri(uri)) {
-      continue;
-    }
-    final Object? rawSize = raw['size'];
-    final int size = rawSize is int ? rawSize : 0;
-    if (size <= 0) {
-      continue;
-    }
-    apks.add(
-      UpdateAsset(
-        name: name,
-        downloadUri: uri,
-        sizeBytes: size,
-        sha256: _parseDigest(raw['digest']),
-      ),
-    );
-  }
-  if (apks.isEmpty) {
-    return null;
-  }
-  UpdateAsset? chosen;
-  for (final UpdateAsset asset in apks) {
-    if (asset.name.toLowerCase().contains('arm64')) {
-      chosen = asset;
-      break;
-    }
-  }
-  chosen ??= apks.length == 1 ? apks.single : null;
-  if (chosen == null) {
-    return null;
-  }
-  return AppUpdateRelease(
-    version: version,
-    tagName: tag,
-    asset: chosen,
-    notes: _textOf(json['body']).trim(),
-    publishedAt: DateTime.tryParse(_textOf(json['published_at'])),
+  /// تعذر الحسم؛ الحالة الصادقة قبل رفع Play أو خارجها.
+  static const PlayUpdateState unknown = PlayUpdateState(
+    availability: PlayUpdateAvailability.unknown,
   );
+
+  final PlayUpdateAvailability availability;
+
+  /// رقم بناء الإصدار المتاح في Play، وصفر إن لم يعلن.
+  final int availableVersionCode;
+
+  /// أولوية الإصدار في Play من 0 إلى 5؛ العالية فورية.
+  final int updatePriority;
+
+  /// أيام منذ عرف الجهاز بالتحديث، أو `null` إن جهلت.
+  final int? stalenessDays;
+
+  /// هل يسمح Play بالتدفق المرن لهذا التحديث؟
+  final bool flexibleAllowed;
+
+  /// هل يسمح Play بالتدفق الفوري لهذا التحديث؟
+  final bool immediateAllowed;
+
+  /// حالة التثبيت الجاري إن وجد.
+  final PlayInstallStatus installStatus;
+
+  /// ما نزّله Play حتى الآن في التدفق المرن.
+  final int bytesDownloaded;
+
+  /// حجم تنزيل Play الكلي إن أعلنه، وصفر إن جهل.
+  final int totalBytesToDownload;
+
+  bool get updateAvailable => availability == PlayUpdateAvailability.available;
+
+  bool get downloaded => installStatus == PlayInstallStatus.downloaded;
+
+  bool get downloading =>
+      installStatus == PlayInstallStatus.downloading ||
+      installStatus == PlayInstallStatus.pending;
+
+  /// نسبة تنزيل Play المرن 0..1، وصفر إن جهل الحجم.
+  double get downloadFraction => totalBytesToDownload <= 0
+      ? 0
+      : (bytesDownloaded / totalBytesToDownload).clamp(0, 1);
+
+  /// هل يسمح Play بالتدفق [flow] لهذا التحديث؟
+  bool allows(PlayUpdateFlow flow) => switch (flow) {
+        PlayUpdateFlow.flexible => flexibleAllowed,
+        PlayUpdateFlow.immediate => immediateAllowed,
+      };
 }
 
-/// بصمة `sha256:<hex>` من GitHub إلى hex صغير وحده،
-/// وأي صيغة أخرى تعامل كأنها غير معلنة.
-String? _parseDigest(Object? raw) {
-  if (raw is! String) {
-    return null;
-  }
-  final String text = raw.trim().toLowerCase();
-  if (!text.startsWith('sha256:')) {
-    return null;
-  }
-  final String hex = text.substring('sha256:'.length);
-  if (hex.length != 64 || !RegExp(r'^[0-9a-f]+$').hasMatch(hex)) {
-    return null;
-  }
-  return hex;
+/// إعلان ميزة قادمة وصل بإشعار Firebase على موضوع
+/// التحديثات؛ إعلان وحده لا ينزّل ولا يثبّت شيئاً،
+/// والتحديث نفسه من Google Play وحده عند توفره فيه.
+final class FeatureAnnouncement {
+  const FeatureAnnouncement({
+    required this.version,
+    required this.kind,
+    required this.featureAr,
+    required this.playUploaded,
+  });
+
+  /// إصدار الميزة المعلن، إن فهم رقمه.
+  final AppVersionNumber? version;
+
+  /// تصنيف الإصدار: بسيط مرن أو كبير فوري.
+  final UpdateKind kind;
+
+  /// اسم الميزة كما يعلن للمستخدم.
+  final String featureAr;
+
+  /// هل أعلن الإشعار أن الإصدار رفع إلى Google Play؟
+  /// إعلان الإشعار وحده لا يحسم؛ Play يحسم عند الفحص.
+  final bool playUploaded;
+
+  /// هل الميزة أحدث فعلاً من النسخة المثبتة [current]؟
+  bool isNewerThan(AppVersionNumber current) =>
+      version != null && version! > current;
 }
 
-/// حجم مقروء بالعربية البسيطة لعرضه قبل التنزيل وأثناءه.
+/// حصيلة بدء تدفق تحديث Play كما حدثت فعلاً.
+enum PlayUpdateOutcome {
+  /// قبل المستخدم تدفق Play وبدأ؛ المرن يكمل في
+  /// الخلفية، والفوري بواجهة Play حتى يعاد التشغيل.
+  started,
+
+  /// ألغى المستخدم تدفق Play أو رفضه؛ لا شيء تغير.
+  cancelled,
+
+  /// لا إصدار أحدث في Play الآن، فلم يبدأ شيء.
+  notAvailable,
+
+  /// Play لا يسمح بهذا التدفق لهذا التحديث الآن.
+  notAllowed,
+
+  /// تعذر بدء تدفق Play الآن؛ لا تحديث ذاتي بديلاً.
+  failed,
+}
+
+/// نتيجة بدء تدفق Play مع التدفق الفعلي وسبب بسيط.
+final class PlayUpdateStartResult {
+  const PlayUpdateStartResult(
+    this.outcome, {
+    this.flow,
+    this.messageAr = '',
+  });
+
+  final PlayUpdateOutcome outcome;
+
+  /// التدفق الذي بدأ أو حاول فعلاً، إن عرف.
+  final PlayUpdateFlow? flow;
+
+  /// سبب بسيط صادق يعرض عند التعذر.
+  final String messageAr;
+}
+
+/// حجم مقروء بالعربية البسيطة لعرض تقدم تنزيل Play.
 String formatUpdateSize(int bytes) {
   if (bytes < 1024) {
     return '$bytes بايت';
@@ -282,5 +279,3 @@ String formatUpdateSize(int bytes) {
   final double mb = kb / 1024;
   return '${mb.toStringAsFixed(1)} ميجابايت';
 }
-
-String _textOf(Object? value) => value is String ? value : '';

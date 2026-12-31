@@ -48,8 +48,13 @@ void main() {
         followStart,
         layout.indexOf('/>', followStart),
       );
-      expect(follow, contains('android:layout_height="0dp"'), reason: size);
-      expect(follow, contains('android:layout_weight="1"'), reason: size);
+      // الآية تملأ إطار صورة الكسوة المائل، والإطار
+      // نفسه يأخذ كل المساحة الباقية بوزنه.
+      expect(follow, contains('android:layout_height="match_parent"'),
+          reason: size);
+      expect(layout, contains('@drawable/widget_photo_kiswah_slant'),
+          reason: size);
+      expect(layout, contains('android:layout_weight="1"'), reason: size);
       expect(follow, isNot(contains('maxLines')), reason: size);
       expect(follow, isNot(contains('ellipsize')), reason: size);
       // سطر مختصر وتحكم مدمج، بلا أسطر حالة/تقدم تزاحم الآية.

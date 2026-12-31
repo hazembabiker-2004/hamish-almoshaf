@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
@@ -24,6 +25,11 @@ data class HamishWidgetLines(
     val tertiary: String = "",
     val footer: String = "",
     val actionLabel: String = "",
+    // صفا الكثافة تحت البطل: مواقيت اليوم الستة،
+    // نسبة التقدم، التاريخان، ما يناسب كل ودجت بصدق
+    // من بياناته نفسها، والفارغ يخفى ولا يخترع.
+    val dense1: String = "",
+    val dense2: String = "",
 )
 
 /**
@@ -104,6 +110,16 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         // تنقطع سلسلة التحديث التلقائي أبداً ولا ترتبط
         // بفتح التطبيق.
         var boundary: Long? = null
+        try {
+            // ترحيل تثبيتات الخط القسرية القديمة مرة
+            // واحدة قبل أي رسم، فيصل خط الإعدادات
+            // العام كل ودجت لم يختر خطاً مختلفاً عمداً.
+            HamishWidgetAppearance.migrateForcedFontPins(
+                HamishWidgetData.prefs(context),
+            )
+        } catch (_: Throwable) {
+            // التحديث القادم يعيد الترحيل.
+        }
         try {
             boundary = HamishWidgetNativeData.refresh(context)
                 .nextBoundaryEpochMillis
@@ -285,18 +301,29 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         return RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.widget_primary, lines.primary)
             bindOptional(R.id.widget_secondary, lines.secondary)
-            if (size != HamishWidgetSize.SMALL) {
+            // كل المقاسات كثيفة: الثالثي والكثيفان
+            // والتذييل في التخطيطات كلها، وbindOptional
+            // وحده على معرّفات حاضرة فعلاً (التلاوة بلا
+            // ثالثي ولا كثيف ولا تذييل).
+            val present = HamishWidgetAppearance
+                .presentIds(size, layoutKind)
+            if (R.id.widget_tertiary in present) {
                 bindOptional(R.id.widget_tertiary, lines.tertiary)
             }
-            if (size == HamishWidgetSize.LARGE) {
+            if (R.id.widget_dense_1 in present) {
+                bindOptional(R.id.widget_dense_1, lines.dense1)
+            }
+            if (R.id.widget_dense_2 in present) {
+                bindOptional(R.id.widget_dense_2, lines.dense2)
+            }
+            if (R.id.widget_footer in present) {
                 bindOptional(R.id.widget_footer, lines.footer)
             }
             // زر الإجراء غائب من تخطيطات التلاوة (تحكمها
             // أزرار التشغيل نفسها): لا فعل RemoteViews على
             // معرّف غائب أبداً، فبعض المشغّلات يفشل
             // القصاصة كلها بدل تجاهله.
-            val hasAction = R.id.widget_action in
-                HamishWidgetAppearance.presentIds(size, layoutKind)
+            val hasAction = R.id.widget_action in present
             if (hasAction && lines.actionLabel.isNotBlank()) {
                 setTextViewText(R.id.widget_action, lines.actionLabel)
                 setViewVisibility(R.id.widget_action, View.VISIBLE)
@@ -323,6 +350,62 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
                 )
             }
             bindExtra(context, prefs, this, size, appWidgetId, widthDp, heightDp)
+            applyDensity(prefs, appWidgetId, size, widthDp, heightDp)
+        }
+    }
+
+    /**
+     * كثافة على المساحة الحقيقية: الصفوف الكثيفة كلها
+     * في التخطيط، وعند ضيق الارتفاع أو العرض الفعلي
+     * تخفى الأقل أهمية أولاً فيبقى البطل وحبته دائماً
+     * ولا يقص المحتوى ولا ينهار التحميل في أي حجم
+     * يختاره المشغّل، من خلية صغيرة إلى مساحة واسعة.
+     * أفعال رسمية وحدها وعلى معرّفات حاضرة فعلاً.
+     */
+    private fun RemoteViews.applyDensity(
+        prefs: SharedPreferences,
+        appWidgetId: Int,
+        size: HamishWidgetSize,
+        widthDp: Int,
+        heightDp: Int,
+    ) {
+        val present = HamishWidgetAppearance.presentIds(size, layoutKind)
+        fun hide(viewId: Int) {
+            if (viewId in present) setViewVisibility(viewId, View.GONE)
+        }
+        if (heightDp < 200) {
+            hide(R.id.widget_footer)
+            hide(R.id.widget_dense_2)
+        }
+        if (heightDp < 175) {
+            hide(R.id.widget_dense_1)
+            hide(R.id.widget_progress)
+        }
+        if (heightDp < 150) hide(R.id.widget_tertiary)
+        if (heightDp < 125) hide(R.id.widget_action)
+        if (widthDp < 150) {
+            hide(R.id.widget_ornament)
+            hide(R.id.widget_ornament_divider)
+            hide(R.id.widget_app_name)
+        }
+        if (widthDp < 105) hide(R.id.widget_title)
+        // وقت ضخم في مساحة قصيرة يقص من صورة البطل:
+        // سقف خط الأساسي على الارتفاع الفعلي وحده،
+        // بمقياس خط المستخدم نفسه.
+        val capSp = when {
+            heightDp < 120 -> 30f
+            heightDp < 160 -> 38f
+            heightDp < 210 -> 48f
+            else -> null
+        }
+        if (capSp != null && layoutKind != "reciters") {
+            val scale = HamishWidgetAppearance
+                .fontChoice(prefs, appWidgetId).scalePercent / 100f
+            setTextViewTextSize(
+                R.id.widget_primary,
+                TypedValue.COMPLEX_UNIT_SP,
+                capSp * scale,
+            )
         }
     }
 

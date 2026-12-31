@@ -126,9 +126,9 @@ class _WidgetsSectionState extends State<WidgetsSection> {
           _appearanceNote = 'طبقنا تصميم ${next.style.labelAr} '
               'بوضعية ${next.mode.labelAr} ولون ${next.accent.labelAr} '
               'وبخط ${next.fontFamily.labelAr} بحجم '
-              '${next.fontSize.labelAr} على ودجتاتك. ودجت له مظهر '
-              'خاص من شاشة إعداده يبقى على خاصه حتى ترجعه '
-              'لاختيار التطبيق من هناك.';
+              '${next.fontSize.labelAr} على ودجتاتك فوراً. ودجت '
+              'اخترت له من شاشة إعداده مظهراً مختلفاً عمداً يبقى '
+              'على خاصه حتى ترجعه لاختيار التطبيق من هناك.';
         });
       }
     } on Object {

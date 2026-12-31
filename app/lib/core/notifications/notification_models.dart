@@ -33,7 +33,12 @@ enum NotificationCategory {
 
   /// جديد المحاضرات والبودكاست والقنوات: فحص خلفي دوري
   /// وإشعار محلي عند حلقة أو فيديو جديد فعلياً فقط.
-  lectures('hamish_lectures', 'جديد المحاضرات والبودكاست');
+  lectures('hamish_lectures', 'جديد المحاضرات والبودكاست'),
+
+  /// تحديث التطبيق: فحص خلفي دوري لأحدث إصدار رسمي
+  /// وإشعار غني عند إصدار أحدث فعلياً فقط بلا تكرار،
+  /// ضغطه يفتح قسم التحديث داخل التطبيق مباشرة.
+  appUpdate('hamish_app_update', 'تحديثات التطبيق');
 
   const NotificationCategory(this.channelId, this.nameAr);
 
@@ -320,6 +325,10 @@ final class NotificationSettings {
         // دائماً هنا حتى لا تلغيه إعادة الجدولة، وإيقافه
         // من قناته في إعدادات النظام.
         NotificationCategory.lectures => true,
+        // تحديث التطبيق فحص خلفي كالمحاضرات؛ حي دائماً
+        // هنا حتى لا تلغي إعادة الجدولة مؤجله بـ«ذكر
+        // لاحقاً»، وإيقافه من قناته في إعدادات النظام.
+        NotificationCategory.appUpdate => true,
       };
 
   NotificationSettings copyWith({

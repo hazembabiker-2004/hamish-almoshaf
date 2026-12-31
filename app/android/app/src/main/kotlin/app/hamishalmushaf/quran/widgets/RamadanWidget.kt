@@ -2,6 +2,8 @@ package app.hamishalmushaf.quran.widgets
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.view.View
+import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.join
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
@@ -54,50 +56,81 @@ class RamadanWidgetProvider : HamishWidgetProvider() {
             )
         }
         val remaining = remainingLabel(next.atMillis - nowMillis)
-        val nextLine = "${next.nameAr} بعد $remaining"
+        val nextLine = "${next.nameAr} ${next.timeLabel} · بعد $remaining"
         val other = events.firstOrNull {
             it.atMillis > nowMillis && it.nameAr != next.nameAr
         }
         val city = text(prefs, "ramadan_city")
-        return when (size) {
-            HamishWidgetSize.SMALL -> HamishWidgetLines(
-                primary = headline,
-                secondary = nextLine,
-            )
-            HamishWidgetSize.MEDIUM -> HamishWidgetLines(
-                primary = headline,
-                secondary = join(
-                    "${next.nameAr} ${next.timeLabel}",
-                    "بعد $remaining",
-                ),
-                tertiary = join(
-                    other?.let { "${it.nameAr} ${it.timeLabel}" }.orEmpty(),
-                    city,
-                ),
-            )
-            HamishWidgetSize.LARGE -> HamishWidgetLines(
-                primary = headline,
-                secondary = nextLine,
-                tertiary = join(
-                    events.firstOrNull {
-                        it.nameAr == "الإفطار" && it.atMillis > nowMillis
-                    }?.let { "الإفطار ${it.timeLabel}" }.orEmpty(),
-                    events.firstOrNull {
-                        it.nameAr == "الإمساك" && it.atMillis > nowMillis
-                    }?.let { "الإمساك ${it.timeLabel}" }.orEmpty(),
-                    if (hijri.month == 9) {
-                        "جزء اليوم ${arabicDigits(hijri.day)}"
-                    } else {
-                        ""
-                    },
-                ),
-                footer = join(
-                    hijriLabel(hijri),
-                    city,
-                    "يتحدث وحده عند الإفطار والإمساك",
-                ),
-            )
+        val tomorrow = join(
+            text(prefs, "ramadan_imsak_1_time_label")
+                .takeIf { it.isNotBlank() }
+                ?.let { "إمساك الغد $it" }.orEmpty(),
+            text(prefs, "ramadan_iftar_1_time_label")
+                .takeIf { it.isNotBlank() }
+                ?.let { "إفطار الغد $it" }.orEmpty(),
+        )
+        return HamishWidgetLines(
+            primary = headline,
+            secondary = nextLine,
+            tertiary = join(
+                events.firstOrNull {
+                    it.nameAr == "الإفطار" && it.atMillis > nowMillis
+                }?.let { "الإفطار ${it.timeLabel}" }.orEmpty(),
+                events.firstOrNull {
+                    it.nameAr == "الإمساك" && it.atMillis > nowMillis
+                }?.let { "الإمساك ${it.timeLabel}" }.orEmpty(),
+                other?.let { "ثم ${it.nameAr}" }.orEmpty(),
+            ),
+            footer = join(
+                hijriLabel(hijri),
+                city,
+                "يتحدث وحده عند الإفطار والإمساك",
+            ),
+            actionLabel = "باب رمضان",
+            dense1 = tomorrow,
+            dense2 = if (hijri.month == 9) {
+                "جزء اليوم ${arabicDigits(hijri.day)} من ٣٠"
+            } else {
+                headline
+            },
+        )
+    }
+
+    override fun bindExtra(
+        context: Context,
+        prefs: SharedPreferences,
+        views: RemoteViews,
+        size: HamishWidgetSize,
+        appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
+    ) {
+        // تقدم الوقت بين آخر موعد مضى والموعد القادم،
+        // من لحظات الإفطار والإمساك المحسوبة أصلياً.
+        val nowMillis = System.currentTimeMillis()
+        val events = events(prefs)
+        val next = events.firstOrNull { it.atMillis > nowMillis }
+        val previous = events.lastOrNull { it.atMillis <= nowMillis }
+        val percent = if (
+            next != null && previous != null &&
+            next.atMillis > previous.atMillis
+        ) {
+            ((nowMillis - previous.atMillis) * 100L /
+                (next.atMillis - previous.atMillis))
+                .toInt().coerceIn(0, 100)
+        } else {
+            null
         }
+        views.setProgressBar(
+            R.id.widget_progress,
+            100,
+            percent ?: 0,
+            false,
+        )
+        views.setViewVisibility(
+            R.id.widget_progress,
+            if (percent == null) View.GONE else View.VISIBLE,
+        )
     }
 
     private data class RamadanEvent(

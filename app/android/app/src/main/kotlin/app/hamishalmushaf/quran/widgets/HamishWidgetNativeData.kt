@@ -311,7 +311,10 @@ object HamishWidgetNativeData {
         nowMillis: Long,
     ): Long {
         val today = cityDate(choice, nowMillis)
-        val days = (0..2).map { offset ->
+        // يوم قبل اليوم أيضاً: الصلاة السابقة لعشاء
+        // أمس إن كانت القادمة فجر اليوم، لنسبة تقدم
+        // صادقة بين الصلاتين في الودجتات الكثيفة.
+        val days = (-1..2).map { offset ->
             val date = addDays(today, offset)
             date to WidgetPrayerCalculator.compute(
                 year = date.year,
@@ -343,7 +346,7 @@ object HamishWidgetNativeData {
         val next = prayers[nextIndex]
         val after = prayers.getOrNull(nextIndex + 1)
 
-        val todayTimes = days[0].second
+        val todayTimes = days[1].second
         editor.putString("prayer_city", choice.cityName)
         editor.putString("prayer_date_label", gregorianLabel(today))
         editor.putString("prayer_next_name", next.first)
@@ -356,6 +359,14 @@ object HamishWidgetNativeData {
         if (after != null) {
             editor.putString("prayer_after_name", after.first)
             editor.putString("prayer_after_time", clockLabel(after.third))
+        }
+        val previous = prayers.getOrNull(nextIndex - 1)
+        if (previous != null) {
+            editor.putString("prayer_previous_name", previous.first)
+            editor.putLong(
+                "prayer_previous_at_epoch_millis",
+                previous.second,
+            )
         }
         editor.putString("prayer_fajr", clockLabel(todayTimes.fajrSeconds))
         editor.putString(
@@ -378,6 +389,7 @@ object HamishWidgetNativeData {
             choice.latitude,
             choice.longitude,
         )
+        editor.putInt("qibla_degrees_value", bearing.roundToInt())
         editor.putString(
             "qibla_degrees_label",
             "القبلة ${arabicDigits(bearing.roundToInt())}° من الشمال",
@@ -410,7 +422,7 @@ object HamishWidgetNativeData {
         // تحديث فلا تنفد أبداً ما دامت المدينة معروفة.
         // ramadan_trial حالة مستخدم لا تمس هنا.
         editor.putString("ramadan_city", choice.cityName)
-        days.forEachIndexed { offset, (date, times) ->
+        days.drop(1).forEachIndexed { offset, (date, times) ->
             editor.putLong(
                 "ramadan_iftar_${offset}_at_epoch_millis",
                 epoch(date, times.maghribSeconds),

@@ -83,15 +83,13 @@ internal object HamishWidgetAppearance {
         "teal" to "فيروزي",
     )
 
-    fun choice(prefs: SharedPreferences, appWidgetId: Int): Choice {
-        val style = HamishWidgetData.text(prefs, "widget_style_$appWidgetId")
-            .ifBlank { HamishWidgetData.text(prefs, "widget_style") }
+    /** اختيار التطبيق العام وحده، بلا أي اختيار خاص. */
+    fun globalChoice(prefs: SharedPreferences): Choice {
+        val style = HamishWidgetData.text(prefs, "widget_style")
             .ifBlank { "liquid" }
-        val accent = HamishWidgetData.text(prefs, "widget_accent_$appWidgetId")
-            .ifBlank { HamishWidgetData.text(prefs, "widget_accent") }
+        val accent = HamishWidgetData.text(prefs, "widget_accent")
             .ifBlank { "mosque" }
-        val mode = HamishWidgetData.text(prefs, "widget_mode_$appWidgetId")
-            .ifBlank { HamishWidgetData.text(prefs, "widget_mode") }
+        val mode = HamishWidgetData.text(prefs, "widget_mode")
             .ifBlank { "hamish" }
         return Choice(
             style = style.takeIf { candidate -> STYLES.any { it.first == candidate } }
@@ -103,24 +101,109 @@ internal object HamishWidgetAppearance {
         )
     }
 
-    fun save(context: Context, appWidgetId: Int, choice: Choice) {
-        HamishWidgetData.prefs(context).edit()
-            .putString("widget_style_$appWidgetId", choice.style)
-            .putString("widget_accent_$appWidgetId", choice.accent)
-            .putString("widget_mode_$appWidgetId", choice.mode)
-            .apply()
+    fun choice(prefs: SharedPreferences, appWidgetId: Int): Choice {
+        val global = globalChoice(prefs)
+        val style = HamishWidgetData.text(prefs, "widget_style_$appWidgetId")
+            .ifBlank { global.style }
+        val accent = HamishWidgetData.text(prefs, "widget_accent_$appWidgetId")
+            .ifBlank { global.accent }
+        val mode = HamishWidgetData.text(prefs, "widget_mode_$appWidgetId")
+            .ifBlank { global.mode }
+        return Choice(
+            style = style.takeIf { candidate -> STYLES.any { it.first == candidate } }
+                ?: "liquid",
+            accent = accent.takeIf { candidate -> ACCENTS.any { it.first == candidate } }
+                ?: "mosque",
+            mode = mode.takeIf { candidate -> MODES.any { it.first == candidate } }
+                ?: "hamish",
+        )
     }
 
-    /** حفظ خط هذا الودجت وحده من شاشة إعداده. */
-    fun saveFont(context: Context, appWidgetId: Int, font: FontChoice) {
-        HamishWidgetData.prefs(context).edit()
-            .putString("widget_font_family_$appWidgetId", font.family)
-            .putInt(
-                "widget_font_scale_percent_$appWidgetId",
-                font.scalePercent.coerceIn(85, 130),
-            )
-            .apply()
+    /**
+     * حفظ اختيار هذا الودجت من شاشة إعداده: يثبّت
+     * الخاص ما اختلف عن العام وحده، وما ساوى العام
+     * يمسح مفتاحه فيرث العام دائماً. كان الحفظ
+     * يثبّت كل شيء عند «اعتماد» ولو لم يلمس
+     * المستخدم شيئاً، فصار لكل ودجت مضاف اختيار
+     * خاص صامت بقيم يوم إضافته، وتغيير الخط
+     * والمظهر في إعدادات التطبيق لا يصله أبداً
+     * فيبدو «لا يعمل» رغم سلامة العقد كله.
+     */
+    fun save(context: Context, appWidgetId: Int, choice: Choice) {
+        val prefs = HamishWidgetData.prefs(context)
+        val global = globalChoice(prefs)
+        val editor = prefs.edit()
+        if (choice.style == global.style) {
+            editor.remove("widget_style_$appWidgetId")
+        } else {
+            editor.putString("widget_style_$appWidgetId", choice.style)
+        }
+        if (choice.accent == global.accent) {
+            editor.remove("widget_accent_$appWidgetId")
+        } else {
+            editor.putString("widget_accent_$appWidgetId", choice.accent)
+        }
+        if (choice.mode == global.mode) {
+            editor.remove("widget_mode_$appWidgetId")
+        } else {
+            editor.putString("widget_mode_$appWidgetId", choice.mode)
+        }
+        editor.apply()
     }
+
+    /**
+     * حفظ خط هذا الودجت وحده من شاشة إعداده، بقاعدة
+     * [save] نفسها: عائلة أو حجم يساوي العام يرثه
+     * ولا يثبّت، والمختلف وحده يثبّت خاصاً.
+     */
+    fun saveFont(context: Context, appWidgetId: Int, font: FontChoice) {
+        val prefs = HamishWidgetData.prefs(context)
+        val global = globalFontChoice(prefs)
+        val scale = font.scalePercent.coerceIn(85, 130)
+        val editor = prefs.edit()
+        if (font.family == global.family) {
+            editor.remove("widget_font_family_$appWidgetId")
+        } else {
+            editor.putString("widget_font_family_$appWidgetId", font.family)
+        }
+        if (scale == global.scalePercent) {
+            editor.remove("widget_font_scale_percent_$appWidgetId")
+        } else {
+            editor.putInt("widget_font_scale_percent_$appWidgetId", scale)
+        }
+        editor.apply()
+    }
+
+    /**
+     * ترحيل مرة واحدة لتثبيتات الخط القسرية القديمة:
+     * قبل قاعدة الوراثة في [saveFont] كان «اعتماد»
+     * شاشة الإعداد يثبّت خط كل ودجت مضاف بقيم
+     * العام يوم إضافته، فلا يصله تغيير خط
+     * الإعدادات أبداً، ولا سبيل لتمييز تثبيت قسري
+     * قديم صار مختلفاً عن العام الحالي من اختيار
+     * خاص مقصود. لذلك تمسح هنا مفاتيح خط كل
+     * ودجت الخاصة مرة واحدة فيرث الجميع العام
+     * فوراً، ومن أراد خطاً خاصاً يعيد اختياره من
+     * شاشة إعداد ودجته فيثبّت المختلف وحده، وعلم
+     * يمنع تكرار المسح فلا يمس اختيار لاحق أبداً.
+     */
+    fun migrateForcedFontPins(prefs: SharedPreferences) {
+        if (prefs.contains(FONT_PIN_MIGRATION_KEY)) return
+        val editor = prefs.edit()
+        for (key in prefs.all.keys) {
+            val familyId = key.removePrefix("widget_font_family_")
+            val scaleId = key.removePrefix("widget_font_scale_percent_")
+            if ((familyId != key && familyId.toIntOrNull() != null) ||
+                (scaleId != key && scaleId.toIntOrNull() != null)
+            ) {
+                editor.remove(key)
+            }
+        }
+        editor.putBoolean(FONT_PIN_MIGRATION_KEY, true).apply()
+    }
+
+    private const val FONT_PIN_MIGRATION_KEY =
+        "widget_font_pin_migrated_v1"
 
     /**
      * مسح اختيار هذا الودجت الخاص وحده فيرجع لاختيار
@@ -160,13 +243,24 @@ internal object HamishWidgetAppearance {
      * الافتراضي. عائلة غريبة أو غائبة تعني plex، ومقياس
      * غائب ١٠٠ ويقص خارج ٨٥..١٣٠ لأقرب حد.
      */
+    /** خط التطبيق العام وحده، بلا أي اختيار خاص. */
+    fun globalFontChoice(prefs: SharedPreferences): FontChoice {
+        val family = HamishWidgetData.text(prefs, "widget_font_family")
+        val scale = numberPref(prefs, "widget_font_scale_percent") ?: 100
+        return FontChoice(
+            family = family.takeIf { it == "amiri" || it == "ruqaa" }
+                ?: "plex",
+            scalePercent = scale.coerceIn(85, 130),
+        )
+    }
+
     fun fontChoice(prefs: SharedPreferences, appWidgetId: Int): FontChoice {
+        val global = globalFontChoice(prefs)
         val family = HamishWidgetData.text(
             prefs, "widget_font_family_$appWidgetId",
-        ).ifBlank { HamishWidgetData.text(prefs, "widget_font_family") }
+        ).ifBlank { global.family }
         val scale = numberPref(prefs, "widget_font_scale_percent_$appWidgetId")
-            ?: numberPref(prefs, "widget_font_scale_percent")
-            ?: 100
+            ?: global.scalePercent
         return FontChoice(
             family = family.takeIf { it == "amiri" || it == "ruqaa" }
                 ?: "plex",
@@ -295,29 +389,46 @@ internal object HamishWidgetAppearance {
         // وقت كبير يقرأ بلمحة ويكبر مع الودجت.
         val card = section == "prayer_card"
         val glass = section == "prayer_glass"
+        // بطل كل ودجت بحجمه في تخطيطه: وقت المواقيت
+        // ضخم كصور حازم، ودرجة القبلة كبيرة، ونص الآية
+        // أصغر ليقرأ كاملاً فوق صورة الكسوة.
         val bases = listOf(
             R.id.widget_title to when {
                 card && size == HamishWidgetSize.SMALL -> 13f
                 card && size == HamishWidgetSize.MEDIUM -> 14f
                 card -> 15f
-                glass && size == HamishWidgetSize.SMALL -> 16f
-                glass && size == HamishWidgetSize.MEDIUM -> 19f
-                glass -> 24f
+                glass && size == HamishWidgetSize.SMALL -> 22f
+                glass && size == HamishWidgetSize.MEDIUM -> 28f
+                glass -> 34f
+                size == HamishWidgetSize.SMALL -> 15f
                 else -> 16f
             },
             R.id.widget_primary to when {
-                card && size == HamishWidgetSize.SMALL -> 38f
-                card && size == HamishWidgetSize.MEDIUM -> 44f
-                card -> 54f
-                glass && size == HamishWidgetSize.SMALL -> 34f
-                glass && size == HamishWidgetSize.MEDIUM -> 44f
-                glass -> 56f
-                recitation && size == HamishWidgetSize.SMALL -> 13f
-                recitation && size == HamishWidgetSize.MEDIUM -> 14f
+                card && size == HamishWidgetSize.SMALL -> 44f
+                card && size == HamishWidgetSize.MEDIUM -> 54f
+                card -> 68f
+                glass && size == HamishWidgetSize.SMALL -> 40f
+                glass && size == HamishWidgetSize.MEDIUM -> 50f
+                glass -> 64f
                 recitation -> 15f
-                size == HamishWidgetSize.SMALL -> 22f
+                section == "prayer" && size == HamishWidgetSize.SMALL -> 40f
+                section == "prayer" && size == HamishWidgetSize.MEDIUM -> 48f
+                section == "prayer" -> 60f
+                section == "qibla" && size == HamishWidgetSize.SMALL -> 30f
+                section == "qibla" && size == HamishWidgetSize.MEDIUM -> 36f
+                section == "qibla" -> 46f
+                section == "adhkar" && size == HamishWidgetSize.SMALL -> 26f
+                section == "adhkar" && size == HamishWidgetSize.MEDIUM -> 30f
+                section == "adhkar" -> 38f
+                section == "mushaf" && size == HamishWidgetSize.SMALL -> 24f
+                section == "mushaf" && size == HamishWidgetSize.MEDIUM -> 28f
+                section == "mushaf" -> 34f
+                section == "ramadan" && size == HamishWidgetSize.SMALL -> 23f
+                section == "ramadan" && size == HamishWidgetSize.MEDIUM -> 27f
+                section == "ramadan" -> 33f
+                size == HamishWidgetSize.SMALL -> 19f
                 size == HamishWidgetSize.MEDIUM -> 21f
-                else -> 23f
+                else -> 25f
             },
             R.id.widget_secondary to when {
                 card && size == HamishWidgetSize.SMALL -> 15f
@@ -326,21 +437,48 @@ internal object HamishWidgetAppearance {
                 glass && size == HamishWidgetSize.SMALL -> 14f
                 glass && size == HamishWidgetSize.MEDIUM -> 15f
                 glass -> 17f
-                recitation && size == HamishWidgetSize.SMALL -> 13f
-                recitation && size == HamishWidgetSize.MEDIUM -> 14f
-                recitation -> 15f
-                size == HamishWidgetSize.SMALL -> 14f
-                size == HamishWidgetSize.MEDIUM -> 15f
-                else -> 16f
+                recitation -> 13f
+                size == HamishWidgetSize.SMALL -> 13f
+                size == HamishWidgetSize.MEDIUM -> 14f
+                else -> 15f
             },
             R.id.widget_tertiary to when {
-                (card || glass) && size == HamishWidgetSize.LARGE -> 14f
+                card && size == HamishWidgetSize.SMALL -> 13f
+                card -> 14f
+                glass && size == HamishWidgetSize.SMALL -> 12f
+                glass && size == HamishWidgetSize.MEDIUM -> 13f
+                glass -> 14f
+                size == HamishWidgetSize.SMALL -> 13f
+                size == HamishWidgetSize.MEDIUM -> 14f
+                else -> 15f
+            },
+            R.id.widget_dense_1 to when {
+                (card || glass) && size == HamishWidgetSize.SMALL -> 11f
+                size == HamishWidgetSize.SMALL -> 12f
+                else -> 13f
+            },
+            R.id.widget_dense_2 to when {
+                size == HamishWidgetSize.SMALL -> 12f
                 card || glass -> 13f
-                size == HamishWidgetSize.LARGE -> 15f
+                size == HamishWidgetSize.MEDIUM -> 12f
+                else -> 13f
+            },
+            R.id.widget_footer to when {
+                size == HamishWidgetSize.SMALL -> 12f
+                else -> 13f
+            },
+            R.id.widget_action to when {
+                size == HamishWidgetSize.SMALL -> 13f
                 else -> 14f
             },
-            R.id.widget_footer to 14f,
-            R.id.widget_action to if (section == "adhkar") 15f else 14f,
+            // سلسلة داوم الورد نص مقروء كغيره: عائلتها
+            // من التخطيط وحجمها ١٤ في تخطيطات الورد
+            // الثلاثة، فيقاس بالمقياس نفسه لا يبقى
+            // ثابتاً وحده عند تغيير حجم الخط.
+            R.id.widget_wird_streak to when {
+                size == HamishWidgetSize.SMALL -> 12f
+                else -> 13f
+            },
         ).filter { (viewId, _) -> viewId in present }
         for ((viewId, baseSp) in bases) {
             // وضعية البطل تكبر الأساسي وحده فيقرأ بلمحة،
@@ -371,31 +509,35 @@ internal object HamishWidgetAppearance {
             views.setTextViewTextSize(
                 R.id.widget_app_name,
                 TypedValue.COMPLEX_UNIT_SP,
-                15f * scale,
+                (if (size == HamishWidgetSize.SMALL) 14f else 15f) * scale,
             )
         }
     }
 
     /** معرّفات النصوص الحاضرة فعلاً في تخطيط هذا المقاس. */
     fun presentIds(size: HamishWidgetSize, section: String): Set<Int> {
-        // ودجتا الصلاة القادمة بتصميم ثابت: عنوان وأساسي
-        // وثانوي دائماً، وثالثي في غير الصغير، وتذييل في
-        // الكبير وحده، وبلا شريط هامش ولا اسم تطبيق ولا
-        // زر إجراء، فلا فعل على معرّف غائب أبداً.
+        // كل المقاسات كثيفة الآن: عنوان وأساسي وثانوي
+        // وثالثي وكثيفان وتذييل في التخطيطات كلها،
+        // والكثافة الفعلية تخفي الصفوف عند ضيق المساحة
+        // الحقيقية في المزود لا بحذفها من التخطيط.
         if (section == "prayer_card" || section == "prayer_glass") {
-            val ids = mutableSetOf(
+            return setOf(
                 R.id.widget_root,
+                R.id.widget_hero_photo,
                 R.id.widget_title,
                 R.id.widget_primary,
                 R.id.widget_secondary,
+                R.id.widget_tertiary,
+                R.id.widget_dense_1,
+                R.id.widget_dense_2,
+                R.id.widget_footer,
+                R.id.widget_progress,
             )
-            if (size != HamishWidgetSize.SMALL) ids += R.id.widget_tertiary
-            if (size == HamishWidgetSize.LARGE) ids += R.id.widget_footer
-            return ids
         }
         val ids = mutableSetOf(
             R.id.widget_root,
             R.id.widget_app_name,
+            R.id.widget_hero_photo,
             R.id.widget_primary,
             R.id.widget_secondary,
             // شريط هامش النجوم وفاصله في التخطيطات
@@ -405,10 +547,17 @@ internal object HamishWidgetAppearance {
         )
         if (section != "reciters") {
             ids += R.id.widget_title
+            ids += R.id.widget_tertiary
+            ids += R.id.widget_dense_1
+            ids += R.id.widget_dense_2
+            ids += R.id.widget_footer
             ids += R.id.widget_action
-            if (size != HamishWidgetSize.SMALL) ids += R.id.widget_tertiary
-            if (size == HamishWidgetSize.LARGE) ids += R.id.widget_footer
         }
+        // تقدم في كل ودجت له نسبة صادقة: مواقيت وورد
+        // وذكر وقبلة ورمضان وتلاوة، لا آية اليوم.
+        if (section != "ayah") ids += R.id.widget_progress
+        // سلسلة داوم الورد في تخطيطات الورد الثلاثة كلها.
+        if (section == "mushaf") ids += R.id.widget_wird_streak
         return ids
     }
 
@@ -435,7 +584,16 @@ internal object HamishWidgetAppearance {
             backgroundFor(choice.style, choice.mode),
         )
         val dark = isDark(choice.style)
-        val primary = if (dark) Color.rgb(0xFF, 0xFD, 0xF4) else Color.rgb(0x0E, 0x3D, 0x28)
+        // الأساسي والثانوي فوق الصورة الحقيقية المائلة
+        // وحبتها الحمراء دائماً: أبيض يقرأ على الصورة
+        // مهما كان أسلوب الخلفية تحتها. التلاوة وحدها
+        // أساسيها سطر قارئ على خلفية الأسلوب نفسها.
+        val primary = if (section == "reciters") {
+            if (dark) Color.rgb(0xFF, 0xFD, 0xF4)
+            else Color.rgb(0x0E, 0x3D, 0x28)
+        } else {
+            Color.WHITE
+        }
         // قيم HamishPalette نفسها: حبر عاجي ليلي / حبر الورق.
         val secondary = if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else Color.rgb(0x2B, 0x21, 0x18)
         val accent = accentColor(choice.accent, dark)
@@ -444,10 +602,19 @@ internal object HamishWidgetAppearance {
         }
         views.setTextColor(R.id.widget_app_name, accent)
         views.setTextColor(R.id.widget_primary, primary)
-        views.setTextColor(R.id.widget_secondary, secondary)
+        views.setTextColor(
+            R.id.widget_secondary,
+            if (section == "reciters") secondary else Color.WHITE,
+        )
         // لا فعل على معرّف غائب: انظر presentIds.
         if (R.id.widget_tertiary in present) {
             views.setTextColor(R.id.widget_tertiary, secondary)
+        }
+        if (R.id.widget_dense_1 in present) {
+            views.setTextColor(R.id.widget_dense_1, accent)
+        }
+        if (R.id.widget_dense_2 in present) {
+            views.setTextColor(R.id.widget_dense_2, secondary)
         }
         if (R.id.widget_footer in present) {
             views.setTextColor(R.id.widget_footer, accent)
@@ -494,6 +661,8 @@ internal object HamishWidgetAppearance {
                 if (section != "reciters") {
                     hide += R.id.widget_title
                     hide += R.id.widget_tertiary
+                    hide += R.id.widget_dense_1
+                    hide += R.id.widget_dense_2
                     hide += R.id.widget_footer
                 }
             }

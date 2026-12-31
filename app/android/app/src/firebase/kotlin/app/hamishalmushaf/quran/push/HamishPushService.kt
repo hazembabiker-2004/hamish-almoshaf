@@ -2,6 +2,7 @@ package app.hamishalmushaf.quran.push
 
 import app.hamishalmushaf.quran.notifications.NotificationChannels
 import app.hamishalmushaf.quran.notifications.NotificationPoster
+import app.hamishalmushaf.quran.update.AppUpdateSync
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -31,6 +32,17 @@ class HamishPushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // إعلان تحديث بقرار حازم: رسالة بيانات على موضوع
+        // hamish_updates تعلن الإصدار والميزة وتصنيفه،
+        // فتوقظ فحصاً فورياً يحسم من بيانات الإصدار
+        // الرسمية: البسيط يعلن وينزّل وحده داخل التطبيق
+        // بلا إغلاقه، والكبير جداً يطلب من Google Play
+        // إن رفع إليه وإلا من داخل التطبيق، وبمنع تكرار
+        // واحد مع الفحص الدوري فلا إشعاران عن إصدار.
+        if (message.data["type"] == "app_update") {
+            AppUpdateSync.onPushAnnouncement(this, message.data)
+            return
+        }
         val title = message.notification?.title ?: message.data["title"]
         val body = message.notification?.body ?: message.data["body"]
         if (!title.isNullOrBlank() || !body.isNullOrBlank()) {

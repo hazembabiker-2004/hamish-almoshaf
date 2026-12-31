@@ -39,6 +39,13 @@ internal class HamishWidgetConfigureActivity : Activity() {
     private var fontFamily = "plex"
     private var fontScale = 100
 
+    /**
+     * بطاقتا الصلاة القادمة بتصميم ثابت: شاشة
+     * إعدادهما للخط وحجمه وحدهما، فلا تعرض
+     * تصميماً ووضعية ولوناً لا يصلانها أصلاً.
+     */
+    private var dedicatedDesign = false
+
     private lateinit var card: LinearLayout
     private lateinit var ornament: LinearLayout
     private lateinit var ornamentDivider: View
@@ -65,6 +72,12 @@ internal class HamishWidgetConfigureActivity : Activity() {
             return
         }
         val prefs = HamishWidgetData.prefs(this)
+        HamishWidgetAppearance.migrateForcedFontPins(prefs)
+        val providerClass = AppWidgetManager.getInstance(this)
+            .getAppWidgetInfo(appWidgetId)?.provider?.className.orEmpty()
+        dedicatedDesign =
+            providerClass.endsWith("PrayerCardWidgetProvider") ||
+                providerClass.endsWith("PrayerGlassWidgetProvider")
         val current = HamishWidgetAppearance.choice(prefs, appWidgetId)
         style = current.style
         accent = current.accent
@@ -87,36 +100,47 @@ internal class HamishWidgetConfigureActivity : Activity() {
         column.addView(text("مظهر الودجت", 28f, MOSQUE_DARK, bold = true))
         column.addView(
             text(
-                "اختر التصميم والوضعية واللون والخط لهذا الودجت " +
-                    "وحده. يبقى قابلاً للتحجيم بكل المقاسات التي " +
-                    "يسمح بها مشغّل هاتفك، والمعاينة كما سيظهر " +
-                    "على شاشتك تماماً.",
+                if (dedicatedDesign) {
+                    "تصميم هذا الودجت ثابت، وخطه وحجم خطه " +
+                        "يختاران هنا له وحده أو يرثان اختيار " +
+                        "التطبيق العام. يبقى قابلاً للتحجيم " +
+                        "بكل المقاسات التي يسمح بها مشغّل هاتفك."
+                } else {
+                    "اختر التصميم والوضعية واللون والخط لهذا الودجت " +
+                        "وحده. ما ساوى اختيار التطبيق العام يرثه " +
+                        "دائماً، والمختلف وحده يثبت لهذا الودجت. " +
+                        "يبقى قابلاً للتحجيم بكل المقاسات التي " +
+                        "يسمح بها مشغّل هاتفك، والمعاينة كما سيظهر " +
+                        "على شاشتك تماماً."
+                },
                 16f,
                 INK,
             ),
         )
         column.addView(buildPreview())
 
-        column.addView(sectionTitle("التصميم"))
-        addChoices(
-            column, "style", HamishWidgetAppearance.STYLES,
-        ) { selected ->
-            style = selected
-            refreshPreview(animate = true)
-        }
-        column.addView(sectionTitle("وضعية العرض"))
-        addChoices(
-            column, "mode", HamishWidgetAppearance.MODES,
-        ) { selected ->
-            mode = selected
-            refreshPreview(animate = true)
-        }
-        column.addView(sectionTitle("لون التمييز"))
-        addChoices(
-            column, "accent", HamishWidgetAppearance.ACCENTS,
-        ) { selected ->
-            accent = selected
-            refreshPreview(animate = true)
+        if (!dedicatedDesign) {
+            column.addView(sectionTitle("التصميم"))
+            addChoices(
+                column, "style", HamishWidgetAppearance.STYLES,
+            ) { selected ->
+                style = selected
+                refreshPreview(animate = true)
+            }
+            column.addView(sectionTitle("وضعية العرض"))
+            addChoices(
+                column, "mode", HamishWidgetAppearance.MODES,
+            ) { selected ->
+                mode = selected
+                refreshPreview(animate = true)
+            }
+            column.addView(sectionTitle("لون التمييز"))
+            addChoices(
+                column, "accent", HamishWidgetAppearance.ACCENTS,
+            ) { selected ->
+                accent = selected
+                refreshPreview(animate = true)
+            }
         }
         column.addView(sectionTitle("خط الودجت"))
         addChoices(
@@ -450,11 +474,13 @@ internal class HamishWidgetConfigureActivity : Activity() {
     }
 
     private fun saveAndFinish() {
-        HamishWidgetAppearance.save(
-            this,
-            appWidgetId,
-            HamishWidgetAppearance.Choice(style, accent, mode),
-        )
+        if (!dedicatedDesign) {
+            HamishWidgetAppearance.save(
+                this,
+                appWidgetId,
+                HamishWidgetAppearance.Choice(style, accent, mode),
+            )
+        }
         HamishWidgetAppearance.saveFont(
             this,
             appWidgetId,
