@@ -1,7 +1,7 @@
 name: hamish_almushaf
 description: "هامش المصحف — كل ما يعينك في كتاب الله في هامش واحد"
 publish_to: "none"
-version: 0.3.5+25
+version: 0.3.6+26
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -67,4 +67,14 @@ flutter:
     - family: ArefRuqaa
       fonts:
         - asset: assets/fonts/ArefRuqaa-Bold.ttf
+          weight: 700
+    # خطا الودجتات مثل صور حازم: قاهرة عريض للوقت البطل
+    # وتجوال للحبوب والصفوف، OFL 1.1 مقصوصان للعربية.
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-ExtraBold.ttf
+          weight: 800
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Bold.ttf
           weight: 700

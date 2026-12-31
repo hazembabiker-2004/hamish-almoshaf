@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- التاريخ واليوم: تحجيم حر بكل الأحجام بلا حد أقصى، وتحديث تلقائي، وإعداد للخط وحده. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="app.hamishalmushaf.quran.widgets.HamishWidgetConfigureActivity"
+    android:description="@string/widget_date_description"
+    android:initialLayout="@layout/widget_date_medium"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minWidth="40dp"
+    android:previewLayout="@layout/widget_date_medium"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

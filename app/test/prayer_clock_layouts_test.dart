@@ -68,12 +68,12 @@ void main() {
   });
   group('ساعة ١٢ في كل التطبيق', () {
     test('منتصف الليل والظهر وآخر اليوم بنظام ١٢ وفترة مكتوبة', () {
-      expect(formatClock12Ar(DateTime(2026, 12, 30, 0, 5)), '١٢:٠٥ صباحاً');
-      expect(formatClock12Ar(DateTime(2026, 12, 30, 12, 0)), '١٢:٠٠ مساءً');
-      expect(formatClock12Ar(DateTime(2026, 12, 30, 13, 7)), '١:٠٧ مساءً');
-      expect(formatClock12Ar(DateTime(2026, 12, 30, 18, 30)), '٦:٣٠ مساءً');
-      expect(formatClock12Ar(DateTime(2026, 12, 30, 23, 59)), '١١:٥٩ مساءً');
-      expect(formatClock12ArParts(6, 0), '٦:٠٠ صباحاً');
+      expect(formatClock12Ar(DateTime(2026, 12, 30, 0, 5)), '١٢:٠٥');
+      expect(formatClock12Ar(DateTime(2026, 12, 30, 12, 0)), '١٢:٠٠');
+      expect(formatClock12Ar(DateTime(2026, 12, 30, 13, 7)), '١:٠٧');
+      expect(formatClock12Ar(DateTime(2026, 12, 30, 18, 30)), '٦:٣٠');
+      expect(formatClock12Ar(DateTime(2026, 12, 30, 23, 59)), '١١:٥٩');
+      expect(formatClock12ArParts(6, 0), '٦:٠٠');
       expect(hour12Of(0), 12);
       expect(hour12Of(12), 12);
       expect(hour12Of(15), 3);
@@ -85,7 +85,7 @@ void main() {
         at: DateTime(2026, 12, 30, 18, 42),
         isPrayer: true,
       );
-      expect(isha.clockLabel, '٦:٤٢ مساءً');
+      expect(isha.clockLabel, '٦:٤٢');
       expect(isha.clockLabel, isNot(contains('18')));
     });
   });
@@ -131,7 +131,7 @@ void main() {
         await tester.pump();
         expect(find.text('المغرب'), findsOneWidget, reason: design.nameAr);
         expect(
-          find.textContaining('٥:٢٧ مساءً'),
+          find.textContaining('٥:٢٧'),
           findsOneWidget,
           reason: design.nameAr,
         );
@@ -204,10 +204,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 900));
       expect(find.textContaining('المدار'), findsWidgets);
-      expect(find.text('المغرب · ٥:٢٧ مساءً'), findsOneWidget);
+      expect(find.text('المغرب · ٥:٢٧'), findsOneWidget);
       await tester.tap(find.text('العشاء').first);
       await tester.pump(const Duration(milliseconds: 700));
-      expect(find.text('العشاء · ٦:٤٢ مساءً'), findsOneWidget);
+      expect(find.text('العشاء · ٦:٤٢'), findsOneWidget);
       final Finder bell = find.byWidgetPredicate(
         (Widget w) =>
             w is Semantics &&

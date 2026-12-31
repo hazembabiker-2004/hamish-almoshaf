@@ -7,8 +7,10 @@
     <string name="widget_next_prayer_label">الصلاة القادمة</string>
     <string name="widget_prayer_card_name">الصلاة القادمة: بطاقة مسجد</string>
     <string name="widget_prayer_card_description">بطاقة بصورة مسجد ووقت الصلاة القادمة كبيراً وعدّها التنازلي</string>
-    <string name="widget_prayer_glass_name">الصلاة القادمة: زجاجي شفاف</string>
-    <string name="widget_prayer_glass_description">الصلاة القادمة ووقتها وعدّها على زجاج شفاف بكل الأحجام</string>
+    <string name="widget_prayer_glass_name">اليوم والصلاة: دائرية زجاجية</string>
+    <string name="widget_prayer_glass_description">الوقت الآن ويوم الأسبوع كبيراً والصلاة القادمة وعدّها في دائرة زجاجية</string>
+    <string name="widget_date_name">التاريخ واليوم</string>
+    <string name="widget_date_description">يوم الأسبوع ورقم اليوم والشهر والتاريخ الهجري والصلاة القادمة</string>
     <string name="widget_wird_name">ورد وحضور</string>
     <string name="widget_wird_description">حضورك وورد اليوم وآخر موضع من هامش المصحف</string>
     <string name="widget_dhikr_name">ذكر اليوم</string>

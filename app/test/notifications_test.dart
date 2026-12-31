@@ -258,7 +258,7 @@ void main() {
       );
       expect(fajr.body, contains('الخرطوم'));
       expect(fajr.body, contains('أذكار بعد الصلاة'));
-      expect(fajr.subText, contains('٥:٠٠ صباحاً'));
+      expect(fajr.subText, contains('٥:٠٠'));
       expect(fajr.section, 'prayer');
     });
 
@@ -298,9 +298,9 @@ void main() {
         id: 1,
         category: NotificationCategory.prayer,
         title: 'حان وقت صلاة الفجر',
-        body: 'دخل وقت صلاة الفجر الساعة ٥:٠٠ صباحاً',
+        body: 'دخل وقت صلاة الفجر الساعة ٥:٠٠',
         triggerAt: now,
-        subText: 'صلاة الفجر · ٥:٠٠ صباحاً · الخرطوم',
+        subText: 'صلاة الفجر · ٥:٠٠ · الخرطوم',
       );
       final Map<String, Object?> map = item.toChannelMap();
       expect(map['appName'], 'هامش المصحف');
@@ -353,6 +353,71 @@ void main() {
         ).frequentDhikrEnabled,
         isFalse,
       );
+    });
+
+    test('فاصل الذكر المتكرر ووقتا هدوئه يعدّلان ويحفظان ويجدولان', () {
+      const NotificationSettings settings = NotificationSettings(
+        frequentDhikrIntervalMinutes: 10,
+        frequentDhikrQuietStart: DayTime(22, 30),
+        frequentDhikrQuietEnd: DayTime(4, 45),
+      );
+      final NotificationSettings restored =
+          NotificationSettings.fromJson(settings.toJson());
+      expect(restored, settings);
+      final ScheduledNotificationItem? item =
+          NotificationPlanner.frequentDhikrItem(
+        settings: settings,
+        now: DateTime(2026, 12, 31, 12, 0),
+        pool: const <({String text, String source, int repeat})>[
+          (text: 'سبحان الله', source: 'متفق عليه', repeat: 1),
+        ],
+      );
+      expect(item, isNotNull);
+      expect(item!.repeatEveryMinutes, 10);
+      expect(item.quietStartMinutes, 22 * 60 + 30);
+      expect(item.quietEndMinutes, 4 * 60 + 45);
+      expect(item.triggerAt, DateTime(2026, 12, 31, 12, 10));
+      // نافذة هدوء لا تعبر منتصف الليل تعمل أيضاً.
+      expect(
+        NotificationPlanner.isQuietNight(
+          DateTime(2026, 12, 31, 14, 0),
+          startMinutes: 13 * 60,
+          endMinutes: 15 * 60,
+        ),
+        isTrue,
+      );
+      expect(
+        NotificationPlanner.nextFrequentTrigger(
+          DateTime(2026, 12, 31, 23, 0),
+          quietNight: true,
+          startMinutes: 22 * 60 + 30,
+          endMinutes: 4 * 60 + 45,
+        ),
+        DateTime(2027, 1, 1, 4, 45),
+      );
+      // كل إشعارات الذكر في الإعدادات بوقت ظهور سهل.
+      final String section = File(
+        'lib/features/settings/widgets/notifications_section.dart',
+      ).readAsStringSync();
+      expect(section, contains("'إشعارات الذكر'"));
+      expect(section, contains("'كل كم دقيقة يأتي الذكر؟'"));
+      expect(section, contains("'بداية الهدوء'"));
+      expect(section, contains("'نهاية الهدوء واستئناف الذكر'"));
+      // محاضرات: دوري نصف ساعة بلا تصفير مؤقت عند الفتح.
+      final String lectures = File(
+        'android/app/src/main/kotlin/app/hamishalmushaf/quran/'
+        'lectures/LectureFeedSync.kt',
+      ).readAsStringSync();
+      expect(lectures, contains('PERIOD_MS = 30L * 60 * 1000'));
+      expect(lectures, contains('getPendingJob(JOB_PERIODIC)'));
+      expect(lectures, contains('setExpedited(true)'));
+      expect(lectures, contains('newFixedThreadPool(6)'));
+      // خط الودجت: تغيير العام يمسح التثبيتات الخاصة.
+      final String main = File(
+        'android/app/src/main/kotlin/app/hamishalmushaf/quran/'
+        'MainActivity.kt',
+      ).readAsStringSync();
+      expect(main, contains('key.startsWith("widget_font_family_")'));
     });
 
     test('حفظ وقراءة JSON بلا فقد', () {

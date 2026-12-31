@@ -34,8 +34,11 @@ data class ScheduledNotification(
      * آلاف المنبهات.
      */
     val repeatEveryMinutes: Int = 0,
-    /** مع التكرار: لا عرض ٢٣:٠٠–٠٥:٠٠ على ساعة الجهاز. */
+    /** مع التكرار: لا عرض داخل نافذة الهدوء على ساعة الجهاز. */
     val quietNight: Boolean = false,
+    /** بداية الهدوء ونهايته بدقائق من منتصف الليل كما اختارهما المستخدم. */
+    val quietStartMinutes: Int = 23 * 60,
+    val quietEndMinutes: Int = 5 * 60,
     /** موضع الذكر الحالي داخل [dhikrPool]. */
     val poolIndex: Int = 0,
     /** أذكار الدوران بنصها ومصدرها وتكرارها. */
@@ -73,7 +76,7 @@ data class ScheduledNotification(
             repeatEveryMinutes * 60_000L
         return copy(
             body = dhikr.text,
-            triggerAtMillis = nextAllowed(base, quietNight),
+            triggerAtMillis = nextAllowed(base, quietNight, quietStartMinutes, quietEndMinutes),
             subText = poolSubText(dhikr),
             snoozed = false,
             poolIndex = nextIndex,
@@ -93,6 +96,8 @@ data class ScheduledNotification(
         .put(KEY_SNOOZED, snoozed)
         .put(KEY_REPEAT_EVERY, repeatEveryMinutes)
         .put(KEY_QUIET_NIGHT, quietNight)
+        .put(KEY_QUIET_START, quietStartMinutes)
+        .put(KEY_QUIET_END, quietEndMinutes)
         .put(KEY_POOL_INDEX, poolIndex)
         .put(KEY_ADHAN_FILE, adhanFilePath)
         .put(KEY_ADHAN_MUEZZIN, adhanMuezzinNameAr)
@@ -123,33 +128,50 @@ data class ScheduledNotification(
         private const val KEY_SNOOZED = "snoozed"
         private const val KEY_REPEAT_EVERY = "repeatEveryMinutes"
         private const val KEY_QUIET_NIGHT = "quietNight"
+        private const val KEY_QUIET_START = "quietStartMinutes"
+        private const val KEY_QUIET_END = "quietEndMinutes"
         private const val KEY_POOL_INDEX = "poolIndex"
         private const val KEY_DHIKR_POOL = "dhikrPool"
         private const val KEY_ADHAN_FILE = "adhanFilePath"
         private const val KEY_ADHAN_MUEZZIN = "adhanMuezzinNameAr"
 
-        /** هل اللحظة داخل الهدوء الليلي ٢٣:٠٠–٠٥:٠٠ محلياً؟ */
-        fun isQuietNight(millis: Long): Boolean {
-            val hour = Calendar.getInstance()
+        /** هل اللحظة داخل نافذة الهدوء محلياً؟ قد تعبر منتصف الليل أو لا. */
+        fun isQuietNight(
+            millis: Long,
+            startMinutes: Int = 23 * 60,
+            endMinutes: Int = 5 * 60,
+        ): Boolean {
+            if (startMinutes == endMinutes) return false
+            val calendar = Calendar.getInstance()
                 .apply { timeInMillis = millis }
-                .get(Calendar.HOUR_OF_DAY)
-            return hour >= 23 || hour < 5
+            val minute = calendar.get(Calendar.HOUR_OF_DAY) * 60 +
+                calendar.get(Calendar.MINUTE)
+            return if (startMinutes < endMinutes) {
+                minute >= startMinutes && minute < endMinutes
+            } else {
+                minute >= startMinutes || minute < endMinutes
+            }
         }
 
         /** أول لحظة مسموحة عند [millis] أو بعدها مع الهدوء. */
-        fun nextAllowed(millis: Long, quietNight: Boolean): Long {
-            if (!quietNight || !isQuietNight(millis)) {
+        fun nextAllowed(
+            millis: Long,
+            quietNight: Boolean,
+            startMinutes: Int = 23 * 60,
+            endMinutes: Int = 5 * 60,
+        ): Long {
+            if (!quietNight || !isQuietNight(millis, startMinutes, endMinutes)) {
                 return millis
             }
             val calendar = Calendar.getInstance()
                 .apply { timeInMillis = millis }
-            if (calendar.get(Calendar.HOUR_OF_DAY) >= 23) {
-                calendar.add(Calendar.DAY_OF_YEAR, 1)
-            }
-            calendar.set(Calendar.HOUR_OF_DAY, 5)
-            calendar.set(Calendar.MINUTE, 0)
+            calendar.set(Calendar.HOUR_OF_DAY, endMinutes / 60)
+            calendar.set(Calendar.MINUTE, endMinutes % 60)
             calendar.set(Calendar.SECOND, 0)
             calendar.set(Calendar.MILLISECOND, 0)
+            if (calendar.timeInMillis <= millis) {
+                calendar.add(Calendar.DAY_OF_YEAR, 1)
+            }
             return calendar.timeInMillis
         }
 
@@ -202,6 +224,8 @@ data class ScheduledNotification(
                 json.optBoolean(KEY_SNOOZED, false),
                 json.optInt(KEY_REPEAT_EVERY, 0),
                 json.optBoolean(KEY_QUIET_NIGHT, false),
+                json.optInt(KEY_QUIET_START, 23 * 60),
+                json.optInt(KEY_QUIET_END, 5 * 60),
                 json.optInt(KEY_POOL_INDEX, 0),
                 parsePool(json.optJSONArray(KEY_DHIKR_POOL)),
                 json.optString(KEY_ADHAN_FILE),

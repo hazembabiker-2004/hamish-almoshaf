@@ -21,6 +21,7 @@ enum class HamishWidgetSize { SMALL, MEDIUM, LARGE }
 /** أسطر قصاصة واحدة؛ الفارغ يُخفى ولا يُخترع. */
 data class HamishWidgetLines(
     val primary: String,
+    val title: String = "",
     val secondary: String = "",
     val tertiary: String = "",
     val footer: String = "",
@@ -33,7 +34,7 @@ data class HamishWidgetLines(
 )
 
 /**
- * أساس الودجتات التسعة: كل الأحجام التي يسمح بها المشغّل، من
+ * أساس الودجتات العشرة: كل الأحجام التي يسمح بها المشغّل، من
  * خلية صغيرة إلى مساحة واسعة، بلا حد أقصى مثبت في تعريف
  * الودجت. Android 12+ يختار كثافة المحتوى من خريطة [SizeF]
  * واسعة، وقبلها تقرأ خيارات الحجم الفعلية عند كل تحجيم.
@@ -61,6 +62,9 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
      * خط الودجتات العام وحجمه واصلين.
      */
     protected open val dedicatedDesign: Boolean = false
+
+    /** الأساسي بطل كبير فعلاً (وقت/عدد/يوم) لا عنوان احتياطي. */
+    protected open fun heroPrimary(prefs: SharedPreferences): Boolean = true
 
     protected abstract fun layoutFor(size: HamishWidgetSize): Int
 
@@ -295,11 +299,19 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         // عائلة)، لا بانعكاس setTextAppearance الذي
         // ينهار في عملية المشغّل: انظر layoutForFamily.
         val layout = HamishWidgetAppearance.layoutForFamily(
+            context,
             layoutFor(size),
             HamishWidgetAppearance.fontChoice(prefs, appWidgetId).family,
         )
         return RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.widget_primary, lines.primary)
+            val presentIds = HamishWidgetAppearance
+                .presentIds(size, layoutKind)
+            if (lines.title.isNotBlank() &&
+                R.id.widget_title in presentIds
+            ) {
+                setTextViewText(R.id.widget_title, lines.title)
+            }
             bindOptional(R.id.widget_secondary, lines.secondary)
             // كل المقاسات كثيفة: الثالثي والكثيفان
             // والتذييل في التخطيطات كلها، وbindOptional
@@ -373,38 +385,38 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
         fun hide(viewId: Int) {
             if (viewId in present) setViewVisibility(viewId, View.GONE)
         }
-        if (heightDp < 200) {
-            hide(R.id.widget_footer)
+        // أول نظرة أولاً: عند الضيق تخفى الصفوف الثانوية
+        // ويبقى البطل وحبته وعدّه، فلا يقص ولا يزدحم.
+        if (heightDp < 170) hide(R.id.widget_footer)
+        if (heightDp < 150) {
             hide(R.id.widget_dense_2)
-        }
-        if (heightDp < 175) {
-            hide(R.id.widget_dense_1)
             hide(R.id.widget_progress)
         }
-        if (heightDp < 150) hide(R.id.widget_tertiary)
-        if (heightDp < 125) hide(R.id.widget_action)
-        if (widthDp < 150) {
-            hide(R.id.widget_ornament)
-            hide(R.id.widget_ornament_divider)
-            hide(R.id.widget_app_name)
-        }
-        if (widthDp < 105) hide(R.id.widget_title)
-        // وقت ضخم في مساحة قصيرة يقص من صورة البطل:
-        // سقف خط الأساسي على الارتفاع الفعلي وحده،
-        // بمقياس خط المستخدم نفسه.
-        val capSp = when {
-            heightDp < 120 -> 30f
-            heightDp < 160 -> 38f
-            heightDp < 210 -> 48f
-            else -> null
-        }
-        if (capSp != null && layoutKind != "reciters") {
+        if (heightDp < 135) hide(R.id.widget_tertiary)
+        if (heightDp < 120) hide(R.id.widget_action)
+        if (heightDp < 115) hide(R.id.widget_prayer_row)
+        if (widthDp < 150) hide(R.id.widget_app_name)
+        if (widthDp < 105 && !dedicatedDesign) hide(R.id.widget_title)
+        // سقف خط البطل على المساحة الحقيقية وحدها،
+        // بمقياس خط المستخدم نفسه، فلا يقص وقت كبير في
+        // خلية قصيرة ولا يصغر في مساحة واسعة.
+        val heroKinds = setOf(
+            "prayer", "prayer_card", "prayer_glass", "date", "adhkar",
+        )
+        if (layoutKind in heroKinds && heroPrimary(prefs)) {
+            val heightCap = when {
+                heightDp < 110 -> 34f
+                heightDp < 150 -> 46f
+                heightDp < 200 -> 60f
+                else -> 80f
+            }
+            val widthCap = (widthDp / 3.7f).coerceIn(28f, 80f)
             val scale = HamishWidgetAppearance
                 .fontChoice(prefs, appWidgetId).scalePercent / 100f
             setTextViewTextSize(
                 R.id.widget_primary,
                 TypedValue.COMPLEX_UNIT_SP,
-                capSp * scale,
+                minOf(heightCap, widthCap) * scale,
             )
         }
     }

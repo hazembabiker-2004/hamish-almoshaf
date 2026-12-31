@@ -2,37 +2,59 @@ package app.hamishalmushaf.quran.widgets
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.TypedValue
 import android.widget.RemoteViews
 import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.join
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.labelled
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
+import java.util.Calendar
 
 /**
- * ودجتا الصلاة القادمة بتصميم ثابت لكل واحدة، فوق ودجت
- * المواقيت العام: بطاقة بصورة مسجد ووقت كبير فوقها وعدّ
- * تنازلي تحتها، وزجاجية شفافة بيوم وتاريخ ووقت كبير.
- * البيانات نفسها من عقد المواقيت الأصلي
- * (HamishWidgetNativeData يعيد حسابها عند كل تحديث)،
- * فالتحديث التلقائي بمنبه حدّ الصلاة والتحديث الدوري
- * وفترة النظام كما في بقية الودجتات، وبلا فتح التطبيق.
- *
- * التصميم ثابت لا يبدله أسلوب الودجتات العام ولا
- * وضعيته ولا لونه (dedicatedDesign في الأساس)، ويصلهما
- * خط الودجتات العام وحجمه وحدهما. كل الأحجام التي
- * يسمح بها المشغّل مقبولة أفقياً وعمودياً بلا حد أقصى:
- * كثافة المحتوى تتبع المساحة الفعلية عند كل تحجيم،
- * والصورة centerCrop فلا تتشوه ولا تتوقف الودجت إن
- * تغير حجمها في الهاتف. النقر يفتح باب المواقيت
- * والقبلة (`prayer`) كودجت المواقيت.
+ * ودجتات الصلاة واليوم بتصميم ثابت من صور حازم:
+ * بطاقة بيضاء بصورة مسجد حقيقية ووقت كبير فوقها وعدّ
+ * تنازلي واضح تحتها، ودائرية زجاجية بيوم الأسبوع بخط
+ * رقعة ذهبي كبير والوقت الآن والصلاة القادمة وعدّها،
+ * وتاريخ داكن بحبة حمراء فيها اليوم ورقمه كبيراً.
+ * البيانات من عقد المواقيت الأصلي يعيد حسابها عند كل
+ * تحديث، فتعمل بلا فتح التطبيق وبكل الأحجام.
  */
 abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
     override val section = "prayer"
     override val dedicatedDesign = true
 
-    /** الزجاجية عنوانها يوم الأسبوع، والبطاقة «الصلاة القادمة». */
-    protected abstract val weekdayTitle: Boolean
+    override fun heroPrimary(prefs: SharedPreferences): Boolean =
+        text(prefs, "prayer_next_time").isNotBlank()
+
+    protected fun nextRemaining(
+        context: Context,
+        prefs: SharedPreferences,
+    ): String {
+        val nextAt = HamishWidgetData.long(
+            prefs, "prayer_next_at_epoch_millis", 0L,
+        )
+        return dynamicPrayerRemaining(prefs).ifBlank {
+            if (nextAt > 0L && nextAt <= System.currentTimeMillis()) {
+                openAppLine(context)
+            } else {
+                text(prefs, "prayer_next_remaining_label")
+            }
+        }
+    }
+
+    protected fun weekday(prefs: SharedPreferences): String =
+        text(prefs, "prayer_date_label").substringBefore(' ')
+}
+
+/** بطاقة الصلاة القادمة البيضاء بصورة مسجد حقيقية. */
+class PrayerCardWidgetProvider : NextPrayerWidgetProvider() {
+    override val requestCode = 4108
+    override val layoutKind = "prayer_card"
+
+    override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
+        HamishWidgetSize.SMALL -> R.layout.widget_prayer_card_small
+        HamishWidgetSize.MEDIUM -> R.layout.widget_prayer_card_medium
+        HamishWidgetSize.LARGE -> R.layout.widget_prayer_card_large
+    }
 
     override fun lines(
         context: Context,
@@ -44,41 +66,15 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
         if (name.isBlank() || time.isBlank()) {
             return fallback(context, "مواقيت الصلاة")
         }
-        // العدّ التنازلي يعاد حسابه من لحظة الصلاة عند كل
-        // تحديث، فإن فاتت بلا إعادة حساب (لا مدينة معروفة
-        // بعد) دعونا لفتح التطبيق بدل متبقٍّ قديم كاذب،
-        // كما في ودجت المواقيت تماماً.
-        val nextAt = HamishWidgetData.long(
-            prefs, "prayer_next_at_epoch_millis", 0L,
-        )
-        val remaining = dynamicPrayerRemaining(prefs).ifBlank {
-            if (nextAt > 0L && nextAt <= System.currentTimeMillis()) {
-                openAppLine(context)
-            } else {
-                text(prefs, "prayer_next_remaining_label")
-            }
-        }
-        val countdown = remaining.removePrefix("متبقٍّ ").let { rest ->
-            when {
-                remaining.isBlank() -> name
-                rest == remaining -> join(name, remaining)
-                else -> "$name بعد $rest"
-            }
-        }
+        val remaining = countdownLine(nextRemaining(context, prefs))
         return HamishWidgetLines(
-            primary = time.substringBefore(' '),
-            secondary = join(
-                countdown,
-                time.substringAfter(' ', ""),
-            ),
-            tertiary = if (weekdayTitle) {
-                join(
-                    text(prefs, "qibla_hijri_label"),
-                    text(prefs, "prayer_date_label"),
-                )
+            primary = time,
+            secondary = if (remaining.startsWith("بعد")) {
+                "$name $remaining"
             } else {
-                text(prefs, "prayer_date_label")
+                join(name, remaining)
             },
+            tertiary = text(prefs, "prayer_date_label"),
             footer = join(
                 labelled(
                     "بعدها",
@@ -89,8 +85,44 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
                 ),
                 text(prefs, "prayer_city"),
             ),
-            dense1 = prayerTimesDense(prefs),
-            dense2 = prayerProgressLabel(prefs),
+        )
+    }
+}
+
+/** الدائرية الزجاجية: الوقت الآن واليوم كبيراً والصلاة وعدّها. */
+class PrayerGlassWidgetProvider : NextPrayerWidgetProvider() {
+    override val requestCode = 4109
+    override val layoutKind = "prayer_glass"
+
+    override fun heroPrimary(prefs: SharedPreferences): Boolean = true
+
+    override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
+        HamishWidgetSize.SMALL -> R.layout.widget_prayer_glass_small
+        HamishWidgetSize.MEDIUM -> R.layout.widget_prayer_glass_medium
+        HamishWidgetSize.LARGE -> R.layout.widget_prayer_glass_large
+    }
+
+    override fun lines(
+        context: Context,
+        prefs: SharedPreferences,
+        size: HamishWidgetSize,
+    ): HamishWidgetLines {
+        val name = text(prefs, "prayer_next_name")
+        val time = text(prefs, "prayer_next_time")
+        return HamishWidgetLines(
+            primary = nowLabel(),
+            secondary = if (name.isBlank() || time.isBlank()) {
+                openAppLine(context)
+            } else {
+                "$name $time"
+            },
+            tertiary = join(
+                text(prefs, "qibla_hijri_label"),
+                text(prefs, "prayer_date_label")
+                    .substringAfter(' ', ""),
+            ),
+            footer = text(prefs, "prayer_city"),
+            dense1 = countdownLine(nextRemaining(context, prefs)),
         )
     }
 
@@ -103,66 +135,58 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
         widthDp: Int,
         heightDp: Int,
     ) {
-        // عنوان الزجاجية يوم الأسبوع من تاريخ المواقيت
-        // نفسه («الخميس ٣١ ديسمبر ٢٠٢٦» أوله اليوم)،
-        // وغيابه يبقي «الصلاة القادمة» من التخطيط.
-        if (weekdayTitle) {
-            val weekday = text(prefs, "prayer_date_label")
-                .substringBefore(' ')
-            if (weekday.isNotBlank()) {
-                views.setTextViewText(R.id.widget_title, weekday)
-            }
+        views.setTextViewText(R.id.widget_weekday, weekday(prefs))
+    }
+
+    /** الوقت الآن ١٢ ساعة بأرقام عربية، كما في الصورة. */
+    private fun nowLabel(): String {
+        val calendar = Calendar.getInstance()
+        val hour24 = calendar.get(Calendar.HOUR_OF_DAY)
+        val hour12 = ((hour24 + 11) % 12) + 1
+        val minute = calendar.get(Calendar.MINUTE)
+        val minuteLabel = if (minute < 10) {
+            "٠${arabicDigits(minute)}"
         } else {
-            // حبة البطاقة الحمراء باسم الصلاة القادمة.
-            val name = text(prefs, "prayer_next_name")
-            if (name.isNotBlank()) {
-                views.setTextViewText(
-                    R.id.widget_title,
-                    "الصلاة القادمة · $name",
-                )
-            }
+            arabicDigits(minute)
         }
-        bindPrayerProgress(prefs, views)
-        // بلا بيانات بعد: الأساسي «مواقيت الصلاة» لا وقت،
-        // فيصغر عن حجم الوقت الكبير حتى يقرأ كاملاً في
-        // أصغر حجم بدل أن يقصّ. فعل رسمي وحده، وبعد
-        // applyFont في الأساس فيبقى هو الأخير.
-        val hasData = text(prefs, "prayer_next_name").isNotBlank() &&
-            text(prefs, "prayer_next_time").isNotBlank()
-        if (!hasData) {
-            val scale = HamishWidgetAppearance
-                .fontChoice(prefs, appWidgetId).scalePercent / 100f
-            views.setTextViewTextSize(
-                R.id.widget_primary,
-                TypedValue.COMPLEX_UNIT_SP,
-                20f * scale,
-            )
-        }
+        return "${arabicDigits(hour12)}:$minuteLabel"
     }
 }
 
-/** بطاقة الصلاة القادمة بصورة مسجد ووقت كبير وعدّ تنازلي. */
-class PrayerCardWidgetProvider : NextPrayerWidgetProvider() {
-    override val requestCode = 4108
-    override val layoutKind = "prayer_card"
-    override val weekdayTitle = false
+/** التاريخ الداكن: حبة حمراء باليوم ورقمه كبيراً والهجري. */
+class DateWidgetProvider : NextPrayerWidgetProvider() {
+    override val requestCode = 4110
+    override val layoutKind = "date"
+
+    override fun heroPrimary(prefs: SharedPreferences): Boolean =
+        text(prefs, "prayer_date_label").isNotBlank()
 
     override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
-        HamishWidgetSize.SMALL -> R.layout.widget_prayer_card_small
-        HamishWidgetSize.MEDIUM -> R.layout.widget_prayer_card_medium
-        HamishWidgetSize.LARGE -> R.layout.widget_prayer_card_large
+        HamishWidgetSize.SMALL -> R.layout.widget_date_small
+        HamishWidgetSize.MEDIUM -> R.layout.widget_date_medium
+        HamishWidgetSize.LARGE -> R.layout.widget_date_large
     }
-}
 
-/** الصلاة القادمة على زجاج شفاف، تنفع مصغرة ومكبرة. */
-class PrayerGlassWidgetProvider : NextPrayerWidgetProvider() {
-    override val requestCode = 4109
-    override val layoutKind = "prayer_glass"
-    override val weekdayTitle = true
-
-    override fun layoutFor(size: HamishWidgetSize): Int = when (size) {
-        HamishWidgetSize.SMALL -> R.layout.widget_prayer_glass_small
-        HamishWidgetSize.MEDIUM -> R.layout.widget_prayer_glass_medium
-        HamishWidgetSize.LARGE -> R.layout.widget_prayer_glass_large
+    override fun lines(
+        context: Context,
+        prefs: SharedPreferences,
+        size: HamishWidgetSize,
+    ): HamishWidgetLines {
+        // «الخميس ٣١ ديسمبر ٢٠٢٦»: اليوم والرقم والشهر والسنة.
+        val parts = text(prefs, "prayer_date_label").split(' ')
+        if (parts.size < 4) return fallback(context, "التاريخ")
+        val name = text(prefs, "prayer_next_name")
+        val time = text(prefs, "prayer_next_time")
+        return HamishWidgetLines(
+            primary = parts[1],
+            title = parts[0],
+            secondary = "${parts[2]} ${parts[3]}",
+            tertiary = text(prefs, "qibla_hijri_label"),
+            footer = if (name.isBlank() || time.isBlank()) {
+                ""
+            } else {
+                "الصلاة القادمة: $name $time"
+            },
+        )
     }
 }

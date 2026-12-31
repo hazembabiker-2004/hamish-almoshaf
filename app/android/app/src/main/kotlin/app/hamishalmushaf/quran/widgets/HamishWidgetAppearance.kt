@@ -58,9 +58,13 @@ internal object HamishWidgetAppearance {
     /** خطوط الودجت كما في إعدادات التطبيق. */
     val FONT_FAMILIES = listOf(
         "plex" to "خط الواجهة",
+        "cairo" to "القاهرة العريض",
+        "tajawal" to "تجوال",
         "amiri" to "أميري",
         "ruqaa" to "رقعة",
     )
+
+    private val FONT_FAMILY_IDS = FONT_FAMILIES.map { it.first }.toSet()
 
     val FONT_SCALES = listOf(
         85 to "صغير ٨٥٪",
@@ -248,7 +252,7 @@ internal object HamishWidgetAppearance {
         val family = HamishWidgetData.text(prefs, "widget_font_family")
         val scale = numberPref(prefs, "widget_font_scale_percent") ?: 100
         return FontChoice(
-            family = family.takeIf { it == "amiri" || it == "ruqaa" }
+            family = family.takeIf { it in FONT_FAMILY_IDS }
                 ?: "plex",
             scalePercent = scale.coerceIn(85, 130),
         )
@@ -262,7 +266,7 @@ internal object HamishWidgetAppearance {
         val scale = numberPref(prefs, "widget_font_scale_percent_$appWidgetId")
             ?: global.scalePercent
         return FontChoice(
-            family = family.takeIf { it == "amiri" || it == "ruqaa" }
+            family = family.takeIf { it in FONT_FAMILY_IDS }
                 ?: "plex",
             scalePercent = scale.coerceIn(85, 130),
         )
@@ -290,70 +294,37 @@ internal object HamishWidgetAppearance {
      * `setBackgroundResource` الموسوم
      * `@RemotableViewMethod` في View (انظر [apply]).
      */
-    fun layoutForFamily(baseLayout: Int, family: String): Int =
-        when (family) {
-            "amiri" -> when (baseLayout) {
-                R.layout.widget_prayer_small -> R.layout.widget_prayer_small_amiri
-                R.layout.widget_prayer_medium -> R.layout.widget_prayer_medium_amiri
-                R.layout.widget_prayer_large -> R.layout.widget_prayer_large_amiri
-                R.layout.widget_wird_small -> R.layout.widget_wird_small_amiri
-                R.layout.widget_wird_medium -> R.layout.widget_wird_medium_amiri
-                R.layout.widget_wird_large -> R.layout.widget_wird_large_amiri
-                R.layout.widget_dhikr_small -> R.layout.widget_dhikr_small_amiri
-                R.layout.widget_dhikr_medium -> R.layout.widget_dhikr_medium_amiri
-                R.layout.widget_dhikr_large -> R.layout.widget_dhikr_large_amiri
-                R.layout.widget_recitation_small -> R.layout.widget_recitation_small_amiri
-                R.layout.widget_recitation_medium -> R.layout.widget_recitation_medium_amiri
-                R.layout.widget_recitation_large -> R.layout.widget_recitation_large_amiri
-                R.layout.widget_ayah_small -> R.layout.widget_ayah_small_amiri
-                R.layout.widget_ayah_medium -> R.layout.widget_ayah_medium_amiri
-                R.layout.widget_ayah_large -> R.layout.widget_ayah_large_amiri
-                R.layout.widget_qibla_small -> R.layout.widget_qibla_small_amiri
-                R.layout.widget_qibla_medium -> R.layout.widget_qibla_medium_amiri
-                R.layout.widget_qibla_large -> R.layout.widget_qibla_large_amiri
-                R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_amiri
-                R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_amiri
-                R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_amiri
-                R.layout.widget_prayer_card_small -> R.layout.widget_prayer_card_small_amiri
-                R.layout.widget_prayer_card_medium -> R.layout.widget_prayer_card_medium_amiri
-                R.layout.widget_prayer_card_large -> R.layout.widget_prayer_card_large_amiri
-                R.layout.widget_prayer_glass_small -> R.layout.widget_prayer_glass_small_amiri
-                R.layout.widget_prayer_glass_medium -> R.layout.widget_prayer_glass_medium_amiri
-                R.layout.widget_prayer_glass_large -> R.layout.widget_prayer_glass_large_amiri
-                else -> baseLayout
-            }
-            "ruqaa" -> when (baseLayout) {
-                R.layout.widget_prayer_small -> R.layout.widget_prayer_small_ruqaa
-                R.layout.widget_prayer_medium -> R.layout.widget_prayer_medium_ruqaa
-                R.layout.widget_prayer_large -> R.layout.widget_prayer_large_ruqaa
-                R.layout.widget_wird_small -> R.layout.widget_wird_small_ruqaa
-                R.layout.widget_wird_medium -> R.layout.widget_wird_medium_ruqaa
-                R.layout.widget_wird_large -> R.layout.widget_wird_large_ruqaa
-                R.layout.widget_dhikr_small -> R.layout.widget_dhikr_small_ruqaa
-                R.layout.widget_dhikr_medium -> R.layout.widget_dhikr_medium_ruqaa
-                R.layout.widget_dhikr_large -> R.layout.widget_dhikr_large_ruqaa
-                R.layout.widget_recitation_small -> R.layout.widget_recitation_small_ruqaa
-                R.layout.widget_recitation_medium -> R.layout.widget_recitation_medium_ruqaa
-                R.layout.widget_recitation_large -> R.layout.widget_recitation_large_ruqaa
-                R.layout.widget_ayah_small -> R.layout.widget_ayah_small_ruqaa
-                R.layout.widget_ayah_medium -> R.layout.widget_ayah_medium_ruqaa
-                R.layout.widget_ayah_large -> R.layout.widget_ayah_large_ruqaa
-                R.layout.widget_qibla_small -> R.layout.widget_qibla_small_ruqaa
-                R.layout.widget_qibla_medium -> R.layout.widget_qibla_medium_ruqaa
-                R.layout.widget_qibla_large -> R.layout.widget_qibla_large_ruqaa
-                R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_ruqaa
-                R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_ruqaa
-                R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_ruqaa
-                R.layout.widget_prayer_card_small -> R.layout.widget_prayer_card_small_ruqaa
-                R.layout.widget_prayer_card_medium -> R.layout.widget_prayer_card_medium_ruqaa
-                R.layout.widget_prayer_card_large -> R.layout.widget_prayer_card_large_ruqaa
-                R.layout.widget_prayer_glass_small -> R.layout.widget_prayer_glass_small_ruqaa
-                R.layout.widget_prayer_glass_medium -> R.layout.widget_prayer_glass_medium_ruqaa
-                R.layout.widget_prayer_glass_large -> R.layout.widget_prayer_glass_large_ruqaa
-                else -> baseLayout
-            }
-            else -> baseLayout
+    private val layoutVariantCache = HashMap<String, Int>()
+
+    /**
+     * نسخة التخطيط بعائلة الخط المختارة: لكل تخطيط أساسي
+     * نسخ مولدة بلاحقة العائلة (‎_amiri/_ruqaa/_cairo/
+     * _tajawal) من tool/generate_widget_layouts.py، وتبحث
+     * هنا بالاسم مرة واحدة وتحفظ. غياب النسخة يرجع
+     * الأساسي، فلا «Can't load widget» أبداً.
+     */
+    fun layoutForFamily(
+        context: Context,
+        baseLayout: Int,
+        family: String,
+    ): Int {
+        if (family == "plex" || family !in FONT_FAMILY_IDS) {
+            return baseLayout
         }
+        val baseName = try {
+            context.resources.getResourceEntryName(baseLayout)
+        } catch (_: Throwable) {
+            return baseLayout
+        }
+        val variantName = "${baseName}_$family"
+        layoutVariantCache[variantName]?.let { return it }
+        val variant = context.resources.getIdentifier(
+            variantName, "layout", context.packageName,
+        )
+        val resolved = if (variant != 0) variant else baseLayout
+        layoutVariantCache[variantName] = resolved
+        return resolved
+    }
 
     /**
      * تطبيق مقياس الخط وحده على نصوص الودجت:
@@ -392,93 +363,57 @@ internal object HamishWidgetAppearance {
         // بطل كل ودجت بحجمه في تخطيطه: وقت المواقيت
         // ضخم كصور حازم، ودرجة القبلة كبيرة، ونص الآية
         // أصغر ليقرأ كاملاً فوق صورة الكسوة.
+        val dedicated = card || glass || section == "prayer" ||
+            section == "date" || section == "adhkar"
+        fun bySize(small: Float, medium: Float, large: Float): Float =
+            when (size) {
+                HamishWidgetSize.SMALL -> small
+                HamishWidgetSize.MEDIUM -> medium
+                HamishWidgetSize.LARGE -> large
+            }
         val bases = listOf(
             R.id.widget_title to when {
-                card && size == HamishWidgetSize.SMALL -> 13f
-                card && size == HamishWidgetSize.MEDIUM -> 14f
-                card -> 15f
-                glass && size == HamishWidgetSize.SMALL -> 22f
-                glass && size == HamishWidgetSize.MEDIUM -> 28f
-                glass -> 34f
-                size == HamishWidgetSize.SMALL -> 15f
-                else -> 16f
+                section == "prayer" -> bySize(12f, 13f, 14f)
+                card -> bySize(13f, 14f, 15f)
+                section == "date" -> bySize(14f, 16f, 18f)
+                section == "adhkar" -> bySize(15f, 18f, 22f)
+                else -> bySize(14f, 15f, 16f)
             },
             R.id.widget_primary to when {
-                card && size == HamishWidgetSize.SMALL -> 44f
-                card && size == HamishWidgetSize.MEDIUM -> 54f
-                card -> 68f
-                glass && size == HamishWidgetSize.SMALL -> 40f
-                glass && size == HamishWidgetSize.MEDIUM -> 50f
-                glass -> 64f
+                section == "prayer" -> bySize(42f, 58f, 74f)
+                card -> bySize(40f, 52f, 66f)
+                glass -> bySize(30f, 40f, 52f)
+                section == "date" -> bySize(56f, 76f, 96f)
+                section == "adhkar" -> bySize(38f, 50f, 64f)
                 recitation -> 15f
-                section == "prayer" && size == HamishWidgetSize.SMALL -> 40f
-                section == "prayer" && size == HamishWidgetSize.MEDIUM -> 48f
-                section == "prayer" -> 60f
-                section == "qibla" && size == HamishWidgetSize.SMALL -> 30f
-                section == "qibla" && size == HamishWidgetSize.MEDIUM -> 36f
-                section == "qibla" -> 46f
-                section == "adhkar" && size == HamishWidgetSize.SMALL -> 26f
-                section == "adhkar" && size == HamishWidgetSize.MEDIUM -> 30f
-                section == "adhkar" -> 38f
-                section == "mushaf" && size == HamishWidgetSize.SMALL -> 24f
-                section == "mushaf" && size == HamishWidgetSize.MEDIUM -> 28f
-                section == "mushaf" -> 34f
-                section == "ramadan" && size == HamishWidgetSize.SMALL -> 23f
-                section == "ramadan" && size == HamishWidgetSize.MEDIUM -> 27f
-                section == "ramadan" -> 33f
-                size == HamishWidgetSize.SMALL -> 19f
-                size == HamishWidgetSize.MEDIUM -> 21f
-                else -> 25f
+                section == "ayah" -> bySize(19f, 22f, 27f)
+                else -> bySize(24f, 30f, 38f)
             },
             R.id.widget_secondary to when {
-                card && size == HamishWidgetSize.SMALL -> 15f
-                card && size == HamishWidgetSize.MEDIUM -> 17f
-                card -> 19f
-                glass && size == HamishWidgetSize.SMALL -> 14f
-                glass && size == HamishWidgetSize.MEDIUM -> 15f
-                glass -> 17f
-                recitation -> 13f
-                size == HamishWidgetSize.SMALL -> 13f
-                size == HamishWidgetSize.MEDIUM -> 14f
-                else -> 15f
+                card -> bySize(18f, 22f, 27f)
+                section == "prayer" -> bySize(14f, 16f, 18f)
+                glass -> bySize(14f, 16f, 19f)
+                section == "date" -> bySize(17f, 20f, 24f)
+                else -> bySize(13f, 14f, 16f)
             },
-            R.id.widget_tertiary to when {
-                card && size == HamishWidgetSize.SMALL -> 13f
-                card -> 14f
-                glass && size == HamishWidgetSize.SMALL -> 12f
-                glass && size == HamishWidgetSize.MEDIUM -> 13f
-                glass -> 14f
-                size == HamishWidgetSize.SMALL -> 13f
-                size == HamishWidgetSize.MEDIUM -> 14f
-                else -> 15f
-            },
-            R.id.widget_dense_1 to when {
-                (card || glass) && size == HamishWidgetSize.SMALL -> 11f
-                size == HamishWidgetSize.SMALL -> 12f
-                else -> 13f
-            },
-            R.id.widget_dense_2 to when {
-                size == HamishWidgetSize.SMALL -> 12f
-                card || glass -> 13f
-                size == HamishWidgetSize.MEDIUM -> 12f
-                else -> 13f
-            },
-            R.id.widget_footer to when {
-                size == HamishWidgetSize.SMALL -> 12f
-                else -> 13f
-            },
-            R.id.widget_action to when {
-                size == HamishWidgetSize.SMALL -> 13f
-                else -> 14f
-            },
-            // سلسلة داوم الورد نص مقروء كغيره: عائلتها
-            // من التخطيط وحجمها ١٤ في تخطيطات الورد
-            // الثلاثة، فيقاس بالمقياس نفسه لا يبقى
-            // ثابتاً وحده عند تغيير حجم الخط.
-            R.id.widget_wird_streak to when {
-                size == HamishWidgetSize.SMALL -> 12f
-                else -> 13f
-            },
+            R.id.widget_tertiary to bySize(12f, 13f, 15f),
+            R.id.widget_dense_1 to bySize(12f, 13f, 15f),
+            R.id.widget_dense_2 to bySize(12f, 13f, 14f),
+            R.id.widget_footer to bySize(11f, 12f, 13f),
+            R.id.widget_action to bySize(13f, 14f, 15f),
+            R.id.widget_wird_streak to bySize(12f, 13f, 14f),
+            R.id.widget_prayer_name_1 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_name_2 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_name_3 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_name_4 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_name_5 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_name_6 to bySize(10f, 11f, 12f),
+            R.id.widget_prayer_time_1 to bySize(11f, 12f, 14f),
+            R.id.widget_prayer_time_2 to bySize(11f, 12f, 14f),
+            R.id.widget_prayer_time_3 to bySize(11f, 12f, 14f),
+            R.id.widget_prayer_time_4 to bySize(11f, 12f, 14f),
+            R.id.widget_prayer_time_5 to bySize(11f, 12f, 14f),
+            R.id.widget_prayer_time_6 to bySize(11f, 12f, 14f),
         ).filter { (viewId, _) -> viewId in present }
         for ((viewId, baseSp) in bases) {
             // وضعية البطل تكبر الأساسي وحده فيقرأ بلمحة،
@@ -488,7 +423,7 @@ internal object HamishWidgetAppearance {
             // التكبير: خط آيتها محسوب على مساحتها.
             val modeScale = when {
                 // تصميم ثابت: وضعية العرض العامة لا تمسه.
-                card || glass -> 1f
+                dedicated -> 1f
                 recitation -> 1f
                 mode == "hero" && viewId == R.id.widget_primary -> 1.24f
                 mode == "hero" && viewId == R.id.widget_secondary -> 1.06f
@@ -516,49 +451,64 @@ internal object HamishWidgetAppearance {
 
     /** معرّفات النصوص الحاضرة فعلاً في تخطيط هذا المقاس. */
     fun presentIds(size: HamishWidgetSize, section: String): Set<Int> {
-        // كل المقاسات كثيفة الآن: عنوان وأساسي وثانوي
-        // وثالثي وكثيفان وتذييل في التخطيطات كلها،
-        // والكثافة الفعلية تخفي الصفوف عند ضيق المساحة
-        // الحقيقية في المزود لا بحذفها من التخطيط.
-        if (section == "prayer_card" || section == "prayer_glass") {
-            return setOf(
-                R.id.widget_root,
-                R.id.widget_hero_photo,
-                R.id.widget_title,
-                R.id.widget_primary,
-                R.id.widget_secondary,
-                R.id.widget_tertiary,
-                R.id.widget_dense_1,
-                R.id.widget_dense_2,
+        // حضور المعرّفات بحسب تخطيط كل ودجت فعلاً:
+        // لا فعل RemoteViews على معرّف غائب أبداً.
+        val common = setOf(R.id.widget_root, R.id.widget_primary)
+        return when (section) {
+            "prayer" -> common + setOf(
+                R.id.widget_title, R.id.widget_footer,
+                R.id.widget_weekday, R.id.widget_secondary,
+                R.id.widget_tertiary, R.id.widget_prayer_row,
+                R.id.widget_progress,
+                R.id.widget_prayer_name_1, R.id.widget_prayer_name_2,
+                R.id.widget_prayer_name_3, R.id.widget_prayer_name_4,
+                R.id.widget_prayer_name_5, R.id.widget_prayer_name_6,
+                R.id.widget_prayer_time_1, R.id.widget_prayer_time_2,
+                R.id.widget_prayer_time_3, R.id.widget_prayer_time_4,
+                R.id.widget_prayer_time_5, R.id.widget_prayer_time_6,
+            )
+            "prayer_card" -> common + setOf(
+                R.id.widget_hero_photo, R.id.widget_tertiary,
+                R.id.widget_title, R.id.widget_secondary,
                 R.id.widget_footer,
+            )
+            "prayer_glass" -> common + setOf(
+                R.id.widget_hero_photo, R.id.widget_weekday,
+                R.id.widget_tertiary, R.id.widget_secondary,
+                R.id.widget_dense_1, R.id.widget_footer,
+            )
+            "date" -> common + setOf(
+                R.id.widget_title, R.id.widget_secondary,
+                R.id.widget_tertiary, R.id.widget_footer,
+            )
+            "adhkar" -> common + setOf(
+                R.id.widget_hero_photo, R.id.widget_title,
+                R.id.widget_secondary, R.id.widget_tertiary,
+                R.id.widget_action,
+            )
+            "reciters" -> common + setOf(
+                R.id.widget_app_name, R.id.widget_hero_photo,
+                R.id.widget_secondary, R.id.widget_progress,
+            )
+            "mushaf" -> common + setOf(
+                R.id.widget_app_name, R.id.widget_title,
+                R.id.widget_secondary, R.id.widget_tertiary,
+                R.id.widget_footer, R.id.widget_action,
+                R.id.widget_progress, R.id.widget_wird_streak,
+                R.id.widget_wird_week,
+            )
+            "ayah" -> common + setOf(
+                R.id.widget_app_name, R.id.widget_title,
+                R.id.widget_secondary, R.id.widget_tertiary,
+                R.id.widget_footer, R.id.widget_action,
+            )
+            else -> common + setOf(
+                R.id.widget_app_name, R.id.widget_title,
+                R.id.widget_secondary, R.id.widget_tertiary,
+                R.id.widget_footer, R.id.widget_action,
                 R.id.widget_progress,
             )
         }
-        val ids = mutableSetOf(
-            R.id.widget_root,
-            R.id.widget_app_name,
-            R.id.widget_hero_photo,
-            R.id.widget_primary,
-            R.id.widget_secondary,
-            // شريط هامش النجوم وفاصله في التخطيطات
-            // الكاملة كلها، يخفيان بحسب الوضعية.
-            R.id.widget_ornament,
-            R.id.widget_ornament_divider,
-        )
-        if (section != "reciters") {
-            ids += R.id.widget_title
-            ids += R.id.widget_tertiary
-            ids += R.id.widget_dense_1
-            ids += R.id.widget_dense_2
-            ids += R.id.widget_footer
-            ids += R.id.widget_action
-        }
-        // تقدم في كل ودجت له نسبة صادقة: مواقيت وورد
-        // وذكر وقبلة ورمضان وتلاوة، لا آية اليوم.
-        if (section != "ayah") ids += R.id.widget_progress
-        // سلسلة داوم الورد في تخطيطات الورد الثلاثة كلها.
-        if (section == "mushaf") ids += R.id.widget_wird_streak
-        return ids
     }
 
     /**
@@ -588,11 +538,10 @@ internal object HamishWidgetAppearance {
         // وحبتها الحمراء دائماً: أبيض يقرأ على الصورة
         // مهما كان أسلوب الخلفية تحتها. التلاوة وحدها
         // أساسيها سطر قارئ على خلفية الأسلوب نفسها.
-        val primary = if (section == "reciters") {
-            if (dark) Color.rgb(0xFF, 0xFD, 0xF4)
-            else Color.rgb(0x0E, 0x3D, 0x28)
+        val primary = if (dark) {
+            Color.rgb(0xFF, 0xFD, 0xF4)
         } else {
-            Color.WHITE
+            Color.rgb(0x0E, 0x3D, 0x28)
         }
         // قيم HamishPalette نفسها: حبر عاجي ليلي / حبر الورق.
         val secondary = if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else Color.rgb(0x2B, 0x21, 0x18)
@@ -600,8 +549,12 @@ internal object HamishWidgetAppearance {
         if (R.id.widget_title in present) {
             views.setTextColor(R.id.widget_title, accent)
         }
-        views.setTextColor(R.id.widget_app_name, accent)
+        if (R.id.widget_app_name in present) {
+            views.setTextColor(R.id.widget_app_name, accent)
+        }
         views.setTextColor(R.id.widget_primary, primary)
+        // الثانوي حبة حمراء في الودجتات النظيفة،
+        // وسطر قارئ على الخلفية في التلاوة.
         views.setTextColor(
             R.id.widget_secondary,
             if (section == "reciters") secondary else Color.WHITE,
@@ -651,26 +604,14 @@ internal object HamishWidgetAppearance {
     ) {
         val hide = mutableSetOf<Int>()
         when (mode) {
-            "glass" -> {
-                hide += R.id.widget_ornament
-                hide += R.id.widget_ornament_divider
-            }
             "hero" -> {
-                hide += R.id.widget_ornament
-                hide += R.id.widget_ornament_divider
                 if (section != "reciters") {
                     hide += R.id.widget_title
                     hide += R.id.widget_tertiary
-                    hide += R.id.widget_dense_1
-                    hide += R.id.widget_dense_2
                     hide += R.id.widget_footer
                 }
             }
-            "compact" -> {
-                hide += R.id.widget_ornament
-                hide += R.id.widget_ornament_divider
-                hide += R.id.widget_app_name
-            }
+            "compact" -> hide += R.id.widget_app_name
         }
         for (viewId in hide) {
             if (viewId in present) {

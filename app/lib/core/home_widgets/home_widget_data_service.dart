@@ -488,13 +488,12 @@ final class HomeWidgetDataService {
     }
   }
 
-  /// ساعة الودجت بنظام ١٢ دائماً مع صباحاً/مساءً، كالتطبيق
+  /// ساعة الودجت بنظام ١٢ والساعة فقط، كالتطبيق
   /// والإشعارات؛ يطابقها الأصلي في HamishWidgetNativeData.
   String _clockLabel(DateTime at) {
     final int hour12 = at.hour % 12 == 0 ? 12 : at.hour % 12;
     final String minute = at.minute.toString().padLeft(2, '0');
-    final String period = at.hour < 12 ? 'صباحاً' : 'مساءً';
-    return '${arabicDigits(hour12)}:${arabicDigits(minute)} $period';
+    return '${arabicDigits(hour12)}:${arabicDigits(minute)}';
   }
 
   String _remainingLabel(Duration remaining) {

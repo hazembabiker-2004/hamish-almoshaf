@@ -405,15 +405,6 @@ class _KiswaDialPainter extends CustomPainter {
       radius * 0.022,
       Paint()..color = _discDeep,
     );
-    // الفترة مكتوبة تحت المركز: صباحاً أو مساءً.
-    _label(
-      canvas,
-      clockPeriodAr(moment.hour),
-      Offset(center.dx, center.dy + radius * 0.34),
-      color: _goldSoft,
-      fontSize: radius * 0.13,
-      bold: true,
-    );
   }
 
   void _hand(
@@ -528,15 +519,6 @@ class _MihrabArch extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     height: 1.2,
                     color: AppColors.mosqueDark,
-                  ),
-                ),
-                Text(
-                  clockPeriodAr(now.hour),
-                  style: TextStyle(
-                    fontFamily: 'IBMPlexSansArabic',
-                    fontSize: compact ? 11 : 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.goldDark,
                   ),
                 ),
               ],
@@ -752,15 +734,6 @@ class _MinaretPillars extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            clockPeriodAr(now.hour),
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: compact ? 11 : 16,
-              fontWeight: FontWeight.w800,
-              color: AppColors.goldDark,
-            ),
-          ),
           // المضغوط داخل معاينة 108: فواصل أقصر حتى لا يفيض
           // المحتوى 2px بالخطوط الحقيقية عند 360×640.
           SizedBox(height: compact ? 2 : 8),
@@ -987,14 +960,6 @@ class _SunPathPainter extends CustomPainter {
       bold: true,
       amiri: true,
     );
-    _label(
-      canvas,
-      clockPeriodAr(moment.hour),
-      Offset(size.width / 2, size.height * (compact ? 0.78 : 0.74)),
-      color: AppColors.goldDark,
-      fontSize: compact ? 10 : 15,
-      bold: true,
-    );
   }
 
   void _label(
@@ -1140,13 +1105,6 @@ class _HaramBoardPainter extends CustomPainter {
       color: _ivory,
       fontSize: compact ? 27 : 72,
       amiri: true,
-    );
-    _label(
-      canvas,
-      clockPeriodAr(moment.hour),
-      Offset(size.width / 2, size.height * (compact ? 0.62 : 0.60)),
-      color: _goldSoft,
-      fontSize: compact ? 11 : 19,
     );
     // حلقة الثواني الحية حول معينة، تنساب بكسور الثانية.
     final Offset ringCenter =
@@ -1398,14 +1356,6 @@ class _OrbitRingPainter extends CustomPainter {
       fontSize: compact ? 20 : 46,
       bold: true,
       amiri: true,
-    );
-    _label(
-      canvas,
-      clockPeriodAr(moment.hour),
-      Offset(center.dx, center.dy + (compact ? 12 : 26)),
-      color: AppColors.goldDark,
-      fontSize: compact ? 10 : 16,
-      bold: true,
     );
   }
 

@@ -56,6 +56,11 @@ FONTS = [
         f"{ARABIC},{DIGITS},{PUNCT}",
     ),
     ("ArefRuqaa-Bold.ttf", "arefruqaa/ArefRuqaa-Bold.ttf", f"{ARABIC},{DIGITS}"),
+    # خطا الودجتات مثل صور حازم (OFL): تجوال يجلب هنا،
+    # والقاهرة العريض ملف ثابت مثبّت في المستودع
+    # (assets/fonts/Cairo-ExtraBold.ttf) لأنه خط متغير
+    # الأصل ثبّت وزنه 800 مرة واحدة.
+    ("Tajawal-Bold.ttf", "tajawal/Tajawal-Bold.ttf", f"{ARABIC},{DIGITS},{PUNCT}"),
 ]
 
 # أيقونات المشغّل: الحجم لكل كثافة شاشة.

@@ -1,72 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- مولد آلياً من widget_prayer_card_large.xml: عائلة خط amiri في التخطيط نفسه بدل أي انعكاس RemoteViews؛ لا تحرر يدوياً، عدّل الأساس وأعد التوليد. -->
-<!-- بطاقة الصلاة القادمة — مقاس large: صورة الكعبة الحقيقية
-     مائلة الحافة تميل معها تملأ البطاقة، وحبة حمراء مائلة
-     باسم الصلاة ووقت ضخم أبيض وعدّ ذهبي فوق تظليل مائل،
-     وتحت الصورة التاريخ ومواقيت اليوم الستة وتقدم الوقت
-     وبعدها والمدينة. عناصر RemoteViews المدعومة فقط،
-     والصورة لوح 9-patch يتمدد بلا تشويه في كل الأحجام. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background_prayer_card"
+    android:background="@drawable/widget_bg_white"
     android:layoutDirection="rtl"
     android:orientation="vertical"
-    android:padding="9dp">
+    android:padding="12dp">
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:minHeight="64dp">
-
+        android:minHeight="56dp">
         <ImageView
             android:id="@+id/widget_hero_photo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/widget_prayer_card_name"
             android:scaleType="fitXY"
-            android:src="@drawable/widget_photo_kaaba_slant" />
-
+            android:src="@drawable/widget_photo_mosque" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_gravity="bottom"
-            android:background="@drawable/widget_scrim_slant"
-            android:gravity="bottom|start"
+            android:background="@drawable/widget_scrim_photo"
+            android:gravity="center"
             android:orientation="vertical"
-            android:paddingTop="20dp"
-            android:paddingBottom="9dp"
-            android:paddingLeft="22dp"
-            android:paddingRight="22dp">
-        <TextView
-            android:id="@+id/widget_title"
-            android:fontFamily="@font/amiri_bold"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_panel_slant_red"
-            android:ellipsize="end"
-            android:gravity="start"
-            android:maxLines="1"
-            android:paddingLeft="15dp"
-            android:paddingRight="15dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:padding="10dp">
         <TextView
             android:id="@+id/widget_primary"
             android:fontFamily="@font/amiri_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
             android:ellipsize="end"
-            android:gravity="start"
+            android:gravity="center"
             android:maxLines="1"
             android:textColor="#FFFFFF"
-            android:textSize="68sp"
+            android:textSize="66sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_tertiary"
+            android:fontFamily="@font/amiri_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
+        <TextView
+            android:id="@+id/widget_title"
+            android:fontFamily="@font/amiri_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="الصلاة القادمة"
+            android:textColor="#78909C"
+            android:textSize="15sp"
             android:textStyle="bold" />
         <TextView
             android:id="@+id/widget_secondary"
@@ -75,85 +72,21 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:gravity="start"
-            android:maxLines="1"
-            android:textColor="#E3C578"
-            android:textSize="19sp"
-            android:textStyle="bold" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <ImageView
-        android:contentDescription="@null"
-        android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/widget_slant_strip" />
-
-        <TextView
-            android:id="@+id/widget_tertiary"
-            android:fontFamily="@font/amiri_bold"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
-            android:ellipsize="end"
             android:gravity="center"
-            android:maxLines="1"
-            android:textColor="#D9E6EC"
-            android:textSize="14sp"
+            android:maxLines="2"
+            android:textColor="#1565C0"
+            android:textSize="27sp"
             android:textStyle="bold" />
         <TextView
-            android:id="@+id/widget_dense_1"
+            android:id="@+id/widget_footer"
             android:fontFamily="@font/amiri_bold"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:gravity="center"
-            android:maxLines="2"
-            android:textColor="#F5ECD7"
-            android:textSize="13sp"
-            android:textStyle="normal" />
-
-    <ProgressBar
-        android:id="@+id/widget_progress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="8dp"
-        android:max="100"
-        android:progress="0" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:gravity="center_vertical"
-        android:layoutDirection="rtl"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/widget_footer"
-            android:fontFamily="@font/amiri_bold"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="start"
             android:maxLines="1"
-            android:textColor="#A8D8BC"
+            android:textColor="#90A4AE"
             android:textSize="13sp"
             android:textStyle="bold" />
-        <TextView
-            android:id="@+id/widget_dense_2"
-            android:fontFamily="@font/amiri_bold"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="end"
-            android:maxLines="1"
-            android:textColor="#E3C578"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
 </LinearLayout>

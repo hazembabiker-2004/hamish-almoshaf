@@ -9,7 +9,8 @@
 ///
 /// عقد خط الودجتات للجانب الأصلي (Kotlin خارج حدود هذه
 /// الشريحة، ينفذه وكيل الودجتات الأصلية):
-/// - `widget_font_family` نصاً: `plex` أو `amiri` أو `ruqaa`،
+/// - `widget_font_family` نصاً: `plex` أو `cairo` أو
+///   `tajawal` أو `amiri` أو `ruqaa`،
 ///   وهي عائلات التطبيق المرخصة نفسها (IBMPlexSansArabic
 ///   وAmiri وArefRuqaa في `assets/fonts`). أي قيمة غريبة أو
 ///   غائبة تعني `plex`.
@@ -116,6 +117,8 @@ enum HomeWidgetAccent {
 /// المعاينة داخل التطبيق، و[id] قيمة عقد الودجت الأصلي.
 enum HomeWidgetFontFamily {
   plex('plex', 'خط الواجهة', AppFonts.plexArabic),
+  cairo('cairo', 'القاهرة العريض', AppFonts.cairo),
+  tajawal('tajawal', 'تجوال', AppFonts.tajawal),
   amiri('amiri', 'أميري', AppFonts.amiri),
   ruqaa('ruqaa', 'رقعة', AppFonts.ruqaa);
 

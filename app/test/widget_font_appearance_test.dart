@@ -42,6 +42,8 @@ void main() {
         ),
         <String>[
           AppFonts.plexArabic,
+          AppFonts.cairo,
+          AppFonts.tajawal,
           AppFonts.amiri,
           AppFonts.ruqaa,
         ],

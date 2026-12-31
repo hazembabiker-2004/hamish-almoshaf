@@ -8,9 +8,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hamish_almushaf/core/home_widgets/home_widgets.dart'
+    show arabicDigits;
 import 'package:hamish_almushaf/core/notifications/notifications.dart';
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
+import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 
 class FrequentDhikrCard extends StatefulWidget {
   const FrequentDhikrCard({super.key, this.service});
@@ -158,6 +161,12 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
     final NotificationSettings? settings = _settings;
     final bool enabled = settings?.frequentDhikrEnabled ?? true;
     final bool quiet = settings?.frequentDhikrQuietNightEnabled ?? true;
+    final int interval = settings?.frequentDhikrIntervalMinutes ?? 3;
+    final DayTime quietStart =
+        settings?.frequentDhikrQuietStart ?? const DayTime(23, 0);
+    final DayTime quietEnd =
+        settings?.frequentDhikrQuietEnd ?? const DayTime(5, 0);
+    String clock(DayTime time) => formatClock12ArParts(time.hour, time.minute);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
@@ -191,11 +200,13 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
           ),
           const SizedBox(height: 10),
           _switchRow(
-            title: 'ذكر كل ٣ دقائق',
-            explanation: 'إشعار بلا وقت ثابت يأتيك كل ٣ دقائق '
-                'بذكر جديد من القرآن والسنة بمصدره، ويستبدل '
-                'نفسه فلا تكدس إشعارات في درج هاتفك. أوقفه '
-                'متى شئت من هذا المفتاح.',
+            title: 'ذكر متكرر كل ${arabicDigits(interval)} دقائق',
+            explanation: 'إشعار بلا وقت ثابت يأتيك كل '
+                '${arabicDigits(interval)} دقائق بذكر جديد من '
+                'القرآن والسنة بمصدره، ويستبدل نفسه فلا تكدس '
+                'إشعارات في درج هاتفك. عدّل فاصله ووقت هدوئه '
+                'من إعدادات الإشعارات، وأوقفه متى شئت من '
+                'هذا المفتاح.',
             value: enabled,
             onChanged: _busy || settings == null
                 ? null
@@ -206,9 +217,9 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
             const SizedBox(height: 12),
             _switchRow(
               title: 'هدوء ليلي',
-              explanation: 'لا ذكر من ١١ ليلاً إلى ٥ فجراً على '
-                  'ساعة هاتفك، ويستأنف وحده بعدها. أوقفه إن '
-                  'أردت الذكر ليلاً أيضاً.',
+              explanation: 'لا ذكر من ${clock(quietStart)} إلى '
+                  '${clock(quietEnd)} على ساعة هاتفك، ويستأنف '
+                  'وحده بعدها. أوقفه إن أردت الذكر ليلاً أيضاً.',
               value: quiet,
               onChanged: _busy || settings == null
                   ? null

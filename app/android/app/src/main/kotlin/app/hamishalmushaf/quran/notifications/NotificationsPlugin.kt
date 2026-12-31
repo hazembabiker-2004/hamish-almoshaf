@@ -62,6 +62,8 @@ class NotificationsPlugin private constructor(
                         "snoozed" to item.snoozed,
                         "repeatEveryMinutes" to item.repeatEveryMinutes,
                         "quietNight" to item.quietNight,
+                        "quietStartMinutes" to item.quietStartMinutes,
+                        "quietEndMinutes" to item.quietEndMinutes,
                         "poolIndex" to item.poolIndex,
                         "adhanFilePath" to item.adhanFilePath,
                         "adhanMuezzinNameAr" to item.adhanMuezzinNameAr,

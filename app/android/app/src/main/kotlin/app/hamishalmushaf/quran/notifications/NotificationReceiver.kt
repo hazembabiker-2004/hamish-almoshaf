@@ -68,6 +68,8 @@ class NotificationReceiver : BroadcastReceiver() {
         }
         val repeatEvery = intent.getIntExtra(EXTRA_REPEAT_EVERY, 0)
         val quietNight = intent.getBooleanExtra(EXTRA_QUIET_NIGHT, false)
+        val quietStart = intent.getIntExtra(EXTRA_QUIET_START, 23 * 60)
+        val quietEnd = intent.getIntExtra(EXTRA_QUIET_END, 5 * 60)
         if (repeatEvery > 0) {
             // السلسلة أولاً حتى لا تموت إن تعذر العرض: التالي
             // بذكر جديد من المخزن نفسه، وإن غاب المخزن وقفت
@@ -82,7 +84,7 @@ class NotificationReceiver : BroadcastReceiver() {
             }
             if (quietNight &&
                 ScheduledNotification.isQuietNight(
-                    System.currentTimeMillis(),
+                    System.currentTimeMillis(), quietStart, quietEnd,
                 )
             ) {
                 return
@@ -130,6 +132,8 @@ class NotificationReceiver : BroadcastReceiver() {
         const val EXTRA_TRIGGER_AT = "hamish_notification_trigger_at"
         const val EXTRA_REPEAT_EVERY = "hamish_notification_repeat_every"
         const val EXTRA_QUIET_NIGHT = "hamish_notification_quiet_night"
+        const val EXTRA_QUIET_START = "hamish_notification_quiet_start"
+        const val EXTRA_QUIET_END = "hamish_notification_quiet_end"
         const val EXTRA_ADHAN_FILE = "hamish_notification_adhan_file"
         const val EXTRA_ADHAN_MUEZZIN = "hamish_notification_adhan_muezzin"
         const val ACTION_SNOOZE = "app.hamishalmushaf.quran.SNOOZE"

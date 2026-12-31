@@ -35,7 +35,6 @@ import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
 import 'package:hamish_almushaf/features/shell/page_scroll_scope.dart';
-import 'package:hamish_almushaf/features/update/update_section.dart';
 import 'package:hamish_almushaf/features/wird/wird_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -226,12 +225,6 @@ class _HamishShellState extends State<HamishShell> {
     await _readInitialSection();
     await _refreshOnOpen();
     CrashLog.shared.markStage(StartupStage.stable);
-    // فحص تحديث مهذب بعد الاستقرار وبمهلة بين الفحوص:
-    // صامت إن لم يوجد جديد أو تعذر، ولوح داخل التطبيق
-    // إن وجد أحدث، بلا فتح GitHub أو Google Play.
-    if (mounted) {
-      unawaited(maybeShowAppUpdatePrompt(context));
-    }
   }
 
   /// عند فتح التطبيق: تجديد أفق الإشعارات باختيار المواقيت
@@ -295,12 +288,12 @@ class _HamishShellState extends State<HamishShell> {
     } else if (section == AppSection.lectures) {
       _openLectures();
     } else if (section == AppSection.update) {
-      // إشعار إصدار أحدث: قسم التحديث داخل التطبيق
-      // مباشرة للتنزيل، بلا GitHub أو Google Play.
+      // لا مكان ولا زر تحديث داخل التطبيق بقرار حازم:
+      // إشعار إصدار أحدث يفتح التطبيق على بابه الأول فقط.
       Navigator.of(context).popUntil(
         (Route<dynamic> route) => route.isFirst,
       );
-      unawaited(showAppUpdateSheet(context));
+      _selectDoor(section.doorIndex);
     } else {
       _selectDoor(section.doorIndex);
     }

@@ -759,15 +759,14 @@ object HamishWidgetNativeData {
         return calendar.timeInMillis
     }
 
-    /** ساعة الودجت بنظام ١٢ دائماً مع صباحاً/مساءً، كالتطبيق. */
+    /** ساعة الودجت بنظام ١٢ والساعة فقط، كالتطبيق. */
     private fun clockLabel(seconds: Long): String {
         val daySeconds = ((seconds % 86_400L) + 86_400L) % 86_400L
         val hour24 = (daySeconds / 3_600L).toInt()
         val hour12 = if (hour24 % 12 == 0) 12 else hour24 % 12
         val minute = ((daySeconds % 3_600L) / 60L).toInt()
-        val period = if (hour24 < 12) "صباحاً" else "مساءً"
         return "${arabicDigits(hour12)}:" +
-            "${arabicDigits("%02d".format(minute))} $period"
+            arabicDigits("%02d".format(minute))
     }
 
     /** صياغة المتبقي على الصلاة كما في Dart. */

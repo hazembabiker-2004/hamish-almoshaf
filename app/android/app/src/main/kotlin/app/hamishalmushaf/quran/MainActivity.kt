@@ -41,6 +41,7 @@ import app.hamishalmushaf.quran.widgets.AyahWidgetProvider
 import app.hamishalmushaf.quran.widgets.DhikrWidgetProvider
 import app.hamishalmushaf.quran.widgets.HamishWidgetData
 import app.hamishalmushaf.quran.widgets.PrayerCardWidgetProvider
+import app.hamishalmushaf.quran.widgets.DateWidgetProvider
 import app.hamishalmushaf.quran.widgets.PrayerGlassWidgetProvider
 import app.hamishalmushaf.quran.widgets.PrayerWidgetProvider
 import app.hamishalmushaf.quran.widgets.QiblaWidgetProvider
@@ -389,9 +390,45 @@ class MainActivity : FlutterActivity() {
                 else -> editor.putString(key, value.toString())
             }
         }
+        // تغيير الخط العام من إعدادات التطبيق يصل كل
+        // الودجتات فوراً: يمسح تثبيتات الخط الخاصة
+        // القديمة التي كانت تحجب العام فيبدو الخط
+        // «لا يتغير». اختيار خاص جديد من شاشة إعداد
+        // ودجت يبقى حتى تغيير عام لاحق.
+        val fontChanged = values.containsKey("widget_font_family") &&
+            values["widget_font_family"] !=
+            prefs.getString("widget_font_family", null)
+        if (fontChanged) {
+            for (key in prefs.all.keys) {
+                if (key.startsWith("widget_font_family_") ||
+                    key.startsWith("widget_font_scale_percent_")
+                ) {
+                    editor.remove(key)
+                }
+            }
+        }
         editor.putLong("updated_at_epoch_millis", System.currentTimeMillis())
         editor.apply()
-        result.success(broadcastWidgetUpdate())
+        val updated = broadcastWidgetUpdate()
+        if (fontChanged) {
+            // رسم ثانٍ مؤجل: بعض المشغلات تعيد استعمال
+            // قصاصة التخطيط القديمة عند أول بث فيبقى
+            // الخط القديم ظاهراً؛ الثاني يجبرها على
+            // تخطيط العائلة الجديدة.
+            val appContext = applicationContext
+            Handler(Looper.getMainLooper()).postDelayed(
+                {
+                    try {
+                        app.hamishalmushaf.quran.widgets
+                            .WidgetUpdateScheduler.refreshAll(appContext)
+                    } catch (_: Throwable) {
+                        // التحديث الدوري شبكة أمان أخيرة.
+                    }
+                },
+                900L,
+            )
+        }
+        result.success(updated)
     }
 
     /**
@@ -405,6 +442,7 @@ class MainActivity : FlutterActivity() {
             "prayer" -> PrayerWidgetProvider::class.java
             "prayer_card" -> PrayerCardWidgetProvider::class.java
             "prayer_glass" -> PrayerGlassWidgetProvider::class.java
+            "date" -> DateWidgetProvider::class.java
             "wird" -> WirdWidgetProvider::class.java
             "dhikr" -> DhikrWidgetProvider::class.java
             "recitation" -> RecitationWidgetProvider::class.java
@@ -504,11 +542,12 @@ class MainActivity : FlutterActivity() {
         const val LINKS_CHANNEL = "app.hamishalmushaf.quran/links"
         const val CASTING_CHANNEL = "app.hamishalmushaf.quran/casting"
 
-        /** مقدمو الودجتات التسعة لبث تحديثهم بعد كتابة بياناتهم. */
+        /** مقدمو الودجتات العشرة لبث تحديثهم بعد كتابة بياناتهم. */
         private val WIDGET_PROVIDERS = listOf(
             PrayerWidgetProvider::class.java,
             PrayerCardWidgetProvider::class.java,
             PrayerGlassWidgetProvider::class.java,
+            DateWidgetProvider::class.java,
             WirdWidgetProvider::class.java,
             DhikrWidgetProvider::class.java,
             RecitationWidgetProvider::class.java,

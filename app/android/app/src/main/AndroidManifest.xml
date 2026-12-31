@@ -199,6 +199,17 @@
                 android:resource="@xml/widget_prayer_glass_info"/>
         </receiver>
         <receiver
+            android:name=".widgets.DateWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_date_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_date_info"/>
+        </receiver>
+        <receiver
             android:name=".widgets.WirdWidgetProvider"
             android:exported="true"
             android:label="@string/widget_wird_name">
@@ -361,7 +372,7 @@
             android:foregroundServiceType="mediaPlayback"/>
         <!-- فحص خلفي دوري لجديد المحاضرات والبودكاست
              والقنوات والقوائم (lectures/LectureFeedSync):
-             JobScheduler بشبكة متاحة كل ست ساعات، وإشعار
+             JobScheduler بشبكة متاحة كل نصف ساعة، وإشعار
              محلي عند جديد فعلي فقط بلا تكرار. -->
         <service
             android:name=".lectures.LectureSyncJobService"

@@ -11,7 +11,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// قسم الـWidgets: تسع قصاصات هامش كما في النموذج المعتمد بمرجع
+/// قسم الـWidgets: عشر قصاصات هامش واضحة أول نظرة بمرجع
 /// داوِم للودجت، وقوة محتوى مرجع أنصت (مواقيت بعدّ تنازلي وآية
 /// اليوم وسور في متناول لمسة) بهوية هامش المصحف الأصلية.
 ///
@@ -177,10 +177,10 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     _HamishWidget(
       key: 'prayer_glass',
       icon: HamishIcon.minaret,
-      name: 'الصلاة القادمة: زجاجي شفاف',
+      name: 'اليوم والصلاة: دائرية زجاجية',
       door: 'يفتح باب المواقيت والقبلة',
-      small: 'اليوم واسم الصلاة القادمة ووقتها كبيراً على زجاج شفاف',
-      medium: 'التاريخ الهجري والميلادي ووقتها وعدّها على زجاج شفاف',
+      small: 'الوقت الآن ويوم الأسبوع كبيراً والصلاة القادمة وعدّها',
+      medium: 'يوم الأسبوع بالرقعة والتاريخان والصلاة القادمة وعدّها',
       large: 'التاريخ واليوم ووقتها وعدّها والصلاة التي بعدها ومدينتك',
       previewSmall: ['وقتها بخط كبير', 'اليوم وعدّها التنازلي'],
       previewMedium: ['وقتها بخط كبير', 'التاريخ الهجري والميلادي'],
@@ -188,6 +188,22 @@ class _WidgetsSectionState extends State<WidgetsSection> {
         'وقتها بخط كبير',
         'اليوم وعدّها التنازلي',
         'بعدها ومدينتك',
+      ],
+    ),
+    _HamishWidget(
+      key: 'date',
+      icon: HamishIcon.star,
+      name: 'التاريخ واليوم',
+      door: 'يفتح باب المواقيت والقبلة',
+      small: 'يوم الأسبوع بحبة حمراء ورقم اليوم كبيراً',
+      medium: 'اليوم والشهر والتاريخ الهجري والصلاة القادمة',
+      large: 'اليوم ورقمه كبيراً والشهر والهجري والصلاة القادمة ووقتها',
+      previewSmall: ['يوم الأسبوع', 'رقم اليوم كبيراً'],
+      previewMedium: ['رقم اليوم والشهر', 'التاريخ الهجري'],
+      previewLarge: [
+        'رقم اليوم كبيراً',
+        'الشهر والتاريخ الهجري',
+        'الصلاة القادمة ووقتها',
       ],
     ),
     _HamishWidget(
@@ -298,8 +314,8 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       children: [
         const SectionTitle(
           title: 'عناصر الشاشة الرئيسية',
-          subtitle: 'تسع قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
-              'بتسعة تصاميم وأربع وضعيات وألوان وخطوط تختارها '
+          subtitle: 'عشر قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
+              'بتصاميم واضحة أول نظرة وخطوط تختارها '
               'وتحفظ، ولمسها على شاشتك يفتح بابها.',
         ),
         _AppearanceCard(
@@ -877,7 +893,8 @@ class _WidgetPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     // بطاقتا الصلاة القادمة بتصميم ثابت: معاينتهما هي
     // تصميمهما نفسه، لا أسلوب الودجتات العام.
-    if (widget.key == 'prayer_card' || widget.key == 'prayer_glass') {
+    if (<String>{'prayer', 'prayer_card', 'prayer_glass', 'date', 'dhikr'}
+        .contains(widget.key)) {
       return _DedicatedPrayerPreview(
         widget: widget,
         sizeIndex: sizeIndex,
@@ -1311,8 +1328,8 @@ class _DedicatedPrayerPreview extends StatelessWidget {
                                 begin: Alignment.topRight,
                                 end: Alignment.bottomLeft,
                                 colors: <Color>[
-                                  Color(0x7326333D),
-                                  Color(0x4D16202A),
+                                  Color(0xFF161A1E),
+                                  Color(0xFF05070A),
                                 ],
                               ),
                               border: Border.all(
@@ -1339,7 +1356,7 @@ class _DedicatedPrayerPreview extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  'الصلاة القادمة',
+                                  widget.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,

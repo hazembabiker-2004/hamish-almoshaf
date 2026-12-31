@@ -26,7 +26,7 @@ import org.json.JSONTokener
  * والقوائم، وإشعار محلي غني عند جديد فعلي فقط.
  *
  * Dart يسجل المصادر عند فتح التطبيق (lectures_sync.dart)
- * فتحفظ هنا ويجدول JobScheduler دورياً كل ست ساعات
+ * فتحفظ هنا ويجدول JobScheduler دورياً كل نصف ساعة
  * بشبكة متاحة، باقياً بعد الإقلاع. كل فحص: بودكاست
  * وقنوات كلها، وقوائم التشغيل بالتناوب دفعة دفعة حتى
  * لا يثقل على باقة المستخدم (جديد القائمة يظهر غالباً
@@ -51,7 +51,11 @@ object LectureFeedSync {
     private const val KEY_NOTIFIED = "notified_ids"
     private const val JOB_PERIODIC = 7101
     private const val JOB_ONCE = 7102
-    private const val PERIOD_MS = 6L * 60 * 60 * 1000
+    // نصف ساعة أقرب ما يسمح به JobScheduler عملياً
+    // للدوري (حده الأدنى ١٥ دقيقة ويؤجل غالباً)، فلا
+    // ينتظر الجديد فتح التطبيق ولا ست ساعات.
+    private const val PERIOD_MS = 30L * 60 * 1000
+    private const val FLEX_MS = 10L * 60 * 1000
     private const val PLAYLISTS_PER_RUN = 12
     private const val MAX_NOTIFY_PER_SOURCE = 3
 
@@ -92,28 +96,58 @@ object LectureFeedSync {
             .edit().putString(KEY_SOURCES, array.toString()).apply()
     }
 
-    /** جدولة الدوري، وفوري واحد إن طال منذ آخر فحص. */
+    /**
+     * جدولة الدوري، وفوري واحد إن طال منذ آخر فحص.
+     *
+     * لا يعاد جدولة الدوري الموجود أبداً: إعادة جدولته
+     * عند كل فتح للتطبيق كانت تصفّر مؤقته فيتأجل الفحص
+     * الخلفي بلا نهاية ولا تظهر الإشعارات إلا عند فتح
+     * التطبيق. الموجود بفترة مختلفة (ست ساعات من بناء
+     * سابق) يستبدل مرة واحدة فقط.
+     */
     fun schedule(context: Context) {
         val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE)
             as? JobScheduler ?: return
         val component = ComponentName(context, LectureSyncJobService::class.java)
-        val periodic = JobInfo.Builder(JOB_PERIODIC, component)
-            .setPeriodic(PERIOD_MS)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setBackoffCriteria(30 * 60 * 1000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-            .build()
-        runCatching { scheduler.schedule(periodic) }
+        val existing = runCatching { scheduler.getPendingJob(JOB_PERIODIC) }
+            .getOrNull()
+        if (existing == null || !existing.isPeriodic ||
+            existing.intervalMillis != PERIOD_MS
+        ) {
+            val periodic = JobInfo.Builder(JOB_PERIODIC, component)
+                .setPeriodic(PERIOD_MS, FLEX_MS)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+                .setBackoffCriteria(10 * 60 * 1000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .build()
+            runCatching { scheduler.schedule(periodic) }
+        }
         val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_CHECK, 0L)
         if (System.currentTimeMillis() - last > PERIOD_MS) {
             val once = JobInfo.Builder(JOB_ONCE, component)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setMinimumLatency(20_000L)
-                .setOverrideDeadline(15 * 60 * 1000L)
+                .setOverrideDeadline(10 * 60 * 1000L)
                 .setPersisted(true)
-                .build()
-            runCatching { scheduler.schedule(once) }
+            // عمل معجّل على أندرويد ١٢+ يفحص فوراً تقريباً
+            // بدل انتظار نافذة النظام، ضمن حصته المسموحة؛
+            // رفض الحصة يرجع للجدولة العادية بلا كسر.
+            if (android.os.Build.VERSION.SDK_INT >=
+                android.os.Build.VERSION_CODES.S
+            ) {
+                once.setExpedited(true)
+            }
+            val scheduled = runCatching { scheduler.schedule(once.build()) }
+                .getOrDefault(JobScheduler.RESULT_FAILURE)
+            if (scheduled != JobScheduler.RESULT_SUCCESS) {
+                val fallback = JobInfo.Builder(JOB_ONCE, component)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setMinimumLatency(5_000L)
+                    .setOverrideDeadline(10 * 60 * 1000L)
+                    .setPersisted(true)
+                    .build()
+                runCatching { scheduler.schedule(fallback) }
+            }
         }
     }
 
@@ -131,30 +165,48 @@ object LectureFeedSync {
     private fun seenKey(sourceId: String) = "seen_$sourceId"
     private fun seededKey(sourceId: String) = "seeded_$sourceId"
 
-    /** فحص واحد كامل؛ يعيد عدد الإشعارات المعروضة. */
+    /** قفل كتابة المشاهد/المعلن عند الفحص المتوازي. */
+    private val storeLock = Any()
+
+    /**
+     * فحص واحد كامل بالتوازي المحدود؛ يعيد عدد
+     * الإشعارات المعروضة. التوازي بستة خيوط ينهي
+     * المصادر كلها في دقائق بدل تسلسل قد يتجاوز مهلة
+     * JobService فيقتل النظام الفحص قبل تمامه.
+     */
     fun checkNow(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_SOURCES, null) ?: return 0
         val sources = runCatching { JSONArray(raw) }.getOrNull() ?: return 0
         val runCount = prefs.getInt(KEY_RUN_COUNT, 0)
+        val regular = mutableListOf<JSONObject>()
         val playlists = mutableListOf<JSONObject>()
-        var notifiedCount = 0
         for (i in 0 until sources.length()) {
             val source = sources.optJSONObject(i) ?: continue
             if (source.optString("kind") == "playlist") {
                 playlists.add(source)
             } else {
-                notifiedCount += checkSource(context, source)
+                regular.add(source)
             }
         }
+        val batch = regular.toMutableList()
         if (playlists.isNotEmpty()) {
             val start = (runCount * PLAYLISTS_PER_RUN) % playlists.size
             for (offset in 0 until minOf(PLAYLISTS_PER_RUN, playlists.size)) {
-                notifiedCount += checkSource(
-                    context,
-                    playlists[(start + offset) % playlists.size],
-                )
+                batch.add(playlists[(start + offset) % playlists.size])
             }
+        }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+        val notifiedCount = try {
+            batch.map { source ->
+                pool.submit<Int> { checkSource(context, source) }
+            }.sumOf { future ->
+                runCatching {
+                    future.get(4, java.util.concurrent.TimeUnit.MINUTES)
+                }.getOrDefault(0)
+            }
+        } finally {
+            pool.shutdownNow()
         }
         prefs.edit()
             .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
@@ -180,6 +232,9 @@ object LectureFeedSync {
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?: return 0
+        // الجلب خارج القفل، وقراءة/كتابة المشاهد والمعلن
+        // والعرض داخله حتى لا يعلن خيطان الجديد نفسه.
+        return synchronized(storeLock) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seeded = prefs.getBoolean(seededKey(sourceId), false)
         val seen = (prefs.getStringSet(seenKey(sourceId), emptySet()) ?: emptySet())
@@ -207,7 +262,8 @@ object LectureFeedSync {
             .putStringSet(KEY_NOTIFIED, notified.take(1000).toSet())
             .putBoolean(seededKey(sourceId), true)
             .apply()
-        return shown
+        shown
+        }
     }
 
     private fun notifyNew(
