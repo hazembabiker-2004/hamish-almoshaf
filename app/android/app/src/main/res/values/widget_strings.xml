@@ -23,7 +23,7 @@
     <string name="widget_qibla_description">درجة القبلة والجمعة والتاريخ الهجري من هامش المصحف</string>
     <string name="widget_ramadan_name">رمضان: الإفطار والإمساك</string>
     <string name="widget_ramadan_description">يوم رمضان والمتبقي على الإفطار أو الإمساك من هامش المصحف</string>
-    <string name="widget_open_app">افتح هامش المصحف لتحديث هذه القصاصة</string>
+    <string name="widget_open_app"></string>
     <string name="widget_play_in_app">التشغيل في التطبيق</string>
     <string name="widget_done_in_app">إتمام الورد في التطبيق</string>
 </resources>
