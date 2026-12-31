@@ -220,6 +220,12 @@ internal object HamishWidgetAppearance {
                 R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_amiri
                 R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_amiri
                 R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_amiri
+                R.layout.widget_prayer_card_small -> R.layout.widget_prayer_card_small_amiri
+                R.layout.widget_prayer_card_medium -> R.layout.widget_prayer_card_medium_amiri
+                R.layout.widget_prayer_card_large -> R.layout.widget_prayer_card_large_amiri
+                R.layout.widget_prayer_glass_small -> R.layout.widget_prayer_glass_small_amiri
+                R.layout.widget_prayer_glass_medium -> R.layout.widget_prayer_glass_medium_amiri
+                R.layout.widget_prayer_glass_large -> R.layout.widget_prayer_glass_large_amiri
                 else -> baseLayout
             }
             "ruqaa" -> when (baseLayout) {
@@ -244,6 +250,12 @@ internal object HamishWidgetAppearance {
                 R.layout.widget_ramadan_small -> R.layout.widget_ramadan_small_ruqaa
                 R.layout.widget_ramadan_medium -> R.layout.widget_ramadan_medium_ruqaa
                 R.layout.widget_ramadan_large -> R.layout.widget_ramadan_large_ruqaa
+                R.layout.widget_prayer_card_small -> R.layout.widget_prayer_card_small_ruqaa
+                R.layout.widget_prayer_card_medium -> R.layout.widget_prayer_card_medium_ruqaa
+                R.layout.widget_prayer_card_large -> R.layout.widget_prayer_card_large_ruqaa
+                R.layout.widget_prayer_glass_small -> R.layout.widget_prayer_glass_small_ruqaa
+                R.layout.widget_prayer_glass_medium -> R.layout.widget_prayer_glass_medium_ruqaa
+                R.layout.widget_prayer_glass_large -> R.layout.widget_prayer_glass_large_ruqaa
                 else -> baseLayout
             }
             else -> baseLayout
@@ -279,9 +291,27 @@ internal object HamishWidgetAppearance {
         // تذييل/زر إجراء، والصغير بلا ثالثي/تذييل،
         // والمتوسط بلا تذييل.
         val present = presentIds(size, section)
+        // أحجام ودجتي الصلاة القادمة قيم تخطيطاتهما نفسها:
+        // وقت كبير يقرأ بلمحة ويكبر مع الودجت.
+        val card = section == "prayer_card"
+        val glass = section == "prayer_glass"
         val bases = listOf(
-            R.id.widget_title to 16f,
+            R.id.widget_title to when {
+                card && size == HamishWidgetSize.SMALL -> 13f
+                card && size == HamishWidgetSize.MEDIUM -> 14f
+                card -> 15f
+                glass && size == HamishWidgetSize.SMALL -> 16f
+                glass && size == HamishWidgetSize.MEDIUM -> 19f
+                glass -> 24f
+                else -> 16f
+            },
             R.id.widget_primary to when {
+                card && size == HamishWidgetSize.SMALL -> 38f
+                card && size == HamishWidgetSize.MEDIUM -> 44f
+                card -> 54f
+                glass && size == HamishWidgetSize.SMALL -> 34f
+                glass && size == HamishWidgetSize.MEDIUM -> 44f
+                glass -> 56f
                 recitation && size == HamishWidgetSize.SMALL -> 13f
                 recitation && size == HamishWidgetSize.MEDIUM -> 14f
                 recitation -> 15f
@@ -290,6 +320,12 @@ internal object HamishWidgetAppearance {
                 else -> 23f
             },
             R.id.widget_secondary to when {
+                card && size == HamishWidgetSize.SMALL -> 15f
+                card && size == HamishWidgetSize.MEDIUM -> 17f
+                card -> 19f
+                glass && size == HamishWidgetSize.SMALL -> 14f
+                glass && size == HamishWidgetSize.MEDIUM -> 15f
+                glass -> 17f
                 recitation && size == HamishWidgetSize.SMALL -> 13f
                 recitation && size == HamishWidgetSize.MEDIUM -> 14f
                 recitation -> 15f
@@ -297,8 +333,12 @@ internal object HamishWidgetAppearance {
                 size == HamishWidgetSize.MEDIUM -> 15f
                 else -> 16f
             },
-            R.id.widget_tertiary to
-                if (size == HamishWidgetSize.LARGE) 15f else 14f,
+            R.id.widget_tertiary to when {
+                (card || glass) && size == HamishWidgetSize.LARGE -> 14f
+                card || glass -> 13f
+                size == HamishWidgetSize.LARGE -> 15f
+                else -> 14f
+            },
             R.id.widget_footer to 14f,
             R.id.widget_action to if (section == "adhkar") 15f else 14f,
         ).filter { (viewId, _) -> viewId in present }
@@ -309,6 +349,8 @@ internal object HamishWidgetAppearance {
             // بعد زوال الشريط والإطار. التلاوة خارج
             // التكبير: خط آيتها محسوب على مساحتها.
             val modeScale = when {
+                // تصميم ثابت: وضعية العرض العامة لا تمسه.
+                card || glass -> 1f
                 recitation -> 1f
                 mode == "hero" && viewId == R.id.widget_primary -> 1.24f
                 mode == "hero" && viewId == R.id.widget_secondary -> 1.06f
@@ -323,16 +365,34 @@ internal object HamishWidgetAppearance {
             )
         }
         // اسم التطبيق رقعة في التخطيط دائماً، يقاس
-        // حجمه بالمقياس وحده.
-        views.setTextViewTextSize(
-            R.id.widget_app_name,
-            TypedValue.COMPLEX_UNIT_SP,
-            15f * scale,
-        )
+        // حجمه بالمقياس وحده، وإن حضر في التخطيط أصلاً:
+        // ودجتا الصلاة القادمة بلا اسم تطبيق.
+        if (R.id.widget_app_name in present) {
+            views.setTextViewTextSize(
+                R.id.widget_app_name,
+                TypedValue.COMPLEX_UNIT_SP,
+                15f * scale,
+            )
+        }
     }
 
     /** معرّفات النصوص الحاضرة فعلاً في تخطيط هذا المقاس. */
     fun presentIds(size: HamishWidgetSize, section: String): Set<Int> {
+        // ودجتا الصلاة القادمة بتصميم ثابت: عنوان وأساسي
+        // وثانوي دائماً، وثالثي في غير الصغير، وتذييل في
+        // الكبير وحده، وبلا شريط هامش ولا اسم تطبيق ولا
+        // زر إجراء، فلا فعل على معرّف غائب أبداً.
+        if (section == "prayer_card" || section == "prayer_glass") {
+            val ids = mutableSetOf(
+                R.id.widget_root,
+                R.id.widget_title,
+                R.id.widget_primary,
+                R.id.widget_secondary,
+            )
+            if (size != HamishWidgetSize.SMALL) ids += R.id.widget_tertiary
+            if (size == HamishWidgetSize.LARGE) ids += R.id.widget_footer
+            return ids
+        }
         val ids = mutableSetOf(
             R.id.widget_root,
             R.id.widget_app_name,

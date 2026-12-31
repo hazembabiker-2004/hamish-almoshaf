@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- الصلاة القادمة زجاجية شفافة — مقاس small: سطح زجاجي مدخن
+     شفاف فوق خلفية الهاتف بحافة بيضاء رفيعة ولمعة علوية،
+     ونص أبيض متمركز يكبر ويصغر مع تحجيم الودجت بلا حد
+     أقصى. عناصر RemoteViews المدعومة فقط، والنصوص تملأ
+     من بيانات المواقيت الأصلية. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background_glass_clear"
+    android:gravity="center"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:padding="14dp">
+        <TextView
+            android:id="@+id/widget_title"
+            android:fontFamily="@font/aref_ruqaa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:layout_marginTop="2dp"
+            android:text="@string/widget_next_prayer_label" />
+        <TextView
+            android:id="@+id/widget_secondary"
+            android:fontFamily="@font/aref_ruqaa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#EAF2F5"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginTop="4dp" />
+        <TextView
+            android:id="@+id/widget_primary"
+            android:fontFamily="@font/aref_ruqaa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textSize="34sp"
+            android:textStyle="bold"
+            android:layout_marginTop="2dp" />
+</LinearLayout>

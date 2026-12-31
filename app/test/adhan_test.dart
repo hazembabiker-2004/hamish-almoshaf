@@ -89,6 +89,32 @@ void main() {
       );
       expect(ids, contains('aswan-2026'));
     });
+
+    test('أذان مكة أولاً كاملاً بمصدر وحقوق موثقة', () {
+      // إعادة فحص 2026-12-31 في ADHAN_SOURCES.md: لا
+      // تسجيل مكي أحدث كامل برخصة حرة موثقة، فالأول هو
+      // أحدث الموثق الكامل ولا يدعى أنه تسجيل اليوم.
+      final AdhanMuezzin makkah = adhanCatalog.first;
+      expect(makkah.id, 'makkah-haram');
+      expect(makkah.nameAr, 'الحرم المكي');
+      expect(makkah.placeAr, contains('مكة المكرمة'));
+      expect(makkah.placeAr, contains('المسجد الحرام'));
+      // كامل لا مقطع: 3:17 كما في صفحة مصدره.
+      expect(makkah.durationSeconds, 197);
+      expect(makkah.noteAr, contains('كامل'));
+      expect(makkah.recorder, 'Seyfula Islam');
+      expect(
+        makkah.sourceUrl,
+        'https://commons.wikimedia.org/wiki/'
+        'File:Adhan,_Great_Mosque_of_Mecca_-_Jan_21,_2013.webm',
+      );
+      expect(makkah.licenseName, 'CC BY 3.0');
+      expect(
+        makkah.licenseUrl,
+        'https://creativecommons.org/licenses/by/3.0/',
+      );
+      expect(makkah.groupAr, 'مكة والمدينة والقدس');
+    });
   });
 
   group('تخطيط الأذان', () {

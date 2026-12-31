@@ -4,6 +4,17 @@
          روابطها المعتمدة وتنزيلها إلى Music/هامش المصحف في ذاكرة
          الهاتف العامة الظاهرة الباقية بعد حذف التطبيق. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- تحديث التطبيق داخل التطبيق نفسه بأمر حازم: ينزّل
+         أحدث إصدار رسمي داخلياً بتقدم، ويتحقق من بصمته
+         وتوقيعه وحزمته ورقم بنائه، ثم يفتح مثبت نظام
+         Android وحده بإذن المستخدم وتأكيده، بلا فتح
+         GitHub أو Google Play. من Android 8 يمنح
+         المستخدم هذا التطبيق إذن التثبيت من صفحة النظام
+         الخاصة به. تنبيه نشر: نسخة Google Play إن بنيت
+         تحتاج إقرار هذا الإذن في Play Console أو بناءً
+         بلا تحديث ذاتي (kInAppUpdateEnabled). -->
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- اكتشاف أجهزة الشبكة المحلية وبث الواجهة الحية:
          حالة الواي فاي وقفل البث المتعدد حتى تصل ردود
          SSDP وmDNS من التلفاز والسماعات؛ إذنان عاديان
@@ -149,7 +160,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
-        <!-- ودجتات الشاشة الرئيسية السبعة بكل الأحجام التي يسمح
+        <!-- ودجتات الشاشة الرئيسية التسعة بكل الأحجام التي يسمح
              بها المشغّل وبلا حد أقصى مثبت. لكل ودجت إعداد أسلوب
              ولون عند إضافته أو إعادة إعداده، والذكر والتلاوة
              يعملان من الودجت بلا فتح واجهة التطبيق. -->
@@ -163,6 +174,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_prayer_info"/>
+        </receiver>
+        <!-- بطاقة الصلاة القادمة بصورة مسجد والزجاجية
+             الشفافة: تصميم ثابت لكل واحدة بلا شاشة إعداد،
+             ويصلهما خط الودجتات العام وحجمه، ويفتحان باب
+             المواقيت والقبلة كودجت المواقيت. -->
+        <receiver
+            android:name=".widgets.PrayerCardWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_prayer_card_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_prayer_card_info"/>
+        </receiver>
+        <receiver
+            android:name=".widgets.PrayerGlassWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_prayer_glass_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_prayer_glass_info"/>
         </receiver>
         <receiver
             android:name=".widgets.WirdWidgetProvider"

@@ -11,7 +11,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// قسم الـWidgets: سبع قصاصات هامش كما في النموذج المعتمد بمرجع
+/// قسم الـWidgets: تسع قصاصات هامش كما في النموذج المعتمد بمرجع
 /// داوِم للودجت، وقوة محتوى مرجع أنصت (مواقيت بعدّ تنازلي وآية
 /// اليوم وسور في متناول لمسة) بهوية هامش المصحف الأصلية.
 ///
@@ -159,6 +159,38 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       ],
     ),
     _HamishWidget(
+      key: 'prayer_card',
+      icon: HamishIcon.minaret,
+      name: 'الصلاة القادمة: بطاقة مسجد',
+      door: 'يفتح باب المواقيت والقبلة',
+      small: 'صورة مسجد ووقت الصلاة القادمة كبيراً وعدّها التنازلي',
+      medium: 'صورة مسجد وتاريخ اليوم ووقتها كبيراً وعدّها التنازلي',
+      large: 'صورة مسجد وتاريخ اليوم ووقتها وعدّها والصلاة التي بعدها ومدينتك',
+      previewSmall: ['وقتها بخط كبير', 'الصلاة القادمة وعدّها التنازلي'],
+      previewMedium: ['وقتها بخط كبير', 'تاريخ اليوم وعدّها التنازلي'],
+      previewLarge: [
+        'وقتها بخط كبير',
+        'الصلاة القادمة وعدّها التنازلي',
+        'بعدها ومدينتك',
+      ],
+    ),
+    _HamishWidget(
+      key: 'prayer_glass',
+      icon: HamishIcon.minaret,
+      name: 'الصلاة القادمة: زجاجي شفاف',
+      door: 'يفتح باب المواقيت والقبلة',
+      small: 'اليوم واسم الصلاة القادمة ووقتها كبيراً على زجاج شفاف',
+      medium: 'التاريخ الهجري والميلادي ووقتها وعدّها على زجاج شفاف',
+      large: 'التاريخ واليوم ووقتها وعدّها والصلاة التي بعدها ومدينتك',
+      previewSmall: ['وقتها بخط كبير', 'اليوم وعدّها التنازلي'],
+      previewMedium: ['وقتها بخط كبير', 'التاريخ الهجري والميلادي'],
+      previewLarge: [
+        'وقتها بخط كبير',
+        'اليوم وعدّها التنازلي',
+        'بعدها ومدينتك',
+      ],
+    ),
+    _HamishWidget(
       key: 'wird',
       icon: HamishIcon.mushaf,
       name: 'ورد وحضور',
@@ -266,7 +298,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       children: [
         const SectionTitle(
           title: 'عناصر الشاشة الرئيسية',
-          subtitle: 'سبع قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
+          subtitle: 'تسع قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
               'بتسعة تصاميم وأربع وضعيات وألوان وخطوط تختارها '
               'وتحفظ، ولمسها على شاشتك يفتح بابها.',
         ),
@@ -541,7 +573,9 @@ class _AppearanceCard extends StatelessWidget {
             'ودجت وحده مظهر خاص تختاره من شاشة إعداده عند '
             'إضافته أو إعادة إعداده على شاشتك الرئيسية، '
             'ومنها زر يرجعه لاختيار التطبيق هذا. اسم '
-            'التطبيق يبقى بالرقعة دائماً.',
+            'التطبيق يبقى بالرقعة دائماً، وبطاقتا الصلاة '
+            'القادمة (المسجد والزجاجي الشفاف) بتصميمهما '
+            'الثابت ويصلهما الخط وحجمه وحدهما.',
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 14,
@@ -841,6 +875,15 @@ class _WidgetPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // بطاقتا الصلاة القادمة بتصميم ثابت: معاينتهما هي
+    // تصميمهما نفسه، لا أسلوب الودجتات العام.
+    if (widget.key == 'prayer_card' || widget.key == 'prayer_glass') {
+      return _DedicatedPrayerPreview(
+        widget: widget,
+        sizeIndex: sizeIndex,
+        appearance: appearance,
+      );
+    }
     final lines = widget.previewFor(sizeIndex);
     final bool dark = appearance.style.isDark;
     final bool ornamentVisible = appearance.mode == HomeWidgetMode.hamish;
@@ -1094,6 +1137,249 @@ class _WidgetPreview extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// معاينة بطاقتي الصلاة القادمة بتصميمهما الثابت كما
+/// على الشاشة الرئيسية: بطاقة مسجد بصورة ووقت كبير
+/// فوقها وعدّ تحتها، وزجاجي شفاف بنص أبيض متمركز.
+/// خط الودجتات المختار وحجمه يصلانها كما يصلان
+/// الودجت نفسه، وأسلوب الودجتات العام لا يبدلها.
+class _DedicatedPrayerPreview extends StatelessWidget {
+  const _DedicatedPrayerPreview({
+    required this.widget,
+    required this.sizeIndex,
+    required this.appearance,
+  });
+
+  final _HamishWidget widget;
+  final int sizeIndex;
+  final HomeWidgetAppearance appearance;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> lines = widget.previewFor(sizeIndex);
+    final bool card = widget.key == 'prayer_card';
+    final String family = appearance.fontFamily.flutterFamily;
+    final double scale = appearance.fontSize.scale;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = switch (sizeIndex) {
+          0 => constraints.maxWidth * 0.52,
+          _ => constraints.maxWidth,
+        };
+        return Align(
+          child: SizedBox(
+            width: width,
+            child: AspectRatio(
+              aspectRatio: sizeIndex == 1 ? 1.85 : 1,
+              child: Semantics(
+                label: 'معاينة ودجت ${widget.name} بمقاس '
+                    '${_sizeLabels[sizeIndex]} بتصميم ثابت '
+                    'وبخط ${appearance.fontFamily.labelAr} بحجم '
+                    '${appearance.fontSize.labelAr}: ${lines.join('، ')}',
+                child: ExcludeSemantics(
+                  child: card
+                      ? Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: <Color>[
+                                Color(0xFFFFFDF8),
+                                Color(0xFFF6EDD8),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: const Color(0xFFD8C491),
+                              width: 1.2,
+                            ),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Expanded(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: <Color>[
+                                        Color(0xFF265C96),
+                                        Color(0xFF6EA8CD),
+                                        Color(0xFFF6D6A8),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: <Widget>[
+                                      HamishIconView(
+                                        icon: HamishIcon.minaret,
+                                        size: sizeIndex == 2 ? 44 : 32,
+                                        color: const Color(0xFFFFFDF4),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          8,
+                                          2,
+                                          8,
+                                          8,
+                                        ),
+                                        child: Text(
+                                          lines[0],
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontFamily: family,
+                                            fontSize:
+                                                (sizeIndex == 2 ? 24 : 20) *
+                                                    scale,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+                                child: Column(
+                                  children: <Widget>[
+                                    Text(
+                                      'الصلاة القادمة',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: family,
+                                        fontSize: 12 * scale,
+                                        fontWeight: FontWeight.w700,
+                                        color: const Color(0xFF5A6B62),
+                                      ),
+                                    ),
+                                    for (int i = 1; i < lines.length; i++)
+                                      Text(
+                                        lines[i],
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: family,
+                                          fontSize: (i == 1 ? 15 : 12) * scale,
+                                          fontWeight: FontWeight.w800,
+                                          color: i == 1
+                                              ? AppColors.mosque
+                                              : AppColors.goldDark,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: <Color>[
+                                Color(0xFF17573A),
+                                Color(0xFF7A5A1E),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          padding: const EdgeInsets.all(10),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topRight,
+                                end: Alignment.bottomLeft,
+                                colors: <Color>[
+                                  Color(0x7326333D),
+                                  Color(0x4D16202A),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: const Color(0xB3FFFFFF),
+                                width: 1.2,
+                              ),
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Text(
+                                  lines[1],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: family,
+                                    fontSize: 13 * scale,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFFD9E6EC),
+                                  ),
+                                ),
+                                Text(
+                                  'الصلاة القادمة',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: family,
+                                    fontSize: 16 * scale,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  lines[0],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: family,
+                                    fontSize:
+                                        (sizeIndex == 2 ? 28 : 23) * scale,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                if (lines.length > 2)
+                                  Text(
+                                    lines[2],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: family,
+                                      fontSize: 12 * scale,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFFD9E6EC),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),

@@ -18,6 +18,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:hamish_almushaf/core/audio/audio.dart';
+import 'package:hamish_almushaf/core/home_widgets/app_section.dart'
+    show LectureNotificationTarget;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
@@ -39,14 +41,66 @@ const Map<int, String> _surahNames = <int, String>{
 ///
 /// [onOpenSurah] يمرره الهيكل ليعود من محاضرة سورة إلى
 /// سورتها في المصحف؛ بلا تمرير يختفي زر العودة وحده.
-class LecturesScreen extends StatelessWidget {
-  const LecturesScreen({super.key, this.onOpenSurah});
+class LecturesScreen extends StatefulWidget {
+  const LecturesScreen({
+    super.key,
+    this.onOpenSurah,
+    this.initialTarget,
+    this.targetToken = 0,
+  });
 
   /// فتح سورة برقمها في المصحف.
   final ValueChanged<int>? onOpenSurah;
 
+  /// هدف إشعار محاضرة جديدة بعينها: يفتح مكانها مباشرة
+  /// داخل التطبيق عند وصوله، ولو كانت الشاشة مفتوحة.
+  final LectureNotificationTarget? initialTarget;
+
+  /// عدّاد وصول الهدف؛ تغيره يعيد فتح الهدف الجديد.
+  final int targetToken;
+
+  @override
+  State<LecturesScreen> createState() => _LecturesScreenState();
+}
+
+class _LecturesScreenState extends State<LecturesScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _openTargetSoon();
+  }
+
+  @override
+  void didUpdateWidget(LecturesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.targetToken != oldWidget.targetToken) {
+      _openTargetSoon();
+    }
+  }
+
+  /// فتح هدف الإشعار بعد أول إطار حتى تستقر الشاشة
+  /// ولوحها فوقها، بلا سباق مع حركة فتح القسم.
+  void _openTargetSoon() {
+    final LectureNotificationTarget? target = widget.initialTarget;
+    if (target == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          showLectureNotificationTarget(
+            context,
+            target: target,
+            onOpenSurah: widget.onOpenSurah,
+          ),
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ValueChanged<int>? onOpenSurah = widget.onOpenSurah;
     return CustomScrollView(
       // ذاكرة بناء حول الشاشة فتظهر دوائر الشبكة التالية
       // فوراً عند التمرير بلا بناء الكل دفعة واحدة.
@@ -791,6 +845,114 @@ Future<void> showLectureSheet(
       onOpenSurah: onOpenSurah,
     ),
   );
+}
+
+/// فتح مكان محاضرة إشعار جديد بعينها داخل التطبيق
+/// مباشرة: حلقة البودكاست بمشغل التطبيق نفسه، وفيديو
+/// يوتيوب أو القائمة بمشغل يوتيوب الرسمي مضمناً، بلا
+/// فتح خارجي وبلا ترك المستخدم يبحث في القسم. إن نقص
+/// معرف الحلقة أو تغير الكتالوج فتح لوح المصدر نفسه،
+/// ثم لوح الشيخ، فلا يضيع ضغط الإشعار أبداً.
+Future<void> showLectureNotificationTarget(
+  BuildContext context, {
+  required LectureNotificationTarget target,
+  ValueChanged<int>? onOpenSurah,
+}) async {
+  LectureSheikh? sheikh =
+      target.sheikhId.isEmpty ? null : lectureSheikhById(target.sheikhId);
+  Lecture? lecture;
+  if (sheikh != null) {
+    for (final Lecture item in orderedLecturesForSheikh(sheikh)) {
+      if (item.id == target.sourceId) {
+        lecture = item;
+        break;
+      }
+    }
+  }
+  if (lecture == null) {
+    // المصدر قد ينسب لشيخ آخر في الكتالوج (قائمة مشتركة
+    // مثلاً)؛ ابحث عنه في الكل قبل أي تراجع.
+    for (final LectureSheikh candidate in lectureSheikhs) {
+      for (final Lecture item in orderedLecturesForSheikh(candidate)) {
+        if (item.id == target.sourceId) {
+          sheikh = candidate;
+          lecture = item;
+          break;
+        }
+      }
+      if (lecture != null) {
+        break;
+      }
+    }
+  }
+  final String title = target.episodeTitle.isNotEmpty
+      ? target.episodeTitle
+      : (lecture?.title ?? 'محاضرة جديدة');
+  if (target.isPodcastEpisode) {
+    final String artist = sheikh?.name ?? lecture?.sourceLabel ?? 'المحاضرات';
+    final _AudioItem item = _AudioItem(
+      id: 'lecture:podcast:${target.episodeId}',
+      title: title,
+      artist: artist,
+      url: target.audioUrl,
+      fileName: '$artist - $title',
+      downloadAllowed: lecture?.downloadAllowed ?? false,
+    );
+    await _showHamishLectureSheet(
+      context,
+      title: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _AudioLectureControls(
+            item: item,
+            queue: <_AudioItem>[item],
+          ),
+          if (lecture != null) ...<Widget>[
+            const SizedBox(height: 14),
+            _SourceRightsNote(lecture: lecture),
+          ],
+        ],
+      ),
+    );
+    return;
+  }
+  if (target.isYoutubeEpisode) {
+    await _showHamishLectureSheet(
+      context,
+      title: title,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          YoutubeEmbed(title: title, youtubeId: target.videoId),
+          if (lecture != null) ...<Widget>[
+            const SizedBox(height: 14),
+            _SourceRightsNote(lecture: lecture),
+          ],
+          const SizedBox(height: 12),
+          _SourceButton(
+            label: lecture == null
+                ? 'افتح عند المصدر'
+                : 'افتح عند المصدر: ${lecture.sourceLabel}',
+            url: 'https://www.youtube.com/watch?v=${target.videoId}',
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+  if (lecture != null) {
+    await showLectureSheet(
+      context,
+      lecture: lecture,
+      sheikh: sheikh,
+      onOpenSurah: onOpenSurah,
+    );
+    return;
+  }
+  if (sheikh != null) {
+    await _showSheikhSheet(context, sheikh, onOpenSurah: onOpenSurah);
+  }
 }
 
 /// جسم لوح محاضرة واحدة بحسب نوعها.

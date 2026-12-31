@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- مسارات FileProvider لمشاركة صورة الآية وحدها: مجلد مؤقت
-     خاص بالتطبيق داخل cacheDir، لا ذاكرة عامة ولا ملفات أخرى
-     تصل إليها أي مشاركة (lib/features/share_ayah/CONTRACT.md). -->
+<!-- مسارات FileProvider: مشاركة صورة الآية من مجلد مؤقت
+     خاص بالتطبيق داخل cacheDir، وملف تحديث التطبيق
+     المنزّل داخل التطبيق من مجلد تحديثاته الخاص في
+     filesDir ليفتحه مثبت النظام وحده بعد تحقق التوقيع
+     والحزمة ورقم البناء. لا ذاكرة عامة ولا ملفات أخرى. -->
 <paths>
     <cache-path name="share_ayah" path="share_ayah/"/>
+    <files-path name="updates" path="updates/"/>
 </paths>

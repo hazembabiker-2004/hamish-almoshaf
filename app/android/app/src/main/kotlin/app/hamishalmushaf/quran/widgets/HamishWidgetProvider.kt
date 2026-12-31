@@ -27,7 +27,7 @@ data class HamishWidgetLines(
 )
 
 /**
- * أساس الودجتات السبعة: كل الأحجام التي يسمح بها المشغّل، من
+ * أساس الودجتات التسعة: كل الأحجام التي يسمح بها المشغّل، من
  * خلية صغيرة إلى مساحة واسعة، بلا حد أقصى مثبت في تعريف
  * الودجت. Android 12+ يختار كثافة المحتوى من خريطة [SizeF]
  * واسعة، وقبلها تقرأ خيارات الحجم الفعلية عند كل تحجيم.
@@ -40,6 +40,21 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
 
     protected abstract val section: String
     protected abstract val requestCode: Int
+
+    /**
+     * نوع التخطيط لحضور المعرّفات وأحجام الخط: القسم
+     * نفسه عادة، وودجتا الصلاة القادمة نوعاهما الخاصان
+     * (prayer_card/prayer_glass) وهما يفتحان باب
+     * المواقيت نفسه.
+     */
+    protected open val layoutKind: String get() = section
+
+    /**
+     * تصميم ثابت لا يبدله أسلوب الودجتات العام ولا
+     * وضعيته ولا لونه: يتخطى الأساس apply وحده، ويبقى
+     * خط الودجتات العام وحجمه واصلين.
+     */
+    protected open val dedicatedDesign: Boolean = false
 
     protected abstract fun layoutFor(size: HamishWidgetSize): Int
 
@@ -281,7 +296,7 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             // معرّف غائب أبداً، فبعض المشغّلات يفشل
             // القصاصة كلها بدل تجاهله.
             val hasAction = R.id.widget_action in
-                HamishWidgetAppearance.presentIds(size, section)
+                HamishWidgetAppearance.presentIds(size, layoutKind)
             if (hasAction && lines.actionLabel.isNotBlank()) {
                 setTextViewText(R.id.widget_action, lines.actionLabel)
                 setViewVisibility(R.id.widget_action, View.VISIBLE)
@@ -297,14 +312,16 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
                 )
             }
             HamishWidgetAppearance.applyFont(
-                this, prefs, appWidgetId, size, section,
+                this, prefs, appWidgetId, size, layoutKind,
             )
-            HamishWidgetAppearance.apply(
-                this,
-                HamishWidgetAppearance.choice(prefs, appWidgetId),
-                size,
-                section,
-            )
+            if (!dedicatedDesign) {
+                HamishWidgetAppearance.apply(
+                    this,
+                    HamishWidgetAppearance.choice(prefs, appWidgetId),
+                    size,
+                    layoutKind,
+                )
+            }
             bindExtra(context, prefs, this, size, appWidgetId, widthDp, heightDp)
         }
     }

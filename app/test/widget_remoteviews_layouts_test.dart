@@ -42,6 +42,8 @@ const String _widgetsDir =
 
 const List<String> _widgets = <String>[
   'prayer',
+  'prayer_card',
+  'prayer_glass',
   'wird',
   'dhikr',
   'recitation',
@@ -83,6 +85,9 @@ const Set<String> _familyTextIds = <String>{
 /// عنصر جديد يحتاج إثبات دعم وإضافة واعية هنا.
 const Set<String> _supportedElements = <String>{
   'LinearLayout',
+  // FrameLayout مدعوم رسمياً في RemoteViews، ويستعمل
+  // وحده لتراكب الوقت الكبير فوق صورة بطاقة المسجد.
+  'FrameLayout',
   'TextView',
   'ImageView',
   'ProgressBar',
@@ -179,8 +184,8 @@ String _baseLayout(String widget, String size) =>
 void main() {
   test('كل تخطيطات الودجتات بعناصر وسمات مدعومة فقط', () {
     final List<String> paths = _layoutPaths();
-    // ٧ ودجتات × ٣ مقاسات × ٣ عائلات خط + احتياطية.
-    expect(paths.length, 64, reason: paths.join('\n'));
+    // ٩ ودجتات × ٣ مقاسات × ٣ عائلات خط + احتياطية.
+    expect(paths.length, 82, reason: paths.join('\n'));
     for (final String path in paths) {
       final String layout = _stripXmlComments(_read(path));
       for (final RegExpMatch match
@@ -425,7 +430,7 @@ void main() {
     final String appearance = _read('$_widgetsDir/HamishWidgetAppearance.kt');
     // حضور المعرّفات يحسب بحسب المقاس والودجت قبل أي فعل.
     expect(appearance, contains('fun presentIds('));
-    expect(provider, contains('presentIds(size, section)'));
+    expect(provider, contains('presentIds(size, layoutKind)'));
     // الاحتياطية تخطيط مستقل بأبسط العناصر: بلا
     // خطوط ولا رسوم ولا صور ولا تقدم.
     expect(provider, contains('R.layout.widget_fallback'));
@@ -443,8 +448,9 @@ void main() {
     // تعريف، ومنبه الحدّ في المزود، والآية
     // الجارية في ودجت التلاوة.
     for (final String widget in _widgets) {
-      final String info =
-          _read('android/app/src/main/res/xml/widget_${widget}_info.xml');
+      final String info = _stripXmlComments(
+        _read('android/app/src/main/res/xml/widget_${widget}_info.xml'),
+      );
       expect(info, contains('android:updatePeriodMillis="1800000"'),
           reason: widget);
     }
@@ -454,5 +460,62 @@ void main() {
     expect(widgets, contains('R.id.widget_follow_text'));
     expect(widgets, contains('R.drawable.widget_ic_audio_play'));
     expect(widgets, contains('R.drawable.widget_ic_audio_pause'));
+  });
+
+  test('بطاقتا الصلاة القادمة: تحجيم حر وتحديث تلقائي وتصميم ثابت', () {
+    // تعريفا الودجتين: تحجيم أفقي وعمودي بلا حد أقصى
+    // مثبت (لا maxResize) فلا تتوقفان إن تغير حجمهما في
+    // الهاتف، وفترة تحديث النظام، وبلا شاشة إعداد تبدل
+    // تصميمهما الثابت.
+    for (final String widget in <String>['prayer_card', 'prayer_glass']) {
+      final String info = _stripXmlComments(
+        _read('android/app/src/main/res/xml/widget_${widget}_info.xml'),
+      );
+      expect(info, contains('android:resizeMode="horizontal|vertical"'),
+          reason: widget);
+      expect(info, isNot(contains('maxResize')), reason: widget);
+      expect(info, contains('android:minResizeWidth="40dp"'), reason: widget);
+      expect(info, contains('android:minResizeHeight="40dp"'), reason: widget);
+      expect(info, contains('android:updatePeriodMillis="1800000"'),
+          reason: widget);
+      expect(info, isNot(contains('android:configure')), reason: widget);
+    }
+    // مسجلتان في المانيفست، وفي جدولة التحديث التلقائي
+    // وبث كتابة البيانات وطلب الإضافة المباشرة.
+    final String manifest = _read('android/app/src/main/AndroidManifest.xml');
+    expect(manifest, contains('.widgets.PrayerCardWidgetProvider'));
+    expect(manifest, contains('.widgets.PrayerGlassWidgetProvider'));
+    final String scheduler = _read('$_widgetsDir/WidgetUpdateScheduler.kt');
+    expect(scheduler, contains('PrayerCardWidgetProvider::class.java'));
+    expect(scheduler, contains('PrayerGlassWidgetProvider::class.java'));
+    final String mainActivity = _read(
+      'android/app/src/main/kotlin/app/hamishalmushaf/quran/MainActivity.kt',
+    );
+    expect(mainActivity, contains('"prayer_card"'));
+    expect(mainActivity, contains('"prayer_glass"'));
+    // التصميم ثابت: الأساس يتخطى أسلوب الودجتات العام
+    // للودجتين وحدهما، والخط العام يصلهما.
+    final String provider = _read('$_widgetsDir/HamishWidgetProvider.kt');
+    expect(provider, contains('if (!dedicatedDesign)'));
+    expect(provider, contains('layoutKind'));
+    final String nextPrayer = _read('$_widgetsDir/NextPrayerWidgets.kt');
+    expect(nextPrayer, contains('override val dedicatedDesign = true'));
+    expect(nextPrayer, contains('prayer_next_at_epoch_millis'));
+    expect(nextPrayer, contains('dynamicPrayerRemaining(prefs)'));
+    // صورة المسجد PNG حقيقية في drawable-nodpi ومصدرها
+    // تخطيطات البطاقة وحدها بخاصية centerCrop.
+    final File mosque = File('$_drawableNodpiDir/widget_mosque_card.png');
+    expect(mosque.existsSync(), isTrue);
+    expect(
+      mosque.readAsBytesSync().take(8).toList(),
+      <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+    );
+    for (final String size in _sizes) {
+      final String layout = _read(_baseLayout('prayer_card', size));
+      expect(layout, contains('android:src="@drawable/widget_mosque_card"'),
+          reason: size);
+      expect(layout, contains('android:scaleType="centerCrop"'), reason: size);
+      expect(layout, contains('<FrameLayout'), reason: size);
+    }
   });
 }

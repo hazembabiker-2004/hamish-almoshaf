@@ -60,6 +60,8 @@ object WidgetUpdateScheduler {
 
     private val PROVIDERS: List<Class<out HamishWidgetProvider>> = listOf(
         PrayerWidgetProvider::class.java,
+        PrayerCardWidgetProvider::class.java,
+        PrayerGlassWidgetProvider::class.java,
         WirdWidgetProvider::class.java,
         DhikrWidgetProvider::class.java,
         RecitationWidgetProvider::class.java,
@@ -68,7 +70,7 @@ object WidgetUpdateScheduler {
         RamadanWidgetProvider::class.java,
     )
 
-    /** هل على الشاشة أي ودجت من السبعة؟ */
+    /** هل على الشاشة أي ودجت من التسعة؟ */
     fun hasWidgets(context: Context): Boolean {
         val manager = AppWidgetManager.getInstance(context)
         return PROVIDERS.any { provider ->

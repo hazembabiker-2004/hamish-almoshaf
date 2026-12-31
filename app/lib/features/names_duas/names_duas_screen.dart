@@ -83,6 +83,11 @@ class _NamesDuasScreenState extends State<NamesDuasScreen> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      // مفتاح تخزين مستقل لهذه الصفحة وحدها: موضع تمريرها
+      // يحفظ في دلو صفحتها داخل الهيكل فلا يرث موضع القراء
+      // أو أي صفحة أخرى ولا يورثه لها.
+      key: const PageStorageKey<String>('names-duas-scroll'),
+      primary: true,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       child: Center(
         child: ConstrainedBox(
@@ -521,28 +526,38 @@ class _CirclesGridState extends State<_CirclesGrid>
   Widget build(BuildContext context) {
     // لا LayoutBuilder هنا: إطار الهامش يستعمل IntrinsicHeight
     // فلا يبني أبناء LayoutBuilder. العرض المتاح يقدر من عرض
-    // الشاشة ناقص حشوات الشاشة والإطار وشريط الهامش.
+    // الصفحة ناقص حشوات الشاشة والإطار وشريط الهامش بدقة:
+    // الهيكل يقص الصفحات عند 1080، والإطار الضيق (أقل من
+    // 340) شريطه 26 وحشوته 12 فيخصم 94، وغيره شريطه 36
+    // وحشوته 16 فيخصم 112.
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
     final double screenWidth = MediaQuery.sizeOf(context).width;
-    final double available =
-        screenWidth > 1180 + 32 ? 1180 - 109 : screenWidth - 109;
-    int columns = available < 300
+    final double pageWidth = screenWidth > 1080 ? 1080 : screenWidth;
+    final double available = pageWidth - (pageWidth < 340 ? 94 : 112);
+    // دوائر بجانب بعضها شبكة في كل عرض، لا تحت بعضها أبداً:
+    // عمودان على أضيق شاشة، وثلاثة على الهاتف المعتاد
+    // (360 و390) كما في شبكة القراء، وتزيد مع الاتساع.
+    // العتبات على العرض المتاح داخل الإطار لا عرض الشاشة،
+    // فلا تنزل الهواتف إلى عمودين وهي تسع ثلاثة.
+    int columns = available < 190
         ? 2
-        : available < 520
+        : available < 430
             ? 3
-            : available < 760
+            : available < 650
                 ? 4
-                : available < 980
+                : available < 880
                     ? 5
                     : 6;
-    if (textScale > 1.6 && columns > 2) {
+    if (textScale >= 1.6 && columns > 2) {
       columns -= 1;
     }
     const double spacing = 14;
     final double itemWidth = (available - spacing * (columns - 1)) / columns;
     // قطر الدائرة كما في دوائر القراء، يحسب هنا لا بـLayoutBuilder
-    // لأن إطار الهامش يستعمل IntrinsicHeight فلا يبني أبناءه.
-    final double diameter = (itemWidth * 0.84).clamp(64, 104).toDouble();
+    // لأن إطار الهامش يستعمل IntrinsicHeight فلا يبني أبناءه،
+    // ولا يتجاوز عرض عنصره أبداً فلا يفيض على أضيق شاشة.
+    final double diameter =
+        (itemWidth * 0.84).clamp(48, 104).clamp(0, itemWidth).toDouble();
     final int count = widget.itemCount;
     return Wrap(
       spacing: spacing,

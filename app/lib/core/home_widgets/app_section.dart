@@ -47,6 +47,74 @@ enum AppSection {
       };
 }
 
+/// هدف إشعار محاضرة جديدة بعينها: يفتح داخل التطبيق
+/// مباشرة مكان المحاضرة نفسها، لا قسم المحاضرات وحده.
+///
+/// يبنيه فحص المحاضرات الخلفي الأصلي عند إشعار جديد
+/// فعلي (LectureFeedSync) ويمرره MainActivity هنا:
+/// مصدر المحاضرة في الكتالوج وشيخها ونوعها، ومعرف
+/// الحلقة أو الفيديو الجديد وعنوانه، ورابط صوت حلقة
+/// البودكاست أو معرف فيديو يوتيوب لفتحه بمشغله داخل
+/// التطبيق فوراً. أي نقص يرجع بالفتح إلى لوح المصدر
+/// أو قسم المحاضرات، بلا فتح خارجي أبداً.
+final class LectureNotificationTarget {
+  const LectureNotificationTarget({
+    required this.sourceId,
+    this.sheikhId = '',
+    this.kind = '',
+    this.episodeId = '',
+    this.episodeTitle = '',
+    this.audioUrl = '',
+    this.videoId = '',
+  });
+
+  /// من خريطة القناة الأصلية؛ `null` بلا مصدر معروف.
+  static LectureNotificationTarget? fromMap(Object? raw) {
+    if (raw is! Map) {
+      return null;
+    }
+    String value(String key) =>
+        raw[key] is String ? (raw[key] as String).trim() : '';
+    final String sourceId = value('sourceId');
+    if (sourceId.isEmpty) {
+      return null;
+    }
+    return LectureNotificationTarget(
+      sourceId: sourceId,
+      sheikhId: value('sheikhId'),
+      kind: value('kind'),
+      episodeId: value('episodeId'),
+      episodeTitle: value('episodeTitle'),
+      audioUrl: value('audioUrl'),
+      videoId: value('videoId'),
+    );
+  }
+
+  /// معرف المحاضرة/المصدر في كتالوج المحاضرات.
+  final String sourceId;
+
+  /// معرف الشيخ صاحب المصدر إن عرف.
+  final String sheikhId;
+
+  /// podcast أو youtube أو playlist كما في الفحص الخلفي.
+  final String kind;
+
+  /// معرف الحلقة أو الفيديو الجديد نفسه.
+  final String episodeId;
+
+  /// عنوان الحلقة أو الفيديو الجديد كما نشره مصدره.
+  final String episodeTitle;
+
+  /// رابط صوت حلقة البودكاست المباشر لتشغيلها داخلاً.
+  final String audioUrl;
+
+  /// معرف فيديو يوتيوب الجديد لعرضه مضمناً داخلاً.
+  final String videoId;
+
+  bool get isPodcastEpisode => kind == 'podcast' && audioUrl.isNotEmpty;
+  bool get isYoutubeEpisode => videoId.isNotEmpty;
+}
+
 /// قناة الودجتات الأصلية في MainActivity: كتابة بيانات الودجتات
 /// وبث تحديثها، وقسم الفتح الابتدائي ومن نقر لاحق والتطبيق حي.
 abstract final class HomeWidgetsChannel {
@@ -76,10 +144,37 @@ final class AppSectionReceiver {
     }
   }
 
-  /// الاستماع لنقر ودجت والتطبيق حي؛ [onSection] يعيد هل عولج
-  /// القسم فعلاً. إلغاء الاستماع بـ[stopListening].
-  void listen(bool Function(AppSection section) onSection) {
+  /// هدف إشعار المحاضرة الذي فتح به التطبيق وهو مغلق،
+  /// وفارغ عند الفتح العادي؛ يستهلك مرة واحدة في الأصلي.
+  Future<LectureNotificationTarget?> initialLectureTarget() async {
+    try {
+      final Object? raw =
+          await _channel.invokeMethod<Object?>('getInitialLectureTarget');
+      return LectureNotificationTarget.fromMap(raw);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// الاستماع لنقر ودجت أو إشعار والتطبيق حي؛ [onSection]
+  /// يعيد هل عولج القسم فعلاً، و[onLectureTarget] إن مرر
+  /// يستلم هدف محاضرة بعينها فيفتح مكانها مباشرة ويعيد
+  /// هل عولج. إلغاء الاستماع بـ[stopListening].
+  void listen(
+    bool Function(AppSection section) onSection, {
+    bool Function(LectureNotificationTarget target)? onLectureTarget,
+  }) {
     _channel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onLectureTarget') {
+        final LectureNotificationTarget? target =
+            LectureNotificationTarget.fromMap(call.arguments);
+        if (target == null || onLectureTarget == null) {
+          return false;
+        }
+        return onLectureTarget(target);
+      }
       if (call.method != 'onSection') {
         return null;
       }
