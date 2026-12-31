@@ -97,7 +97,7 @@ class PrayerWidgetProvider : HamishWidgetProvider() {
     }
 }
 
-private fun dynamicPrayerRemaining(prefs: SharedPreferences): String {
+internal fun dynamicPrayerRemaining(prefs: SharedPreferences): String {
     val at = HamishWidgetData.long(prefs, "prayer_next_at_epoch_millis", 0L)
     if (at <= 0L) return ""
     val minutes = ((at - System.currentTimeMillis()) / 60_000L).toInt()
