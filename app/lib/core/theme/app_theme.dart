@@ -15,6 +15,14 @@ abstract final class AppFonts {
   static const String cairo = 'Cairo';
   static const String tajawal = 'Tajawal';
 
+  /// خطوط صور الودجتات بالتحديد: المراعي العريض
+  /// للعربي الأزرق، كاتبه لليوم والآية، بوبينز الرفيع
+  /// للوقت الزجاجي، أوزوالد المكثف للوقت الضخم.
+  static const String almarai = 'Almarai';
+  static const String katibeh = 'Katibeh';
+  static const String poppins = 'Poppins';
+  static const String oswald = 'Oswald';
+
   /// ارتفاع سطر آمن لاسم التطبيق بالرقعة.
   ///
   /// مقاييس Aref Ruqaa الطبيعية صعود 1.221em ونزول 0.244em وفجوة

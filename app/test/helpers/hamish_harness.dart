@@ -287,6 +287,18 @@ Future<int> loadRealFontsFromAssets() async {
       family = 'IBMPlexSansArabic';
     } else if (name.contains('ruqaa')) {
       family = 'ArefRuqaa';
+    } else if (name.contains('almarai')) {
+      family = 'Almarai';
+    } else if (name.contains('katibeh')) {
+      family = 'Katibeh';
+    } else if (name.contains('poppins')) {
+      family = 'Poppins';
+    } else if (name.contains('oswald')) {
+      family = 'Oswald';
+    } else if (name.contains('cairo')) {
+      family = 'Cairo';
+    } else if (name.contains('tajawal')) {
+      family = 'Tajawal';
     } else {
       continue;
     }
