@@ -12,19 +12,26 @@ library;
 
 import 'dart:async';
 
+import 'package:hamish_almushaf/core/app_version.dart';
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
 import 'package:hamish_almushaf/core/audio/download_service.dart';
 import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
+import 'package:hamish_almushaf/core/data/wird_models.dart';
+import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widget_data_service.dart'
     show ayahOfDayRef;
+import 'package:hamish_almushaf/core/theme/appearance_controller.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_binding.dart';
 import 'package:hamish_almushaf/features/adhkar/adhkar_data.dart';
+import 'package:hamish_almushaf/features/lectures/hisn_al_muslim_data.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_data.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_feed.dart';
 import 'package:hamish_almushaf/features/lectures/lectures_models.dart';
+import 'package:hamish_almushaf/features/names_duas/names_duas_models.dart';
+import 'package:hamish_almushaf/features/names_duas/names_duas_repository.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/reciters/audio_gateway.dart';
@@ -38,15 +45,24 @@ class CastingLiveContent {
     AdhkarRepository? adhkarRepository,
     CitiesRepository? citiesRepository,
     CoreReciterAudioGateway? reciterGateway,
+    NamesDuasRepository? namesRepository,
+    WirdRepository? wirdRepository,
+    AppearanceController? appearance,
   })  : _quran = quranRepository ?? SqliteQuranRepository.app(),
         _adhkar = adhkarRepository ?? createAdhkarRepository(),
         _cities = citiesRepository ?? createCitiesRepository(),
-        _injectedGateway = reciterGateway;
+        _injectedGateway = reciterGateway,
+        _names = namesRepository ?? NamesDuasRepository(),
+        _wird = wirdRepository ?? const SharedPreferencesWirdRepository(),
+        _appearance = appearance ?? AppearanceController.shared;
 
   final QuranRepository _quran;
   final AdhkarRepository _adhkar;
   final CitiesRepository _cities;
   final CoreReciterAudioGateway? _injectedGateway;
+  final NamesDuasRepository _names;
+  final WirdRepository _wird;
+  final AppearanceController _appearance;
   CoreReciterAudioGateway? _gateway;
 
   /// بوابة القراء تنشأ عند أول تشغيل من الشاشة وحده،
@@ -59,7 +75,7 @@ class CastingLiveContent {
   final Map<String, ({PodcastEpisode episode, String artist})> _episodes =
       <String, ({PodcastEpisode episode, String artist})>{};
 
-  /// يبني محتوى الأقسام الستة لحالة مشتركة واحدة.
+  /// يبني محتوى الصفحات التسع لحالة مشتركة واحدة.
   Future<Map<String, Object?>> build(CastingSharedState shared) async {
     final DateTime now = DateTime.now();
     final List<Map<String, Object?>> parts =
@@ -72,6 +88,9 @@ class CastingLiveContent {
       _guarded('lectures', () => _lectures(shared)),
       _guarded('adhkar', () => _adhkarContent(shared)),
       _guarded('prayer', () => _prayer(now)),
+      _guarded('names', () => _namesContent(shared)),
+      _guarded('wird', () => _wirdContent(now)),
+      _guarded('settings', _settingsContent),
     ]);
     return <String, Object?>{
       for (final Map<String, Object?> part in parts) ...part,
@@ -281,6 +300,11 @@ class CastingLiveContent {
       }
     }
     final List<Dhikr> items = await _adhkar.byCategory(category);
+    final int hisnChapter = shared.hisnChapter;
+    final HisnChapter? selectedHisn =
+        hisnChapter >= 0 && hisnChapter < hisnAlMuslimChapters.length
+            ? hisnAlMuslimChapters[hisnChapter]
+            : null;
     return <String, Object?>{
       'categories': <Map<String, Object?>>[
         for (final AdhkarCategory item in kAdhkarCategoryOrder)
@@ -296,6 +320,24 @@ class CastingLiveContent {
             'sourceLine': dhikrSourceLine(dhikr),
           },
       ],
+      // «حصن المسلم» كاملاً: قائمة أبوابه الـ132 والمقدمة
+      // بعناوينها، ونص الباب المفتوح وحده كاملاً كما نشر،
+      // فلا يثقل المحتوى المتجدد بنص الكتاب كله كل مرة.
+      'hisnAttribution': hisnAttribution,
+      'hisnChapters': <Map<String, Object?>>[
+        for (final HisnChapter chapter in hisnAlMuslimChapters)
+          <String, Object?>{
+            'number': chapter.number,
+            'title': chapter.title,
+            'paragraphCount': chapter.paragraphs.length,
+          },
+      ],
+      if (selectedHisn != null)
+        'hisnSelected': <String, Object?>{
+          'number': selectedHisn.number,
+          'title': selectedHisn.title,
+          'paragraphs': selectedHisn.paragraphs,
+        },
     };
   }
 
@@ -343,6 +385,182 @@ class CastingLiveContent {
       'qiblaLabel': 'القبلة نحو ${qiblaDirectionName(qibla)} '
           '(${qibla.round()}° من الشمال) · '
           '${qiblaDistanceKmFor(choice.city).round()} كم',
+      'qiblaDegrees': qibla,
+      'qiblaDirection': qiblaDirectionName(qibla),
+      'qiblaDistanceLabel':
+          '${qiblaDistanceKmFor(choice.city).round()} كيلومتراً من '
+              '${choice.city.nameAr}',
+    };
+  }
+
+  /// أسماء الله الحسنى والأدعية والرقية من أصلها نفسه:
+  /// الفئة المفتوحة وحدها كاملة بمصدر كل نص ودرجته كما
+  /// في التطبيق، ونسبة الأصل وشرح درجته أسفلها.
+  Future<Map<String, Object?>> _namesContent(
+    CastingSharedState shared,
+  ) async {
+    NamesDuasCategory category = NamesDuasCategory.names;
+    for (final NamesDuasCategory candidate in NamesDuasCategory.values) {
+      if (candidate.jsonValue == shared.namesCategory) {
+        category = candidate;
+      }
+    }
+    final NamesDuasContent content = await _names.loadAll();
+    return <String, Object?>{
+      'categories': <Map<String, Object?>>[
+        for (final NamesDuasCategory item in NamesDuasCategory.values)
+          <String, Object?>{'id': item.jsonValue, 'name': item.nameAr},
+      ],
+      'category': category.jsonValue,
+      'categoryLabel': category.nameAr,
+      if (category == NamesDuasCategory.names)
+        'names': <Map<String, Object?>>[
+          for (final DivineName name in content.names)
+            <String, Object?>{
+              'id': name.id,
+              'name': name.name,
+              'meaning': name.meaning,
+              'source': name.source,
+              'grade': name.grade,
+            },
+        ]
+      else
+        'duas': <Map<String, Object?>>[
+          for (final DuaText dua in content.duasOf(category))
+            <String, Object?>{
+              'id': dua.id,
+              'title': dua.title,
+              'text': dua.text,
+              'source': dua.source,
+              'grade': dua.grade,
+              'repeatLabel': repeatLabel(dua.repeat),
+            },
+        ],
+      'note': content.note,
+      'attribution': <Map<String, Object?>>[
+        for (final AttributionNote note in content.attribution)
+          <String, Object?>{'title': note.title, 'text': note.text},
+      ],
+    };
+  }
+
+  /// الورد والختمة والحفظ من حالة الهاتف المحفوظة نفسها،
+  /// عرضاً حياً: هدف اليوم وإنجازه وموضعه، وخطة الختمة
+  /// وتقدمها ومقدار يومها، وحضور آخر ٢٨ يوماً. لا تعديل
+  /// من الشاشة؛ الإنجاز يعلّم من الهاتف كما في التطبيق.
+  Future<Map<String, Object?>> _wirdContent(DateTime now) async {
+    final WirdState state = await _wird.load();
+    final DailyWird daily = state.daily;
+    final KhatmaPlan khatma = state.khatma;
+    final int done = state.wirdDoneToday(now);
+    final bool byAyahs = daily.unit == WirdUnit.ayahs;
+    final String unitLabel = byAyahs ? 'آية' : 'صفحة';
+    final String positionLabel = await _ayahPositionLabel(
+      daily.positionAyahId,
+    );
+    final String khatmaPositionLabel = await _ayahPositionLabel(
+      khatma.positionAyahId,
+    );
+    final List<bool> presence = state.presenceLast28(now);
+    return <String, Object?>{
+      'goalLabel': 'هدف اليوم ${daily.goal} $unitLabel',
+      'doneLabel': 'أنجزت اليوم $done من ${daily.goal} $unitLabel',
+      'done': done,
+      'goal': daily.goal,
+      'positionLabel': byAyahs
+          ? 'موضع وردك عند $positionLabel'
+          : 'موضع وردك عند الصفحة ${daily.positionPage} من $kTotalPages',
+      'completionsLabel': daily.completions == 0
+          ? 'لم يتم الورد المصحف كله بعد'
+          : 'أتم الورد المصحف كله ${daily.completions} مرة',
+      'presence': presence,
+      'presenceLabel':
+          'حضرت ${state.presenceCount(now)} من آخر $kPresenceWindowDays يوماً',
+      'khatmaStarted': khatma.started,
+      'khatmaLabel': khatma.started
+          ? 'ختمة في ${khatma.totalDays} يوماً · بقي '
+              '${khatma.daysLeft(now)} يوماً شاملاً اليوم'
+          : 'لا خطة ختمة جارية بعد؛ ابدأها من صفحة الورد على الهاتف',
+      'khatmaProgress': khatma.progress,
+      'khatmaPositionLabel': 'موضع الختمة عند $khatmaPositionLabel',
+      'khatmaDailyLabel': khatma.started
+          ? 'مقدار اليوم ${khatma.dailyAyahs(now)} آية · '
+              'بقي ${khatma.remainingAyahs} آية حتى آخر المصحف'
+          : 'مقدارها اليومي يحسب من باقي المصحف على أيامها',
+      'khatmaCompletedLabel': khatma.completedKhatmas == 0
+          ? 'لا ختمة متمة مسجلة بعد'
+          : 'ختمات متمة: ${khatma.completedKhatmas}',
+      'hifz': <Map<String, Object?>>[
+        for (final HifzItem item in state.hifz)
+          <String, Object?>{
+            'label': 'سورة ${kSurahNames[item.surahId - 1]} · '
+                'الآيات ${item.fromAyah} إلى ${item.toAyah}',
+            'masteryLabel': item.mastery.label,
+            'reviewLabel': item.reviewDue(now)
+                ? 'حان وقت مراجعة لطيفة'
+                : 'روجع ${item.reviewCount} مرة',
+          },
+      ],
+      'note': 'هذا عرض حي من هاتفك؛ تعليم الإنجاز وتغيير الهدف '
+          'والخطة من صفحة الورد على الهاتف نفسه.',
+    };
+  }
+
+  /// اسم موضع آية شاملة من المصحف نفسه، أو رقمها وحده إن
+  /// تعذرت القراءة فلا اسم مخمناً.
+  Future<String> _ayahPositionLabel(int ayahId) async {
+    try {
+      final Ayah ayah = await _quran.ayahById(ayahId);
+      final Surah surah = await _quran.surah(ayah.surahId);
+      return 'سورة ${surah.nameAr} · الآية ${ayah.ayahNo}';
+    } on Object {
+      return 'الآية $ayahId من المصحف';
+    }
+  }
+
+  /// الإعدادات عرضاً فقط: المظهر ولون التطبيق ومدينة
+  /// المواقيت وطريقتها وإصدار التطبيق، كما هي محفوظة على
+  /// الهاتف. لا مفتاح يبدل من الشاشة ولا بيانات حساب؛
+  /// التغيير من إعدادات الهاتف وحده ويظهر هنا متزامناً.
+  Future<Map<String, Object?>> _settingsContent() async {
+    if (!_appearance.loaded) {
+      await _appearance.load();
+    }
+    final SavedPrayerChoice? choice = await loadSavedPrayerChoice(_cities);
+    return <String, Object?>{
+      'rows': <Map<String, Object?>>[
+        <String, Object?>{
+          'title': 'المظهر',
+          'value': _appearance.mode.labelAr,
+          'note': _appearance.mode.descriptionAr,
+        },
+        <String, Object?>{
+          'title': 'لون التطبيق',
+          'value': _appearance.colorChoice.labelAr,
+          'note': _appearance.colorChoice.descriptionAr,
+        },
+        <String, Object?>{
+          'title': 'مدينة المواقيت',
+          'value': choice?.city.nameAr ?? 'لم تختر بعد',
+          'note': choice == null
+              ? 'اخترها من شاشة المواقيت على الهاتف'
+              : 'طريقة الحساب: ${choice.method.nameAr}',
+        },
+        const <String, Object?>{
+          'title': 'إصدار التطبيق',
+          'value': kAppVersion,
+          'note': 'هامش المصحف كاملاً مجاناً',
+        },
+        const <String, Object?>{
+          'title': 'الواجهة الحية على الشاشات',
+          'value': 'تعمل الآن من هاتفك',
+          'note': 'صفحة حية على شبكة الواي فاي نفسها بصوت '
+              'وتحكم راجع؛ ليست مرآة شاشة',
+        },
+      ],
+      'note': 'الإعدادات تعرض هنا كما هي على هاتفك، وتغير '
+          'من الهاتف وحده؛ لا حساب ولا بيانات خاصة تعرض '
+          'على الشاشة.',
     };
   }
 
@@ -417,6 +635,8 @@ class CastingLiveContent {
       case CastingAction.countDhikr:
       case CastingAction.resetDhikr:
       case CastingAction.openLecture:
+      case CastingAction.openHisn:
+      case CastingAction.openNames:
         return false;
     }
   }

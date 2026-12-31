@@ -27,6 +27,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show ByteData, rootBundle;
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/casting/tv_page.dart';
@@ -310,6 +311,8 @@ class CastingServer {
         await _serveControl(request);
       } else if (path == '/media') {
         await _serveMedia(request);
+      } else if (path.startsWith('/fonts/')) {
+        await _serveFont(request);
       } else {
         await _reply(request, HttpStatus.notFound, 'لا صفحة هنا');
       }
@@ -640,6 +643,39 @@ class CastingServer {
     return 'audio/mpeg';
   }
 
+  /// خطوط الهوية نفسها من حزمة التطبيق: رقعة الاسم
+  /// وأميري الآيات وبليكس الواجهة، تصل الشاشة من الهاتف
+  /// على شبكته المحلية برمز الاقتران، فلا خط غريب ولا
+  /// جلب من الإنترنت. القائمة مغلقة بأسماء ثابتة.
+  static const Map<String, String> _fontAssets = <String, String>{
+    'ruqaa.ttf': 'assets/fonts/ArefRuqaa-Bold.ttf',
+    'amiri.ttf': 'assets/fonts/Amiri-Regular.ttf',
+    'amiri-bold.ttf': 'assets/fonts/Amiri-Bold.ttf',
+    'plex.ttf': 'assets/fonts/IBMPlexSansArabic-Regular.ttf',
+    'plex-bold.ttf': 'assets/fonts/IBMPlexSansArabic-Bold.ttf',
+  };
+
+  Future<void> _serveFont(HttpRequest request) async {
+    if (!_authorized(request)) {
+      await _reply(request, HttpStatus.forbidden, 'رمز الاقتران غير صحيح');
+      return;
+    }
+    final String? asset = _fontAssets[request.uri.pathSegments.last];
+    if (asset == null) {
+      await _reply(request, HttpStatus.notFound, 'لا خط هنا');
+      return;
+    }
+    final ByteData data = await rootBundle.load(asset);
+    final HttpResponse response = request.response;
+    response.headers
+      ..contentType = ContentType('font', 'ttf')
+      ..set(HttpHeaders.cacheControlHeader, 'private, max-age=86400')
+      ..contentLength = data.lengthInBytes;
+    response
+        .add(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    await response.close();
+  }
+
   Future<void> _reply(HttpRequest request, int status, String text) async {
     final HttpResponse response = request.response;
     response.statusCode = status;
@@ -664,6 +700,7 @@ class CastingServer {
         'Content-Security-Policy',
         "default-src 'none'; style-src 'unsafe-inline'; "
             "script-src 'unsafe-inline'; connect-src 'self'; "
+            "font-src 'self'; "
             "media-src 'self'; img-src 'self' data:; "
             'frame-src https://www.youtube-nocookie.com '
             'https://www.youtube.com',

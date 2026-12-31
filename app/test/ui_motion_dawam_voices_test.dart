@@ -151,7 +151,10 @@ void main() {
       expect(find.text('داوم على وردك'), findsOneWidget);
       expect(find.text('٥ أيام على التوالي'), findsOneWidget);
       expect(find.text('اليوم'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      // حلقة المحراب الكبيرة حلّت محل الشريط الخطي في إعادة التصميم.
+      expect(find.byType(WirdMihrabHero), findsOneWidget);
+      expect(find.byType(WirdProgressRing), findsOneWidget);
+      expect(find.text('٥٠٪'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

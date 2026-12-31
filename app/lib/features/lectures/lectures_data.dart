@@ -45,6 +45,24 @@
 /// نفسه. من لم يوجد له بودكاست RSS رسمي موثق لم
 /// يخترع له واحد، وبقيت محاضراته فيديو وقوائم من
 /// قناته الرسمية أو مصدره المعلن باسمه الصريح.
+///
+/// برنامجا «سواعد الإخاء» و«فاهم بودكاست» (2026-12-31،
+/// فوق 0.3.0) مدخلا برنامج كامل مستقل في الدوائر بعد
+/// المشايخ بنفس المميزات: قناة يوتيوب الرسمية موثقة
+/// حياً اليوم بمعرفها UC ووصفها الرسمي، ومدخل «جديد
+/// القناة» حياً فيظهر كل جديد تلقائياً وتصل إشعاراته
+/// من مزامنة المحاضرات القائمة، وقوائم المواسم
+/// والسلاسل الموثقة صراحة، وبقية قوائم القناة كلها
+/// تجلب حية في عرض «جديد القناة» نفسه (قوائم تشغيل
+/// القناة) فلا موسم ولا Playlist يفوت، ورابط القناة
+/// أخيراً. «فاهم» بودكاسته RSS الرسمي على Simplecast
+/// موثق حياً اليوم (أحدثه الحلقة 94، وحقوقه المعلنة
+/// في Apple Podcasts: © هلال السيد، ورابط قناته UC
+/// داخل رابطه نفسه) فيسمع وينزّل داخل التطبيق. أما
+/// «سواعد الإخاء» فلم يثبت له بودكاست RSS رسمي (لا
+/// وجود له في Apple Podcasts بحثاً حياً اليوم) فلا
+/// يخترع له واحد، ويكتفى بقناته الرسمية مضمنة
+/// بمشغل يوتيوب الرسمي بلا تنزيل وبلا إعادة رفع.
 library;
 
 import 'package:hamish_almushaf/features/lectures/lectures_models.dart';
@@ -1823,6 +1841,123 @@ const List<LectureSheikh> lectureSheikhs = <LectureSheikh>[
       ),
     ],
   ),
+  // برنامجان كاملان مستقلان بعد المشايخ بأمر حازم،
+  // بنفس مميزاتهم: جديد حي وإشعارات وقوائم كلها
+  // ورابط القناة أخيراً. قناتاهما الرسميتان موثقتان
+  // حياً في 2026-12-31 بمعرفي UC في مدخلي الجديد.
+  LectureSheikh(
+    id: 'sawaed-alikhaa',
+    name: 'سواعد الإخاء',
+    sudanese: false,
+    tagline: 'برنامج حواري رمضاني يجمع نخبة العلماء والدعاة، '
+        'مواسمه كلها من قناته الرسمية',
+    sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب @SawaedAlIkhaa',
+    sourceUrl: 'https://www.youtube.com/@SawaedAlIkhaa',
+    lectures: <Lecture>[
+      Lecture(
+        id: 'sawaed-season-14',
+        title: 'سواعد الإخاء 14 | إن إبراهيم كان أمة: كل الحلقات',
+        kind: LectureKind.playlist,
+        playlistId: 'PLzcVlbOZYy6q-Wpt63cKrNEvpUnXNyGSb',
+        seriesLabel: 'الموسم 14: إن إبراهيم كان أمة',
+        sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'sawaed-season-13',
+        title: 'سواعد الإخاء (13) | أسرتي | رمضان 2025: كل الحلقات',
+        kind: LectureKind.playlist,
+        playlistId: 'PLzcVlbOZYy6qA9dJiDBUJ3SAiYGRsoSfk',
+        seriesLabel: 'الموسم 13: أسرتي',
+        sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'sawaed-season-11',
+        title: 'سواعد الإخاء (11) هي العهد | رمضان 2023: كل الحلقات',
+        kind: LectureKind.playlist,
+        playlistId: 'PLzcVlbOZYy6q0Yl-xR3TJ_NLMwTeL9F6A',
+        seriesLabel: 'الموسم 11: هي العهد',
+        sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'sawaed-all-channel',
+        title: 'كل حلقاته ومواسمه وقوائمه في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@SawaedAlIkhaa',
+        sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+    ],
+  ),
+  LectureSheikh(
+    id: 'fahem-podcast',
+    name: 'فاهم بودكاست',
+    sudanese: false,
+    tagline: 'بودكاست هلال السيد: إيقاظ الوعي وتصحيح المفاهيم '
+        'بضيوفه من المشايخ وأهل التخصص',
+    sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب @Fahem.Podcast',
+    sourceUrl: 'https://www.youtube.com/@Fahem.Podcast',
+    lectures: <Lecture>[
+      Lecture(
+        id: 'fahem-podcast-all',
+        title: 'بودكاست فاهم: كل الحلقات صوتاً',
+        kind: LectureKind.podcastFeed,
+        url: 'https://feeds.simplecast.com/flyig0Ev',
+        sourceLabel: 'بودكاست فاهم الرسمي على Simplecast',
+        rightsNote: 'حلقات تجلب حية من رابط البودكاست الرسمي المنشور '
+            'باسمه، تسمع وتنزّل لاستماعك الشخصي، والحقوق المعلنة: '
+            '© هلال السيد.',
+        downloadAllowed: true,
+      ),
+      Lecture(
+        id: 'fahem-all-episodes-playlist',
+        title: 'فاهم بودكاست: كل الحلقات مرئياً',
+        kind: LectureKind.playlist,
+        playlistId: 'PLSFJcWy6euuCVCCDoku7xlV3BbzujmZQx',
+        seriesLabel: 'فاهم بودكاست',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'fahem-tadhawwuq-playlist',
+        title: 'سلسلة تذوق العبادات: الصلاة والقرآن والدعاء والذكر',
+        kind: LectureKind.playlist,
+        playlistId: 'PLSFJcWy6euuDj6XSqBM-MmKhCyrXK_ywv',
+        seriesLabel: 'تذوق العبادات',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'fahem-lazim-tataharrar-playlist',
+        title: 'سلسلة لازم تتحرر مع الشيخ أمجد سمير: كل الحلقات',
+        kind: LectureKind.playlist,
+        playlistId: 'PLSFJcWy6euuAZPTasEUJRSrKEp85h6HPY',
+        seriesLabel: 'لازم تتحرر',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _youtubeRights,
+      ),
+      Lecture(
+        id: 'fahem-apple-podcasts',
+        title: 'بودكاست فاهم في Apple Podcasts',
+        kind: LectureKind.sourcePage,
+        url: 'https://podcasts.apple.com/gb/podcast/'
+            '%D9%81%D8%A7%D9%87%D9%85/id1657745574',
+        sourceLabel: 'Apple Podcasts: فاهم لهلال السيد',
+        rightsNote: 'يعرض عند مصدره في Apple Podcasts، والحقوق '
+            'المعلنة: © هلال السيد.',
+      ),
+      Lecture(
+        id: 'fahem-all-channel',
+        title: 'كل حلقاته وسلاسله وقوائمه في قناته الرسمية على يوتيوب',
+        kind: LectureKind.sourcePage,
+        url: 'https://www.youtube.com/@Fahem.Podcast',
+        sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+        rightsNote: _channelRights,
+      ),
+    ],
+  ),
 ];
 
 const String _liveRights =
@@ -2124,6 +2259,36 @@ const Map<String, List<Lecture>> liveChannelFeedsBySheikhId =
       sourceLabel: 'قناته الرسمية على يوتيوب',
       rightsNote: _liveRights,
       channelId: 'UC91r0dk-tkV_1S7NrE-W7aw',
+    ),
+  ],
+  'sawaed-alikhaa': <Lecture>[
+    Lecture(
+      id: 'sawaed-live-channel',
+      title: 'جديد سواعد الإخاء من قناته الرسمية يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      // معرف القناة موثق حياً في 2026-12-31: صفحة
+      // القناة بهذا المعرف تصف نفسها «القناة الرسمية
+      // لبرنامج سواعد الإخاء»، ومقبضها @SawaedAlIkhaa.
+      url: 'https://www.youtube.com/@SawaedAlIkhaa',
+      sourceLabel: 'قناة سواعد الإخاء الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      channelId: 'UCp8jgoVFF1IlDFa58Kwc8Tw',
+      seriesLabel: 'سواعد الإخاء',
+    ),
+  ],
+  'fahem-podcast': <Lecture>[
+    Lecture(
+      id: 'fahem-live-channel',
+      title: 'جديد حلقات فاهم بودكاست مرئياً يظهر تلقائياً',
+      kind: LectureKind.youtubeFeed,
+      // معرف القناة موثق حياً في 2026-12-31 داخل
+      // رابط بودكاسته الرسمي نفسه ومن صفحته
+      // @Fahem.Podcast.
+      url: 'https://www.youtube.com/@Fahem.Podcast',
+      sourceLabel: 'قناة فاهم بودكاست الرسمية على يوتيوب',
+      rightsNote: _liveRights,
+      channelId: 'UCuIayeub56xP83u7u-_d-SQ',
+      seriesLabel: 'فاهم بودكاست',
     ),
   ],
 };

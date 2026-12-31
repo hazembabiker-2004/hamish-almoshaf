@@ -16,7 +16,7 @@ import 'package:hamish_almushaf/features/mushaf/widgets/tafsir_sheet.dart';
 void main() {
   group('كتالوج المحاضرات', () {
     test('ترتيب المشايخ كما هو في قائمة واحدة', () {
-      expect(lectureSheikhs.length, 20);
+      expect(lectureSheikhs.length, 22);
       expect(
         lectureSheikhs
             .take(9)
@@ -55,6 +55,8 @@ void main() {
           'سمير مصطفى',
           'أحمد العربي',
           'هشام عصمت',
+          'سواعد الإخاء',
+          'فاهم بودكاست',
         ],
       );
       expect(
@@ -180,8 +182,8 @@ void main() {
             .where((Lecture l) => l.kind == LectureKind.youtubeFeed)
             .length;
       }
-      expect(liveTotal, 26);
-      expect(liveChannelFeedsBySheikhId.length, 20);
+      expect(liveTotal, 28);
+      expect(liveChannelFeedsBySheikhId.length, 22);
       // لكل شيخ مدخل حي بمعرف قناة موثق، مصطفى وقسم الله
       // والعريفي منهم، فلا شيخ بلا جديد يزامن.
       for (final LectureSheikh sheikh in lectureSheikhs) {
@@ -213,6 +215,73 @@ void main() {
           reason: host,
         );
       }
+    });
+
+    test('سواعد الإخاء وفاهم برنامجان كاملان بمزامنة وإشعارات', () {
+      final LectureSheikh sawaed = lectureSheikhById('sawaed-alikhaa')!;
+      final LectureSheikh fahem = lectureSheikhById('fahem-podcast')!;
+      // سواعد: مواسم موثقة، بلا بودكاست مخترع، وقناته أخيراً.
+      expect(
+        sawaed.lectures
+            .where((Lecture l) => l.kind == LectureKind.playlist)
+            .map((Lecture l) => l.playlistId),
+        containsAll(<String>[
+          'PLzcVlbOZYy6q-Wpt63cKrNEvpUnXNyGSb',
+          'PLzcVlbOZYy6qA9dJiDBUJ3SAiYGRsoSfk',
+          'PLzcVlbOZYy6q0Yl-xR3TJ_NLMwTeL9F6A',
+        ]),
+      );
+      expect(
+        sawaed.lectures.any((Lecture l) => l.kind == LectureKind.podcastFeed),
+        isFalse,
+      );
+      expect(
+        orderedLecturesForSheikh(sawaed).last.url,
+        'https://www.youtube.com/@SawaedAlIkhaa',
+      );
+      expect(
+        liveChannelFeedsBySheikhId['sawaed-alikhaa']!.single.channelId,
+        'UCp8jgoVFF1IlDFa58Kwc8Tw',
+      );
+      // فاهم: بودكاست كامل بلا تصفية يسمع وينزّل، وقوائمه،
+      // وقناته أخيراً بعد Apple Podcasts.
+      final Lecture fahemPodcast = orderedLecturesForSheikh(fahem).first;
+      expect(fahemPodcast.id, 'fahem-podcast-all');
+      expect(fahemPodcast.url, 'https://feeds.simplecast.com/flyig0Ev');
+      expect(fahemPodcast.episodeFilter, isNull);
+      expect(fahemPodcast.downloadAllowed, isTrue);
+      expect(fahemPodcast.rightsNote, contains('© هلال السيد'));
+      expect(
+        fahem.lectures
+            .where((Lecture l) => l.kind == LectureKind.playlist)
+            .map((Lecture l) => l.playlistId),
+        containsAll(<String>[
+          'PLSFJcWy6euuCVCCDoku7xlV3BbzujmZQx',
+          'PLSFJcWy6euuDj6XSqBM-MmKhCyrXK_ywv',
+          'PLSFJcWy6euuAZPTasEUJRSrKEp85h6HPY',
+        ]),
+      );
+      expect(
+        orderedLecturesForSheikh(fahem).last.url,
+        'https://www.youtube.com/@Fahem.Podcast',
+      );
+      expect(
+        liveChannelFeedsBySheikhId['fahem-podcast']!.single.channelId,
+        'UCuIayeub56xP83u7u-_d-SQ',
+      );
+      // المزامنة والإشعارات القائمة تشملهما تلقائياً.
+      final Set<String> syncIds =
+          lectureSyncSources().map((LectureSyncSource s) => s.id).toSet();
+      expect(
+        syncIds,
+        containsAll(<String>[
+          'sawaed-live-channel',
+          'sawaed-season-14',
+          'fahem-podcast-all',
+          'fahem-live-channel',
+          'fahem-all-episodes-playlist',
+        ]),
+      );
     });
   });
 
@@ -361,12 +430,13 @@ void main() {
       final List<LectureSyncSource> sources = lectureSyncSources();
       int count(String kind) =>
           sources.where((LectureSyncSource s) => s.kind == kind).length;
-      expect(count('podcast'), 7);
-      expect(count('youtube'), 26);
-      // 66 مدخل قائمة في الكتالوج، 64 فريدة بعد تكرار
-      // قائمة إيه المشكلة عند مقدميها الثلاثة.
-      expect(count('playlist'), 64);
-      expect(sources.length, 97);
+      expect(count('podcast'), 8);
+      expect(count('youtube'), 28);
+      // قوائم فريدة بعد تكرار قائمة إيه المشكلة عند
+      // مقدميها الثلاثة وقائمة تذوق العبادات عند أحمد
+      // العربي وفاهم.
+      expect(count('playlist'), 69);
+      expect(sources.length, 105);
       for (final LectureSyncSource source in sources) {
         expect(source.sheikhName, isNotEmpty, reason: source.id);
         if (source.kind == 'youtube') {

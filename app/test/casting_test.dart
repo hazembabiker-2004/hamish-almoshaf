@@ -14,6 +14,8 @@ import 'package:hamish_almushaf/core/casting/device_discovery.dart';
 import 'package:hamish_almushaf/core/casting/dlna_client.dart';
 import 'package:hamish_almushaf/core/casting/headphones_platform.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
+import 'package:hamish_almushaf/core/data/wird_models.dart';
+import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/features/casting/casting_section.dart';
 import 'package:hamish_almushaf/features/casting/live_content.dart';
 
@@ -191,6 +193,45 @@ void main() {
     });
   });
 
+  test('خطوط الهوية تصل الشاشة برمز الاقتران وحده', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final CastingServer server = CastingServer(
+      onControl: (CastingCommand _) async {},
+    );
+    addTearDown(server.stop);
+    await server.start(address: InternetAddress.loopbackIPv4, port: 0);
+    final Uri base = Uri.parse('http://127.0.0.1:${server.port}');
+    final HttpClient client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final HttpClientResponse fontResponse = await (await client.getUrl(
+      base.replace(
+        path: '/fonts/ruqaa.ttf',
+        queryParameters: <String, String>{'k': server.token},
+      ),
+    ))
+        .close();
+    final List<int> bytes = await fontResponse.fold<List<int>>(
+      <int>[],
+      (List<int> all, List<int> chunk) => all..addAll(chunk),
+    );
+    expect(fontResponse.statusCode, HttpStatus.ok);
+    expect(fontResponse.headers.contentType?.mimeType, 'font/ttf');
+    expect(bytes.length, greaterThan(10000));
+    final (int deniedStatus, String _) = await _request(
+      'GET',
+      base.replace(path: '/fonts/ruqaa.ttf'),
+    );
+    expect(deniedStatus, HttpStatus.forbidden);
+    final (int unknownStatus, String _) = await _request(
+      'GET',
+      base.replace(
+        path: '/fonts/unknown.ttf',
+        queryParameters: <String, String>{'k': server.token},
+      ),
+    );
+    expect(unknownStatus, HttpStatus.notFound);
+  });
+
   group('اكتشاف أجهزة الشبكة', () {
     test('رد SSDP لتلفاز يقرأ باسمه وعنوانه وتصنيفه', () {
       final DiscoveredDevice? device = parseSsdpResponse(
@@ -302,9 +343,36 @@ void main() {
       expect(
         CastingCommand.fromJson(<String, Object?>{
           'action': 'openSection',
-          'section': 'settings',
+          'section': 'calendar',
         }),
         isNull,
+      );
+      for (final String section in <String>[
+        'names',
+        'wird',
+        'settings',
+      ]) {
+        expect(
+          CastingCommand.fromJson(<String, Object?>{
+            'action': 'openSection',
+            'section': section,
+          })?.section?.name,
+          section,
+        );
+      }
+      expect(
+        CastingCommand.fromJson(<String, Object?>{
+          'action': 'openHisn',
+          'index': 2,
+        })?.action,
+        CastingAction.openHisn,
+      );
+      expect(
+        CastingCommand.fromJson(<String, Object?>{
+          'action': 'openNames',
+          'category': 'ruqyah',
+        })?.category,
+        'ruqyah',
       );
       expect(
         CastingCommand.fromJson(<String, Object?>{
@@ -315,10 +383,24 @@ void main() {
       );
     });
 
-    testWidgets('محتوى الأقسام الستة من مصادر التطبيق الحقيقية',
+    testWidgets('محتوى الصفحات التسع من مصادر التطبيق الحقيقية',
         (WidgetTester tester) async {
+      final DateTime today = DateTime.now();
       final CastingLiveContent content = CastingLiveContent(
         quranRepository: _FakeQuranRepository(),
+        wirdRepository: InMemoryWirdRepository(
+          WirdState(
+            daily: const DailyWird(goalAyahs: 20),
+            days: <String, WirdDayRecord>{
+              wirdDayKey(today): const WirdDayRecord(wirdAyahs: 7),
+            },
+            khatma: KhatmaPlan(
+              totalDays: 30,
+              startDayKey: wirdDayKey(today),
+              positionAyahId: 100,
+            ),
+          ),
+        ),
       );
       // أصول الأذكار والمدن وتفضيلات المواقيت حقيقية؛
       // runAsync يخرجها من زمن الودجت المحاكى.
@@ -337,6 +419,9 @@ void main() {
             'lectures',
             'adhkar',
             'prayer',
+            'names',
+            'wird',
+            'settings',
           ]));
       final Map<String, Object?> mushaf =
           data['mushaf']! as Map<String, Object?>;
@@ -359,8 +444,54 @@ void main() {
       final Map<String, Object?> prayer =
           data['prayer']! as Map<String, Object?>;
       expect((prayer['entries']! as List<Object?>).length, 6);
+      expect(prayer['qiblaDegrees'], isA<double>());
+      expect(
+        (adhkar['hisnChapters']! as List<Object?>).length,
+        133,
+        reason: 'المقدمة وأبواب حصن المسلم الـ132',
+      );
+      expect(adhkar['hisnAttribution'], contains('وقف لله تعالى'));
+      final Map<String, Object?> names = data['names']! as Map<String, Object?>;
+      expect((names['names']! as List<Object?>).length, 99);
+      expect((names['categories']! as List<Object?>).length, 4);
+      final Map<String, Object?> wird = data['wird']! as Map<String, Object?>;
+      expect(wird['done'], 7);
+      expect(wird['goal'], 20);
+      expect(wird['khatmaStarted'], isTrue);
+      expect((wird['presence']! as List<Object?>).length, 28);
+      final Map<String, Object?> settings =
+          data['settings']! as Map<String, Object?>;
+      expect(
+        (settings['rows']! as List<Object?>).toString(),
+        contains('إصدار التطبيق'),
+      );
+      expect(settings['note'], contains('من الهاتف وحده'));
       expect(data.toString(), isNot(contains('latitude')));
       expect(data.toString(), isNot(contains('.mp3')));
+      // باب حصن مختار وفئة رقية يصلان بنصوصهما كاملة.
+      final Map<String, Object?> second = await tester.runAsync(
+            () => content.build(
+              const CastingSharedState(
+                surahNumber: 112,
+                hisnChapter: 1,
+                namesCategory: 'ruqyah',
+              ),
+            ),
+          ) ??
+          const <String, Object?>{};
+      final Map<String, Object?> secondAdhkar =
+          second['adhkar']! as Map<String, Object?>;
+      final Map<String, Object?> hisnSelected =
+          secondAdhkar['hisnSelected']! as Map<String, Object?>;
+      expect(hisnSelected['number'], 1);
+      expect(
+        (hisnSelected['paragraphs']! as List<Object?>).length,
+        greaterThan(0),
+      );
+      final Map<String, Object?> secondNames =
+          second['names']! as Map<String, Object?>;
+      expect(secondNames['category'], 'ruqyah');
+      expect((secondNames['duas']! as List<Object?>).length, greaterThan(0));
     });
 
     test('المحتوى والحالة المشتركة يصلان الشاشة برمز الاقتران', () async {
@@ -417,12 +548,18 @@ void main() {
       for (final String label in <String>[
         'اليوم',
         'المصحف',
-        'التلاوة',
+        'القراء',
         'المحاضرات',
         'الأذكار',
-        'المواقيت',
+        'حصن المسلم كاملاً',
+        'المواقيت والقبلة',
+        'أسماء الله',
+        'الورد والختمة',
+        'الإعدادات',
         'الصوت على هذه الشاشة',
         '/media',
+        '/fonts/',
+        'HamishRuqaa',
       ]) {
         expect(pageBody, contains(label), reason: label);
       }
@@ -721,6 +858,50 @@ void main() {
       await tester.tap(find.text('إيقاف مؤقت'));
       await tester.pump();
       expect(actions, <CastingAction>[CastingAction.togglePlayPause]);
+    });
+
+    test('تنقل الصفحات الجديدة يتزامن في الحالة المشتركة', () async {
+      final CastingController controller = CastingController(
+        server: _FakeCastingServer(),
+        playerStates: const Stream<PlayerSnapshot>.empty(),
+        playerSnapshot: () => const PlayerSnapshot(
+          status: PlaybackStatus.idle,
+          track: null,
+          position: Duration.zero,
+          duration: Duration.zero,
+          speed: 1,
+        ),
+        playerControl: (CastingAction _) async {},
+      );
+      addTearDown(controller.dispose);
+      await controller.handleCommand(
+        const CastingCommand(
+          CastingAction.openSection,
+          section: CastingSectionKind.settings,
+        ),
+      );
+      expect(controller.sharedState.section, CastingSectionKind.settings);
+      await controller.handleCommand(
+        const CastingCommand(CastingAction.openHisn, index: 2),
+      );
+      expect(controller.sharedState.section, CastingSectionKind.adhkar);
+      expect(controller.sharedState.hisnChapter, 1);
+      await controller.handleCommand(
+        const CastingCommand(CastingAction.openHisn, index: 0),
+      );
+      expect(controller.sharedState.hisnChapter, -1);
+      await controller.handleCommand(
+        const CastingCommand(CastingAction.openNames, category: 'ruqyah'),
+      );
+      expect(controller.sharedState.section, CastingSectionKind.names);
+      expect(controller.sharedState.namesCategory, 'ruqyah');
+      await controller.handleCommand(
+        const CastingCommand(
+          CastingAction.openSection,
+          section: CastingSectionKind.wird,
+        ),
+      );
+      expect(controller.sharedState.section, CastingSectionKind.wird);
     });
   });
 }
