@@ -6,4 +6,4 @@
 library;
 
 /// إصدار «هامش المصحف» الحالي كما في pubspec.yaml.
-const String kAppVersion = '0.4.0';
+const String kAppVersion = '0.4.1';

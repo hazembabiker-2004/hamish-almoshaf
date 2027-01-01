@@ -155,9 +155,13 @@ void main() {
     final String joined = _allTexts(tester).join('\n');
     for (final String hero in <String>[
       'مواقيت الصلاة',
-      'المغرب بعد ساعة و',
-      'دقيقة',
-      'وَافْعَلُوا الْخَيْرَ لَعَلَّكُمْ تُفْلِحُونَ',
+      'أوقات الصلاة',
+      'المتبقي على المغرب',
+      'الصلاة القادمة',
+      'المغرب',
+      'بعد ساعة و',
+      'الجمعة',
+      'يناير',
       'بقي',
       'آيات على ورد اليوم',
       'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
@@ -255,6 +259,12 @@ void main() {
       expect(
         prefs.getString(HomeWidgetAppearance.designVariantStorageKey),
         variant.id,
+      );
+      // سطر الحالة فوق المعاينة الحية يسمي التصميم المختار.
+      expect(
+        find.textContaining('الآن: تصميم ${variant.labelAr}'),
+        findsOneWidget,
+        reason: 'معاينة تصميم ${variant.labelAr} لم تظهر',
       );
     }
     for (final String text in _allTexts(tester)) {

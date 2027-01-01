@@ -68,14 +68,16 @@ internal object HamishWidgetAppearance {
     private val DESIGN_VARIANT_IDS = DESIGN_VARIANTS.map { it.first }.toSet()
 
     /**
-     * متغير كل ودجت الافتراضي من صور حازم: البطاقة
-     * والساعة والذكر وآية اليوم مشرقة بصورة، والمواقيت
-     * والورد والقبلة زجاجية داكنة، والأيام ورمضان ثلث
-     * ذهبي، والتلاوة الكعبة كاملة.
+     * متغير كل ودجت الافتراضي من صور حازم الثلاث:
+     * بطاقة القادمة وآية اليوم ورمضان بيضاء مشرقة
+     * بصورة، واليوم والصلاة والمواقيت والذكر بنقاطه
+     * البرتقالية والتاريخ بحبته الحمراء والورد
+     * والقبلة داكنة زجاجية، والتلاوة الكعبة كاملة،
+     * والنبوي صورته الكاملة. التصاميم الخمسة متاحة
+     * لكل ودجت بلا استثناء.
      */
     fun defaultDesignVariant(kind: String): String = when (kind) {
-        "prayer_card", "prayer_glass", "adhkar", "ayah" -> "bright_photo"
-        "date", "ramadan" -> "thuluth_gold"
+        "prayer_card", "ayah", "ramadan" -> "bright_photo"
         "reciters" -> "kaaba"
         "nabawi" -> "nabawi"
         else -> "glass_dark"

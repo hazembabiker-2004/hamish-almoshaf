@@ -153,7 +153,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       icon: HamishIcon.minaret,
       name: 'الصلاة القادمة: بطاقة مسجد',
       door: 'يفتح باب المواقيت والقبلة',
-      small: 'صورة مسجد ووقت الصلاة القادمة كبيراً وعدّها التنازلي',
+      small: 'صورة مسجد مشرقة ووقتها زجاجياً وأسفل أبيض بعدّها التنازلي',
       medium: 'صورة مسجد وتاريخ اليوم ووقتها كبيراً وعدّها التنازلي',
       large: 'صورة مسجد وتاريخ اليوم ووقتها وعدّها والصلاة التي بعدها ومدينتك',
       previewSmall: ['وقتها بخط كبير', 'الصلاة القادمة وعدّها التنازلي'],
@@ -182,12 +182,12 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     ),
     _HamishWidget(
       key: 'prayer_glass',
-      icon: HamishIcon.minaret,
+      icon: HamishIcon.today,
       name: 'اليوم والصلاة: دائرية زجاجية',
       door: 'يفتح باب المواقيت والقبلة',
-      small: 'الوقت الآن ويوم الأسبوع كبيراً والصلاة القادمة وعدّها',
-      medium: 'يوم الأسبوع بالرقعة والتاريخان والصلاة القادمة وعدّها',
-      large: 'التاريخ واليوم ووقتها وعدّها والصلاة التي بعدها ومدينتك',
+      small: 'الوقت الآن واليوم وحلقة المتبقي على الصلاة القادمة',
+      medium: 'الوقت واليوم والتاريخان وحلقة وشريط المتبقي على القادمة',
+      large: 'الوقت واليوم والتاريخان والمتبقي والصلاة التي بعدها ومدينتك',
       previewSmall: ['وقتها بخط كبير', 'اليوم وعدّها التنازلي'],
       previewMedium: ['وقتها بخط كبير', 'التاريخ الهجري والميلادي'],
       previewLarge: [
@@ -201,7 +201,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       icon: HamishIcon.star,
       name: 'التاريخ واليوم',
       door: 'يفتح باب المواقيت والقبلة',
-      small: 'يوم الأسبوع بحبة حمراء ورقم اليوم كبيراً',
+      small: 'يوم الأسبوع بحبة حمراء ورقم اليوم ضخماً والشهر والهجري',
       medium: 'اليوم والشهر والتاريخ الهجري والصلاة القادمة',
       large: 'اليوم ورقمه كبيراً والشهر والهجري والصلاة القادمة ووقتها',
       previewSmall: ['يوم الأسبوع', 'رقم اليوم كبيراً'],
@@ -233,7 +233,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       icon: HamishIcon.tasbih,
       name: 'ذكر اليوم',
       door: 'يفتح باب الأذكار وسبحته',
-      small: 'ذكر اليوم وعدّك الحالي بخط كبير',
+      small: 'ذكر اليوم داخل نقاط برتقالية وعدّك الحالي كبيراً',
       medium: 'ذكر اليوم وعدّك وهدفك المكتوب',
       large: 'ذكر اليوم وعدّك وهدفه وذكر الصباح أو المساء بحسب وقتك',
       previewSmall: ['ذكر اليوم', 'عدّك الحالي'],
@@ -265,7 +265,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     ),
     _HamishWidget(
       key: 'ayah',
-      icon: HamishIcon.star,
+      icon: HamishIcon.bookmark,
       name: 'آية اليوم',
       door: 'يفتح موضع الآية في المصحف بتفسيرها',
       small: 'آية اليوم بخط أميري مقروء وموضعها',
@@ -281,7 +281,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     ),
     _HamishWidget(
       key: 'qibla',
-      icon: HamishIcon.kaaba,
+      icon: HamishIcon.compass,
       name: 'قبلة وموعد',
       door: 'يفتح باب المواقيت والقبلة',
       small: 'درجة القبلة من الشمال لمدينتك',
@@ -912,6 +912,9 @@ class _EditorGroup extends StatelessWidget {
 const Color _previewBlue = Color(0xFF1D6FC9);
 const Color _previewRed = Color(0xFFE83B30);
 const Color _previewGold = Color(0xFFE3C578);
+const Color _previewOrange = Color(0xFFF2994A);
+const Color _previewTeal = Color(0xFF2ECC8F);
+const Color _previewPillRed = Color(0xFFF26D6D);
 
 class _VariantTheme {
   const _VariantTheme({
@@ -977,13 +980,13 @@ _VariantTheme _variantTheme(HomeWidgetDesignVariant variant) =>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: <Color>[Colors.white, Color(0xFFF2F6FA)],
+            colors: <Color>[Color(0xFFEAF4EE), Color(0xFFF7FBF8)],
           ),
           ink: Color(0xFF141A22),
           muted: Color(0xFF5A6B7A),
-          accent: _previewBlue,
+          accent: Color(0xFF1D7A4F),
           heroAccent: _previewBlue,
-          border: Color(0x2E141A22),
+          border: Color(0x331D7A4F),
         ),
       HomeWidgetDesignVariant.kaaba => const _VariantTheme(
           gradient: LinearGradient(
@@ -1137,6 +1140,20 @@ class _VariantMiniArt extends StatelessWidget {
                   color: theme.muted,
                 ),
               ),
+              const SizedBox(height: 5),
+              Container(
+                height: 4,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.62,
+                  child: ColoredBox(color: _previewTeal),
+                ),
+              ),
             ],
           ),
         ),
@@ -1144,32 +1161,25 @@ class _VariantMiniArt extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const Expanded(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      Color(0xFF265C96),
-                      Color(0xFF6EA8CD),
-                      Color(0xFFF6D6A8),
-                    ],
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  CustomPaint(painter: _ScenePainter(_PreviewScene.mosque)),
+                  Center(
+                    child: _HeroTime(
+                      time: '٥:٤٨',
+                      fontFamily: AppFonts.poppins,
+                      fallback: <String>[
+                        AppFonts.plexArabic,
+                        AppFonts.almarai,
+                      ],
+                      fontSize: 30,
+                      ink: Colors.white,
+                      accent: Colors.white,
+                      glass: true,
+                    ),
                   ),
-                ),
-                child: Center(
-                  child: const _HeroTime(
-                    time: '٥:٤٨',
-                    fontFamily: AppFonts.poppins,
-                    fallback: const <String>[
-                      AppFonts.plexArabic,
-                      AppFonts.almarai,
-                    ],
-                    fontSize: 30,
-                    ink: Colors.white,
-                    accent: Colors.white,
-                    glass: true,
-                  ),
-                ),
+                ],
               ),
             ),
             _countdown(),
@@ -1210,87 +1220,33 @@ class _VariantMiniArt extends StatelessWidget {
       HomeWidgetDesignVariant.nabawi => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Expanded(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[Color(0xFFBFD9EE), Color(0xFFF2F6FA)],
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: _previewGold,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    Container(
-                      width: 42,
-                      height: 24,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[
-                            Color(0xFF2E8B62),
-                            Color(0xFF14532D),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(999),
-                          bottom: Radius.circular(4),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 58,
-                      height: 5,
-                      color: Colors.white,
-                    ),
-                  ],
-                ),
+            const Expanded(
+              child: CustomPaint(
+                painter: _ScenePainter(_PreviewScene.nabawi),
               ),
             ),
             _countdown(),
           ],
         ),
-      HomeWidgetDesignVariant.kaaba => Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+      HomeWidgetDesignVariant.kaaba => const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(
-              width: 40,
-              height: 34,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: const Color(0xFF0A0A0C),
-                border: Border.all(
-                  color: theme.accent.withValues(alpha: 0.65),
-                ),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const SizedBox(height: 6),
-                  Container(height: 7, color: theme.accent),
-                ],
+            Expanded(
+              child: CustomPaint(
+                painter: _ScenePainter(_PreviewScene.kaaba),
               ),
             ),
-            const SizedBox(height: 3),
-            const _HeroTime(
-              time: '٥:٤٨',
-              fontFamily: AppFonts.oswald,
-              fallback: const <String>[AppFonts.cairo, AppFonts.almarai],
-              fontSize: 20,
-              ink: Colors.white,
-              accent: _previewGold,
-              glass: true,
+            Padding(
+              padding: EdgeInsets.fromLTRB(6, 3, 6, 5),
+              child: _HeroTime(
+                time: '٥:٤٨',
+                fontFamily: AppFonts.oswald,
+                fallback: <String>[AppFonts.cairo, AppFonts.almarai],
+                fontSize: 20,
+                ink: Colors.white,
+                accent: _previewGold,
+                glass: true,
+              ),
             ),
           ],
         ),
@@ -1549,6 +1505,8 @@ class _PreviewRing extends StatelessWidget {
     required this.arcColor,
     this.caption,
     this.captionStyle,
+    this.dotted = false,
+    this.sizeFraction = 0.52,
   });
 
   final double fraction;
@@ -1559,15 +1517,19 @@ class _PreviewRing extends StatelessWidget {
   final String? caption;
   final TextStyle? captionStyle;
 
+  /// نقاط دائرية كما في صورة الذكر، بدل القوس المصمت.
+  final bool dotted;
+  final double sizeFraction;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double side = math.min(
-          constraints.maxWidth * 0.52,
+          constraints.maxWidth * sizeFraction,
           constraints.maxHeight.isFinite
               ? constraints.maxHeight
-              : constraints.maxWidth * 0.52,
+              : constraints.maxWidth * sizeFraction,
         );
         return Center(
           child: SizedBox(
@@ -1578,6 +1540,7 @@ class _PreviewRing extends StatelessWidget {
                 fraction: fraction.clamp(0, 1),
                 trackColor: trackColor,
                 arcColor: arcColor,
+                dotted: dotted,
               ),
               child: Center(
                 child: Padding(
@@ -1611,14 +1574,32 @@ class _RingPainter extends CustomPainter {
     required this.fraction,
     required this.trackColor,
     required this.arcColor,
+    this.dotted = false,
   });
 
   final double fraction;
   final Color trackColor;
   final Color arcColor;
+  final bool dotted;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (dotted) {
+      const int dots = 40;
+      final Offset center = Offset(size.width / 2, size.height / 2);
+      final double radius = size.width / 2 - size.width * 0.035;
+      final double dotRadius = math.max(1.8, size.width * 0.028);
+      for (int i = 0; i < dots; i++) {
+        final double angle = -math.pi / 2 + i / dots * math.pi * 2;
+        final bool filled = i / dots < fraction;
+        canvas.drawCircle(
+          center + Offset(math.cos(angle), math.sin(angle)) * radius,
+          filled ? dotRadius : dotRadius * 0.72,
+          Paint()..color = filled ? arcColor : trackColor,
+        );
+      }
+      return;
+    }
     final double stroke = math.max(3, size.width * 0.045);
     final Rect rect = Rect.fromLTWH(
       stroke / 2,
@@ -1652,7 +1633,8 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter oldDelegate) =>
       fraction != oldDelegate.fraction ||
       trackColor != oldDelegate.trackColor ||
-      arcColor != oldDelegate.arcColor;
+      arcColor != oldDelegate.arcColor ||
+      dotted != oldDelegate.dotted;
 }
 
 /// بوصلة القبلة: دائرة هادئة وعلامات اتجاهاتها الأربع
@@ -1677,10 +1659,10 @@ class _PreviewCompass extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double side = math.min(
-          constraints.maxWidth * 0.4,
+          constraints.maxWidth * 0.62,
           constraints.maxHeight.isFinite
               ? constraints.maxHeight
-              : constraints.maxWidth * 0.4,
+              : constraints.maxWidth * 0.62,
         );
         return Center(
           child: SizedBox(
@@ -1774,6 +1756,373 @@ class _CompassPainter extends CustomPainter {
       mutedColor != oldDelegate.mutedColor;
 }
 
+/// مشهد صورة المعاينة كما في صور حازم: مسجد أبيض مشرق
+/// بقباب ومآذن ونخيل وبركة، أو قبة نبوية خضراء بمظلاتها،
+/// أو كعبة كاملة بحزامها الذهبي، أو كسوة داكنة بحزامها،
+/// أو ليل رمضاني بهلاله. رسم نظيف بلا قص ولا تراكب نص.
+enum _PreviewScene { mosque, nabawi, kaaba, kiswah, night }
+
+class _ScenePainter extends CustomPainter {
+  const _ScenePainter(this.scene);
+
+  final _PreviewScene scene;
+
+  void _sky(Canvas canvas, Size size, List<Color> colors) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  void _dome(Canvas canvas, double cx, double baseY, double r, Color color) {
+    final Paint paint = Paint()..color = color;
+    final Path path = Path()
+      ..moveTo(cx - r, baseY)
+      ..quadraticBezierTo(cx - r, baseY - r * 1.25, cx, baseY - r * 1.55)
+      ..quadraticBezierTo(cx + r, baseY - r * 1.25, cx + r, baseY)
+      ..close();
+    canvas.drawPath(path, paint);
+    canvas.drawCircle(
+      Offset(cx, baseY - r * 1.62),
+      math.max(1.6, r * 0.09),
+      Paint()..color = _previewGold,
+    );
+  }
+
+  void _minaret(
+    Canvas canvas,
+    double x,
+    double baseY,
+    double height,
+    double width,
+    Color color,
+    Color tip,
+  ) {
+    final Paint paint = Paint()..color = color;
+    canvas.drawRect(
+      Rect.fromLTWH(x - width / 2, baseY - height, width, height),
+      paint,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(
+        x - width * 0.85,
+        baseY - height * 0.78,
+        width * 1.7,
+        height * 0.045,
+      ),
+      paint,
+    );
+    final Path cone = Path()
+      ..moveTo(x - width * 0.8, baseY - height)
+      ..lineTo(x, baseY - height * 1.16)
+      ..lineTo(x + width * 0.8, baseY - height)
+      ..close();
+    canvas.drawPath(cone, Paint()..color = tip);
+  }
+
+  void _arch(
+    Canvas canvas,
+    double cx,
+    double baseY,
+    double width,
+    double height,
+    Color color,
+  ) {
+    final Path path = Path()
+      ..moveTo(cx - width / 2, baseY)
+      ..lineTo(cx - width / 2, baseY - height * 0.62)
+      ..quadraticBezierTo(
+        cx - width / 2,
+        baseY - height,
+        cx,
+        baseY - height,
+      )
+      ..quadraticBezierTo(
+        cx + width / 2,
+        baseY - height,
+        cx + width / 2,
+        baseY - height * 0.62,
+      )
+      ..lineTo(cx + width / 2, baseY)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  void _palm(Canvas canvas, double x, double baseY, double height, bool flip) {
+    final Paint trunk = Paint()
+      ..color = const Color(0xFF5A4632)
+      ..strokeWidth = math.max(2, height * 0.045)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final double topX = x + (flip ? -height * 0.12 : height * 0.12);
+    final double topY = baseY - height;
+    canvas.drawLine(Offset(x, baseY), Offset(topX, topY), trunk);
+    final Paint frond = Paint()
+      ..color = const Color(0xFF2E7D52)
+      ..strokeWidth = math.max(1.8, height * 0.035)
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final double dx in <double>[-0.42, -0.22, 0, 0.22, 0.42]) {
+      final Path path = Path()
+        ..moveTo(topX, topY)
+        ..quadraticBezierTo(
+          topX + dx * height * 0.8,
+          topY - height * 0.22,
+          topX + dx * height,
+          topY + height * 0.08,
+        );
+      canvas.drawPath(path, frond);
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    switch (scene) {
+      case _PreviewScene.mosque:
+        _sky(canvas, size, const <Color>[
+          Color(0xFF2F6FAE),
+          Color(0xFF7FB2D9),
+          Color(0xFFF6D6A8),
+        ]);
+        canvas.drawCircle(
+          Offset(w * 0.86, h * 0.2),
+          h * 0.13,
+          Paint()..color = Colors.white.withValues(alpha: 0.55),
+        );
+        final double groundY = h * 0.86;
+        // بركة عاكسة أسفل المسجد كما في الصورة.
+        canvas.drawRect(
+          Rect.fromLTWH(0, groundY, w, h - groundY),
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[Color(0xFF9CC3DE), Color(0xFF4E7FA6)],
+            ).createShader(Rect.fromLTWH(0, groundY, w, h - groundY)),
+        );
+        for (int i = 0; i < 3; i++) {
+          final double y = groundY + (h - groundY) * (0.3 + i * 0.25);
+          canvas.drawLine(
+            Offset(w * (0.3 + i * 0.05), y),
+            Offset(w * (0.7 - i * 0.05), y),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.5)
+              ..strokeWidth = math.max(1.4, h * 0.014)
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        const Color white = Color(0xFFFFFDF6);
+        _minaret(canvas, w * 0.18, groundY, h * 0.56, math.max(4, w * 0.02),
+            white, const Color(0xFF2E7D8F));
+        _minaret(canvas, w * 0.82, groundY, h * 0.56, math.max(4, w * 0.02),
+            white, const Color(0xFF2E7D8F));
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.29, groundY - h * 0.28, w * 0.42, h * 0.28),
+          Paint()..color = white,
+        );
+        _dome(canvas, w * 0.5, groundY - h * 0.28, h * 0.19, white);
+        _dome(canvas, w * 0.37, groundY - h * 0.28, h * 0.11, white);
+        _dome(canvas, w * 0.63, groundY - h * 0.28, h * 0.11, white);
+        _arch(canvas, w * 0.5, groundY, w * 0.07, h * 0.18,
+            const Color(0xFF31556B));
+        _arch(canvas, w * 0.4, groundY, w * 0.04, h * 0.12,
+            const Color(0xFF7FA8BF));
+        _arch(canvas, w * 0.6, groundY, w * 0.04, h * 0.12,
+            const Color(0xFF7FA8BF));
+        _palm(canvas, w * 0.07, groundY, h * 0.44, false);
+        _palm(canvas, w * 0.93, groundY, h * 0.44, true);
+      case _PreviewScene.nabawi:
+        _sky(canvas, size, const <Color>[
+          Color(0xFFBFD9EE),
+          Color(0xFFF2F6FA),
+        ]);
+        final double groundY = h * 0.88;
+        canvas.drawRect(
+          Rect.fromLTWH(0, groundY, w, h - groundY),
+          Paint()..color = const Color(0xFFDCE8EF),
+        );
+        _minaret(canvas, w * 0.15, groundY, h * 0.58, math.max(4, w * 0.02),
+            Colors.white, const Color(0xFF1D7A4F));
+        _minaret(canvas, w * 0.87, groundY, h * 0.58, math.max(4, w * 0.02),
+            Colors.white, const Color(0xFF1D7A4F));
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.25, groundY - h * 0.24, w * 0.5, h * 0.24),
+          Paint()..color = Colors.white,
+        );
+        _dome(canvas, w * 0.58, groundY - h * 0.24, h * 0.2,
+            const Color(0xFF1E7A4C));
+        _dome(canvas, w * 0.37, groundY - h * 0.24, h * 0.11, Colors.white);
+        for (final double cx in <double>[0.3, 0.5, 0.7]) {
+          _arch(canvas, w * cx, groundY, w * 0.055, h * 0.16,
+              const Color(0xFF9DB8C4));
+        }
+        // مظلات الساحة أمام المسجد.
+        for (final double cx in <double>[0.24, 0.5, 0.76]) {
+          final double topY = groundY - h * 0.1;
+          canvas.drawLine(
+            Offset(w * cx, groundY),
+            Offset(w * cx, topY),
+            Paint()
+              ..color = const Color(0xFF8A9BA6)
+              ..strokeWidth = math.max(1.6, h * 0.016),
+          );
+          final Path umbrella = Path()
+            ..moveTo(w * cx - w * 0.11, topY)
+            ..quadraticBezierTo(
+              w * cx,
+              topY - h * 0.13,
+              w * cx + w * 0.11,
+              topY,
+            )
+            ..close();
+          canvas.drawPath(
+            umbrella,
+            Paint()..color = const Color(0xFFF3E9D2),
+          );
+        }
+      case _PreviewScene.kaaba:
+        _sky(canvas, size, const <Color>[
+          Color(0xFF2A3442),
+          Color(0xFF10151D),
+        ]);
+        final double groundY = h * 0.9;
+        canvas.drawRect(
+          Rect.fromLTWH(0, groundY, w, h - groundY),
+          Paint()..color = const Color(0xFF1A212C),
+        );
+        final double cubeW = math.min(w * 0.3, h * 1.15);
+        final double cubeH = h * 0.62;
+        final double left = w * 0.5 - cubeW * 0.62;
+        final double top = groundY - cubeH;
+        final double depth = cubeW * 0.34;
+        // الوجه الجانبي والسطح بمنظور هادئ، والكعبة كاملة.
+        final Path side = Path()
+          ..moveTo(left + cubeW, top)
+          ..lineTo(left + cubeW + depth, top - cubeH * 0.14)
+          ..lineTo(left + cubeW + depth, groundY - cubeH * 0.14)
+          ..lineTo(left + cubeW, groundY)
+          ..close();
+        canvas.drawPath(side, Paint()..color = const Color(0xFF17171C));
+        final Path roof = Path()
+          ..moveTo(left, top)
+          ..lineTo(left + depth, top - cubeH * 0.14)
+          ..lineTo(left + cubeW + depth, top - cubeH * 0.14)
+          ..lineTo(left + cubeW, top)
+          ..close();
+        canvas.drawPath(roof, Paint()..color = const Color(0xFF23232B));
+        canvas.drawRect(
+          Rect.fromLTWH(left, top, cubeW, cubeH),
+          Paint()..color = const Color(0xFF0A0A0C),
+        );
+        final double bandY = top + cubeH * 0.18;
+        final double bandH = cubeH * 0.15;
+        canvas.drawRect(
+          Rect.fromLTWH(left, bandY, cubeW, bandH),
+          Paint()..color = _previewGold,
+        );
+        final Path sideBand = Path()
+          ..moveTo(left + cubeW, bandY)
+          ..lineTo(left + cubeW + depth, bandY - cubeH * 0.14)
+          ..lineTo(
+            left + cubeW + depth,
+            bandY - cubeH * 0.14 + bandH,
+          )
+          ..lineTo(left + cubeW, bandY + bandH)
+          ..close();
+        canvas.drawPath(sideBand, Paint()..color = const Color(0xFFC9A44E));
+        canvas.drawRect(
+          Rect.fromLTWH(
+            left + cubeW * 0.62,
+            groundY - cubeH * 0.34,
+            cubeW * 0.16,
+            cubeH * 0.34,
+          ),
+          Paint()..color = _previewGold,
+        );
+      case _PreviewScene.kiswah:
+        _sky(canvas, size, const <Color>[
+          Color(0xFF050814),
+          Color(0xFF0A1E3D),
+        ]);
+        for (int i = 1; i < 6; i++) {
+          canvas.drawLine(
+            Offset(w * i / 6, 0),
+            Offset(w * i / 6, h),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.05)
+              ..strokeWidth = math.max(2, w * 0.01),
+          );
+        }
+        canvas.drawRect(
+          Rect.fromLTWH(0, h * 0.16, w, h * 0.17),
+          Paint()..color = _previewGold.withValues(alpha: 0.92),
+        );
+        for (int i = 0; i < 9; i++) {
+          final double cx = w * (0.08 + i * 0.105);
+          final double cy = h * 0.245;
+          final double r = h * 0.045;
+          final Path diamond = Path()
+            ..moveTo(cx, cy - r)
+            ..lineTo(cx + r, cy)
+            ..lineTo(cx, cy + r)
+            ..lineTo(cx - r, cy)
+            ..close();
+          canvas.drawPath(
+            diamond,
+            Paint()..color = const Color(0xFF7A5E1E),
+          );
+        }
+      case _PreviewScene.night:
+        _sky(canvas, size, const <Color>[
+          Color(0xFF07131F),
+          Color(0xFF12314D),
+        ]);
+        for (int i = 0; i < 14; i++) {
+          final double x = w * ((i * 37 % 100) / 100);
+          final double y = h * ((i * 23 % 55) / 100);
+          canvas.drawCircle(
+            Offset(x, y),
+            math.max(1.2, h * 0.012),
+            Paint()..color = Colors.white.withValues(alpha: 0.75),
+          );
+        }
+        final Offset moon = Offset(w * 0.82, h * 0.28);
+        canvas.drawCircle(
+          moon,
+          h * 0.17,
+          Paint()..color = _previewGold,
+        );
+        canvas.drawCircle(
+          moon + Offset(h * 0.09, -h * 0.05),
+          h * 0.15,
+          Paint()..color = const Color(0xFF0B2239),
+        );
+        final double groundY = h;
+        const Color silhouette = Color(0xFF04101C);
+        _minaret(canvas, w * 0.14, groundY, h * 0.55, w * 0.03, silhouette,
+            silhouette);
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.24, groundY - h * 0.24, w * 0.5, h * 0.24),
+          Paint()..color = silhouette,
+        );
+        _dome(canvas, w * 0.49, groundY - h * 0.24, h * 0.14, silhouette);
+        for (final double cx in <double>[0.36, 0.49, 0.62]) {
+          _arch(canvas, w * cx, groundY, w * 0.045, h * 0.13, _previewGold);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ScenePainter oldDelegate) => scene != oldDelegate.scene;
+}
+
 /// معاينة الودجت بالمقاس ومتغير التصميم المختارين،
 /// بتصميمه النهائي نفسه كما في صور حازم وكما يرسمه
 /// العارض الأصلي على الشاشة الرئيسية: لكل ودجت معلومة
@@ -1865,12 +2214,7 @@ class _WidgetPreview extends StatelessWidget {
     final double pad = math.max(10, w * 0.055);
     // وحدة النص: المقاس العريض ارتفاعه نصف عرضه، فتصغر
     // الأسطر بتناسبه حتى لا يفيض شيء، والبطل يبقى بعرضه.
-    final bool hasVariantBand =
-        appearance.designVariant == HomeWidgetDesignVariant.brightPhoto ||
-            appearance.designVariant == HomeWidgetDesignVariant.nabawi ||
-            appearance.designVariant == HomeWidgetDesignVariant.kaaba;
-    final double tu = (sizeIndex == 1 ? w * 0.7 : w) *
-        (hasVariantBand && sizeIndex == 1 ? 0.85 : 1);
+    final double tu = sizeIndex == 1 ? w * 0.7 : w;
 
     TextStyle arabic(double fraction, Color color) => TextStyle(
           fontFamily: roles.arabic,
@@ -1958,213 +2302,195 @@ class _WidgetPreview extends StatelessWidget {
           ],
         );
 
-    /// شريط صورة التصميم بحافته المائلة كما في الأصلي:
-    /// مسجد مشرق، أو قبة نبوية كاملة، أو كعبة كاملة، أو
-    /// كسوة داكنة بخطها الذهبي، وفوقه محتواه الزجاجي.
-    Widget photoBand(double fraction, {Widget? overlay}) {
-      final HomeWidgetDesignVariant variant = appearance.designVariant;
-      final bool nabawi =
-          variant == HomeWidgetDesignVariant.nabawi || widget.key == 'nabawi';
-      final bool kaaba = variant == HomeWidgetDesignVariant.kaaba ||
-          widget.key == 'recitation' ||
-          (widget.key == 'qibla' &&
-              variant != HomeWidgetDesignVariant.glassDark &&
-              variant != HomeWidgetDesignVariant.thuluthGold);
-      final bool kiswah = widget.key == 'prayer_glass' && !nabawi && !kaaba;
-      final List<Color> sky = kiswah
-          ? const <Color>[Color(0xFF101014), Color(0xFF1D1D24)]
-          : nabawi
-              ? const <Color>[Color(0xFFBFD9EE), Color(0xFFF2F6FA)]
-              : kaaba
-                  ? const <Color>[Color(0xFF2A3442), Color(0xFF10151D)]
-                  : const <Color>[
-                      Color(0xFF265C96),
-                      Color(0xFF6EA8CD),
-                      Color(0xFFF6D6A8),
-                    ];
+    /// مشهد الودجت بحسب التصميم المختار: هويته في
+    /// الزجاجي الداكن والمشرق، وقبة نبوية في النبوي،
+    /// وكعبة كاملة في الكعبة، وكسوة ذهبية في الثلث،
+    /// فتظهر التصاميم الخمسة على المعاينة نفسها.
+    _PreviewScene sceneFor(_PreviewScene identity) =>
+        switch (appearance.designVariant) {
+          HomeWidgetDesignVariant.kaaba => _PreviewScene.kaaba,
+          HomeWidgetDesignVariant.nabawi => _PreviewScene.nabawi,
+          HomeWidgetDesignVariant.thuluthGold => _PreviewScene.kiswah,
+          HomeWidgetDesignVariant.brightPhoto =>
+            identity == _PreviewScene.night ? _PreviewScene.mosque : identity,
+          HomeWidgetDesignVariant.glassDark => identity,
+        };
+
+    /// أسفل بطاقة الصورة أبيض نظيف في التصميم النهائي
+    /// كما في الصورة، ويتبع التصميم المختار في غيره.
+    final _VariantTheme photoBottom =
+        appearance.designVariant == HomeWidgetDesignVariant.glassDark
+            ? _variantTheme(HomeWidgetDesignVariant.brightPhoto)
+            : theme;
+    final bool photoBottomDark =
+        appearance.designVariant == HomeWidgetDesignVariant.thuluthGold ||
+            appearance.designVariant == HomeWidgetDesignVariant.kaaba;
+
+    /// شريط صورة الودجت بمشهده الكامل وفوقه محتواه
+    /// الزجاجي، بلا قص ولا تراكب على النص.
+    Widget photoBand(
+      double fraction,
+      _PreviewScene identity, {
+      Widget? overlay,
+      Alignment overlayAlignment = Alignment.center,
+    }) {
       return SizedBox(
         height: h * fraction,
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: sky,
+            // الصورة المرخصة نفسها كما في العارض الأصلي،
+            // لا رسماً شكلياً، فالمعاينة كما تظهر فعلاً.
+            switch (sceneFor(identity)) {
+              _PreviewScene.mosque => Image.asset(
+                  'assets/widget-images/nabawi_umbrellas_bright.jpg',
+                  fit: BoxFit.cover,
                 ),
-              ),
-            ),
-            if (kiswah)
-              Align(
-                alignment: const Alignment(0, -0.82),
-                child: Container(
-                  height: math.max(3, h * 0.018),
-                  color: _previewGold.withValues(alpha: 0.9),
+              _PreviewScene.nabawi => Image.asset(
+                  'assets/widget-images/nabawi_wide_cc0.jpg',
+                  fit: BoxFit.cover,
                 ),
-              )
-            else if (nabawi)
-              Align(
-                alignment: const Alignment(-0.82, 1),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: _previewGold,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    Container(
-                      width: w * 0.2,
-                      height: h * fraction * 0.42,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[
-                            Color(0xFF2E8B62),
-                            Color(0xFF14532D),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(999),
-                          bottom: Radius.circular(4),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: w * 0.3,
-                      height: 5,
-                      color: Colors.white,
-                    ),
-                  ],
+              _PreviewScene.kaaba => Image.asset(
+                  'assets/widget-images/kaaba_full_day.jpg',
+                  fit: BoxFit.cover,
                 ),
-              )
-            else if (kaaba)
-              Center(
-                child: Container(
-                  width: w * 0.13,
-                  height: h * fraction * 0.58,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0A0A0C),
-                    border: Border.all(
-                      color: _previewGold.withValues(alpha: 0.65),
-                    ),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      SizedBox(height: h * fraction * 0.14),
-                      Container(
-                        height: math.max(4, h * fraction * 0.16),
-                        color: _previewGold,
-                      ),
+              _PreviewScene.kiswah ||
+              _PreviewScene.night =>
+                CustomPaint(painter: _ScenePainter(sceneFor(identity))),
+            },
+            if (overlay != null)
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Color(0x59000000),
+                      Color(0x00000000),
                     ],
+                    stops: <double>[0, 0.65],
                   ),
-                ),
-              )
-            else
-              Align(
-                alignment: const Alignment(-0.85, 1),
-                child: HamishIconView(
-                  icon: HamishIcon.minaret,
-                  size: h * fraction * 0.5,
-                  color: Colors.white.withValues(alpha: 0.32),
                 ),
               ),
             if (overlay != null)
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: pad),
-                child: Center(child: overlay),
+                child: Align(alignment: overlayAlignment, child: overlay),
               ),
           ],
         ),
       );
     }
 
-    bool variantBand() =>
-        appearance.designVariant == HomeWidgetDesignVariant.brightPhoto ||
-        appearance.designVariant == HomeWidgetDesignVariant.nabawi ||
-        appearance.designVariant == HomeWidgetDesignVariant.kaaba;
+    Widget body(List<Widget> children, {_VariantTheme? background}) {
+      final Widget content = Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: pad,
+          vertical: pad * 0.6,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+      if (background == null) {
+        return content;
+      }
+      return DecoratedBox(
+        decoration: BoxDecoration(gradient: background.gradient),
+        child: content,
+      );
+    }
 
-    Widget body(List<Widget> children) => Padding(
+    Widget pill(String text, Color background, Color foreground) {
+      return Center(
+        child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: pad,
-            vertical: pad * 0.6,
+            horizontal: w * 0.07,
+            vertical: h * 0.02,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
           ),
-        );
+          child: _PreviewLine(text, style: arabic(0.052, foreground)),
+        ),
+      );
+    }
 
     switch (widget.key) {
       case 'prayer':
-        // مواقيت اليوم: وقت بطل ضخم أبيض ودقائقه حمراء،
-        // واليوم ثلثاً بجانبه، وتاريخان، وصف المواقيت.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (variantBand()) photoBand(0.3),
-            Expanded(
-              child: body(<Widget>[
-                _PreviewLine(
+        // مواقيت اليوم كما في الصورة: وقت بطل ضخم أبيض
+        // ودقائقه حمراء واليوم ثلثاً صغيراً بجانبه،
+        // وتاريخان، وصف مواقيت مرتب القادمة فيه حمراء.
+        return body(<Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _PreviewLine(
                   'مواقيت الصلاة',
                   style: arabic(0.045, theme.muted),
                   alignment: AlignmentDirectional.centerStart,
                 ),
-                Expanded(
-                  child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      textDirection: TextDirection.ltr,
-                      children: <Widget>[
-                        Flexible(
-                          child: _HeroTime(
-                            time: '٥:٤٨',
-                            fontFamily: roles.heroCondensed,
-                            fallback: roles.heroCondensedFallback,
-                            fontSize: w * 0.19 * scale,
-                            ink: theme.ink,
-                            accent: theme.heroAccent,
-                            glass: dark,
-                          ),
-                        ),
-                        SizedBox(width: w * 0.03),
-                        Flexible(
-                          child: _PreviewLine(
-                            _weekday,
-                            style: display(0.075, theme.heroAccent),
-                          ),
-                        ),
-                      ],
+              ),
+              _PreviewLine(
+                'أم درمان',
+                style: arabic(0.045, theme.muted),
+                alignment: AlignmentDirectional.centerEnd,
+              ),
+            ],
+          ),
+          Expanded(
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                textDirection: TextDirection.ltr,
+                children: <Widget>[
+                  Flexible(
+                    child: _HeroTime(
+                      time: '٥:٤٨',
+                      fontFamily: roles.heroCondensed,
+                      fallback: roles.heroCondensedFallback,
+                      fontSize: w * 0.21 * scale,
+                      ink: theme.ink,
+                      accent: theme.heroAccent,
                     ),
                   ),
-                ),
-                if (roomy && !(hasVariantBand && sizeIndex == 1)) ...<Widget>[
-                  datePair(),
-                  SizedBox(height: h * 0.035),
+                  SizedBox(width: w * 0.03),
+                  Flexible(
+                    child: _PreviewLine(
+                      _weekday,
+                      style: display(0.07, theme.heroAccent),
+                    ),
+                  ),
                 ],
-                prayerRow(),
-              ]),
+              ),
             ),
-          ],
-        );
+          ),
+          if (roomy) ...<Widget>[
+            datePair(),
+            SizedBox(height: h * 0.035),
+            prayerRow(),
+          ] else
+            _PreviewLine(
+              'المغرب بعد ساعة و٢٠ دقيقة',
+              style: arabic(0.058, theme.heroAccent),
+            ),
+        ]);
       case 'prayer_card':
       case 'nabawi':
-        // بطاقة مسجد مشرقة: وقت زجاجي رفيع فوق الصورة
-        // وتاريخه، وأسفل نظيف بعدّ عربي عريض أزرق.
+        // بطاقة مسجد مشرقة كما في الصورة: مشهد مسجد كامل
+        // ووقت زجاجي رفيع وتاريخه فوقه، وأسفل أبيض نظيف
+        // بخط عربي عريض أسود وأزرق.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             photoBand(
-              0.52,
+              0.54,
+              widget.key == 'nabawi'
+                  ? _PreviewScene.nabawi
+                  : _PreviewScene.mosque,
+              overlayAlignment: const Alignment(0, -0.45),
               overlay: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -2172,365 +2498,433 @@ class _WidgetPreview extends StatelessWidget {
                     time: '٥:٤٨',
                     fontFamily: roles.heroThin,
                     fallback: roles.heroThinFallback,
-                    fontSize: w * 0.17 * scale,
+                    fontSize: w * 0.165 * scale,
                     ink: Colors.white,
                     accent: Colors.white,
                     glass: true,
                   ),
-                  _PreviewLine(
-                    '$_hijri · $_gregorian',
-                    style: arabic(0.042, Colors.white),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: w * 0.03,
+                      vertical: h * 0.012,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.32),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: _PreviewLine(
+                      '$_hijri · $_gregorian',
+                      style: arabic(0.042, Colors.white),
+                    ),
                   ),
                 ],
               ),
             ),
             Expanded(
-              child: body(<Widget>[
-                const Spacer(),
-                _PreviewLine(
-                  'الصلاة القادمة',
-                  style: arabic(0.048, theme.muted),
-                ),
-                _PreviewLine(
-                  'المغرب بعد ساعة و٢٠ دقيقة',
-                  style: arabic(0.062, dark ? theme.ink : _previewBlue),
-                ),
-                if (roomy)
+              child: body(
+                <Widget>[
+                  const Spacer(),
                   _PreviewLine(
-                    'بعدها العشاء ٧:٠٩',
-                    style: arabic(0.045, theme.muted),
+                    'الصلاة القادمة',
+                    style: arabic(0.048, photoBottom.muted),
                   ),
-                const Spacer(),
-              ]),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _PreviewLine(
+                          'المغرب ',
+                          style: arabic(0.064, photoBottom.ink),
+                        ),
+                        _PreviewLine(
+                          'بعد ساعة و٢٠ دقيقة',
+                          style: arabic(
+                            0.064,
+                            photoBottomDark ? photoBottom.accent : _previewBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (roomy)
+                    _PreviewLine(
+                      'بعدها العشاء ٧:٠٩',
+                      style: arabic(0.045, photoBottom.muted),
+                    ),
+                  const Spacer(),
+                ],
+                background: photoBottom,
+              ),
             ),
           ],
         );
       case 'prayer_glass':
-        // ساعة الآن: وقت زجاجي فوق الكسوة واليوم ثلثاً
-        // ذهبياً بجانبه، وتحت الصورة القادمة وعدّها.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            photoBand(
-              0.6,
-              overlay: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    textDirection: TextDirection.ltr,
-                    children: <Widget>[
-                      Flexible(
-                        child: _HeroTime(
-                          time: '٥:٢٠',
-                          fontFamily: roles.heroThin,
-                          fallback: roles.heroThinFallback,
-                          fontSize: w * 0.17 * scale,
-                          ink: Colors.white,
-                          accent: Colors.white,
-                          glass: true,
-                        ),
-                      ),
-                      SizedBox(width: w * 0.03),
-                      Flexible(
-                        child: _PreviewLine(
-                          _weekday,
-                          style: display(0.07, _previewGold),
-                        ),
-                      ),
-                    ],
-                  ),
-                  _PreviewLine(
-                    '$_hijri · $_gregorian',
-                    style: arabic(0.042, Colors.white),
-                  ),
-                ],
+        // اليوم والصلاة زجاجية داكنة هادئة كما في الصورة:
+        // وقت بطل واليوم بجانبه، وحلقة نقاط للمتبقي،
+        // وحبة القادمة، وشريط تقدم أخضر أسفل.
+        return body(<Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _PreviewLine(
+                  'أوقات الصلاة',
+                  style: arabic(0.045, theme.muted),
+                  alignment: AlignmentDirectional.centerStart,
+                ),
               ),
-            ),
-            Expanded(
-              child: body(<Widget>[
-                const Spacer(),
-                _PreviewLine(
-                  'المغرب ٥:٤٨',
-                  style: arabic(0.06, theme.ink),
-                ),
-                _PreviewLine(
-                  'بعد ٢٨ دقيقة',
-                  style: arabic(0.055, dark ? theme.accent : _previewBlue),
-                ),
-                const Spacer(),
-              ]),
-            ),
-          ],
-        );
-      case 'date':
-        // الأيام والآية: يوم ثلث ضخم في دائرة زجاجية
-        // ذهبية، وآية تحته، وتاريخان، وصف مواقيت صغير.
-        final double circle =
-            math.min(w * 0.54, h * (sizeIndex == 1 ? 0.32 : 0.42));
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (variantBand()) photoBand(0.26),
-            Expanded(
-              child: body(<Widget>[
-                Center(
-                  child: Container(
-                    width: circle,
-                    height: circle,
-                    alignment: Alignment.center,
-                    padding: EdgeInsets.all(circle * 0.08),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: dark
-                          ? Colors.white.withValues(alpha: 0.14)
-                          : _previewBlue.withValues(alpha: 0.1),
-                      border: Border.all(
-                        color: _previewGold.withValues(alpha: 0.75),
-                        width: 1.6,
-                      ),
-                    ),
-                    child: _PreviewLine(
-                      _weekday,
-                      style: display(
-                        0.105,
-                        dark ? Colors.white : _previewBlue,
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(height: h * 0.03),
-                if (roomy && !(hasVariantBand && sizeIndex == 1)) datePair(),
+              _PreviewLine(
+                'أم درمان',
+                style: arabic(0.045, theme.muted),
+                alignment: AlignmentDirectional.centerEnd,
+              ),
+            ],
+          ),
+          Expanded(
+            child: Row(
+              children: <Widget>[
                 Expanded(
-                  child: Center(
-                    child: _PreviewWrapped(
-                      'وَافْعَلُوا الْخَيْرَ لَعَلَّكُمْ تُفْلِحُونَ',
-                      style: display(0.058, theme.ink),
-                    ),
-                  ),
-                ),
-                if (roomy) prayerRow(),
-              ]),
-            ),
-          ],
-        );
-      case 'wird':
-        // ورد اليوم: نسبة بطل داخل قوس تقدم، وسطر
-        // الإتمام، والسلسلة أسفل.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (variantBand()) photoBand(0.24),
-            Expanded(
-              child: body(<Widget>[
-                _PreviewLine(
-                  'ورد اليوم',
-                  style: arabic(0.048, theme.muted),
-                ),
-                Expanded(
+                  flex: 4,
                   child: _PreviewRing(
-                    fraction: 0.75,
-                    center: '٧٥٪',
+                    fraction: 0.62,
+                    dotted: true,
+                    sizeFraction: 0.98,
+                    center: '٦٢٪',
                     centerStyle: TextStyle(
                       fontFamily: roles.heroCondensed,
                       fontFamilyFallback: roles.heroCondensedFallback,
-                      fontSize: tu * 0.15 * scale,
+                      fontSize: tu * 0.095 * scale,
                       height: 1.1,
                       fontWeight: FontWeight.w800,
                       color: theme.ink,
                     ),
                     trackColor: theme.border,
-                    arcColor: const Color(0xFF2ECC8F),
+                    arcColor: _previewTeal,
+                    caption: 'المتبقي',
+                    captionStyle: arabic(0.04, theme.muted),
                   ),
                 ),
-                _PreviewLine(
-                  'بقي ٥ آيات على ورد اليوم',
-                  style: arabic(0.058, dark ? theme.ink : _previewBlue),
-                ),
-                if (roomy)
-                  _PreviewLine(
-                    'داوم: ٧ أيام على التوالي',
-                    style: arabic(0.045, theme.muted),
-                  ),
-              ]),
-            ),
-          ],
-        );
-      case 'dhikr':
-        // ذكر دائري: الاسم ثلثاً كاملاً، وعدد كبير داخل
-        // حلقة تقدم وهدفه تحته، وزر التسبيح أسفل.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (variantBand()) photoBand(0.24),
-            Expanded(
-              child: body(<Widget>[
-                _PreviewWrapped(
-                  'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
-                  style: display(
-                    0.068,
-                    dark ? Colors.white : _previewBlue,
-                  ),
-                ),
+                SizedBox(width: w * 0.03),
                 Expanded(
-                  child: _PreviewRing(
-                    fraction: 17 / 33,
-                    center: '١٧',
-                    centerStyle: TextStyle(
-                      fontFamily: roles.heroCondensed,
-                      fontFamilyFallback: roles.heroCondensedFallback,
-                      fontSize: tu * 0.16 * scale,
-                      height: 1.1,
-                      fontWeight: FontWeight.w800,
-                      color: dark ? theme.ink : _previewBlue,
-                    ),
-                    trackColor: theme.border,
-                    arcColor: dark ? _previewGold : _previewBlue,
-                    caption: 'من ٣٣',
-                    captionStyle: arabic(0.045, theme.muted),
-                  ),
-                ),
-                Center(
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: w * 0.09,
-                      vertical: h * 0.022,
-                    ),
-                    decoration: BoxDecoration(
-                      color: dark ? _previewGold : _previewBlue,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: _PreviewLine(
-                      'سبّح',
-                      style: arabic(
-                        0.052,
-                        dark ? const Color(0xFF141A22) : Colors.white,
+                  flex: 6,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        textDirection: TextDirection.ltr,
+                        children: <Widget>[
+                          Flexible(
+                            child: _HeroTime(
+                              time: '٥:٢٠',
+                              fontFamily: roles.heroCondensed,
+                              fallback: roles.heroCondensedFallback,
+                              fontSize: w * 0.16 * scale,
+                              ink: theme.ink,
+                              accent: theme.heroAccent,
+                            ),
+                          ),
+                          SizedBox(width: w * 0.025),
+                          Flexible(
+                            child: _PreviewLine(
+                              _weekday,
+                              style: display(
+                                0.065,
+                                dark ? _previewGold : theme.heroAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      _PreviewLine(
+                        '$_hijri · $_gregorian',
+                        style: arabic(0.042, theme.muted),
+                      ),
+                      SizedBox(height: h * 0.025),
+                      pill(
+                        'المغرب بعد ٢٨ دقيقة',
+                        dark
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : _previewBlue.withValues(alpha: 0.12),
+                        theme.ink,
+                      ),
+                    ],
                   ),
                 ),
-              ]),
+              ],
+            ),
+          ),
+          Row(
+            children: <Widget>[
+              _PreviewLine(
+                'المتبقي على المغرب',
+                style: arabic(0.042, theme.muted),
+              ),
+              SizedBox(width: w * 0.03),
+              Expanded(
+                child: Container(
+                  height: math.max(4, h * 0.025),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: theme.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const FractionallySizedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 0.62,
+                    child: ColoredBox(color: _previewTeal),
+                  ),
+                ),
+              ),
+              SizedBox(width: w * 0.03),
+              _PreviewLine('٦٢٪', style: arabic(0.042, _previewTeal)),
+            ],
+          ),
+          if (sizeIndex == 2) ...<Widget>[
+            SizedBox(height: h * 0.02),
+            _PreviewLine(
+              'بعدها العشاء ٧:٠٩ · أم درمان',
+              style: arabic(0.045, theme.muted),
             ),
           ],
-        );
+        ]);
+      case 'date':
+        // التاريخ كما في الصورة: حبة حمراء فيها اليوم،
+        // ورقم يوم ضخم، والشهر تحته، والهجري ذهبياً.
+        return body(<Widget>[
+          pill(_weekday, _previewPillRed, Colors.white),
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: NumberText(
+                  '١',
+                  style: TextStyle(
+                    fontFamily: roles.heroCondensed,
+                    fontFamilyFallback: roles.heroCondensedFallback,
+                    fontSize: tu * 0.34 * scale,
+                    height: 1.05,
+                    fontWeight: FontWeight.w800,
+                    color: theme.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _PreviewLine('يناير', style: arabic(0.07, theme.ink)),
+          _PreviewLine(
+            _hijri,
+            style: arabic(0.05, dark ? _previewGold : theme.heroAccent),
+          ),
+          if (sizeIndex == 2) ...<Widget>[
+            SizedBox(height: h * 0.02),
+            _PreviewLine(
+              'الصلاة القادمة: المغرب ٥:٤٨',
+              style: arabic(0.045, theme.muted),
+            ),
+          ],
+        ]);
+      case 'wird':
+        // ورد اليوم: نسبة بطل داخل قوس تقدم أخضر،
+        // وسطر الإتمام، والسلسلة أسفل.
+        return body(<Widget>[
+          _PreviewLine(
+            'ورد اليوم',
+            style: arabic(0.048, theme.muted),
+          ),
+          SizedBox(height: h * 0.02),
+          Expanded(
+            child: _PreviewRing(
+              fraction: 0.75,
+              sizeFraction: 0.82,
+              center: '٧٥٪',
+              centerStyle: TextStyle(
+                fontFamily: roles.heroCondensed,
+                fontFamilyFallback: roles.heroCondensedFallback,
+                fontSize: tu * 0.16 * scale,
+                height: 1.1,
+                fontWeight: FontWeight.w800,
+                color: theme.ink,
+              ),
+              trackColor: theme.border,
+              arcColor: _previewTeal,
+              caption: 'من ورد اليوم',
+              captionStyle: arabic(0.045, theme.muted),
+            ),
+          ),
+          _PreviewLine(
+            'بقي ٥ آيات على ورد اليوم',
+            style: arabic(0.058, dark ? theme.ink : _previewBlue),
+          ),
+          if (roomy)
+            _PreviewLine(
+              'داوم: ٧ أيام على التوالي',
+              style: arabic(0.045, theme.muted),
+            ),
+        ]);
+      case 'dhikr':
+        // ذكر اليوم كما في الصورة: نقاط برتقالية دائرية
+        // وعدد كبير في وسطها وهدفه تحته، وزر التسبيح.
+        return body(<Widget>[
+          _PreviewLine(
+            'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ',
+            style: arabic(
+              0.056,
+              dark ? _previewOrange : _previewBlue,
+            ),
+          ),
+          SizedBox(height: h * 0.02),
+          Expanded(
+            child: _PreviewRing(
+              fraction: 17 / 33,
+              dotted: true,
+              sizeFraction: 0.86,
+              center: '١٧',
+              centerStyle: TextStyle(
+                fontFamily: roles.heroCondensed,
+                fontFamilyFallback: roles.heroCondensedFallback,
+                fontSize: tu * 0.19 * scale,
+                height: 1.05,
+                fontWeight: FontWeight.w800,
+                color: theme.ink,
+              ),
+              trackColor:
+                  dark ? _previewOrange.withValues(alpha: 0.28) : theme.border,
+              arcColor: _previewOrange,
+              caption: 'من ٣٣',
+              captionStyle: arabic(0.045, theme.muted),
+            ),
+          ),
+          pill('سبّح', _previewOrange, Colors.white),
+          if (sizeIndex == 2) ...<Widget>[
+            SizedBox(height: h * 0.02),
+            _PreviewLine(
+              'أذكار المساء بعدها',
+              style: arabic(0.045, theme.muted),
+            ),
+          ],
+        ]);
       case 'recitation':
         // التلاوة الجارية: كعبة كاملة أعلى، وقارئ وسورة،
-        // وآية كاملة، وموجة وأزرار في شريطها أسفل.
+        // وآية كاملة على أسفل أبيض نظيف، وموجة وأزرار.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            photoBand(0.3),
+            photoBand(0.34, _PreviewScene.kaaba),
             Expanded(
-              child: body(<Widget>[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    ClipOval(
-                      child: Image.asset(
-                        'assets/reciters/alzain-mohamed-ahmed.webp',
-                        width: w * 0.11,
-                        height: w * 0.11,
-                        fit: BoxFit.cover,
-                        semanticLabel: 'صورة الشيخ',
-                        errorBuilder: (context, error, stackTrace) =>
-                            HamishIconView(
-                          icon: widget.icon,
-                          size: w * 0.1,
-                          color: theme.accent,
+              child: body(
+                <Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      ClipOval(
+                        child: Image.asset(
+                          'assets/reciters/alzain-mohamed-ahmed.webp',
+                          width: w * 0.08,
+                          height: w * 0.08,
+                          fit: BoxFit.cover,
+                          semanticLabel: 'صورة الشيخ',
+                          errorBuilder: (context, error, stackTrace) =>
+                              HamishIconView(
+                            icon: widget.icon,
+                            size: w * 0.1,
+                            color: photoBottom.accent,
+                          ),
                         ),
                       ),
-                    ),
-                    SizedBox(width: w * 0.025),
-                    Flexible(
-                      child: _PreviewLine(
-                        'الزين محمد أحمد · سورة طه · الآية ١١٤',
-                        style: arabic(
-                          0.05,
-                          dark ? theme.ink : _previewBlue,
+                      SizedBox(width: w * 0.025),
+                      Flexible(
+                        child: _PreviewLine(
+                          'الزين محمد أحمد · سورة طه · الآية ١١٤',
+                          style: arabic(
+                            0.05,
+                            photoBottomDark ? photoBottom.ink : _previewBlue,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
+                    ],
+                  ),
+                  Expanded(
+                    child: Center(
                       child: _PreviewWrapped(
                         'وَقُل رَّبِّ زِدْنِي عِلْمًا',
-                        style: ayah(0.06, theme.ink),
+                        style: ayah(0.07, photoBottom.ink),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    for (final double fraction in <double>[
-                      0.35,
-                      0.65,
-                      1,
-                      0.55,
-                      0.85,
-                      0.45,
-                      0.75,
-                      0.3,
-                    ])
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      for (final double fraction in <double>[
+                        0.35,
+                        0.65,
+                        1,
+                        0.55,
+                        0.85,
+                        0.45,
+                        0.75,
+                        0.3,
+                      ])
+                        Container(
+                          width: math.max(3, w * 0.014),
+                          height: h * 0.07 * fraction,
+                          margin: EdgeInsets.symmetric(horizontal: w * 0.008),
+                          decoration: BoxDecoration(
+                            color: photoBottom.accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: h * 0.025),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: <Widget>[
+                      HamishIconView(
+                        icon: HamishIcon.chevron,
+                        flipHorizontal: true,
+                        size: w * 0.07,
+                        color: photoBottom.muted,
+                      ),
                       Container(
-                        width: math.max(3, w * 0.014),
-                        height: h * 0.05 * fraction,
-                        margin: EdgeInsets.symmetric(horizontal: w * 0.008),
+                        width: w * 0.09,
+                        height: w * 0.09,
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: theme.accent,
-                          borderRadius: BorderRadius.circular(999),
+                          shape: BoxShape.circle,
+                          color: photoBottom.accent.withValues(alpha: 0.2),
+                        ),
+                        child: HamishIconView(
+                          icon: HamishIcon.play,
+                          size: w * 0.07,
+                          color: photoBottom.ink,
                         ),
                       ),
-                  ],
-                ),
-                SizedBox(height: h * 0.025),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: <Widget>[
-                    HamishIconView(
-                      icon: HamishIcon.chevron,
-                      flipHorizontal: true,
-                      size: w * 0.07,
-                      color: theme.muted,
-                    ),
-                    Container(
-                      width: w * 0.11,
-                      height: w * 0.11,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: theme.accent.withValues(alpha: 0.2),
-                      ),
-                      child: HamishIconView(
-                        icon: HamishIcon.play,
+                      HamishIconView(
+                        icon: HamishIcon.chevron,
                         size: w * 0.07,
-                        color: theme.ink,
+                        color: photoBottom.muted,
                       ),
-                    ),
-                    HamishIconView(
-                      icon: HamishIcon.chevron,
-                      size: w * 0.07,
-                      color: theme.muted,
-                    ),
-                  ],
-                ),
-              ]),
+                    ],
+                  ),
+                ],
+                background: photoBottom,
+              ),
             ),
           ],
         );
       case 'ayah':
-        // آية اليوم: صورة هادئة وعنوانها ثلثاً زجاجياً،
-        // والآية كاملة بأميري ومصدرها أسفلها.
+        // آية اليوم: مسجد مشرق وعنوانها ثلثاً زجاجياً،
+        // والآية كاملة بأميري على أسفل أبيض ومصدرها.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             photoBand(
-              0.28,
+              0.3,
+              _PreviewScene.mosque,
+              overlayAlignment: const Alignment(0, -0.55),
               overlay: _PreviewLine(
                 'آية اليوم',
                 style: display(0.082, Colors.white).copyWith(
@@ -2545,82 +2939,81 @@ class _WidgetPreview extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: body(<Widget>[
-                Expanded(
-                  child: Center(
-                    child: _PreviewWrapped(
-                      'إِنَّ مَعَ الْعُسْرِ يُسْرًا',
-                      style: ayah(0.085, theme.ink),
+              child: body(
+                <Widget>[
+                  Expanded(
+                    child: Center(
+                      child: _PreviewWrapped(
+                        'إِنَّ مَعَ الْعُسْرِ يُسْرًا',
+                        style: ayah(0.085, photoBottom.ink),
+                      ),
                     ),
                   ),
-                ),
-                _PreviewLine(
-                  'سورة الشرح · الآية ٦',
-                  style: arabic(0.048, dark ? theme.accent : _previewBlue),
-                ),
-              ]),
+                  _PreviewLine(
+                    'سورة الشرح · الآية ٦',
+                    style: arabic(
+                      0.048,
+                      photoBottomDark ? photoBottom.accent : _previewBlue,
+                    ),
+                  ),
+                ],
+                background: photoBottom,
+              ),
             ),
           ],
         );
       case 'qibla':
-        // اتجاه القبلة: بوصلة وإبرة، والدرجة بطلاً،
-        // والمدينة والمسافة والجمعة أسفل.
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            if (variantBand()) photoBand(0.24),
-            Expanded(
-              child: body(<Widget>[
-                _PreviewLine(
-                  'اتجاه القبلة',
-                  style: arabic(0.048, theme.muted),
-                ),
-                Expanded(
-                  child: _PreviewCompass(
-                    degrees: 145,
-                    ringColor: theme.border,
-                    needleColor: theme.heroAccent,
-                    mutedColor: theme.muted,
-                    labelStyle: arabic(0.045, theme.muted),
-                  ),
-                ),
-                Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: NumberText(
-                      '١٤٥°',
-                      style: TextStyle(
-                        fontFamily: roles.heroCondensed,
-                        fontFamilyFallback: roles.heroCondensedFallback,
-                        fontSize: tu * 0.13 * scale,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        color: theme.ink,
-                      ),
-                    ),
-                  ),
-                ),
-                _PreviewLine(
-                  'أم درمان',
-                  style: arabic(0.055, dark ? theme.accent : _previewBlue),
-                ),
-                if (roomy)
-                  _PreviewLine(
-                    'إلى الكعبة ١٦٢٠ كم · الجمعة ٨/١',
-                    style: arabic(0.045, theme.muted),
-                  ),
-              ]),
+        // اتجاه القبلة: بوصلة كبيرة وإبرتها، والدرجة
+        // بطلاً، والمدينة والمسافة والجمعة أسفل.
+        return body(<Widget>[
+          _PreviewLine(
+            'اتجاه القبلة',
+            style: arabic(0.048, theme.muted),
+          ),
+          Expanded(
+            child: _PreviewCompass(
+              degrees: 145,
+              ringColor: theme.border,
+              needleColor: theme.heroAccent,
+              mutedColor: theme.muted,
+              labelStyle: arabic(0.045, theme.muted),
             ),
-          ],
-        );
+          ),
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: NumberText(
+                '١٤٥°',
+                style: TextStyle(
+                  fontFamily: roles.heroCondensed,
+                  fontFamilyFallback: roles.heroCondensedFallback,
+                  fontSize: tu * 0.13 * scale,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  color: theme.ink,
+                ),
+              ),
+            ),
+          ),
+          _PreviewLine(
+            'أم درمان',
+            style: arabic(0.055, dark ? theme.accent : _previewBlue),
+          ),
+          if (roomy)
+            _PreviewLine(
+              'إلى الكعبة ١٦٢٠ كم · الجمعة ٨/١',
+              style: arabic(0.045, theme.muted),
+            ),
+        ]);
       case 'ramadan':
-        // رمضان: عنوان ثلث زجاجي وهلال، والموعد القادم
-        // بطلاً، وإفطار وإمساك بسطر هادئ، وهجري أسفل.
+        // رمضان: ليل وهلال وعنوان ثلث زجاجي، والموعد
+        // القادم بطلاً، وإفطار وإمساك، وهجري أسفل.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             photoBand(
               0.34,
+              _PreviewScene.night,
               overlay: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[

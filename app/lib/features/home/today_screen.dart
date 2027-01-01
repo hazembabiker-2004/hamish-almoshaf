@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
+import 'package:hamish_almushaf/core/data/data.dart'
+    show QuranRepository, UserRepository;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
 import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
@@ -9,6 +11,8 @@ import 'package:hamish_almushaf/core/widgets/reciter_portrait.dart';
 import 'package:hamish_almushaf/features/home/hero_slide.dart';
 import 'package:hamish_almushaf/features/home/today_cards.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
+import 'package:hamish_almushaf/features/prayer/prayer_binding.dart'
+    show CitiesRepository;
 import 'package:hamish_almushaf/features/ramadan/ramadan_models.dart';
 import 'package:hamish_almushaf/features/shell/player_inset.dart';
 
@@ -35,6 +39,9 @@ class TodayScreen extends StatefulWidget {
     this.onOpenNamesDuas,
     this.onOpenCalendar,
     this.onOpenLectures,
+    this.quranRepository,
+    this.userRepository,
+    this.citiesRepository,
   });
 
   final VoidCallback onOpenReciters;
@@ -52,6 +59,20 @@ class TodayScreen extends StatefulWidget {
 
   /// فتح المحاضرات الدينية ودوائر المشايخ، يمرره الهيكل.
   final VoidCallback? onOpenLectures;
+
+  /// مستودعات الهيكل المشتركة لعمر التطبيق، تمرر لبطاقات
+  /// اليوم فلا تنشئ كل بطاقة مستودعها الخاص. كل مستودع
+  /// مصحف جديد بمثبت بذرة جديد يعيد قراءة قاعدة البذرة
+  /// كاملة وبصمتها SHA-256 تزامنياً على خيط الواجهة عند
+  /// أول استعلام، فكانت آية اليوم وآخر موضع والهيكل
+  /// يكررون العمل الثقيل نفسه ثلاث مرات عند فتح التطبيق
+  /// فيتعليق «اليوم» فجأة. بالمستودع المشترك الواحد
+  /// يحدث التحقق مرة واحدة ويشارك مستقبله وذاكرته
+  /// الجميع. بلا تمرير (اختبار معزول) تنشئ البطاقات
+  /// مستودعات التطبيق كما كانت.
+  final QuranRepository? quranRepository;
+  final UserRepository? userRepository;
+  final CitiesRepository? citiesRepository;
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -97,6 +118,9 @@ class _TodayScreenState extends State<TodayScreen> {
                 : 36;
         final bool wide = width >= 860;
         return ListView(
+          // تمرير الصفحة الرئيسي صريح: متحكم نطاق تمرير
+          // «اليوم» وحده في الهيكل، لا متحكم مسار مشترك.
+          primary: true,
           padding: EdgeInsets.fromLTRB(pad, 18, pad, bottomPad),
           children: <Widget>[
             _Reveal(index: 0, child: _topBar(width)),
@@ -109,7 +133,10 @@ class _TodayScreenState extends State<TodayScreen> {
               ),
             ),
             const SizedBox(height: 32),
-            const _Reveal(index: 2, child: AyahTodayCard()),
+            _Reveal(
+              index: 2,
+              child: AyahTodayCard(repository: widget.quranRepository),
+            ),
             if (_ramadanActive) ...<Widget>[
               const SizedBox(height: 20),
               _Reveal(
@@ -127,7 +154,11 @@ class _TodayScreenState extends State<TodayScreen> {
                   ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        const Expanded(child: NextPrayerCard()),
+                        Expanded(
+                          child: NextPrayerCard(
+                            citiesRepository: widget.citiesRepository,
+                          ),
+                        ),
                         const SizedBox(width: 20),
                         Expanded(child: WirdCard(onTap: widget.onOpenWird)),
                       ],
@@ -135,7 +166,9 @@ class _TodayScreenState extends State<TodayScreen> {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        const NextPrayerCard(),
+                        NextPrayerCard(
+                          citiesRepository: widget.citiesRepository,
+                        ),
                         const SizedBox(height: 20),
                         WirdCard(onTap: widget.onOpenWird),
                       ],
@@ -146,7 +179,13 @@ class _TodayScreenState extends State<TodayScreen> {
               RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
             ],
             const SizedBox(height: 28),
-            const _Reveal(index: 5, child: LastPositionCard()),
+            _Reveal(
+              index: 5,
+              child: LastPositionCard(
+                userRepository: widget.userRepository,
+                quranRepository: widget.quranRepository,
+              ),
+            ),
             const SizedBox(height: 44),
             const _Reveal(index: 6, child: _SectionTitle('أنصت واختر قارئك')),
             const SizedBox(height: 18),
@@ -543,6 +582,9 @@ class _TodayScreenState extends State<TodayScreen> {
         key: ValueKey<String>(_category),
         height: itemWidth + 24 + textHeight,
         child: ListView.separated(
+          // سكة أفقية مستقلة تماماً عن تمرير الصفحة
+          // العمودي: لا ترث متحكمه ولا موضعه أبداً.
+          primary: false,
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(vertical: 6),
           itemCount: reciters.length,
