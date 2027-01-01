@@ -111,8 +111,8 @@ internal object WidgetGlassRenderer {
         val noLatin = mapped.replace(Regex("[A-Za-z]+"), " ")
         return noLatin
             .replace(Regex("[ \t]+"), " ")
-            .replace(Regex("^[ \t·\-–—:،/]+"), "")
-            .replace(Regex("[ \t·\-–—،/]+$"), "")
+            .replace(Regex("^[ \t·–—:،/-]+"), "")
+            .replace(Regex("[ \t·–—،/-]+$"), "")
             .replace(Regex("·[ \t]*·"), "·")
             .trim()
     }
