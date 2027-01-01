@@ -20,14 +20,14 @@ abstract final class QuranSeedManifest {
 
   /// بصمة SHA-256 المتوقعة للقاعدة الخام بعد فك الضغط (§8).
   static const String expectedDatabaseSha256 =
-      'c8bffa80c7c73dc614a7fa823e1956f617d8b455f71c9080956b9dd418729847';
+      '0d41a181b32f778f23d1f972039d8dd4a40fd31a09537f6a33757af275bfbbb2';
 
   /// بصمة SHA-256 المتوقعة للأصل المضغوط نفسه (§8).
   static const String expectedAssetSha256 =
-      'f1526ef89d3e08ac72373f9524434e96510d5c07de627356702a7e1171d7b8fe';
+      'ce032f0150f77136d36bb89cf9926f87cc98aa25fe478e40496aca8094bb98cf';
 
   /// حجم الأصل المضغوط المولّد بالبايت (§8).
-  static const int assetBytes = 653852;
+  static const int assetBytes = 653849;
 
   /// حجم القاعدة الخام بعد الاستخراج بالبايت (§8) — تخزين لا تنزيل.
   static const int databaseBytes = 2494464;
