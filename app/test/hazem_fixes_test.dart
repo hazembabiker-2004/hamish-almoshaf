@@ -1132,7 +1132,7 @@ void main() {
       return names.first;
     }
 
-    testWidgets('يتبدل الشيخ وحده خلال خمس ثوانٍ بتلاشٍ متداخل',
+    testWidgets('يتبدل الشيخ وحده بتلاشٍ متداخل 1150ms',
         (WidgetTester tester) async {
       await pumpScreen(
         tester,
@@ -1164,7 +1164,10 @@ void main() {
           reason: 'Slide متوقف: بقي «$first» خمس ثوانٍ كاملة');
       expect(sawCrossfade, isTrue,
           reason: 'تبدل Slide قفزاً بلا تلاشٍ متداخل بين شيخين');
-      await tester.pump(const Duration(seconds: 1));
+      // التلاشي صار أبطأ (1150ms): الاسم القديم يبقى أولاً
+      // حتى يكتمل الذوبان، فنتقدم بما يكفي لاكتماله فعلاً
+      // ثم يجب أن يبقى الشيخ الجديد وحده.
+      await tester.pump(const Duration(milliseconds: 1400));
       expect(heroName(tester), isNot(first));
     });
 
@@ -1226,7 +1229,8 @@ void main() {
         const Offset(-300, 0),
         const Duration(milliseconds: 300),
       );
-      await tester.pump(const Duration(milliseconds: 1100));
+      // تلاشي 1150ms كاملاً قبل قراءة الاسم المستقر.
+      await tester.pump(const Duration(milliseconds: 1400));
       final String afterDrag = heroName(tester);
       expect(afterDrag, isNot(first), reason: 'سحب Slide لم يبدّل الشيخ');
 
@@ -1255,7 +1259,7 @@ void main() {
     testWidgets('بطاقات الأذكار بمدالية دائرية كبيرة كصور القراء',
         (WidgetTester tester) async {
       await pumpAdhkar(tester);
-      expect(find.text('فئات الأذكار'), findsWidgets);
+      expect(find.text('اختر مجموعة أو ابحث عن ذكر'), findsWidgets);
       // مداليات دائرية: حاويات دائرية 56 فأكثر تحمل أيقونة كبيرة.
       var medallions = 0;
       for (final Element element in find.byType(Container).evaluate()) {
@@ -1357,7 +1361,7 @@ void main() {
       // بعدّاده كاملاً.
       final Finder dhikrCircle = find.descendant(
         of: find.byType(BottomSheet).first,
-        matching: find.bySemanticsLabel(RegExp('عددك 0 من 3')),
+        matching: find.bySemanticsLabel(RegExp('عددك ٠ من ٣')),
       );
       expect(dhikrCircle, findsWidgets,
           reason: 'لا ذكر بهدف ٣ في لوح أذكار المساء');
@@ -1368,19 +1372,22 @@ void main() {
       expect(find.byType(BottomSheet), findsWidgets,
           reason: 'ضغط دائرة الذكر لم يفتح لوحه من الأسفل');
 
-      final Finder countButtons = find.text('عدّ مرة');
+      final Finder countButtons = find.descendant(
+        of: find.byType(BottomSheet).last,
+        matching: find.text('عدّ مرة'),
+      );
       expect(countButtons, findsWidgets);
       await _tapFinder(tester, countButtons);
-      expect(find.textContaining('عددك 1 من 3'), findsWidgets,
+      expect(find.textContaining('عددك ١ من ٣'), findsWidgets,
           reason: 'عدّ الذكر في لوحه لم يتحدث');
       await _tapFinder(tester, find.text('تراجع مرة'));
-      expect(find.textContaining('عددك 0 من 3'), findsWidgets,
+      expect(find.textContaining('عددك ٠ من ٣'), findsWidgets,
           reason: 'تراجع عدّ الذكر لم يعمل');
 
       await _tapFinder(tester, find.text('إلى السبحة'));
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(TasbihCounter), findsOneWidget);
-      expect(find.text('عدّ مرة واحدة'), findsWidgets,
+      expect(find.text('عدّ مرة'), findsWidgets,
           reason: 'السبحة لا تعرض زر عدّها المكتوب بعد الإرسال إليها');
       expectNoLayoutException(tester, 'أذكار وسبحة');
     });
@@ -1400,7 +1407,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
-      await _tapText(tester, 'عدّ مرة واحدة');
+      await _tapText(tester, 'عدّ مرة');
       expect(count, 1, reason: 'زر العدّ المكتوب لا يعدّ');
 
       // تسمية المسرح الجديدة بوضعيتها: «سبحة متدلّية — المس
@@ -1453,7 +1460,7 @@ void main() {
       }
 
       final double start = painterOffset();
-      await _tapText(tester, 'عدّ مرة واحدة');
+      await _tapText(tester, 'عدّ مرة');
       final List<double> offsets = <double>[start];
       for (var i = 0; i < 24; i++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -1478,8 +1485,8 @@ void main() {
           reason: 'قفزة دوران خشنة في السبحة: $biggestJump من خطوة $step');
       // أهداف وألوان مكتوبة تبقى عدة طرق ظاهرة لا إيماءة خفية وحدها.
       for (final String label in <String>[
-        'الهدف ٣٣',
-        'الهدف ١٠٠',
+        'الهدف ٣٣ مرة',
+        'الهدف ١٠٠ مرة',
         'حر بلا حد',
         'أخضر مسجدي',
         'ذهبي مطفي',
@@ -1533,38 +1540,67 @@ void main() {
     testWidgets('عن المطور بعد كل الأقسام وقبل زر الرجوع فقط', (tester) async {
       await pumpSettings(tester);
       await tester.pump(const Duration(milliseconds: 400));
-      // كل الأقسام مطوية بنفس الطريقة: عن التطبيق يفتح من
-      // فهرسه فيظهر عن المطور داخله أخيراً.
-      await tester.tap(find.text('عن التطبيق والمطور').first);
+      // البنية الحالية: زر الفهرس «عن التطبيق والمصادر
+      // والحقوق» يقفز لقسمه المطوي «عن التطبيق والمطور»
+      // آخر الأقسام ويفتحه، وداخله عن التطبيق ثم المصادر
+      // والحقوق ثم «عن المطور» أخيراً قبل زر الرجوع.
+      final Finder indexButton = find.text('عن التطبيق والمصادر والحقوق');
+      expect(indexButton, findsOneWidget,
+          reason: 'زر فهرس «عن التطبيق والمصادر والحقوق» غائب');
+      await tester.ensureVisible(indexButton);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(indexButton);
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('عن التطبيق والمطور'), findsOneWidget,
+          reason: 'قسم «عن التطبيق والمطور» المطوي غائب');
+      expect(find.text('المصادر والحقوق والتفاصيل'), findsOneWidget,
+          reason: 'مدخل صفحة المصادر والحقوق داخل القسم غائب');
       final double developer = _maxTextTop(tester, 'عن المطور');
       for (final String section in <String>[
-        'عن التطبيق',
-        'المصادر والحقوق',
+        'تنزيل السور',
         'الأذونات',
         'الإشعارات',
         'الودجتات على شاشتك',
+        'الأجهزة والمزامنة',
         'التركيز وحجب التطبيقات',
+        'المظهر ولون التطبيق',
+        'عن التطبيق والمطور',
+        'عن التطبيق',
+        'المصادر والحقوق',
+        'المصادر والحقوق والتفاصيل',
       ]) {
         expect(developer, greaterThan(_maxTextTop(tester, section)),
             reason: '«عن المطور» ليس أخيراً: قبله قسم «$section» بعده');
       }
-      expect(developer, lessThan(_maxTextTop(tester, 'رجوع إلى اليوم')),
+      expect(developer, lessThan(_maxTextTop(tester, 'حازم بابكر')),
+          reason: 'بطاقة المطور ليست تحت عنوان «عن المطور»');
+      expect(_maxTextTop(tester, 'حازم بابكر'),
+          lessThan(_maxTextTop(tester, 'رجوع إلى اليوم')),
           reason: 'عن المطور يجب أن يسبق زر الرجوع الختامي وحده');
     });
 
     testWidgets('كل أقسام الإعدادات موجودة بأسمائها المكتوبة', (tester) async {
       await pumpSettings(tester);
       await tester.pump(const Duration(milliseconds: 400));
-      // كل الأقسام مطوية بنفس الطريقة: عن التطبيق يفتح من
-      // فهرسه فيظهر عن المطور داخله أخيراً.
-      await tester.tap(find.text('عن التطبيق والمطور').first);
+      // كل الأقسام مطوية بنفس الطريقة: قسم عن التطبيق يفتح
+      // من زر فهرسه «عن التطبيق والمصادر والحقوق» فيظهر
+      // «عن المطور» داخله أخيراً.
+      final Finder indexButton = find.text('عن التطبيق والمصادر والحقوق');
+      expect(indexButton, findsOneWidget,
+          reason: 'زر فهرس «عن التطبيق والمصادر والحقوق» غائب');
+      await tester.ensureVisible(indexButton);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(indexButton);
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.pump(const Duration(milliseconds: 700));
       final List<String> texts = _allTexts(tester);
       for (final String section in <String>[
+        'عن التطبيق والمصادر والحقوق',
+        'عن التطبيق والمطور',
         'عن التطبيق',
         'المصادر والحقوق',
+        'المصادر والحقوق والتفاصيل',
         'الأذونات',
         'الإشعارات',
         'الودجتات',
@@ -1588,12 +1624,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets('عشرة ودجتات بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
+    testWidgets('أحد عشر ودجتاً بمقاسات داوم الثلاثة وباب كل واحد مكتوب',
         (WidgetTester tester) async {
       await pumpWidgets(tester);
       for (final String name in <String>[
         'مواقيت الصلاة',
         'الصلاة القادمة: بطاقة مسجد',
+        'المسجد النبوي: الصلاة القادمة',
         'اليوم والصلاة: دائرية زجاجية',
         'التاريخ واليوم',
         'ورد وحضور',
@@ -1607,13 +1644,13 @@ void main() {
             reason: 'الودجت «$name» غائب من قسم الودجتات');
       }
       for (final String size in <String>['٢×٢', '٤×٢', '٤×٤']) {
-        expect(find.text(size), findsNWidgets(10),
-            reason: 'مقاس داوم «$size» ليس لكل ودجت من العشرة');
+        expect(find.text(size), findsNWidgets(11),
+            reason: 'مقاس داوم «$size» ليس لكل ودجت من الأحد عشر');
       }
       final List<String> texts = _allTexts(tester);
       expect(
         texts.where((String t) => t.startsWith('يفتح')).length,
-        greaterThanOrEqualTo(10),
+        greaterThanOrEqualTo(11),
         reason: 'باب فتح كل ودجت عند لمسه غير مكتوب',
       );
     });
@@ -1621,14 +1658,35 @@ void main() {
     testWidgets('معاينة كل مقاس بنسبته الحقيقية 2x2 و4x2 و4x4',
         (WidgetTester tester) async {
       await pumpWidgets(tester);
-      final Finder preview = find.bySemanticsLabel(
-        RegExp('معاينة ودجت مواقيت الصلاة'),
+      // البنية الحالية: معاينة البطاقة نفسها زر تعديل
+      // الودجت في نفسه، وضغطها يفتح لوح التعديل من الأسفل
+      // بمعاينة حية بدلالتها الكاملة.
+      final Finder previewButton = find.bySemanticsLabel(
+        RegExp('عدّل مظهر ودجت مواقيت الصلاة'),
       );
-      expect(preview, findsWidgets, reason: 'معاينة ودجت المواقيت غائبة');
+      expect(previewButton, findsOneWidget,
+          reason: 'زر تعديل معاينة ودجت المواقيت غائب');
+      final Finder preview = find.descendant(
+        of: previewButton,
+        matching: find.byType(AspectRatio),
+      );
+      expect(preview, findsOneWidget, reason: 'معاينة ودجت المواقيت غائبة');
 
       Future<Size> selectSize(String label) async {
-        await _tapFinder(tester, find.text(label));
+        await _tapFinder(
+          tester,
+          find.bySemanticsLabel(
+            RegExp('مقاس $label لودجت مواقيت الصلاة'),
+          ),
+        );
         await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.bySemanticsLabel(
+            RegExp('مقاس $label لودجت مواقيت الصلاة، مختار'),
+          ),
+          findsOneWidget,
+          reason: 'مقاس $label لم يوسم مختاراً لودجت المواقيت',
+        );
         return tester.getSize(preview.first);
       }
 
@@ -1643,6 +1701,27 @@ void main() {
           reason: 'معاينة ٤×٤ ليست مربعة تقريباً: $large');
       expect(large.height, greaterThan(small.height * 1.35),
           reason: 'معاينة ٤×٤ ليست أكبر بوضوح من ٢×٢: $large مقابل $small');
+
+      // ضغط المعاينة يفتح تعديل الودجت نفسه من الأسفل:
+      // معاينته الحية بمقاسها المختار وتصاميمه ومنها
+      // المسجد النبوي.
+      await _tapFinder(tester, previewButton);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(BottomSheet), findsWidgets,
+          reason: 'ضغط معاينة الودجت لم يفتح لوح تعديله من الأسفل');
+      expect(find.text('تعديل ودجت مواقيت الصلاة'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          RegExp('معاينة ودجت مواقيت الصلاة بمقاس ٤×٤'),
+        ),
+        findsOneWidget,
+        reason: 'المعاينة الحية في لوح التعديل بلا دلالة مقاسها',
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('تصميم المسجد النبوي')),
+        findsWidgets,
+        reason: 'تصميم المسجد النبوي غائب من لوح تعديل الودجت',
+      );
     });
 
     testWidgets('زر إضافة مباشر وكلام بسيط بلا صدق حدود تقني',
@@ -1680,7 +1759,7 @@ void main() {
           reason: 'محتوى الودجت لا يتغير بين ٢×٢ و٤×٤');
     });
 
-    test('مقدمو الودجت الأصليون: عشرة قابلة للتحجيم بمعاينة ومقاس هدف', () {
+    test('مقدمو الودجت الأصليون: أحد عشر قابلاً للتحجيم بمعاينة ومقاس هدف', () {
       final Directory xmlDir = Directory('android/app/src/main/res/xml');
       final List<File> infos = xmlDir
           .listSync()
@@ -1689,7 +1768,18 @@ void main() {
               f.uri.pathSegments.last.startsWith('widget_') &&
               f.path.endsWith('_info.xml'))
           .toList();
-      expect(infos, hasLength(10), reason: 'مقدمو الودجت العشرة ناقصون');
+      expect(infos, hasLength(11), reason: 'مقدمو الودجت الأحد عشر ناقصون');
+      // الحادي عشر هو المسجد النبوي باسمه ووصفه المكتوبين.
+      expect(
+        infos.map((File f) => f.uri.pathSegments.last),
+        contains('widget_nabawi_info.xml'),
+        reason: 'مقدم ودجت المسجد النبوي غائب',
+      );
+      final String widgetStrings =
+          File('android/app/src/main/res/values/widget_strings.xml')
+              .readAsStringSync();
+      expect(widgetStrings, contains('المسجد النبوي: الصلاة القادمة'),
+          reason: 'اسم ودجت المسجد النبوي غير مكتوب');
       for (final File file in infos) {
         final String xml = file.readAsStringSync();
         expect(xml, contains('android:resizeMode="horizontal|vertical"'),
@@ -1713,9 +1803,11 @@ void main() {
         RegExp(r'android\.appwidget\.action\.APPWIDGET_UPDATE')
             .allMatches(manifest)
             .length,
-        greaterThanOrEqualTo(10),
-        reason: 'مستقبلات الودجت العشرة غير مسجلة في المانيفست',
+        11,
+        reason: 'مستقبلات الودجت الأحد عشر غير مسجلة في المانيفست',
       );
+      expect(manifest, contains('@string/widget_nabawi_name'),
+          reason: 'ودجت المسجد النبوي غير مسجل باسمه في المانيفست');
     });
   });
 }

@@ -90,8 +90,18 @@ class AdhkarReciterStore {
 
   /// تنزيل تسجيل واحد بتحقق: حالة 200 وحجم معقول وبصمة
   /// بداية MP3، وكتابة في ملف مؤقت ثم نقل، فلا يبقى ملف
-  /// ناقص يدعي الاكتمال عند انقطاع الشبكة.
-  Future<void> download(AdhkarReciter reciter, HisnDhikrRef ref) async {
+  /// ناقص يدعي الاكتمال عند انقطاع الشبكة. [onProgress]
+  /// يبلّغ بايتات هذا الملف وحجمه الكلي إن أعلنه المصدر
+  /// لتقدم حي، و[waitWhilePaused] يوقف القراءة مؤقتاً عند
+  /// إيقاف المستخدم دون قطع الاتصال، و[isCancelled] يلغي
+  /// فيحذف المؤقت ويبقى ما اكتمل قبله على الهاتف.
+  Future<void> download(
+    AdhkarReciter reciter,
+    HisnDhikrRef ref, {
+    void Function(int bytes, int total)? onProgress,
+    Future<void> Function()? waitWhilePaused,
+    bool Function()? isCancelled,
+  }) async {
     final Uri? uri = reciter.audioUri(ref);
     if (uri == null || !reciter.downloadAllowed) {
       throw StateError('لا تنزيل مسموحاً لهذا التسجيل من مصدره');
@@ -111,14 +121,25 @@ class AdhkarReciterStore {
       }
       final IOSink sink = part.openWrite();
       int bytes = 0;
+      final int total = response.contentLength;
       final List<int> head = <int>[];
       try {
         await for (final List<int> chunk in response) {
+          if (isCancelled?.call() ?? false) {
+            throw const _DownloadCancelled();
+          }
+          // انتظار الإيقاف المؤقت داخل جسم القراءة يوقف
+          // التدفق بضغط راجع، فلا يضيع ما وصل ولا ينقطع.
+          await waitWhilePaused?.call();
+          if (isCancelled?.call() ?? false) {
+            throw const _DownloadCancelled();
+          }
           bytes += chunk.length;
           if (head.length < 3) {
             head.addAll(chunk.take(3 - head.length));
           }
           sink.add(chunk);
+          onProgress?.call(bytes, total);
         }
       } finally {
         await sink.close();
@@ -150,6 +171,12 @@ class AdhkarReciterStore {
       }
     }
   }
+}
+
+/// إلغاء تنزيل بطلب المستخدم، يميز عن فشل الشبكة فلا
+/// يعدّ خطأ ولا يمحو ما نزل قبله.
+final class _DownloadCancelled implements Exception {
+  const _DownloadCancelled();
 }
 
 /// متحكم قراء الأذكار: الاختيار والتشغيل والتنزيل وحالة
@@ -189,6 +216,19 @@ final class AdhkarReciterController extends ChangeNotifier {
   bool downloading = false;
   int downloadDone = 0;
   int downloadTotal = 0;
+
+  /// التنزيل موقوف مؤقتاً بطلب المستخدم ويستأنف من مكانه.
+  bool downloadPaused = false;
+
+  /// كسر تقدم الملف الجاري تنزيله الآن (٠ إلى ١) لتقدم حي
+  /// سلس بين ملف وملف، وصفر إن لم يعلن المصدر حجم الملف.
+  double downloadCurrentFraction = 0;
+
+  /// اكتمل التنزيل للتو بنجاح كامل: علامة اكتمال ناعمة في
+  /// الواجهة، وتزول عند تبديل القارئ أو بدء تنزيل جديد.
+  bool downloadJustCompleted = false;
+
+  bool _downloadCancelRequested = false;
 
   /// عدد تسجيلات القارئ المختار المنزلة على الهاتف.
   int downloadedCount = 0;
@@ -275,6 +315,7 @@ final class AdhkarReciterController extends ChangeNotifier {
   Future<void> selectReciter(AdhkarReciter? reciter) async {
     selectedReciter = reciter;
     message = null;
+    downloadJustCompleted = false;
     _emit();
     unawaited(() async {
       try {
@@ -445,9 +486,57 @@ final class AdhkarReciterController extends ChangeNotifier {
     }
   }
 
+  /// تقدم التنزيل الكلي كسراً واحداً سلساً (٠ إلى ١):
+  /// الملفات المكتملة وكسر الملف الجاري معاً.
+  double get downloadFraction {
+    if (downloadTotal == 0) {
+      return 0;
+    }
+    return ((downloadDone + downloadCurrentFraction) / downloadTotal)
+        .clamp(0.0, 1.0);
+  }
+
+  /// إيقاف التنزيل مؤقتاً: يقف في مكانه داخل الملف الجاري
+  /// ولا يفقد ما نزل، ويستأنف بزر الاستئناف.
+  void pauseDownload() {
+    if (!downloading || downloadPaused) {
+      return;
+    }
+    downloadPaused = true;
+    _emit();
+  }
+
+  /// استئناف تنزيل موقوف من مكانه نفسه.
+  void resumeDownload() {
+    if (!downloading || !downloadPaused) {
+      return;
+    }
+    downloadPaused = false;
+    _emit();
+  }
+
+  /// إلغاء التنزيل الجاري: ما اكتمل يبقى على الهاتف،
+  /// والملف الجاري يحذف مؤقته، ويكمل المستخدم متى شاء
+  /// من زر التنزيل فيتخطى ما نزل.
+  void cancelDownload() {
+    if (!downloading) {
+      return;
+    }
+    _downloadCancelRequested = true;
+    downloadPaused = false;
+    _emit();
+  }
+
+  Future<void> _waitWhilePaused() async {
+    while (downloadPaused && !_downloadCancelRequested && !_disposed) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+  }
+
   /// تنزيل كل تسجيلات القارئ المختار لأذكار التطبيق
   /// للاستعمال بلا إنترنت، حيث يسمح مصدره وحده، بتقدم
-  /// ظاهر وعدّ صادق لما نجح وما تعذر.
+  /// حي سلس وإيقاف مؤقت واستئناف وإلغاء، وعدّ صادق لما
+  /// نجح وما تعذر، وعلامة اكتمال عند النجاح الكامل.
   Future<void> downloadAll() async {
     final AdhkarReciter? reciter = selectedReciter;
     if (reciter == null || !reciter.downloadAllowed || downloading) {
@@ -455,27 +544,64 @@ final class AdhkarReciterController extends ChangeNotifier {
     }
     final List<HisnDhikrRef> refs = reciter.distinctRefs;
     downloading = true;
+    downloadPaused = false;
+    downloadJustCompleted = false;
+    _downloadCancelRequested = false;
     downloadDone = 0;
     downloadTotal = refs.length;
+    downloadCurrentFraction = 0;
     message = null;
     _emit();
     int failed = 0;
+    bool cancelled = false;
     for (final HisnDhikrRef ref in refs) {
+      if (_downloadCancelRequested) {
+        cancelled = true;
+        break;
+      }
+      await _waitWhilePaused();
+      if (_downloadCancelRequested) {
+        cancelled = true;
+        break;
+      }
+      downloadCurrentFraction = 0;
       try {
-        await _store.download(reciter, ref);
+        await _store.download(
+          reciter,
+          ref,
+          onProgress: (int bytes, int total) {
+            downloadCurrentFraction =
+                total > 0 ? (bytes / total).clamp(0.0, 1.0) : 0;
+            _emit();
+          },
+          waitWhilePaused: _waitWhilePaused,
+          isCancelled: () => _downloadCancelRequested,
+        );
+      } on _DownloadCancelled {
+        cancelled = true;
+        break;
       } on Object {
         failed++;
       }
       downloadDone++;
+      downloadCurrentFraction = 0;
       _emit();
     }
     downloading = false;
+    downloadPaused = false;
+    downloadCurrentFraction = 0;
     await refreshDownloaded();
-    message = failed == 0
-        ? 'اكتمل تنزيل تسجيلات ${reciter.name}، تعمل الآن '
-            'بلا إنترنت.'
-        : 'نزل ${refs.length - failed} من ${refs.length}، '
-            'وتعذر $failed، أعد التنزيل عند عودة الاتصال.';
+    if (cancelled) {
+      message = 'أوقفنا التنزيل، وما نزل يبقى على هاتفك. '
+          'أكمل متى شئت من زر التنزيل.';
+    } else if (failed == 0) {
+      downloadJustCompleted = true;
+      message = 'اكتمل تنزيل تسجيلات ${reciter.name}، تعمل الآن '
+          'بلا إنترنت.';
+    } else {
+      message = 'نزل ${refs.length - failed} من ${refs.length}، '
+          'وتعذر $failed، أعد التنزيل عند عودة الاتصال.';
+    }
     _emit();
   }
 
@@ -486,6 +612,7 @@ final class AdhkarReciterController extends ChangeNotifier {
       return;
     }
     await _store.deleteAll(reciter);
+    downloadJustCompleted = false;
     await refreshDownloaded();
     message = 'حذفت تسجيلات ${reciter.name} المنزلة من هاتفك.';
     _emit();

@@ -843,10 +843,65 @@ void main() {
 
       await tester.tap(find.text('شغل الواجهة الحية'));
       await tester.pump();
-      expect(find.textContaining('رمز الاقتران: TESTCODE'), findsOneWidget);
+      // رمز الاقتران بطل وحده باسم بسيط، والرابط بعنوانه لا
+      // يعرض افتراضياً بقرار حازم: زر نسخ بلا عرض رابط.
+      expect(find.text('شاشة هامش المصحف في بيتك'), findsOneWidget);
+      expect(find.text('TESTCODE'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('^رمز الاقتران TESTCODE')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('رمز الاقتران:'), findsNothing);
+      expect(
+        find.textContaining('http://192.168.1.20:8765/?k=TESTCODE'),
+        findsNothing,
+      );
+      expect(find.text('انسخ رابط الفتح'), findsOneWidget);
+
+      // النسخ يوصل الرابط كاملاً للحافظة دون عرضه.
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied =
+                (call.arguments as Map<Object?, Object?>)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      await tester.ensureVisible(find.text('انسخ رابط الفتح'));
+      await tester.tap(find.text('انسخ رابط الفتح'));
+      await tester.pump();
+      expect(copied, 'http://192.168.1.20:8765/?k=TESTCODE');
+      expect(find.text('نسخ رابط الواجهة الحية'), findsOneWidget);
+      expect(
+        find.textContaining('http://192.168.1.20:8765/?k=TESTCODE'),
+        findsNothing,
+      );
+      await tester.pump(const Duration(seconds: 5));
+
+      // الرابط يظهر فقط إن طلب المستخدم كتابته بنفسه،
+      // ويختفي بضغطة أخرى.
+      await tester.ensureVisible(
+        find.text('أحتاج كتابة الرابط على التلفاز بنفسي'),
+      );
+      await tester.tap(find.text('أحتاج كتابة الرابط على التلفاز بنفسي'));
+      await tester.pump();
       expect(
         find.textContaining('http://192.168.1.20:8765/?k=TESTCODE'),
         findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('أخف رابط الفتح'));
+      await tester.tap(find.text('أخف رابط الفتح'));
+      await tester.pump();
+      expect(
+        find.textContaining('http://192.168.1.20:8765/?k=TESTCODE'),
+        findsNothing,
       );
 
       await tester.ensureVisible(find.text('ابحث عن أجهزة شبكتي'));

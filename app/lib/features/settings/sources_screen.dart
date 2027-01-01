@@ -143,6 +143,18 @@ class _SourcesScreenState extends State<SourcesScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Text(
+                'كل مصدر وترخيصه وحقوقه هنا في الإعدادات، '
+                'ولا شيء منها مخفي في صفحات أخرى.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  height: 1.6,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.goldDark,
+                ),
+              ),
               const SizedBox(height: 18),
               MarginFrame(
                 marginLabel: 'المصادر والحقوق',

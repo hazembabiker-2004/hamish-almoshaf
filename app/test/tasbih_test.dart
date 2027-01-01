@@ -47,14 +47,14 @@ void main() {
     final counts = <int>[];
     await pumpScreen(tester, _tasbih(onCountChanged: counts.add));
     expect(find.text('٠'), findsOneWidget);
-    expect(find.text('من ٣٣'), findsOneWidget);
+    expect(find.textContaining('من ٣٣ · بقي'), findsOneWidget);
 
     await tester.tap(_stagePaint());
     await tester.pump();
     expect(find.text('١'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('عدّ مرة واحدة'));
-    await tester.tap(find.text('عدّ مرة واحدة'));
+    await tester.ensureVisible(find.text('عدّ مرة'));
+    await tester.tap(find.text('عدّ مرة'));
     await tester.pump();
     expect(find.text('٢'), findsOneWidget);
     expect(counts, [1, 2]);
@@ -75,13 +75,13 @@ void main() {
 
   testWidgets('أهداف ٣٣ و١٠٠ وحر تبدل الهدف وتصفّر العدّ', (tester) async {
     await pumpScreen(tester, _tasbih(initialTarget: 3));
-    expect(find.text('هدف الذكر (٣)'), findsOneWidget);
-    expect(find.text('من ٣'), findsOneWidget);
+    expect(find.text('هدف الذكر ٣ مرة'), findsOneWidget);
+    expect(find.textContaining('من ٣ · بقي'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('الهدف ١٠٠'));
-    await tester.tap(find.text('الهدف ١٠٠'));
+    await tester.ensureVisible(find.text('الهدف ١٠٠ مرة'));
+    await tester.tap(find.text('الهدف ١٠٠ مرة'));
     await tester.pump();
-    expect(find.text('من ١٠٠'), findsOneWidget);
+    expect(find.textContaining('من ١٠٠ · بقي'), findsOneWidget);
     expect(find.text('٠'), findsOneWidget);
 
     await tester.tap(find.text('حر بلا حد'));
@@ -90,9 +90,9 @@ void main() {
     expect(
         find.text('سبحة حرة — عدّ كما تشاء، بلا حد ولا قفل'), findsOneWidget);
 
-    await tester.tap(find.text('الهدف ٣٣'));
+    await tester.tap(find.text('الهدف ٣٣ مرة'));
     await tester.pump();
-    expect(find.text('من ٣٣'), findsOneWidget);
+    expect(find.textContaining('من ٣٣ · بقي'), findsOneWidget);
   });
 
   testWidgets('ألوان الخرز مكتوبة الأسماء وتتبدل بالنقر', (tester) async {
@@ -100,18 +100,42 @@ void main() {
     for (final label in ['أخضر مسجدي', 'ذهبي مطفي', 'عاجي']) {
       expect(find.text(label), findsOneWidget);
     }
+
+    // المعاينة الحية على السبحة نفسها: أثناء الذوبان (420ms)
+    // يحمل المسرح اللونين القديم والجديد معاً، وبعد اكتماله
+    // يبقى رسّام واحد باللون الجديد وحده.
+    List<TasbihBeadColor> stageColors() => tester
+        .widgetList<CustomPaint>(_stagePaint())
+        .map((CustomPaint paint) => (paint.painter! as TasbihPainter).beadColor)
+        .toList();
+
     await tester.ensureVisible(find.text('ذهبي مطفي'));
     await tester.tap(find.text('ذهبي مطفي'));
-    await tester.pump();
-    final painter =
-        tester.widget<CustomPaint>(_stagePaint()).painter! as TasbihPainter;
-    expect(painter.beadColor, TasbihBeadColor.gold);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      stageColors(),
+      containsAll(<TasbihBeadColor>[
+        TasbihBeadColor.green,
+        TasbihBeadColor.gold,
+      ]),
+      reason: 'لون الخرز لا يذوب حياً على السبحة نفسها',
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(stageColors(), <TasbihBeadColor>[TasbihBeadColor.gold]);
 
+    await tester.ensureVisible(find.text('عاجي'));
     await tester.tap(find.text('عاجي'));
-    await tester.pump();
-    final painter2 =
-        tester.widget<CustomPaint>(_stagePaint()).painter! as TasbihPainter;
-    expect(painter2.beadColor, TasbihBeadColor.ivory);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      stageColors(),
+      containsAll(<TasbihBeadColor>[
+        TasbihBeadColor.gold,
+        TasbihBeadColor.ivory,
+      ]),
+      reason: 'لون الخرز لا يذوب حياً على السبحة نفسها',
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(stageColors(), <TasbihBeadColor>[TasbihBeadColor.ivory]);
   });
 
   testWidgets('الإتمام يقفل العدّ ثم ينتقل تلقائياً للذكر التالي',
@@ -121,9 +145,9 @@ void main() {
       tester,
       _tasbih(initialTarget: 3, onCompleted: () => completed++),
     );
-    await tester.ensureVisible(find.text('عدّ مرة واحدة'));
+    await tester.ensureVisible(find.text('عدّ مرة'));
     for (var i = 0; i < 3; i++) {
-      await tester.tap(find.text('عدّ مرة واحدة'));
+      await tester.tap(find.text('عدّ مرة'));
       await tester.pump();
     }
     expect(find.text('أتممت الذكر — تقبل الله'), findsWidgets);
@@ -141,10 +165,10 @@ void main() {
   testWidgets('بلا انتقال تلقائي تبقى حالة الإتمام وزر البدء من جديد',
       (tester) async {
     await pumpScreen(tester, _tasbih(initialTarget: 2));
-    await tester.ensureVisible(find.text('عدّ مرة واحدة'));
-    await tester.tap(find.text('عدّ مرة واحدة'));
+    await tester.ensureVisible(find.text('عدّ مرة'));
+    await tester.tap(find.text('عدّ مرة'));
     await tester.pump();
-    await tester.tap(find.text('عدّ مرة واحدة'));
+    await tester.tap(find.text('عدّ مرة'));
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('٢'), findsOneWidget);
     await tester.ensureVisible(find.text('أتممت الذكر — ابدأ العدّ من جديد'));
@@ -156,16 +180,26 @@ void main() {
   testWidgets('التصفير يطلب تأكيداً قبل فقدان العدد', (tester) async {
     await pumpScreen(tester, _tasbih(initialCount: 5));
     expect(find.text('٥'), findsOneWidget);
-    await tester.ensureVisible(find.text('تصفير العدّاد'));
-    await tester.tap(find.text('تصفير العدّاد'));
+    // زر التصفير في صف الأفعال الثلاثة اسمه «تصفير»،
+    // والتأكيد وحده يحمل السؤال الكامل قبل فقدان العدد.
+    await tester.ensureVisible(find.text('تصفير'));
+    await tester.tap(find.text('تصفير'));
     await tester.pumpAndSettle();
     expect(find.text('تصفير العدّاد؟'), findsOneWidget);
+    expect(
+      find.text('عددك الآن ٥، وسيعود إلى صفر. هل أنت متأكد؟'),
+      findsOneWidget,
+    );
+    expect(find.text('٥'), findsWidgets,
+        reason: 'العدد فُقد قبل تأكيد التصفير');
     await tester.tap(find.text('إبقاء العدد'));
     await tester.pumpAndSettle();
     expect(find.text('٥'), findsOneWidget);
 
-    await tester.tap(find.text('تصفير العدّاد'));
+    await tester.ensureVisible(find.text('تصفير'));
+    await tester.tap(find.text('تصفير'));
     await tester.pumpAndSettle();
+    expect(find.text('تصفير العدّاد؟'), findsOneWidget);
     await tester.tap(find.text('نعم، صفّر'));
     await tester.pumpAndSettle();
     expect(find.text('٠'), findsOneWidget);
@@ -190,7 +224,7 @@ void main() {
       await pumpScreen(tester, _tasbih(), size: size);
       await tester.pump();
       expectNoLayoutException(tester, 'سبحة بعرض ${size.width}');
-      expect(find.text('عدّ مرة واحدة'), findsOneWidget);
+      expect(find.text('عدّ مرة'), findsOneWidget);
     }
     await pumpScreen(
       tester,
@@ -200,19 +234,13 @@ void main() {
     );
     await tester.pump();
     expectNoLayoutException(tester, 'سبحة بخط ٢٠٠٪');
-    expect(find.text('من ٣٣'), findsOneWidget);
+    expect(find.textContaining('من ٣٣ · بقي'), findsOneWidget);
   });
 
-  testWidgets('نص ذكر طويل لا يحرك السبحة من مكانها', (tester) async {
+  testWidgets('نص ذكر طويل كامل فوق السبحة بحجمها الكامل', (tester) async {
     await pumpScreen(tester, _tasbih());
     await tester.pump();
-    final Offset shortStage = tester.getTopLeft(_stagePaint());
-    final Finder textArea = find.descendant(
-      of: find.byType(TasbihCounter),
-      matching: find.byType(SingleChildScrollView),
-    );
-    expect(textArea, findsOneWidget);
-    final double shortAreaHeight = tester.getSize(textArea).height;
+    final Size shortStageSize = tester.getSize(_stagePaint());
 
     final String longDhikr = List<String>.filled(
       12,
@@ -221,10 +249,17 @@ void main() {
     ).join(' ');
     await pumpScreen(tester, _tasbih(dhikrText: longDhikr));
     await tester.pump();
-    // منطقة النص ثابتة الارتفاع يتمرر الطويل داخلها، ومسرح
-    // السبحة في موضعه نفسه تماماً كما مع الذكر القصير.
-    expect(tester.getSize(textArea).height, shortAreaHeight);
-    expect(tester.getTopLeft(_stagePaint()), shortStage);
+    // النص كاملاً في حوضه: لا قص ولا تمرير داخل صندوق ضيق،
+    // والصفحة نفسها تتمّرر والسبحة تحته بحجمها الكامل نفسه.
+    expect(find.text(longDhikr), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TasbihCounter),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsNothing,
+    );
+    expect(tester.getSize(_stagePaint()), shortStageSize);
     expectNoLayoutException(tester, 'سبحة بذكر طويل');
   });
 
@@ -297,7 +332,19 @@ void main() {
       size: const Size(430, 1300),
       disableAnimations: true,
     );
+    // إطارات حتى يستقر تحميل النمط المحفوظ وذوبان لون
+    // الخرز على المسرح، فتلتقط اللقطة السبحة كاملة لا
+    // إطاراً وسيطاً منها.
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
+    expect(_stagePaint(), findsOneWidget);
+    // المسرح بحجم السبحة الكامل فعلاً: رسّام بحجم صفر
+    // يعني خرزاً غائباً عن الشاشة، ولا تُعتمد لقطة بلا سبحة.
+    final Size stageSize = tester.getSize(_stagePaint());
+    expect(stageSize.width, greaterThan(300),
+        reason: 'مسرح السبحة بلا عرض: $stageSize');
+    expect(stageSize.height, greaterThan(300),
+        reason: 'مسرح السبحة بلا ارتفاع: $stageSize');
     expectNoLayoutException(tester, 'لقطة السبحة');
     await expectLater(
       find.byType(MaterialApp),

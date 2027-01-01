@@ -10,17 +10,22 @@ import 'package:hamish_almushaf/features/home/hero_slide.dart';
 import 'package:hamish_almushaf/features/home/today_cards.dart';
 import 'package:hamish_almushaf/features/home/today_data.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_models.dart';
+import 'package:hamish_almushaf/features/shell/player_inset.dart';
 
-/// صفحة «اليوم» مرتبة بترتيب يوم المسلم نفسه دون ازدحام: اسم
-/// التطبيق بالرقعة وتاريخ اليوم والإعدادات فوق، هيدر الشيوخ، آية
-/// اليوم، ثم «يومك في لمحة» (الصلاة القادمة وآخر موضع والورد
-/// والحضور) قبل شرائح التصنيفات وسكة القراء، و«أبواب أخرى»
-/// أخيراً. كل قسم بعنوان مذهّب ودخول متدرج هادئ يحترم تقليل
-/// الحركة، فتعرف العين أين هي وما التالي من أول نظرة.
+/// صفحة «اليوم» بهدوء وأولوية ظاهرة، من الأعلى إلى الأسفل:
 ///
-/// كل البطاقات ببيانات حقيقية محفوظة على الهاتف أو محسوبة منه،
-/// بلا بيانات تجريبية وبلا وسم نموذج. تتجاوب من 280 إلى 1440 بلا
-/// تمرير أفقي للصفحة وبلا قص، وأهداف اللمس لا تقل عن 56.
+/// ١. رأس خفيف: اسم التطبيق والتاريخ والإعدادات.
+/// ٢. هيدر Slide مدمج: صورة الشيخ واسمه فقط.
+/// ٣. آية اليوم كاملة بمصدرها — معلومة البطل الواحدة.
+/// ٤. «يومك في لمحة»: الصلاة القادمة ثم ورد اليوم، بطاقتين
+///    هادئتين لكل منهما خطوة تالية واحدة، ثم آخر موضع سطراً.
+/// ٥. «أنصت واختر قارئك»: تصنيفات وسكة قراء صغيرة.
+/// ٦. «أبواب أخرى» أخيراً.
+///
+/// مساحات فارغة واسعة بين الأقسام، وعناوين كاملة لا تقص،
+/// وأرقام معزولة الاتجاه فلا تنعكس. آخر المحتوى يظهر كاملاً
+/// فوق المشغل السفلي: الهيكل يحفظ مساحة المشغل خارج الجسم،
+/// وهنا حشو سفلي سخي يضاف إليه خلوص المشغل المنشور.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
@@ -58,7 +63,7 @@ class _TodayScreenState extends State<TodayScreen> {
   /// وضع رمضان ظاهر الآن: تلقائياً في الشهر بالتقويم الهجري
   /// الحسابي من أول إطار، أو بتفعيل يدوي تعلمه البطاقة بعد
   /// قراءة حالتها المحفوظة. عند ظهوره تتقدم بطاقته بعد آية
-  /// اليوم، وخارج الشهر تهدأ أسفل بطاقة الورد.
+  /// اليوم، وخارج الشهر تهدأ أسفل ورد اليوم.
   bool _ramadanActive = RamadanStatus.of(DateTime.now()).isRamadan;
 
   void _onRamadanActiveChanged(bool active) {
@@ -78,20 +83,24 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // حشو سفلي سخي فوق مساحة المشغل المحفوظة في الهيكل،
+    // فيظهر آخر محتوى الصفحة كاملاً فوقه بلا قص ولا التصاق.
+    final double bottomPad =
+        56 + HamishPlayerInset.of(context).contentClearance;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
         final double pad = width < 360
-            ? 14
+            ? 16
             : width < 700
-                ? 20
-                : 32;
+                ? 22
+                : 36;
         final bool wide = width >= 860;
         return ListView(
-          padding: EdgeInsets.fromLTRB(pad, 14, pad, 28),
+          padding: EdgeInsets.fromLTRB(pad, 18, pad, bottomPad),
           children: <Widget>[
             _Reveal(index: 0, child: _topBar(width)),
-            const SizedBox(height: 14),
+            const SizedBox(height: 20),
             _Reveal(
               index: 1,
               child: HeroSlide(
@@ -99,80 +108,62 @@ class _TodayScreenState extends State<TodayScreen> {
                 onOpenReciters: widget.onOpenReciters,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 32),
             const _Reveal(index: 2, child: AyahTodayCard()),
             if (_ramadanActive) ...<Widget>[
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               _Reveal(
                 index: 3,
                 child:
                     RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
               ),
             ],
-            const SizedBox(height: 26),
-            _Reveal(
-              index: 3,
-              child: _sectionHeading(
-                'يومك في لمحة',
-                'صلاتك القادمة وموضعك ووردك، من بياناتك المحفوظة على هاتفك',
-                HamishIcon.lantern,
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 40),
+            const _Reveal(index: 3, child: _SectionTitle('يومك في لمحة')),
+            const SizedBox(height: 18),
             _Reveal(
               index: 4,
               child: wide
-                  ? const Row(
+                  ? Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Expanded(child: NextPrayerCard()),
-                        SizedBox(width: 16),
-                        Expanded(child: LastPositionCard()),
+                        const Expanded(child: NextPrayerCard()),
+                        const SizedBox(width: 20),
+                        Expanded(child: WirdCard(onTap: widget.onOpenWird)),
                       ],
                     )
-                  : const Column(
+                  : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        NextPrayerCard(),
-                        SizedBox(height: 14),
-                        LastPositionCard(),
+                        const NextPrayerCard(),
+                        const SizedBox(height: 20),
+                        WirdCard(onTap: widget.onOpenWird),
                       ],
                     ),
             ),
-            const SizedBox(height: 14),
-            _Reveal(index: 5, child: WirdCard(onTap: widget.onOpenWird)),
             if (!_ramadanActive) ...<Widget>[
-              const SizedBox(height: 14),
+              const SizedBox(height: 20),
               RamadanTodayCard(onActiveChanged: _onRamadanActiveChanged),
             ],
-            const SizedBox(height: 26),
-            _Reveal(
-              index: 6,
-              child: _sectionHeading(
-                'أنصت واختر قارئك',
-                'قراء السودان والعالم، صنّفهم كما تحب واستمع',
-                HamishIcon.compass,
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 28),
+            const _Reveal(index: 5, child: LastPositionCard()),
+            const SizedBox(height: 44),
+            const _Reveal(index: 6, child: _SectionTitle('أنصت واختر قارئك')),
+            const SizedBox(height: 18),
             _categoryChips(),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             _railHeader(),
             _reciterRail(width),
             const Padding(
-              padding: EdgeInsets.only(top: 2, bottom: 6),
+              padding: EdgeInsets.only(top: 4),
               child: ReciterPortraitNote(),
             ),
             if (widget.onOpenNamesDuas != null ||
                 widget.onOpenCalendar != null ||
                 widget.onOpenLectures != null) ...<Widget>[
-              const SizedBox(height: 22),
-              _sectionHeading(
-                'أبواب أخرى',
-                'أسماء الله الحسنى والتقويم والمحاضرات، كلها على هاتفك',
-                HamishIcon.star,
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 44),
+              const _SectionTitle('أبواب أخرى'),
+              const SizedBox(height: 18),
               _moreEntries(width),
             ],
           ],
@@ -181,241 +172,114 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  /// عنوان قسم موحد: قرص أيقونة مذهّب، عنوان أميري، شرح
-  /// قصير، وخط ذهبي يمتد بقيته فيفصل الأقسام بلا ازدحام.
-  Widget _sectionHeading(String title, String subtitle, HamishIcon icon) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[AppColors.paperWarm, AppColors.mist],
-            ),
-            border: Border.all(color: AppColors.gold, width: 1.8),
-          ),
-          alignment: Alignment.center,
-          child: HamishIconView(icon: icon, size: 26, color: AppColors.mosque),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 26,
-                    height: 1.45,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.mosqueDark,
-                  ),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  height: 1.6,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink.withValues(alpha: 0.78),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                height: 2,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  gradient: LinearGradient(
-                    colors: <Color>[
-                      AppColors.gold,
-                      AppColors.gold.withValues(alpha: 0.05),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   String _todayLine() {
     final DateTime now = DateTime.now();
     final HijriDate hijri = HijriDate.fromGregorian(now);
-    return '${weekdayNamesAr[now.weekday - 1]} '
-        '${arabicIndicDigits(now.day)} '
+    // كل مجموعة أرقام معزولة الاتجاه فلا تنعكس داخل السطر.
+    String num(Object value) => '\u2066${arabicIndicDigits(value)}\u2069';
+    return '${weekdayNamesAr[now.weekday - 1]} ${num(now.day)} '
         '${gregorianMonthNamesAr[now.month - 1]} · '
-        '${arabicIndicDigits(hijri.day)} ${hijri.monthNameAr} '
-        '${arabicIndicDigits(hijri.year)}هـ';
+        '${num(hijri.day)} ${hijri.monthNameAr} ${num(hijri.year)}هـ';
   }
 
-  Widget _settingsButton({bool compact = false}) {
-    return Semantics(
-      button: true,
-      label: 'فتح الإعدادات',
-      child: Material(
-        color: AppColors.paperWarm,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: AppColors.gold.withValues(alpha: 0.6),
-            width: 1.5,
-          ),
-        ),
-        child: InkWell(
-          onTap: widget.onOpenSettings,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            constraints: BoxConstraints(
-              minWidth: 56,
-              minHeight: 56,
-              maxWidth: compact ? 148 : 260,
-            ),
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 10 : 14,
-              vertical: 10,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                HamishIconView(
-                  icon: HamishIcon.settings,
-                  size: 32,
-                  color: AppColors.mosqueDark,
+  /// رأس خفيف بلا إطار ولا صندوق: الاسم بالرقعة والإعدادات
+  /// في صف، والتاريخ سطراً هادئاً تحتهما.
+  Widget _topBar(double width) {
+    final double nameSize = width < 520 ? 25 : 38;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        // التفاف لا صف قسري: عند خط نظام كبير يأخذ زر
+        // الإعدادات عرضه الكامل في سطر تالٍ بدل سحق الاسم
+        // إلى عرض صفري وفيض الزر عن حافة الشاشة، وعند
+        // الخط العادي يبقيان في سطر واحد بطرفيه كما كانا.
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            Padding(
+              padding: AppFonts.ruqaaNamePadding(nameSize),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'هامش المصحف',
+                  style: AppFonts.ruqaaNameStyle(fontSize: nameSize),
+                  strutStyle: AppFonts.ruqaaNameStrut(nameSize),
                 ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: ExcludeSemantics(
-                    child: Text(
-                      'الإعدادات',
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.mosqueDark,
-                      ),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'فتح الإعدادات',
+              child: Material(
+                color: AppColors.paperWarm,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  side: BorderSide(
+                    color: AppColors.gold.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: InkWell(
+                  onTap: widget.onOpenSettings,
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 56,
+                      minHeight: 56,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        HamishIconView(
+                          icon: HamishIcon.settings,
+                          size: 32,
+                          color: AppColors.mosqueDark,
+                        ),
+                        if (width >= 360) const SizedBox(width: 7),
+                        if (width >= 360)
+                          Flexible(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                'الإعدادات',
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.mosqueDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _topBar(double width) {
-    final double nameSize = width < 520 ? 26 : 42;
-    // الاسم يلتف عند الضيق وخط نظام مكبّر بدل تصغيره قسراً.
-    final Widget name = Padding(
-      padding: AppFonts.ruqaaNamePadding(nameSize),
-      child: Semantics(
-        header: true,
-        child: Text(
-          'هامش المصحف',
-          style: AppFonts.ruqaaNameStyle(fontSize: nameSize),
-          strutStyle: AppFonts.ruqaaNameStrut(nameSize),
-        ),
-      ),
-    );
-    final Widget datePill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.mist.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.55)),
-      ),
-      child: Text(
-        _todayLine(),
-        style: TextStyle(
-          fontFamily: 'IBMPlexSansArabic',
-          fontSize: 13.5,
-          height: 1.6,
-          fontWeight: FontWeight.w700,
-          color: AppColors.mosqueDark,
-        ),
-      ),
-    );
-    final Widget star = Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.paperWarm,
-        border: Border.all(color: AppColors.gold, width: 1.8),
-      ),
-      alignment: Alignment.center,
-      child: HamishIconView(
-        icon: HamishIcon.star,
-        size: 28,
-        color: AppColors.mosque,
-      ),
-    );
-    // صف واحد: الاسم والإعدادات، والتاريخ تحتهما بعرض
-    // الإطار فلا يلتف الاسم ولا التاريخ ولا يطول الرأس
-    // ويزاحم هيدر الشيوخ تحته.
-    final Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            if (width >= 520) ...<Widget>[
-              star,
-              const SizedBox(width: 10),
-            ],
-            Expanded(child: name),
-            const SizedBox(width: 8),
-            _settingsButton(compact: width < 520),
           ],
         ),
-        const SizedBox(height: 6),
-        datePill,
-      ],
-    );
-    // إطار هامش مذهّب يجمع الاسم والتاريخ والإعدادات في
-    // رأس واحد واضح، بزاوية قوس خفيفة من هوية التطبيق.
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.paperWarm, AppColors.paper],
-        ),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.65)),
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(28),
-          bottom: Radius.circular(20),
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: AppColors.ink.withValues(alpha: 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
+        const SizedBox(height: 2),
+        Text(
+          _todayLine(),
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            height: 1.7,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink.withValues(alpha: 0.72),
           ),
-        ],
-      ),
-      child: content,
+        ),
+      ],
     );
   }
 
-  /// أبواب أخرى بأزرار مكتوبة 56 فأكثر، لكل باب شرح سطر
-  /// واحد يعرف به قبل لمسه؛ على الشاشة الواسعة شبكة عمودين.
+  /// أبواب أخرى: صفوف هادئة مكتوبة كاملة، لكل باب شرح سطر.
   Widget _moreEntries(double width) {
     Widget entry(
       String label,
@@ -429,33 +293,23 @@ class _TodayScreenState extends State<TodayScreen> {
         child: Material(
           color: AppColors.paperWarm,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: AppColors.gold, width: 1.5),
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: AppColors.gold.withValues(alpha: 0.45)),
           ),
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
             child: Container(
               constraints: const BoxConstraints(minHeight: 72),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               child: Row(
                 children: <Widget>[
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.mist,
-                      border: Border.all(color: AppColors.gold, width: 1.5),
-                    ),
-                    alignment: Alignment.center,
-                    child: HamishIconView(
-                      icon: icon,
-                      size: 26,
-                      color: AppColors.mosque,
-                    ),
+                  HamishIconView(
+                    icon: icon,
+                    size: 28,
+                    color: AppColors.goldDark,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: ExcludeSemantics(
                       child: Column(
@@ -466,7 +320,7 @@ class _TodayScreenState extends State<TodayScreen> {
                             style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 16.5,
-                              height: 1.5,
+                              height: 1.55,
                               fontWeight: FontWeight.w800,
                               color: AppColors.ink,
                             ),
@@ -476,9 +330,9 @@ class _TodayScreenState extends State<TodayScreen> {
                             style: TextStyle(
                               fontFamily: 'IBMPlexSansArabic',
                               fontSize: 13.5,
-                              height: 1.55,
+                              height: 1.6,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.ink.withValues(alpha: 0.75),
+                              color: AppColors.ink.withValues(alpha: 0.72),
                             ),
                           ),
                         ],
@@ -523,11 +377,11 @@ class _TodayScreenState extends State<TodayScreen> {
     ];
     if (width >= 760 && entries.length > 1) {
       return Wrap(
-        spacing: 14,
-        runSpacing: 14,
+        spacing: 16,
+        runSpacing: 16,
         children: <Widget>[
           for (final Widget item in entries)
-            SizedBox(width: (width - 64 - 14) / 2, child: item),
+            SizedBox(width: (width - 72 - 16) / 2, child: item),
         ],
       );
     }
@@ -535,7 +389,7 @@ class _TodayScreenState extends State<TodayScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         for (int i = 0; i < entries.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(height: 12),
+          if (i > 0) const SizedBox(height: 14),
           entries[i],
         ],
       ],
@@ -543,8 +397,7 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _categoryChips() {
-    // Wrap ظاهر كاملاً بدل تمرير أفقي يقصّ شريحة عند الحافة
-    // فيصغر هدفها المرئي عن 56.
+    // Wrap ظاهر كاملاً بدل تمرير أفقي يقصّ شريحة عند الحافة.
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -570,16 +423,9 @@ class _TodayScreenState extends State<TodayScreen> {
         decoration: BoxDecoration(
           color: selected ? AppColors.mosque : AppColors.paperWarm,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.gold, width: 1.5),
-          boxShadow: selected
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.mosque.withValues(alpha: 0.35),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : const <BoxShadow>[],
+          border: Border.all(
+            color: AppColors.gold.withValues(alpha: 0.6),
+          ),
         ),
         child: Material(
           color: Colors.transparent,
@@ -641,8 +487,8 @@ class _TodayScreenState extends State<TodayScreen> {
           'قراء ينتظرونك',
           style: TextStyle(
             fontFamily: 'Amiri',
-            fontSize: 25,
-            height: 1.5,
+            fontSize: 23,
+            height: 1.55,
             fontWeight: FontWeight.w700,
             color: AppColors.mosqueDark,
           ),
@@ -656,12 +502,15 @@ class _TodayScreenState extends State<TodayScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Text(
-                'كل القراء',
-                style: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
+              // مرن يلتف عند خط كبير بدل فيض الزر عن الشاشة.
+              const Flexible(
+                child: Text(
+                  'كل القراء',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
@@ -679,24 +528,26 @@ class _TodayScreenState extends State<TodayScreen> {
 
   Widget _reciterRail(double width) {
     final List<TodayReciter> reciters = _railReciters;
-    final double itemWidth = (width * 0.34).clamp(112.0, 142.0);
-    final double photoHeight = itemWidth;
+    final double itemWidth = (width * 0.30).clamp(104.0, 128.0);
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
-    // ارتفاع النصين تحت الصورة يكبر مع تكبير خط النظام حتى لا يُقصّا.
-    final double textHeight = (17.5 * 1.35 * 2 + 14 * 1.6) * textScale;
+    // ارتفاع الاسم والرواية تحت الصورة يكبر مع خط النظام فلا يقصّان.
+    final double textHeight = (17 * 1.4 * 2 + 14 * 1.6) * textScale;
     return AnimatedSwitcher(
-      duration: HamishMotion.durationFor(context, HamishMotion.overlap),
+      duration: HamishMotion.durationFor(
+        context,
+        const Duration(milliseconds: 520),
+      ),
       switchInCurve: HamishMotion.curve,
       switchOutCurve: HamishMotion.curve,
       child: SizedBox(
         key: ValueKey<String>(_category),
-        height: photoHeight + 26 + textHeight,
+        height: itemWidth + 24 + textHeight,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(vertical: 6),
           itemCount: reciters.length,
           separatorBuilder: (BuildContext context, int index) =>
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
           itemBuilder: (BuildContext context, int index) {
             final TodayReciter reciter = reciters[index];
             return Semantics(
@@ -711,43 +562,19 @@ class _TodayScreenState extends State<TodayScreen> {
                     width: itemWidth,
                     child: Column(
                       children: <Widget>[
-                        // دائرة متقدمة على بنية أنصت: حلقة ذهبية خارجية
-                        // وحلقة داخلية وهالة هادئة، والصورة المرخصة
-                        // أو البورتريه المرسوم داخلها بلا ادعاء.
                         Container(
-                          width: photoHeight,
-                          height: photoHeight,
-                          padding: const EdgeInsets.all(5),
+                          width: itemWidth,
+                          height: itemWidth,
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                AppColors.paperWarm,
-                                AppColors.mist,
-                              ],
+                            color: AppColors.paperWarm,
+                            border: Border.all(
+                              color: AppColors.gold.withValues(alpha: 0.8),
+                              width: 2,
                             ),
-                            border:
-                                Border.all(color: AppColors.gold, width: 2.5),
-                            boxShadow: <BoxShadow>[
-                              BoxShadow(
-                                color: AppColors.ink.withValues(alpha: 0.16),
-                                blurRadius: 16,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
                           ),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color:
-                                    AppColors.goldDark.withValues(alpha: 0.65),
-                                width: 1.4,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
+                          child: ClipOval(
                             child: ReciterPortrait(
                               seed: reciter.seed,
                               semanticLabel:
@@ -755,7 +582,7 @@ class _TodayScreenState extends State<TodayScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 7),
+                        const SizedBox(height: 8),
                         Text(
                           reciter.name,
                           textAlign: TextAlign.center,
@@ -763,8 +590,8 @@ class _TodayScreenState extends State<TodayScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'Amiri',
-                            fontSize: 17.5,
-                            height: 1.35,
+                            fontSize: 17,
+                            height: 1.4,
                             fontWeight: FontWeight.w700,
                             color: AppColors.mosqueDark,
                           ),
@@ -794,9 +621,48 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 }
 
-/// دخول متدرج لأقسام «اليوم»: تلاشٍ وصعود خفيف بترتيب
-/// الأقسام، مرة واحدة عند بناء الصفحة، وبلا أي حركة مع
-/// تقليل حركة النظام. لا حركة متكررة أبداً.
+/// عنوان قسم هادئ: كلمة كاملة بالأميري وخط ذهبي قصير تحتها،
+/// بلا قرص أيقونة ولا شرح طويل يزاحم المحتوى.
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontSize: 27,
+              height: 1.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.mosqueDark,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          width: 56,
+          height: 3,
+          decoration: BoxDecoration(
+            color: AppColors.gold,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// دخول متدرج ناعم جداً لأقسام «اليوم»: تلاشٍ طويل وصعود
+/// بالكاد يُرى بترتيب الأولوية، مرة واحدة، وبلا أي حركة مع
+/// تقليل حركة النظام.
 class _Reveal extends StatelessWidget {
   const _Reveal({required this.index, required this.child});
 
@@ -808,16 +674,16 @@ class _Reveal extends StatelessWidget {
     if (MediaQuery.disableAnimationsOf(context)) {
       return child;
     }
-    final double start = (index * 0.09).clamp(0.0, 0.55);
+    final double start = (index * 0.07).clamp(0.0, 0.45);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 780),
-      curve: Interval(start, 1, curve: HamishMotion.curve),
+      duration: const Duration(milliseconds: 950),
+      curve: Interval(start, 1, curve: HamishMotion.enterCurve),
       builder: (BuildContext context, double t, Widget? child) {
         return Opacity(
           opacity: t,
           child: Transform.translate(
-            offset: Offset(0, 16 * (1 - t)),
+            offset: Offset(0, 10 * (1 - t)),
             child: child,
           ),
         );

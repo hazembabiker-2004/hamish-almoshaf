@@ -90,8 +90,8 @@ void main() {
       expect(match, isNotNull, reason: 'سطر version غائب من pubspec');
       expect(match!.group(1), kAppVersion,
           reason: 'المعروض في عن التطبيق يفترق عن إصدار الحزمة');
-      expect(kAppVersion, '0.3.8');
-      expect(match.group(2), '28');
+      expect(kAppVersion, '0.3.9');
+      expect(match.group(2), '29');
     });
 
     testWidgets('عن التطبيق يعرض الإصدار والمصادر وعن المطور', (tester) async {
@@ -100,7 +100,12 @@ void main() {
         const SingleChildScrollView(child: AboutCard()),
       );
       await settleLoading(tester);
-      expect(find.text('الإصدار $kAppVersion'), findsOneWidget);
+      // الرقم معزول باتجاهه داخل النص العربي (\u2066…\u2069)
+      // حتى لا تنعكس أجزاؤه، والتوقع حرفي كما يعرض.
+      expect(
+        find.text('الإصدار \u2066$kAppVersion\u2069'),
+        findsOneWidget,
+      );
       expect(find.text('المصادر والحقوق'), findsWidgets);
       expect(find.text('عن المطور'), findsOneWidget);
       expect(find.text('حازم بابكر'), findsOneWidget);

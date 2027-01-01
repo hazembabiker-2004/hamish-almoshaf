@@ -1,11 +1,13 @@
 /// مظهر ودجتات الشاشة الرئيسية القابل للتعديل.
 ///
 /// الاختيار الخاص بكل ودجت يتم من شاشة إعداده على الشاشة
-/// الرئيسية نفسها بلا فتح التطبيق (التصميم والوضعية واللون
-/// والخط وحجمه، وزر يرجعه لاختيار التطبيق العام)؛ هذه
-/// القيم اختيار عام تكتبه الواجهة، ويرجع إليه ودجت بلا
-/// اختيار خاص. التصاميم والوضعيات والألوان تطابق
-/// HamishWidgetAppearance.kt حرفياً.
+/// الرئيسية نفسها بلا فتح التطبيق؛ هذه القيم اختيار عام
+/// تكتبه الواجهة، ويرجع إليه ودجت بلا اختيار خاص. متغير
+/// التصميم هو ما يقرؤه العارض الأصلي الجديد
+/// (`widget_design_variant`) ويطابق
+/// HamishWidgetAppearance.DESIGN_VARIANTS حرفياً، ومعه
+/// الخط وحجمه؛ لا أسلوب ولا وضعية ولا لون تمييز بعد،
+/// إذ لا تصل العارض فلا تعرض خيارات وهمية.
 ///
 /// عقد خط الودجتات للجانب الأصلي (Kotlin خارج حدود هذه
 /// الشريحة، ينفذه وكيل الودجتات الأصلية):
@@ -19,11 +21,11 @@
 /// - `widget_font_scale_percent` عدداً صحيحاً: 85 أو 100 أو
 ///   115 أو 130، يضرب في حجم كل نص أصلي في التخطيط، ويقصّ
 ///   الأصلي أي قيمة خارج 85..130 إلى أقرب حد. الغائب يعني 100.
-/// - الأسبقية كالأسلوب واللون تماماً: اختيار خاص
+/// - الأسبقية كمتغير التصميم تماماً: اختيار خاص
 ///   `widget_font_family_<appWidgetId>` و
 ///   `widget_font_scale_percent_<appWidgetId>` إن وجدا من شاشة
 ///   إعداد الودجت، ثم العام هنا، ثم الافتراضي. حذف الودجت
-///   يمسح مفتاحيه الخاصين مع مفتاحي الأسلوب واللون.
+///   يمسح مفتاحيه الخاصين مع مفتاح متغير التصميم.
 ///   الخاص يثبّت ما اختلف عن العام وحده؛ ما ساواه يرث
 ///   العام دائماً، فتغيير الخط هنا يصل فوراً كل ودجت لم
 ///   يختر خطاً مختلفاً عمداً من شاشة إعداده (وكان اعتماد
@@ -43,75 +45,40 @@ library;
 
 import 'package:hamish_almushaf/core/theme/app_theme.dart';
 
-enum HomeWidgetStyle {
-  liquid('liquid', 'زجاجي سائل'),
-  paper('paper', 'ورقي دافئ'),
-  night('night', 'ليلي'),
-  mosque('mosque', 'مسجدي'),
-  mihrab('mihrab', 'محراب'),
-  zellij('zellij', 'زليج'),
-  dawn('dawn', 'فجر'),
-  sand('sand', 'رملي'),
-  transparent('transparent', 'شفاف');
+/// متغيرات تصميم عارض الودجتات الأصلي الجديد، بنظام واحد
+/// لكل الودجتات: كل متغير يبدل السطح والصورة والتمييز
+/// ويبقي معلومة بطل الودجت وهدفه. [id] قيمة عقد الودجت
+/// الأصلي `widget_design_variant` والحفظ المحلي الثابتة،
+/// و[labelAr] الاسم العربي الكامل كما في
+/// HamishWidgetAppearance.DESIGN_VARIANTS حرفياً.
+enum HomeWidgetDesignVariant {
+  glassDark('glass_dark', 'زجاجي داكن'),
+  brightPhoto('bright_photo', 'أبيض مشرق بصورة'),
+  thuluthGold('thuluth_gold', 'ثلث ذهبي'),
+  nabawi('nabawi', 'المسجد النبوي'),
+  kaaba('kaaba', 'الكعبة كاملة');
 
-  const HomeWidgetStyle(this.id, this.labelAr);
+  const HomeWidgetDesignVariant(this.id, this.labelAr);
 
+  /// قيمة عقد الودجت الأصلي والحفظ المحلي الثابتة.
   final String id;
+
+  /// الاسم العربي الكامل كما يظهر في قسم الودجتات بالإعدادات.
   final String labelAr;
 
-  static HomeWidgetStyle fromStorage(String? value) => values.firstWhere(
-        (HomeWidgetStyle style) => style.id == value,
-        orElse: () => HomeWidgetStyle.liquid,
+  static HomeWidgetDesignVariant fromStorage(String? value) =>
+      values.firstWhere(
+        (HomeWidgetDesignVariant variant) => variant.id == value,
+        orElse: () => HomeWidgetDesignVariant.glassDark,
       );
 
-  /// خلفية داكنة يكتب عليها بالعاجي، كما في الأصلي
-  /// (HamishWidgetAppearance.isDark).
+  /// خلفية داكنة يكتب عليها بالأبيض، كما في ثيمات العارض
+  /// الأصلي (WidgetGlassRenderer): الزجاجي الداكن والثلث
+  /// الذهبي والكعبة داكنة، والمشرق والنبوي فاتحان.
   bool get isDark =>
-      this == HomeWidgetStyle.night ||
-      this == HomeWidgetStyle.mosque ||
-      this == HomeWidgetStyle.mihrab ||
-      this == HomeWidgetStyle.zellij;
-}
-
-/// وضعيات عرض الودجتات: هامش مؤطر بشريط نجومه، زجاجي
-/// بسيط بلا إطار ولا شريط، بطل كبير يخفي الثانوي ويكبر
-/// الأساسي، ومدمج يخفي اسم التطبيق والشريط. تختار من
-/// الإعدادات اختياراً عاماً أو لكل ودجت وحده من شاشة
-/// إعداده على الشاشة الرئيسية، وتحفظ في الحالين.
-enum HomeWidgetMode {
-  hamish('hamish', 'هامش'),
-  glass('glass', 'زجاجي بسيط'),
-  hero('hero', 'بطل كبير'),
-  compact('compact', 'مدمج');
-
-  const HomeWidgetMode(this.id, this.labelAr);
-
-  final String id;
-  final String labelAr;
-
-  static HomeWidgetMode fromStorage(String? value) => values.firstWhere(
-        (HomeWidgetMode mode) => mode.id == value,
-        orElse: () => HomeWidgetMode.hamish,
-      );
-}
-
-enum HomeWidgetAccent {
-  mosque('mosque', 'أخضر المسجد'),
-  gold('gold', 'ذهبي'),
-  clay('clay', 'طيني'),
-  night('night', 'كحلي'),
-  rose('rose', 'وردي هادئ'),
-  teal('teal', 'فيروزي');
-
-  const HomeWidgetAccent(this.id, this.labelAr);
-
-  final String id;
-  final String labelAr;
-
-  static HomeWidgetAccent fromStorage(String? value) => values.firstWhere(
-        (HomeWidgetAccent accent) => accent.id == value,
-        orElse: () => HomeWidgetAccent.mosque,
-      );
+      this == HomeWidgetDesignVariant.glassDark ||
+      this == HomeWidgetDesignVariant.thuluthGold ||
+      this == HomeWidgetDesignVariant.kaaba;
 }
 
 /// عائلات خطوط التطبيق المرخصة الموجودة، تختار لودجتات
@@ -175,52 +142,40 @@ enum HomeWidgetFontSize {
 
 final class HomeWidgetAppearance {
   const HomeWidgetAppearance({
-    this.style = HomeWidgetStyle.liquid,
-    this.accent = HomeWidgetAccent.mosque,
-    this.mode = HomeWidgetMode.hamish,
+    this.designVariant = HomeWidgetDesignVariant.glassDark,
     this.fontFamily = HomeWidgetFontFamily.plex,
     this.fontSize = HomeWidgetFontSize.normal,
   });
 
   /// مفاتيح الحفظ المحلي داخل التطبيق لاختيار المظهر العام،
   /// وهي غير مفاتيح عقد الودجت الأصلي في [toWidgetValues].
-  static const String styleStorageKey = 'hamish_widget_style';
-  static const String accentStorageKey = 'hamish_widget_accent';
-  static const String modeStorageKey = 'hamish_widget_mode';
+  static const String designVariantStorageKey = 'hamish_widget_design_variant';
   static const String fontFamilyStorageKey = 'hamish_widget_font_family';
   static const String fontSizeStorageKey = 'hamish_widget_font_scale_percent';
 
-  final HomeWidgetStyle style;
-  final HomeWidgetAccent accent;
-  final HomeWidgetMode mode;
+  /// متغير التصميم العام الذي يقرؤه العارض الأصلي الجديد.
+  final HomeWidgetDesignVariant designVariant;
   final HomeWidgetFontFamily fontFamily;
   final HomeWidgetFontSize fontSize;
 
   HomeWidgetAppearance copyWith({
-    HomeWidgetStyle? style,
-    HomeWidgetAccent? accent,
-    HomeWidgetMode? mode,
+    HomeWidgetDesignVariant? designVariant,
     HomeWidgetFontFamily? fontFamily,
     HomeWidgetFontSize? fontSize,
   }) {
     return HomeWidgetAppearance(
-      style: style ?? this.style,
-      accent: accent ?? this.accent,
-      mode: mode ?? this.mode,
+      designVariant: designVariant ?? this.designVariant,
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
     );
   }
 
-  /// خريطة عقد الودجت الأصلي كاملة: التصميم واللون
-  /// والوضعية والخط وحجمه، تكتب معاً دائماً فلا يصل
-  /// الودجت نصف اختيار. مفاتيحها العامة، ولكل ودجت
-  /// وحده مفاتيحها مع `_<appWidgetId>` من شاشة إعداده
-  /// تسبق العامة في الأصلي.
+  /// خريطة عقد الودجت الأصلي كاملة: متغير التصميم والخط
+  /// وحجمه، تكتب معاً دائماً فلا يصل الودجت نصف اختيار.
+  /// مفاتيحها العامة، ولكل ودجت وحده مفاتيحها مع
+  /// `_<appWidgetId>` من شاشة إعداده تسبق العامة في الأصلي.
   Map<String, Object?> toWidgetValues() => <String, Object?>{
-        'widget_style': style.id,
-        'widget_accent': accent.id,
-        'widget_mode': mode.id,
+        'widget_design_variant': designVariant.id,
         'widget_font_family': fontFamily.id,
         'widget_font_scale_percent': fontSize.percent,
       };

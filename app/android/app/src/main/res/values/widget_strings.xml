@@ -6,6 +6,8 @@
     <string name="widget_prayer_description">الصلاة القادمة ومواقيت اليوم من هامش المصحف</string>
     <string name="widget_next_prayer_label">الصلاة القادمة</string>
     <string name="widget_prayer_card_name">الصلاة القادمة: بطاقة مسجد</string>
+    <string name="widget_nabawi_name">المسجد النبوي: الصلاة القادمة</string>
+    <string name="widget_nabawi_description">صورة المسجد النبوي كاملة ووقت الصلاة القادمة وعدّها التنازلي</string>
     <string name="widget_prayer_card_description">بطاقة بصورة مسجد ووقت الصلاة القادمة كبيراً وعدّها التنازلي</string>
     <string name="widget_prayer_glass_name">اليوم والصلاة: دائرية زجاجية</string>
     <string name="widget_prayer_glass_description">الوقت الآن ويوم الأسبوع كبيراً والصلاة القادمة وعدّها في دائرة زجاجية</string>

@@ -38,3 +38,8 @@ String formatClock12ArShort(DateTime moment) {
   return '${arabicIndicDigits(hour12Of(local.hour))}:'
       '${arabicIndicDigits(minuteText)}';
 }
+
+/// عزل اتجاه أيسر-لأيمن لنص رقمي (عد تنازلي أو ساعة)
+/// داخل جملة عربية، فلا ينعكس ترتيب مجموعات أرقامه
+/// بفعل اتجاه الفقرة اليميني: «٠١:٢٣:٤٥» تبقى كما هي.
+String ltrIsolate(String text) => '\u2066$text\u2069';

@@ -201,7 +201,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 900));
-      expect(find.text('متحدثو الأذكار'), findsOneWidget);
+      expect(find.text('متحدثو نطق هاتفك'), findsOneWidget);
       for (final AdhkarVoice voice in AdhkarVoice.values) {
         expect(find.text(voice.name), findsWidgets);
       }

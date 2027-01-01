@@ -838,8 +838,8 @@ class TasbihPainter extends CustomPainter {
   ) {
     final side = geometry.tasselSide;
     final topY = shahidY + side * 20 * unit;
-    final endY = (topY + side * geometry.tasselLength * unit)
-        .clamp(6.0, size.height - 6);
+    final maxY = size.height > 12 ? size.height - 6 : 6.0;
+    final endY = (topY + side * geometry.tasselLength * unit).clamp(6.0, maxY);
     final swayX = math.sin(sway) * 26 * unit;
     for (var i = -3; i <= 3; i++) {
       final endX = shahidX + i * 7.5 * unit + swayX;

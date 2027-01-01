@@ -39,9 +39,9 @@ String repeatLabel(int repeat) {
     return 'مرتين';
   }
   if (repeat <= 10) {
-    return '$repeat مرات';
+    return '${adhkarDigits(repeat)} مرات';
   }
-  return '$repeat مرة';
+  return '${adhkarDigits(repeat)} مرة';
 }
 
 /// سطر المصدر والدرجة مكتوباً. الدرجة «—» في البيانات تعني غير
@@ -53,4 +53,49 @@ String dhikrSourceLine(Dhikr dhikr) {
     if (grade.isNotEmpty && grade != '—') 'الدرجة: $grade',
   ];
   return parts.join(' · ');
+}
+
+/// أرقام عربية مشرقية (٠١٢٣…) كما في بقية التطبيق، فلا
+/// تنعكس الأعداد ولا تختلط بعلاماتها في واجهة عربية.
+String adhkarDigits(Object value) {
+  const List<String> digits = <String>[
+    '٠',
+    '١',
+    '٢',
+    '٣',
+    '٤',
+    '٥',
+    '٦',
+    '٧',
+    '٨',
+    '٩',
+  ];
+  return value.toString().split('').map((String c) {
+    final int? n = int.tryParse(c);
+    return n == null ? c : digits[n];
+  }).join();
+}
+
+/// تطبيع نص للبحث في الأذكار: بلا تشكيل ولا تطويل، وتوحيد
+/// صور الألف والتاء المربوطة والألف المقصورة، فيجد المستخدم
+/// الذكر بما يكتبه على لوحته لا بصيغته المشكولة وحدها.
+String adhkarSearchKey(String text) {
+  final StringBuffer out = StringBuffer();
+  for (final int rune in text.runes) {
+    if (rune >= 0x064B && rune <= 0x065F ||
+        rune == 0x0670 ||
+        rune >= 0x06D6 && rune <= 0x06ED ||
+        rune == 0x0640) {
+      continue;
+    }
+    out.writeCharCode(switch (rune) {
+      0x0622 || 0x0623 || 0x0625 || 0x0671 => 0x0627, // آ أ إ ٱ ← ا
+      0x0629 => 0x0647, // ة ← ه
+      0x0649 => 0x064A, // ى ← ي
+      0x0624 => 0x0648, // ؤ ← و
+      0x0626 => 0x064A, // ئ ← ي
+      _ => rune,
+    });
+  }
+  return out.toString().toLowerCase();
 }

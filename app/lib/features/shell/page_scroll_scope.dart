@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 
 /// نطاق تمرير مستقل لصفحة واحدة: متحكم تمرير أساسي خاص
 /// بها ودلو PageStorage خاص ومفتاح تخزين بمعرفها، فلا
@@ -21,12 +25,37 @@ class HamishPageScrollScope extends StatefulWidget {
   final Widget child;
 
   @override
-  State<HamishPageScrollScope> createState() => _HamishPageScrollScopeState();
+  State<HamishPageScrollScope> createState() => HamishPageScrollScopeState();
 }
 
-class _HamishPageScrollScopeState extends State<HamishPageScrollScope> {
+/// حالة نطاق تمرير صفحة واحدة؛ يمسكها الهيكل بمفتاح لكل
+/// باب ليعيد صفحته لأعلاها عند ضغط بابها المفتوح أصلاً.
+class HamishPageScrollScopeState extends State<HamishPageScrollScope> {
   final ScrollController _controller = ScrollController();
   final PageStorageBucket _bucket = PageStorageBucket();
+
+  /// عودة هادئة لأعلى الصفحة بمدة التمرير الموحدة، وفورية
+  /// مع تقليل الحركة. صفحة بمتحكم صريح خاص (القراء
+  /// والأذكار) لا يرتبط متحكمها الأساسي بتمريرها الرئيسي،
+  /// فتكون العودة بلا أثر عندها ولا تكسر موضعها.
+  void scrollToTop() {
+    if (!_controller.hasClients || _controller.offset <= 0) {
+      return;
+    }
+    final Duration duration =
+        HamishMotion.durationFor(context, HamishMotion.scroll);
+    if (duration == Duration.zero) {
+      _controller.jumpTo(0);
+    } else {
+      unawaited(
+        _controller.animateTo(
+          0,
+          duration: duration,
+          curve: HamishMotion.curve,
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {

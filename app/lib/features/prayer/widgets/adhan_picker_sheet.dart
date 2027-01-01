@@ -231,12 +231,9 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'مكة والمدينة والقدس أولاً، ثم صيغ وأصوات '
-                  'مختارة حديثة. اختر مؤذناً فينزّل صوته مرة '
-                  'واحدة إلى هاتفك، ثم يؤذن عند دخول وقت كل '
-                  'صلاة في ${widget.city.nameAr} بلا إنترنت '
-                  'نهائياً ولو كان التطبيق مغلقاً. كل صوت '
-                  'برخصة حرة ومصدره وحقوقه مكتوبة تحته.',
+                  'مكة والمدينة والقدس أولاً. اختر مؤذناً فينزّل '
+                  'صوته مرة واحدة، ثم يؤذن عند كل صلاة في '
+                  '${widget.city.nameAr} بلا إنترنت.',
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
@@ -395,13 +392,15 @@ class _AdhanPickerSheetState extends State<AdhanPickerSheet> {
                   color: AppColors.goldDark,
                 ),
               ),
+            // سطر نسبة عربي قصير فقط؛ روابط الحقوق
+            // الإنجليزية محفوظة في الكتالوج لا على الصفحة.
             Text(
-              'المصدر: ${muezzin.recorder} · ${muezzin.sourceUrl}\n'
-              'الحقوق: ${muezzin.licenseName} · ${muezzin.licenseUrl}',
+              'سجّله ${muezzin.recorder} ونشره برخصة حرة.',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
-                fontSize: 11,
+                fontSize: 12,
                 height: 1.6,
+                fontWeight: FontWeight.w600,
                 color: AppColors.goldDark,
               ),
             ),

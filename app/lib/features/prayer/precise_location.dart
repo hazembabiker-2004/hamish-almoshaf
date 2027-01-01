@@ -37,6 +37,15 @@
 /// الكعبة مع ميله. وفي الواجهة تتقدم الكعبة مع كل قراءة
 /// مباشرة لا بنبضة رسم وحدها، فكتم النبضة لا يجمدها.
 ///
+/// جذر عطل «لا حساس اتجاه» على سامسونج حازم: إعادة
+/// الاستماع كل ٦٠٠ms حتى أول قراءة كانت تلغي التسجيل
+/// الأصلي وتبدأه من جديد، وحساس بطيء الإقلاع يحتاج
+/// أكثر من ذلك لأول حدث فيخنقه الإلغاء المتكرر ولا
+/// تصل قراءة أبداً. الآن يرسل المعالج نبضة «waiting»
+/// فور نجاح تسجيله، فيكف Dart عن إعادة الاستماع وينتظر
+/// أول قراءة بمهلة واسعة، والمعالج نفسه يعيد التسجيل
+/// بجولات بدائل إن صمت مصدره.
+///
 /// سبب عطل سابق أصلح هنا وفي المعالج الأصلي: قنواتنا
 /// الأصلية تسجل بعد أول إطار بمهلة، فمن فتح القبلة فور
 /// إقلاع التطبيق سمع خطأ «قناة غائبة» وبقيت البوصلة ميتة
@@ -175,14 +184,12 @@ final class HeadingReading {
   /// سبب طلب المعايرة مكتوباً، أو فارغ إن لم تطلب.
   String get calibrationReasonAr {
     if (magneticDisturbance) {
-      return 'المجال المغناطيسي حول هاتفك مضطرب، غالباً '
-          'بقرب حديد أو مغناطيس؛ ابتعد عنه وحرّك الهاتف '
-          'في الهواء على شكل ثمانية مرات وسيستقر الاتجاه.';
+      return 'المجال المغناطيسي مضطرب ويحتاج معايرة: ابعد '
+          'الهاتف عن الحديد وحرّكه على شكل ثمانية.';
     }
     if (needsCalibration) {
-      return 'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
-          'عن الحديد والمغناطيس وحرّكه في الهواء على شكل '
-          'ثمانية مرات، وسيستقر الاتجاه.';
+      return 'حساس الاتجاه يحتاج معايرة: حرّك الهاتف على '
+          'شكل ثمانية بعيداً عن الحديد حتى يستقر.';
     }
     return '';
   }
@@ -248,7 +255,7 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
   PlatformPreciseLocationService({
     MethodChannel? locationChannel,
     EventChannel? headingChannel,
-    Duration headingRetryInterval = const Duration(milliseconds: 600),
+    Duration headingRetryInterval = const Duration(milliseconds: 900),
     Duration headingWatchdogTimeout = const Duration(milliseconds: 3500),
     int headingMaxAttempts = 25,
   })  : _location = locationChannel ??
@@ -270,6 +277,12 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
   Timer? _headingTimer;
   bool _headingWanted = false;
   bool _gotHeadingEvent = false;
+
+  /// القناة الأصلية حية ومسجلة (وصلت نبضة انتظارها)؛
+  /// عندها يكف إعادة الاستماع حتى لا يخنق حساس بطيء
+  /// الإقلاع، وينتظر أول قراءة بمهلة واسعة.
+  bool _channelAlive = false;
+  int _waitingRestarts = 0;
   bool _startingNativeHeading = false;
   int _headingAttempts = 0;
 
@@ -400,6 +413,8 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
     _headingTimer?.cancel();
     _headingTimer = null;
     _gotHeadingEvent = false;
+    _channelAlive = false;
+    _waitingRestarts = 0;
     _headingAttempts = 0;
     unawaited(_nativeHeading?.cancel());
     _nativeHeading = null;
@@ -409,11 +424,15 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
   /// حتى أول قراءة حقيقية، لأن فشل التفعيل قد يكون صامتاً
   /// بلا حدث ولا خطأ. نفاد المحاولات بلا قراءة يعني قناة
   /// أو حساساً غائباً فعلاً فيعلن التعذر بصدق.
-  void _startNativeHeadingCycle() {
+  void _startNativeHeadingCycle({bool resetWaitingRestarts = true}) {
     if (!_headingWanted) {
       return;
     }
     _gotHeadingEvent = false;
+    _channelAlive = false;
+    if (resetWaitingRestarts) {
+      _waitingRestarts = 0;
+    }
     _headingAttempts = 0;
     _headingGeneration++;
     _headingTimer?.cancel();
@@ -447,7 +466,10 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
   /// أن يبدأ، فلا يمحو إلغاء متأخر معالج رسائل القناة
   /// للاستماع الجديد فيموت البث صامتاً.
   Future<void> _subscribeNativeHeading() async {
-    if (!_headingWanted || _startingNativeHeading || _gotHeadingEvent) {
+    if (!_headingWanted ||
+        _startingNativeHeading ||
+        _gotHeadingEvent ||
+        _channelAlive) {
       return;
     }
     _startingNativeHeading = true;
@@ -459,6 +481,7 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
     _startingNativeHeading = false;
     if (!_headingWanted ||
         _gotHeadingEvent ||
+        _channelAlive ||
         generation != _headingGeneration) {
       return;
     }
@@ -494,11 +517,46 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
   }
 
   void _onNativeHeadingEvent(Object? event) {
+    // نبضة انتظار من المعالج: القناة مسجلة والحساس يقلع.
+    // نكف إعادة الاستماع فوراً (كانت تخنق حساس سامسونج
+    // البطيء قبل أول حدث) ونمنح أول قراءة مهلة واسعة؛
+    // المعالج نفسه يبدل مصادره إن صمتت، وإن نفدت المهلة
+    // أعدنا الدورة مرة واحدة ثم أعلنا التعذر بصدق.
+    if (event is Map && event['waiting'] == true) {
+      if (_gotHeadingEvent || _channelAlive) {
+        return;
+      }
+      _channelAlive = true;
+      _headingTimer?.cancel();
+      _headingTimer = Timer(const Duration(seconds: 16), () {
+        _headingTimer = null;
+        if (!_headingWanted || _gotHeadingEvent) {
+          return;
+        }
+        if (_waitingRestarts < 1) {
+          _waitingRestarts++;
+          _startNativeHeadingCycle(resetWaitingRestarts: false);
+        } else {
+          unawaited(_nativeHeading?.cancel());
+          _nativeHeading = null;
+          _channelAlive = false;
+          _headingController?.addError(
+            PlatformException(
+              code: 'unavailable',
+              message: 'لا حساس اتجاه',
+            ),
+          );
+        }
+      });
+      return;
+    }
     final HeadingReading? reading = _parseHeading(event);
     if (reading == null) {
       return;
     }
     _gotHeadingEvent = true;
+    _channelAlive = false;
+    _waitingRestarts = 0;
     _headingAttempts = 0;
     // مراقب الصمت: الأصلي ينبض كل ثانية على الأقل ولو
     // ثبت الهاتف، فصمت أطول من المهلة يعني بثاً ميتاً
@@ -525,6 +583,7 @@ final class PlatformPreciseLocationService implements PreciseLocationService {
     _headingGeneration++;
     _headingTimer?.cancel();
     _headingTimer = null;
+    _channelAlive = false;
     unawaited(_nativeHeading?.cancel());
     _nativeHeading = null;
     _headingController?.addError(error, stackTrace);

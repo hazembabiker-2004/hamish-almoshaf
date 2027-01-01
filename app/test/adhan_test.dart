@@ -292,7 +292,7 @@ void main() {
     });
   });
 
-  testWidgets('ورقة المؤذنين تعرض المصدر والحقوق وزر التنزيل',
+  testWidgets('ورقة المؤذنين تعرض نسبة عربية قصيرة وزر التنزيل',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final Directory tempDir = (await tester.runAsync(
@@ -328,10 +328,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('مؤذن الأذان'), findsOneWidget);
-    expect(find.text('مكة والمدينة والقدس'), findsOneWidget);
+    expect(
+      find.textContaining('مكة والمدينة والقدس أولاً'),
+      findsOneWidget,
+    );
     expect(find.text('الحرم المكي'), findsOneWidget);
-    expect(find.textContaining('CC BY 3.0'), findsWidgets);
-    expect(find.textContaining('commons.wikimedia.org'), findsWidgets);
+    // سطر نسبة عربي قصير فقط؛ روابط الحقوق الإنجليزية بقيت
+    // في الكتالوج (مختبَرة أعلاه) وخرجت من الورقة.
+    expect(find.textContaining('ونشره برخصة حرة'), findsWidgets);
+    expect(find.textContaining('CC BY 3.0'), findsNothing);
+    expect(find.textContaining('commons.wikimedia.org'), findsNothing);
     expect(find.text('تنزيل واختيار'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

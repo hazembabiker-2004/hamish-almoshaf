@@ -137,7 +137,7 @@ void main() {
     await tester.pump(const Duration(seconds: 16));
   });
 
-  test('أسماء المصادر والروابط وأساليب العناصر عربية بلا إنجليزي', () {
+  test('أسماء المصادر والروابط وتصاميم الودجتات عربية بلا إنجليزي', () {
     final RegExp latin = RegExp('[A-Za-z]');
     for (final ReciterAudioSource source in ReciterAudioSource.values) {
       expect(source.label, isNot(matches(latin)), reason: source.label);
@@ -149,8 +149,9 @@ void main() {
       kDeveloperLinks.first.display,
       'حازم بابكر الجيلي',
     );
-    for (final HomeWidgetStyle style in HomeWidgetStyle.values) {
-      expect(style.labelAr, isNot(matches(latin)), reason: style.labelAr);
+    for (final HomeWidgetDesignVariant variant
+        in HomeWidgetDesignVariant.values) {
+      expect(variant.labelAr, isNot(matches(latin)), reason: variant.labelAr);
     }
   });
 }

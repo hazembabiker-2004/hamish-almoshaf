@@ -16,7 +16,8 @@ import 'package:hamish_almushaf/core/app_version.dart';
 import 'package:hamish_almushaf/core/audio/audio_models.dart';
 import 'package:hamish_almushaf/core/audio/audio_player_service.dart';
 import 'package:hamish_almushaf/core/audio/download_service.dart';
-import 'package:hamish_almushaf/core/calendar/hijri_date.dart';
+import 'package:hamish_almushaf/core/calendar/hijri_date.dart'
+    show HijriDate, arabicIndicDigits, gregorianMonthNamesAr, weekdayNamesAr;
 import 'package:hamish_almushaf/core/casting/casting_models.dart';
 import 'package:hamish_almushaf/core/data/data.dart';
 import 'package:hamish_almushaf/core/data/wird_models.dart';
@@ -75,6 +76,10 @@ class CastingLiveContent {
   final Map<String, ({PodcastEpisode episode, String artist})> _episodes =
       <String, ({PodcastEpisode episode, String artist})>{};
 
+  /// رقم عربي مشرقي كما يعرض في التطبيق، فلا أرقام
+  /// غربية تنعكس على الشاشة الأخرى.
+  String _ar(Object value) => arabicIndicDigits(value);
+
   /// يبني محتوى الصفحات التسع لحالة مشتركة واحدة.
   Future<Map<String, Object?>> build(CastingSharedState shared) async {
     final DateTime now = DateTime.now();
@@ -132,7 +137,8 @@ class CastingLiveContent {
           '${gregorianMonthNamesAr[now.month - 1]} '
           '${arabicIndicDigits(now.year)}م',
       'ayahOfDay': <String, Object?>{
-        'refLabel': 'سورة ${surah.nameAr} · الآية $ayahNo',
+        'refLabel': 'سورة ${surah.nameAr} · الآية '
+            '${arabicIndicDigits(ayahNo)}',
         'text': ayah.textUthmani,
       },
       'nextPrayer': prayer['next'],
@@ -161,9 +167,10 @@ class CastingLiveContent {
       'selected': <String, Object?>{
         'id': selected.id,
         'name': selected.nameAr,
-        'metaLabel': '${selected.ayahCount} آية · '
+        'metaLabel': '${_ar(selected.ayahCount)} آية · '
             '${selected.revelationType == RevelationType.meccan ? 'مكية' : 'مدنية'}'
-            '${ayahs.isEmpty ? '' : ' · صفحة ${ayahs.first.page} · الجزء ${ayahs.first.juz}'}',
+            '${ayahs.isEmpty ? '' : ' · صفحة ${_ar(ayahs.first.page)}'
+                ' · الجزء ${_ar(ayahs.first.juz)}'}',
         'ayahs': <Map<String, Object?>>[
           for (final Ayah ayah in ayahs)
             <String, Object?>{
@@ -383,12 +390,13 @@ class CastingLiveContent {
         'atMs': next.at.millisecondsSinceEpoch,
       },
       'qiblaLabel': 'القبلة نحو ${qiblaDirectionName(qibla)} '
-          '(${qibla.round()}° من الشمال) · '
-          '${qiblaDistanceKmFor(choice.city).round()} كم',
+          '(${arabicIndicDigits(qibla.round())}° من الشمال) · '
+          '${arabicIndicDigits(qiblaDistanceKmFor(choice.city).round())} كم',
       'qiblaDegrees': qibla,
       'qiblaDirection': qiblaDirectionName(qibla),
       'qiblaDistanceLabel':
-          '${qiblaDistanceKmFor(choice.city).round()} كيلومتراً من '
+          '${arabicIndicDigits(qiblaDistanceKmFor(choice.city).round())} '
+              'كيلومتراً من '
               '${choice.city.nameAr}',
     };
   }
@@ -463,42 +471,43 @@ class CastingLiveContent {
     );
     final List<bool> presence = state.presenceLast28(now);
     return <String, Object?>{
-      'goalLabel': 'هدف اليوم ${daily.goal} $unitLabel',
-      'doneLabel': 'أنجزت اليوم $done من ${daily.goal} $unitLabel',
+      'goalLabel': 'هدف اليوم ${_ar(daily.goal)} $unitLabel',
+      'doneLabel': 'أنجزت اليوم ${_ar(done)} من ${_ar(daily.goal)} $unitLabel',
       'done': done,
       'goal': daily.goal,
       'positionLabel': byAyahs
           ? 'موضع وردك عند $positionLabel'
-          : 'موضع وردك عند الصفحة ${daily.positionPage} من $kTotalPages',
+          : 'موضع وردك عند الصفحة ${_ar(daily.positionPage)} '
+              'من ${_ar(kTotalPages)}',
       'completionsLabel': daily.completions == 0
           ? 'لم يتم الورد المصحف كله بعد'
-          : 'أتم الورد المصحف كله ${daily.completions} مرة',
+          : 'أتم الورد المصحف كله ${_ar(daily.completions)} مرة',
       'presence': presence,
-      'presenceLabel':
-          'حضرت ${state.presenceCount(now)} من آخر $kPresenceWindowDays يوماً',
+      'presenceLabel': 'حضرت ${_ar(state.presenceCount(now))} من آخر '
+          '${_ar(kPresenceWindowDays)} يوماً',
       'khatmaStarted': khatma.started,
       'khatmaLabel': khatma.started
-          ? 'ختمة في ${khatma.totalDays} يوماً · بقي '
-              '${khatma.daysLeft(now)} يوماً شاملاً اليوم'
+          ? 'ختمة في ${_ar(khatma.totalDays)} يوماً · بقي '
+              '${_ar(khatma.daysLeft(now))} يوماً شاملاً اليوم'
           : 'لا خطة ختمة جارية بعد؛ ابدأها من صفحة الورد على الهاتف',
       'khatmaProgress': khatma.progress,
       'khatmaPositionLabel': 'موضع الختمة عند $khatmaPositionLabel',
       'khatmaDailyLabel': khatma.started
-          ? 'مقدار اليوم ${khatma.dailyAyahs(now)} آية · '
-              'بقي ${khatma.remainingAyahs} آية حتى آخر المصحف'
+          ? 'مقدار اليوم ${_ar(khatma.dailyAyahs(now))} آية · '
+              'بقي ${_ar(khatma.remainingAyahs)} آية حتى آخر المصحف'
           : 'مقدارها اليومي يحسب من باقي المصحف على أيامها',
       'khatmaCompletedLabel': khatma.completedKhatmas == 0
           ? 'لا ختمة متمة مسجلة بعد'
-          : 'ختمات متمة: ${khatma.completedKhatmas}',
+          : 'ختمات متمة: ${_ar(khatma.completedKhatmas)}',
       'hifz': <Map<String, Object?>>[
         for (final HifzItem item in state.hifz)
           <String, Object?>{
             'label': 'سورة ${kSurahNames[item.surahId - 1]} · '
-                'الآيات ${item.fromAyah} إلى ${item.toAyah}',
+                'الآيات ${_ar(item.fromAyah)} إلى ${_ar(item.toAyah)}',
             'masteryLabel': item.mastery.label,
             'reviewLabel': item.reviewDue(now)
                 ? 'حان وقت مراجعة لطيفة'
-                : 'روجع ${item.reviewCount} مرة',
+                : 'روجع ${_ar(item.reviewCount)} مرة',
           },
       ],
       'note': 'هذا عرض حي من هاتفك؛ تعليم الإنجاز وتغيير الهدف '
@@ -512,9 +521,9 @@ class CastingLiveContent {
     try {
       final Ayah ayah = await _quran.ayahById(ayahId);
       final Surah surah = await _quran.surah(ayah.surahId);
-      return 'سورة ${surah.nameAr} · الآية ${ayah.ayahNo}';
+      return 'سورة ${surah.nameAr} · الآية ${_ar(ayah.ayahNo)}';
     } on Object {
-      return 'الآية $ayahId من المصحف';
+      return 'الآية ${_ar(ayahId)} من المصحف';
     }
   }
 
@@ -629,6 +638,8 @@ class CastingLiveContent {
       case CastingAction.seekForward:
       case CastingAction.seekTo:
       case CastingAction.setSpeed:
+      case CastingAction.setRepeat:
+      case CastingAction.setSleepTimer:
       case CastingAction.openSection:
       case CastingAction.openSurah:
       case CastingAction.openAdhkar:

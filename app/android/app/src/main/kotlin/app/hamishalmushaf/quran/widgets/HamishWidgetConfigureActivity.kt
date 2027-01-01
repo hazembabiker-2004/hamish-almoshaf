@@ -3,6 +3,8 @@ package app.hamishalmushaf.quran.widgets
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -17,44 +19,37 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import app.hamishalmushaf.quran.R
+import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
 
 /**
  * إعداد الودجت عند إضافته أو إعادة إعداده من الشاشة
- * الرئيسية: التصميم والوضعية ولون التمييز والخط وحجمه
- * لهذا الودجت وحده، بلا فتح واجهة التطبيق وبلا تثبيت
- * مقاس. المعاينة بطاقة الودجت نفسها بخلفيتها الأصلية
- * وشريط هامشها وميداليتها فوق خلفية هاتف، فما يراه
- * المستخدم هنا هو ما يصل شاشته، وكل اختيار مختار
- * ظاهر بحالته، ويحفظ عند الاعتماد فيرسم فوراً.
- * وزر استعمال اختيار التطبيق العام يمسح الخاص وحده،
- * فلا يبدو تغيير الإعدادات العامة معطّلاً على ودجت
- * له اختيار قديم.
+ * الرئيسية: متغير التصميم (زجاجي داكن، أبيض مشرق
+ * بصورة، ثلث ذهبي، المسجد النبوي، الكعبة كاملة)
+ * والخط وحجمه لهذا الودجت وحده، بلا فتح واجهة
+ * التطبيق. المعاينة رسم الودجت الحقيقي نفسه من
+ * WidgetGlassRenderer باختيارات لم تحفظ بعد وببيانات
+ * الودجت الحالية، فما يراه المستخدم هنا هو ما يصل
+ * شاشته تماماً. ما ساوى الموروث (عام التطبيق أو
+ * افتراضي نوع الودجت) يرثه دائماً، والمختلف وحده
+ * يثبّت خاصاً، وزر استعمال اختيار التطبيق العام
+ * يمسح الخاص وحده.
  */
 internal class HamishWidgetConfigureActivity : Activity() {
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-    private var style = "liquid"
-    private var accent = "mosque"
-    private var mode = "hamish"
+    private var kind = "prayer_card"
+    private var variant = "bright_photo"
     private var fontFamily = "plex"
     private var fontScale = 100
 
     /**
-     * بطاقتا الصلاة القادمة بتصميم ثابت: شاشة
-     * إعدادهما للخط وحجمه وحدهما، فلا تعرض
-     * تصميماً ووضعية ولوناً لا يصلانها أصلاً.
+     * ودجتات بتصميم افتراضي من صور حازم: شاشة إعدادها
+     * تعرض متغيرات التصميم والخط وحجمه، فلا تعرض
+     * أسلوباً ووضعية ولوناً لا يصلان العارض أصلاً.
      */
     private var dedicatedDesign = false
 
-    private lateinit var card: LinearLayout
-    private lateinit var ornament: LinearLayout
-    private lateinit var ornamentDivider: View
-    private lateinit var previewTitle: TextView
-    private lateinit var previewAppName: TextView
-    private lateinit var previewPrimary: TextView
-    private lateinit var previewSecondary: TextView
-    private lateinit var previewTertiary: TextView
-    private lateinit var previewAction: TextView
+    private lateinit var previewImage: ImageView
+    private var previewBitmap: Bitmap? = null
 
     /** أزرار كل مجموعة اختيار بقيمتها، لحالة مختار ظاهرة. */
     private val choiceButtons =
@@ -81,10 +76,19 @@ internal class HamishWidgetConfigureActivity : Activity() {
                 providerClass.endsWith("PrayerGlassWidgetProvider") ||
                 providerClass.endsWith("DateWidgetProvider") ||
                 providerClass.endsWith("DhikrWidgetProvider")
-        val current = HamishWidgetAppearance.choice(prefs, appWidgetId)
-        style = current.style
-        accent = current.accent
-        mode = current.mode
+        kind = when {
+            providerClass.endsWith("PrayerCardWidgetProvider") -> "prayer_card"
+            providerClass.endsWith("PrayerGlassWidgetProvider") -> "prayer_glass"
+            providerClass.endsWith("DateWidgetProvider") -> "date"
+            providerClass.endsWith("WirdWidgetProvider") -> "mushaf"
+            providerClass.endsWith("DhikrWidgetProvider") -> "adhkar"
+            providerClass.endsWith("RecitationWidgetProvider") -> "reciters"
+            providerClass.endsWith("AyahWidgetProvider") -> "ayah"
+            providerClass.endsWith("QiblaWidgetProvider") -> "qibla"
+            providerClass.endsWith("RamadanWidgetProvider") -> "ramadan"
+            else -> "prayer"
+        }
+        variant = HamishWidgetAppearance.designVariant(prefs, appWidgetId, kind)
         val font = HamishWidgetAppearance.fontChoice(prefs, appWidgetId)
         fontFamily = font.family
         fontScale = font.scalePercent
@@ -103,18 +107,18 @@ internal class HamishWidgetConfigureActivity : Activity() {
         column.addView(text("مظهر الودجت", 28f, MOSQUE_DARK, bold = true))
         column.addView(
             text(
-                if (dedicatedDesign) {
-                    "تصميم هذا الودجت ثابت، وخطه وحجم خطه " +
-                        "يختاران هنا له وحده أو يرثان اختيار " +
-                        "التطبيق العام. يبقى قابلاً للتحجيم " +
-                        "بكل المقاسات التي يسمح بها مشغّل هاتفك."
+                if (!dedicatedDesign) {
+                    "اختر تصميم هذا الودجت وخطه وحجم خطه له " +
+                        "وحده. ما ساوى اختيار التطبيق العام " +
+                        "يرثه دائماً، والمختلف وحده يثبت لهذا " +
+                        "الودجت. المعاينة هي رسمه الحقيقي كما " +
+                        "سيظهر على شاشتك تماماً."
                 } else {
-                    "اختر التصميم والوضعية واللون والخط لهذا الودجت " +
-                        "وحده. ما ساوى اختيار التطبيق العام يرثه " +
-                        "دائماً، والمختلف وحده يثبت لهذا الودجت. " +
-                        "يبقى قابلاً للتحجيم بكل المقاسات التي " +
-                        "يسمح بها مشغّل هاتفك، والمعاينة كما سيظهر " +
-                        "على شاشتك تماماً."
+                    "اختر تصميم هذا الودجت وخطه وحجم خطه له " +
+                        "وحده، أو اتركه يرث اختيار التطبيق " +
+                        "العام. المعاينة هي رسمه الحقيقي كما " +
+                        "سيظهر على شاشتك، ويبقى قابلاً للتحجيم " +
+                        "بكل المقاسات التي يسمح بها مشغّل هاتفك."
                 },
                 16f,
                 INK,
@@ -122,28 +126,12 @@ internal class HamishWidgetConfigureActivity : Activity() {
         )
         column.addView(buildPreview())
 
-        if (!dedicatedDesign) {
-            column.addView(sectionTitle("التصميم"))
-            addChoices(
-                column, "style", HamishWidgetAppearance.STYLES,
-            ) { selected ->
-                style = selected
-                refreshPreview(animate = true)
-            }
-            column.addView(sectionTitle("وضعية العرض"))
-            addChoices(
-                column, "mode", HamishWidgetAppearance.MODES,
-            ) { selected ->
-                mode = selected
-                refreshPreview(animate = true)
-            }
-            column.addView(sectionTitle("لون التمييز"))
-            addChoices(
-                column, "accent", HamishWidgetAppearance.ACCENTS,
-            ) { selected ->
-                accent = selected
-                refreshPreview(animate = true)
-            }
+        column.addView(sectionTitle("تصميم الودجت"))
+        addChoices(
+            column, "variant", HamishWidgetAppearance.DESIGN_VARIANTS,
+        ) { selected ->
+            variant = selected
+            refreshPreview(animate = true)
         }
         column.addView(sectionTitle("خط الودجت"))
         addChoices(
@@ -198,22 +186,21 @@ internal class HamishWidgetConfigureActivity : Activity() {
     }
 
     /**
-     * معاينة واقعية: بطاقة الودجت بخلفيتها الأصلية
-     * نفسها (backgroundFor) وشريط نجوم الهامش
-     * وميدالية الأيقونة واسم التطبيق بالرقعة وحبة
-     * الإجراء، فوق خلفية هاتف داكنة فيقرأ الزجاجي
-     * والشفاف كما على شاشة رئيسية حقيقية.
+     * معاينة حقيقية: رسم العارض نفسه فوق خلفية هاتف
+     * داكنة، فيقرأ الزجاجي والمشرق كما على شاشة
+     * رئيسية حقيقية.
      */
     private fun buildPreview(): View {
         val wallpaper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    Color.rgb(0x0E, 0x3D, 0x28),
-                    Color.rgb(0x7A, 0x5A, 0x1E),
+                    Color.rgb(0x0E, 0x2A, 0x3A),
+                    Color.rgb(0x3A, 0x2E, 0x14),
                 ),
             ).apply { cornerRadius = dp(28).toFloat() }
             layoutParams = LinearLayout.LayoutParams(
@@ -221,102 +208,92 @@ internal class HamishWidgetConfigureActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(18); bottomMargin = dp(6) }
         }
-        card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+        previewImage = ImageView(this).apply {
+            contentDescription = "معاينة الودجت بالتصميم المختار"
+            scaleType = ImageView.ScaleType.FIT_XY
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(196),
+                dp(215),
             )
         }
-        ornament = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(12), 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                dp(18),
-                LinearLayout.LayoutParams.MATCH_PARENT,
-            )
-            repeat(3) {
-                addView(
-                    ImageView(this@HamishWidgetConfigureActivity).apply {
-                        setImageResource(R.drawable.widget_ic_star_gold)
-                        layoutParams = LinearLayout.LayoutParams(
-                            dp(12), dp(12),
-                        ).apply { bottomMargin = dp(8) }
-                    },
-                )
-            }
-        }
-        ornamentDivider = View(this).apply {
-            setBackgroundColor(Color.rgb(0xA1, 0x86, 0x50))
-            layoutParams = LinearLayout.LayoutParams(
-                dp(1),
-                LinearLayout.LayoutParams.MATCH_PARENT,
-            )
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                1f,
-            )
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.widget_ic_minaret)
-                contentDescription = "مواقيت الصلاة"
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            },
-        )
-        previewTitle = text("مواقيت الصلاة", 16f, MOSQUE, bold = true)
-            .apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f,
-                ).apply { marginStart = dp(8) }
-            }
-        header.addView(previewTitle)
-        previewAppName = text("هامش المصحف", 17f, GOLD_DARK, bold = true)
-            .apply {
-                typeface = fontOf(R.font.aref_ruqaa)
-                gravity = Gravity.END
-            }
-        header.addView(previewAppName)
-        content.addView(header)
-        previewPrimary = text("المغرب · ٦:١٢", 21f, MOSQUE_DARK, bold = true)
-        content.addView(previewPrimary)
-        previewSecondary = text("متبقٍّ ٤٧ دقيقة · أم درمان", 15f, INK)
-        content.addView(previewSecondary)
-        previewTertiary = text("بعدها العشاء · ٧:٣٠", 14f, INK)
-        content.addView(previewTertiary)
-        previewAction = text("افتح المواقيت", 14f, Color.WHITE, bold = true)
-            .apply {
-                gravity = Gravity.CENTER
-                minHeight = dp(44)
-                setPadding(dp(18), dp(9), dp(18), dp(9))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(8) }
-            }
-        content.addView(previewAction)
-        card.addView(ornament)
-        card.addView(ornamentDivider)
-        card.addView(content)
-        wallpaper.addView(card)
+        wallpaper.addView(previewImage)
         return wallpaper
+    }
+
+    /**
+     * أسطر المعاينة من بيانات الودجت الحالية نفسها،
+     * ونموذج واضح عند غيابها حتى يرى المستخدم التصميم
+     * كاملاً قبل أول حساب.
+     */
+    private fun previewLines(prefs: SharedPreferences): HamishWidgetLines {
+        fun value(key: String, sample: String): String =
+            text(prefs, key).ifBlank { sample }
+        return when (kind) {
+            "prayer_card" -> HamishWidgetLines(
+                primary = value("prayer_next_time", "٥:٤٨"),
+                secondary = "المغرب بعد ٤٧ دقيقة",
+                tertiary = value("prayer_date_label", "الجمعة ١ يناير ٢٠٢٧"),
+                footer = "بعدها العشاء ٧:٠٩",
+            )
+            "prayer_glass" -> HamishWidgetLines(
+                primary = nowLabel(),
+                secondary = "المغرب ٥:٤٨",
+                dense1 = "بعد ٤٧ دقيقة",
+            )
+            "date" -> HamishWidgetLines(
+                primary = "١",
+                title = value("prayer_date_label", "الجمعة")
+                    .substringBefore(' '),
+            )
+            "mushaf" -> HamishWidgetLines(
+                primary = value("wird_presence_label", "حضرت ٥ من ٧ أيام"),
+                secondary = value("wird_done_label", "أتممت ورد اليوم؟"),
+                tertiary = value("wird_streak_label", "داوم: ٥ أيام على التوالي"),
+            )
+            "adhkar" -> HamishWidgetLines(
+                primary = value("dhikr_count_label", "٣٣"),
+                title = value("dhikr_text", "سبحان الله"),
+                secondary = value("dhikr_goal_label", "من ١٠٠"),
+            )
+            "reciters" -> HamishWidgetLines(
+                primary = "مشاري راشد العفاسي · طه · الآية ١١٤",
+                secondary = "افتح القراء",
+            )
+            "ayah" -> HamishWidgetLines(
+                primary = value("ayah_text", "إِنَّ مَعَ الْعُسْرِ يُسْرًا"),
+                secondary = value("ayah_ref_label", "الشرح · ٦"),
+            )
+            "qibla" -> HamishWidgetLines(
+                primary = value("qibla_degrees_label", "٤٥°"),
+                secondary = value("qibla_city", "أم درمان"),
+                tertiary = value("qibla_distance_label", "إلى الكعبة ١٢٣٤ كم"),
+            )
+            "ramadan" -> HamishWidgetLines(
+                primary = "اليوم ١٢ من رمضان",
+                secondary = "الإفطار ٥:٤٨ · بعد ٤٧ دقيقة",
+                tertiary = "الإفطار ٥:٤٨ · الإمساك ٤:٥٢",
+                footer = value("qibla_hijri_label", "١٢ رمضان ١٤٤٨هـ"),
+            )
+            else -> HamishWidgetLines(
+                primary = value("prayer_next_time", "٥:٤٨")
+                    .substringBefore(' '),
+                title = "الصلاة القادمة · " +
+                    value("prayer_next_name", "المغرب"),
+                secondary = "بعد ٤٧ دقيقة",
+            )
+        }
+    }
+
+    /** الوقت الآن ١٢ ساعة بأرقام عربية لمعاينة الساعة. */
+    private fun nowLabel(): String {
+        val calendar = java.util.Calendar.getInstance()
+        val hour12 = ((calendar.get(java.util.Calendar.HOUR_OF_DAY) + 11) % 12) + 1
+        val minute = calendar.get(java.util.Calendar.MINUTE)
+        fun digits(value: Int): String = value.toString().map { ch ->
+            if (ch in '0'..'9') '٠' + (ch - '0') else ch
+        }.joinToString("")
+        val minuteLabel = if (minute < 10) "٠${digits(minute)}" else digits(minute)
+        return "${digits(hour12)}:$minuteLabel"
     }
 
     private fun addChoices(
@@ -351,7 +328,6 @@ internal class HamishWidgetConfigureActivity : Activity() {
                 buttons[value] = button
                 rowLayout.addView(button)
             }
-            // صف أخير مفرد يأخذ نصف العرض كإخوته.
             if (row.size == 1) {
                 rowLayout.addView(
                     View(this).apply {
@@ -370,9 +346,7 @@ internal class HamishWidgetConfigureActivity : Activity() {
     /** حالة المختار ظاهرة في كل مجموعة: مسجدي وعاجي وعلامة. */
     private fun refreshChoiceStates() {
         val selected = mapOf(
-            "style" to style,
-            "mode" to mode,
-            "accent" to accent,
+            "variant" to variant,
             "font" to fontFamily,
             "scale" to fontScale.toString(),
         )
@@ -402,73 +376,31 @@ internal class HamishWidgetConfigureActivity : Activity() {
     }
 
     private fun refreshPreview(animate: Boolean) {
-        val dark = HamishWidgetAppearance.isDark(style)
-        card.setBackgroundResource(
-            HamishWidgetAppearance.backgroundFor(style, mode),
-        )
-        val ornamentVisible = mode == "hamish"
-        ornament.visibility = if (ornamentVisible) View.VISIBLE else View.GONE
-        ornamentDivider.visibility =
-            if (ornamentVisible) View.VISIBLE else View.GONE
-        previewTitle.visibility =
-            if (mode == "hero") View.GONE else View.VISIBLE
-        previewTertiary.visibility =
-            if (mode == "hero") View.GONE else View.VISIBLE
-        previewAppName.visibility =
-            if (mode == "compact") View.GONE else View.VISIBLE
-
-        val accentColor = HamishWidgetAppearance.accentColor(accent, dark)
-        val primaryColor =
-            if (dark) Color.rgb(0xFF, 0xFD, 0xF4) else MOSQUE_DARK
-        val secondaryColor =
-            if (dark) Color.rgb(0xF5, 0xEC, 0xD7) else INK
-        val typeface = fontOf(
-            when (fontFamily) {
-                "cairo" -> R.font.cairo_extrabold
-                "tajawal" -> R.font.tajawal_bold
-                "amiri" -> R.font.amiri_bold
-                "ruqaa" -> R.font.aref_ruqaa
-                else -> R.font.ibm_plex_sans_arabic_bold
-            },
-        )
-        val scale = fontScale / 100f
-        val heroScale = if (mode == "hero") 1.24f else 1f
-        previewTitle.apply {
-            setTextColor(accentColor)
-            this.typeface = typeface
-            textSize = 16f * scale
-        }
-        previewAppName.setTextColor(accentColor)
-        previewPrimary.apply {
-            setTextColor(primaryColor)
-            this.typeface = typeface
-            textSize = 21f * scale * heroScale
-        }
-        previewSecondary.apply {
-            setTextColor(secondaryColor)
-            this.typeface = typeface
-            textSize = 15f * scale
-        }
-        previewTertiary.apply {
-            setTextColor(secondaryColor)
-            this.typeface = typeface
-            textSize = 14f * scale
-        }
-        previewAction.apply {
-            this.typeface = typeface
-            textSize = 14f * scale
-            background = rounded(
-                HamishWidgetAppearance.accentColor(accent),
-                dp(999),
+        val prefs = HamishWidgetData.prefs(this)
+        val bitmap = try {
+            WidgetGlassRenderer.renderPreview(
+                this, prefs, kind, previewLines(prefs),
+                widthDp = 340, heightDp = 215,
+                variant = variant,
+                familyName = fontFamily,
+                scalePercent = fontScale,
             )
+        } catch (_: Throwable) {
+            null
+        }
+        if (bitmap != null) {
+            val previous = previewBitmap
+            previewBitmap = bitmap
+            previewImage.setImageBitmap(bitmap)
+            previous?.recycle()
         }
         refreshChoiceStates()
         if (animate) {
-            card.animate().cancel()
-            card.alpha = 0.78f
-            card.scaleX = 0.99f
-            card.scaleY = 0.99f
-            card.animate()
+            previewImage.animate().cancel()
+            previewImage.alpha = 0.78f
+            previewImage.scaleX = 0.99f
+            previewImage.scaleY = 0.99f
+            previewImage.animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
@@ -479,13 +411,9 @@ internal class HamishWidgetConfigureActivity : Activity() {
     }
 
     private fun saveAndFinish() {
-        if (!dedicatedDesign) {
-            HamishWidgetAppearance.save(
-                this,
-                appWidgetId,
-                HamishWidgetAppearance.Choice(style, accent, mode),
-            )
-        }
+        HamishWidgetAppearance.saveDesignVariant(
+            this, appWidgetId, variant, kind,
+        )
         HamishWidgetAppearance.saveFont(
             this,
             appWidgetId,
@@ -525,12 +453,6 @@ internal class HamishWidgetConfigureActivity : Activity() {
             Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
         )
         finish()
-    }
-
-    private fun fontOf(resource: Int): Typeface = try {
-        resources.getFont(resource)
-    } catch (_: Throwable) {
-        Typeface.DEFAULT_BOLD
     }
 
     private fun sectionTitle(value: String): TextView =
@@ -574,7 +496,6 @@ internal class HamishWidgetConfigureActivity : Activity() {
         val MOSQUE = Color.rgb(0x17, 0x57, 0x3A)
         val MOSQUE_DARK = Color.rgb(0x0E, 0x3D, 0x28)
         val GOLD = Color.rgb(0xB0, 0x8A, 0x3C)
-        val GOLD_DARK = Color.rgb(0x7A, 0x5A, 0x1E)
         val INK = Color.rgb(0x2B, 0x21, 0x18)
     }
 }

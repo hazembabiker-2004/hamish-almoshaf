@@ -111,10 +111,11 @@ class PrayerWidgetHeader extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
+          // العنوان كاملاً دائماً يلتف على سطرين عند الحاجة،
+          // بلا نقاط قص تخفي آخره أبداً.
           child: Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: TextStyle(
               fontFamily: 'IBMPlexSansArabic',
               fontSize: 19,
@@ -128,8 +129,7 @@ class PrayerWidgetHeader extends StatelessWidget {
           child: ExcludeSemantics(
             child: Text(
               'هامش المصحف',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
               style: TextStyle(
                 fontFamily: 'ArefRuqaa',
                 fontSize: 15,

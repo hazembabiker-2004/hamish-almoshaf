@@ -61,14 +61,17 @@ abstract final class HamishMotion {
   /// تمرير فهرس إلى قسمه.
   static const Duration scroll = Duration(milliseconds: 520);
 
-  /// منحنى الدخول الانسيابي: يبدأ واثقاً ويستقر بنعومة
-  /// طويلة الذيل بلا تجاوز، لدخول العناصر المتدرج ونبض
-  /// الضغط وتبديل الأيقونات، فتشعر العين أن الحركة
-  /// «تنساب» لا أنها تقفز ثم تقف فجأة.
-  static const Curve enterCurve = Cubic(0.22, 1, 0.36, 1);
+  /// منحنى الدخول الانسيابي: يبدأ بلا قفزة سرعة، وينساب
+  /// ويستقر بذيل طويل ناعم بلا تجاوز، لدخول الصفحات
+  /// وصعود الأقسام من الأسفل والعناصر المتدرجة ونبض
+  /// الضغط وتبديل الأيقونات. سرعته الابتدائية نحو نصف
+  /// منحنيات easeOut الحادة المعتادة، فلا تسارع مزعج في
+  /// أول الحركة ولا وقوف مفاجئ في آخرها.
+  static const Curve enterCurve = Cubic(0.32, 0.72, 0.24, 1);
 
-  /// منحنى الخروج: يغادر بهدوء متسارع قليلاً في آخره.
-  static const Curve exitCurve = Cubic(0.55, 0, 0.85, 0.36);
+  /// منحنى الخروج: يغادر بهدوء ويتسارع تسارعاً خفيفاً
+  /// وحده في آخره، صورة هادئة لمنحنى الدخول لا سحباً حاداً.
+  static const Curve exitCurve = Cubic(0.55, 0.06, 0.68, 0.55);
 
   /// دخول عنصر واحد في التدرج المتتابع داخل الشاشة.
   static const Duration entrance = Duration(milliseconds: 640);
@@ -158,11 +161,11 @@ final class HamishPageTransitionsBuilder extends PageTransitionsBuilder {
       opacity: Tween<double>(begin: 0, end: 1).animate(entering),
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.035),
+          begin: const Offset(0, 0.022),
           end: Offset.zero,
         ).animate(entering),
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.985, end: 1).animate(entering),
+          scale: Tween<double>(begin: 0.992, end: 1).animate(entering),
           child: FadeTransition(
             opacity: Tween<double>(begin: 1, end: 0.35).animate(leaving),
             child: SlideTransition(
@@ -259,11 +262,11 @@ Future<T?> showHamishDialog<T>({
         opacity: curved,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.03),
+            begin: const Offset(0, 0.02),
             end: Offset.zero,
           ).animate(curved),
           child: ScaleTransition(
-            scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
+            scale: Tween<double>(begin: 0.992, end: 1).animate(curved),
             child: child,
           ),
         ),
@@ -306,11 +309,11 @@ class HamishOverlap extends StatelessWidget {
           opacity: curved,
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, 0.025),
+              begin: const Offset(0, 0.018),
               end: Offset.zero,
             ).animate(curved),
             child: ScaleTransition(
-              scale: Tween<double>(begin: 0.985, end: 1).animate(curved),
+              scale: Tween<double>(begin: 0.992, end: 1).animate(curved),
               child: child,
             ),
           ),

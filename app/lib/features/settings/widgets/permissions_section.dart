@@ -74,7 +74,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
       AppPermission.preciseLocation,
       HamishIcon.kaaba,
       'الموقع الدقيق',
-      'للقبلة والمواقيت من موضعك، بضغطك زر الموقع فقط ويبقى على هاتفك.',
+      'للقبلة والمواقيت من موضعك. يبقى على هاتفك فقط.',
       'فتح صفحة الموقع في الإعدادات',
     ),
   ];
@@ -147,7 +147,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
       children: [
         const SectionTitle(
           title: 'الأذونات',
-          subtitle: 'اضغط الزر لتقرر بنفسك في إعدادات هاتفك.',
+          subtitle: 'كل إذن هنا بحالته الحقيقية. اضغط زره لتقرر بنفسك.',
         ),
         if (loading)
           Padding(
@@ -159,6 +159,26 @@ class _PermissionsSectionState extends State<PermissionsSection>
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: AppColors.goldDark,
+              ),
+            ),
+          ),
+        if (!loading)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                'المسموح الآن: '
+                '\u2066${_items.where((item) => _statusOf(item.$1).state == PermissionState.granted || _statusOf(item.$1).state == PermissionState.notRequired).length}\u2069'
+                ' من \u2066${_items.length}\u2069 أذونات. '
+                'الباقي قرارك متى احتجته.',
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  height: 1.6,
+                  color: AppColors.mosqueDark,
+                ),
               ),
             ),
           ),
@@ -206,7 +226,7 @@ class _PermissionsSectionState extends State<PermissionsSection>
                 fontWeight: FontWeight.w800,
               ),
             ),
-            child: const Text('تحديث حالة الأذونات'),
+            child: const Text('أعد فحص الأذونات'),
           ),
         ),
         const SizedBox(height: 12),

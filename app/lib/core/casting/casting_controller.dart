@@ -83,6 +83,14 @@ class CastingController extends ChangeNotifier {
 
   CastingSharedState _shared = const CastingSharedState();
   Timer? _contentTimer;
+
+  /// تكرار المقطع الحالي ومؤقت النوم: يضبطان من لوحة
+  /// المشغل على الشاشة الأخرى وينفذان هنا على المشغل
+  /// الواحد، فيعملان ولو أغلقت صفحة الشاشة.
+  bool _repeatTrack = false;
+  Timer? _sleepTimer;
+  int _sleepEndsAtMs = 0;
+  bool _repeatFiring = false;
   bool _contentRefreshing = false;
   bool _contentDirty = false;
   String? _dlnaMessage;
@@ -127,6 +135,12 @@ class CastingController extends ChangeNotifier {
 
   /// الحالة المشتركة: قسم الشاشات ومواضعها الآن.
   CastingSharedState get sharedState => _shared;
+
+  /// هل تكرار المقطع الحالي مضبوط الآن؟
+  bool get repeatTrack => _repeatTrack;
+
+  /// لحظة انتهاء مؤقت النوم بالملي ثانية، وصفر بلا مؤقت.
+  int get sleepEndsAtMs => _sleepEndsAtMs;
 
   /// آخر نتيجة دفع أو تحكم DLNA بصيغة عربية، أو `null`.
   String? get dlnaMessage => _dlnaMessage;
@@ -184,13 +198,104 @@ class CastingController extends ChangeNotifier {
 
   void _applySnapshot(PlayerSnapshot snapshot) {
     final CastingLiveState next =
-        CastingLiveState.fromSnapshot(snapshot, now: DateTime.now());
+        CastingLiveState.fromSnapshot(snapshot, now: DateTime.now()).copyWith(
+      repeatTrack: _repeatTrack,
+      sleepEndsAtMs: _sleepEndsAtMs,
+    );
     final bool changed = next != _liveState;
     _liveState = next;
     _server.updateState(next, track: snapshot.track);
     if (changed) {
       notifyListeners();
     }
+    _maybeRepeat(snapshot);
+  }
+
+  /// تنفيذ تكرار المقطع: عند انتهائه يعاد من بدايته على
+  /// المشغل الواحد نفسه. علم الإطلاق يمنع تكرار التنفيذ
+  /// مع لقطات انتهاء متتالية حتى يعود التشغيل.
+  void _maybeRepeat(PlayerSnapshot snapshot) {
+    if (snapshot.status == PlaybackStatus.playing) {
+      // المشغل ينتقل لتاليه وحده عند الانتهاء إن عرفه،
+      // فلا تصل حالة «انتهى» أصلاً؛ التكرار يسبق النهاية
+      // بجزء ثانية ويعيد من البداية قبل الانتقال.
+      final Duration remaining = snapshot.duration - snapshot.position;
+      if (_repeatFiring && snapshot.position < snapshot.duration ~/ 2) {
+        _repeatFiring = false;
+      }
+      if (_repeatTrack &&
+          !_repeatFiring &&
+          snapshot.track != null &&
+          snapshot.duration >= const Duration(seconds: 3) &&
+          remaining <= const Duration(milliseconds: 700) &&
+          remaining > Duration.zero) {
+        _repeatFiring = true;
+        unawaited(() async {
+          final CastingPlayerControl? injected = _playerControl;
+          if (injected != null) {
+            await injected(CastingAction.seekBack);
+            return;
+          }
+          await AudioPlayerService.instance.seek(Duration.zero);
+        }());
+      }
+      return;
+    }
+    if (!_repeatTrack ||
+        _repeatFiring ||
+        snapshot.status != PlaybackStatus.completed ||
+        snapshot.track == null) {
+      return;
+    }
+    _repeatFiring = true;
+    unawaited(() async {
+      final CastingPlayerControl? injected = _playerControl;
+      if (injected != null) {
+        await injected(CastingAction.seekBack);
+        await injected(CastingAction.togglePlayPause);
+        return;
+      }
+      final AudioPlayerService player = AudioPlayerService.instance;
+      await player.seek(Duration.zero);
+      await player.resume();
+    }());
+  }
+
+  /// ضبط التكرار أو مؤقت النوم من الشاشة أو قسم الأجهزة،
+  /// وبثهما فوراً فتراهما كل الشاشات متزامنتين.
+  void _setRepeatSleep(CastingCommand command) {
+    final double? value = command.value;
+    if (value == null || !value.isFinite) {
+      return;
+    }
+    if (command.action == CastingAction.setRepeat) {
+      _repeatTrack = value >= 1;
+      _repeatFiring = false;
+    } else {
+      _sleepTimer?.cancel();
+      _sleepTimer = null;
+      final int minutes = value.round().clamp(0, 240);
+      if (minutes <= 0) {
+        _sleepEndsAtMs = 0;
+      } else {
+        final Duration span = Duration(minutes: minutes);
+        _sleepEndsAtMs = DateTime.now().add(span).millisecondsSinceEpoch;
+        _sleepTimer = Timer(span, () {
+          _sleepEndsAtMs = 0;
+          _sleepTimer = null;
+          final CastingPlayerControl? injected = _playerControl;
+          if (injected != null) {
+            if (_liveState.isPlaying) {
+              unawaited(injected(CastingAction.togglePlayPause));
+            }
+          } else {
+            unawaited(AudioPlayerService.instance.pause());
+          }
+          _applySnapshot(_snapshot);
+        });
+      }
+    }
+    _applySnapshot(_snapshot);
   }
 
   /// تجديد محتوى الأقسام ودفعه للشاشات؛ التغييرات
@@ -483,6 +588,9 @@ class CastingController extends ChangeNotifier {
             ));
           }
         }
+      case CastingAction.setRepeat:
+      case CastingAction.setSleepTimer:
+        _setRepeatSleep(command);
       case CastingAction.togglePlayPause:
       case CastingAction.next:
       case CastingAction.previous:
@@ -578,6 +686,8 @@ class CastingController extends ChangeNotifier {
       case CastingAction.playRecitation:
       case CastingAction.playLecture:
       case CastingAction.playEpisode:
+      case CastingAction.setRepeat:
+      case CastingAction.setSleepTimer:
         break;
     }
   }
@@ -601,6 +711,7 @@ class CastingController extends ChangeNotifier {
   @override
   void dispose() {
     _contentTimer?.cancel();
+    _sleepTimer?.cancel();
     unawaited(_playerSubscription?.cancel() ?? Future<void>.value());
     unawaited(_server.stop());
     super.dispose();

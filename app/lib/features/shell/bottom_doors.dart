@@ -30,7 +30,8 @@ const List<HamishDoor> hamishDoors = <HamishDoor>[
 /// أيقونة الباب المفتوح تكبر 1.35 مرة بهالة ذهبية هادئة جداً، وحركة التكبير سلسة
 /// وتقف مع تقليل الحركة. هدف لمس كل باب لا يقل عن 56، وحالة تركيز
 /// واضحة بحلقة مسجدية للتنقل بلوحة المفاتيح كما تبرز حالات التركيز
-/// في مرجع أنصت، واسم كل باب مكتوب دائماً لا لون وحده.
+/// في مرجع أنصت، واسم كل باب مكتوب كاملاً دائماً لا لون وحده،
+/// يلتف ولا يقص بنقاط مهما كبر خط النظام.
 class BottomDoors extends StatelessWidget {
   const BottomDoors({
     super.key,
@@ -116,7 +117,9 @@ class _DoorButtonState extends State<_DoorButton> {
       button: true,
       selected: selected,
       label: door.label,
-      hint: selected ? 'الباب المفتوح الآن' : 'يفتح صفحة ${door.loadingName}',
+      hint: selected
+          ? 'الباب المفتوح الآن، اضغط للعودة لأعلى الصفحة'
+          : 'يفتح صفحة ${door.loadingName}',
       child: InkWell(
         onTap: widget.onTap,
         onFocusChange: (focused) => setState(() => _focused = focused),
@@ -197,22 +200,29 @@ class _DoorButtonState extends State<_DoorButton> {
                 ),
               ),
               const SizedBox(height: 2),
-              // الاسم مكتوب دائماً ويكبر مع خط النظام فعلاً بلا
-              // تصغير قسري (ع-9)؛ الاسم الدلالي الكامل في عقدة
-              // الباب، فالنص المرئي زخرفة مكررة لقارئ الشاشة.
+              // الاسم مكتوب كاملاً دائماً: يلتف سطراً ثانياً
+              // عند كبر خط النظام أو ضيق الشاشة ولا يقص
+              // بنقاط أبداً، ويكبر الشريط نفسه معه فلا ينقص
+              // من الصفحة شيء. بلا تصغير قسري (ع-9)؛ الاسم
+              // الدلالي الكامل في عقدة الباب، فالنص المرئي
+              // زخرفة مكررة لقارئ الشاشة. لونه ووزنه يتبدلان
+              // بذوبان هادئ لا قفزة عند تبديل الباب.
               ExcludeSemantics(
-                child: Text(
-                  door.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                child: AnimatedDefaultTextStyle(
+                  duration: reduceMotion ? Duration.zero : HamishMotion.small,
+                  curve: HamishMotion.curve,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
                     fontSize: 14,
-                    height: 1.5,
+                    height: 1.35,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                     color: selected ? AppColors.mosqueDark : AppColors.ink,
+                  ),
+                  child: Text(
+                    door.label,
+                    maxLines: 2,
+                    softWrap: true,
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),

@@ -20,44 +20,49 @@ import kotlin.math.sqrt
 
 /**
  * بوصلة القبلة الحية وحدها: قناة أحداث [CHANNEL] ترسل
- * `{heading, accuracy}` باتجاه وجه الهاتف بالدرجات من
- * الشمال الحقيقي ودقة الحساس كما يبلغها النظام، وتعمل
- * فقط ما دام مستمع Dart حاضراً (شاشة المواقيت الظاهرة
- * أو ورقة القبلة)، فلا حساس في الخلفية أبداً. إحداثيات
- * الاستماع لتصحيح الانحراف المغناطيسي وحده ولا تغادر
- * الهاتف، ولا إذن موقع هنا أبداً.
+ * `{heading, accuracy, ...}` باتجاه وجه الهاتف بالدرجات
+ * من الشمال الحقيقي، وتعمل فقط ما دام مستمع Dart حاضراً
+ * (شاشة المواقيت الظاهرة أو ورقة القبلة)، فلا حساس في
+ * الخلفية أبداً. إحداثيات الاستماع لتصحيح الانحراف
+ * المغناطيسي وحده ولا تغادر الهاتف، ولا إذن موقع هنا.
  *
- * لماذا ملف مستقل عن معالج الموقع: البوصلة كانت تموت
- * صامتة على جهاز حازم. أسباب عولجت هنا وفي Dart معاً:
- * - متجه الدوران قد يوجد ويسجل بنجاح ثم لا يسلم أي حدث
- *   على بعض الأجهزة، وكان هو المصدر الوحيد فلا بديل.
- *   الآن يسجل التسارع والمغناطيسي معه دائماً، وإن صمت
- *   متجه الدوران أكثر من [ROTATION_VECTOR_SILENCE_MS]
- *   قاد البديل المنعم الاتجاه فوراً بلا انتظار إعادة
- *   استماع، وإن عاد متجه الدوران عاد القيادة له.
- * - التسجيل بمعالج خيط رئيسي صريح، فأحداث الحساس وإرسال
- *   قناة الأحداث على الخيط الذي تشترطه Flutter دائماً.
+ * جذر عطل «لا حساس اتجاه على هذا الهاتف» والبوصلة ثابتة
+ * عند درجة القبلة على سامسونج حازم، بعد فحص السلسلة كلها:
+ * لم يكن المعالج يطلب متجه الدوران وحده ويستسلم؛ البديل
+ * (تسارع + مغناطيسي) كان مسجلاً معه. الخلل الأرجح مركّب:
+ * - Dart كان يعيد الاستماع كل ٦٠٠ms حتى أول قراءة، وكل
+ *   إعادة تلغي التسجيل الأصلي وتبدأه من جديد. حساس
+ *   سامسونج البطيء الإقلاع (اندماج متجه الدوران أو
+ *   المغناطيسي) قد يحتاج أكثر من ذلك لأول حدث، فيخنقه
+ *   الإلغاء المتكرر ولا تصل قراءة أبداً، ثم يعلن Dart
+ *   التعذر بعد نفاد محاولاته. العلاج هنا وفي Dart معاً:
+ *   المعالج يرسل نبضة «waiting» فور نجاح التسجيل، فيعرف
+ *   Dart أن القناة حية ويكف عن إعادة الاستماع وينتظر
+ *   أول قراءة بمهلة واسعة بدل خنق الحساس.
+ * - الاكتفاء بالحساس الافتراضي الواحد لكل نوع: بعض
+ *   أجهزة سامسونج تعرض نسخة افتراضية افتراضية/موقظة
+ *   صامتة ونسخة أخرى عاملة. الآن تجرّب كل نسخ النوع
+ *   (غير الموقظة أولاً) لا الافتراضية وحدها.
+ * - إن سجّل مصدر ولم يسلّم أي حدث، مراقب صمت يعيد
+ *   التسجيل بجولات متصاعدة: ترتيب مصادر معكوس، ومعدل
+ *   أبطأ، ونسخ أخرى، بدل الاستسلام الصامت.
+ * - سلسلة البدائل كاملة بترتيبها: متجه الدوران، ثم
+ *   الجيومغناطيسي، ثم تسارع/جاذبية مع مغناطيسي (معاير
+ *   أو غير معاير) مدمجين، ثم حساس الاتجاه القديم أخيراً.
+ *   التسارع والمغناطيسي يسجلان دائماً مع القائد بديلاً
+ *   حياً إن صمت القائد أكثر من [ROTATION_VECTOR_SILENCE_MS].
+ * - غياب كل مصدر فعلاً (هواتف بلا مغناطيسي أصلاً، وهي
+ *   موجودة في فئات سامسونج الاقتصادية) يبلغ خطأ
+ *   `unavailable` مع تشخيص بوجود كل حساس، فتعرض الواجهة
+ *   البديل اليدوي الواضح بصدق ولا تدعي بوصلة حية.
  * - نبضة قلب مستقلة بمؤقت كل [HEARTBEAT_MS] تعيد آخر
- *   اتجاه ولو ثبت الهاتف تماماً. كانت النبضة داخل معالج
- *   حدث الحساس، ومتجه الدوران لا يرسل حدثاً والهاتف
- *   ثابت، فصمت البث واعتبره Dart ميتاً فأعاد الاستماع
- *   دورياً فتجمدت الكعبة أو اهتزت: هذا جذر «القبلة لا
- *   تحدد والكعبة لا تتفاعل». الثبات الآن حياة لا موت.
- * - قيام الهاتف (مسطحاً/قائماً) يرسل مع الاتجاه فتتفاعل
- *   الكعبة مع ميل الهاتف لا مع دورانه فقط.
- * - سمت وجه الهاتف من إسقاط أعلى الشاشة أو ظهر الهاتف
- *   أيهما أقوى أفقاً، فيعمل مسطحاً وقائماً في اليد كما
- *   يمسكه الناس، ويتفق السمتان عند ميل 45 درجة فلا قفزة.
- * - تعويض دوران الشاشة، وتصحيح الانحراف المغناطيسي،
- *   ودقة المغناطيسي تصل الواجهة لطلب المعايرة عند لزومها.
- * - غياب كل مصدر اتجاه يبلغ خطأ `unavailable` صريحاً
- *   فوراً، فتقول الواجهة ذلك بصدق وتبقى البوصلة ثابتة
- *   الشمال بإرشاد مكتوب، بلا ادعاء أنها حية.
- *
- * التسجيل في MainActivity (سطر واحد يستبدل معالج قناة
- * الاتجاه الحالي، وقناة الموقع تبقى كما هي):
- * `EventChannel(messenger, CompassChannelHandler.CHANNEL)
- *      .setStreamHandler(CompassChannelHandler(this))`
+ *   اتجاه ولو ثبت الهاتف، فالثبات حياة لا موت، ولا يعيد
+ *   Dart الاستماع دورياً فتتجمد الكعبة أو تهتز.
+ * - قيام الهاتف يرسل مع الاتجاه فتتفاعل الكعبة مع ميله،
+ *   وسمت وجه الهاتف من إسقاط أعلى الشاشة أو ظهره أيهما
+ *   أقوى أفقاً فيعمل مسطحاً وقائماً في اليد، مع تعويض
+ *   دوران الشاشة وتصحيح الانحراف المغناطيسي ودقة
+ *   المغناطيسي لطلب المعايرة عند لزومها.
  */
 class CompassChannelHandler(
     private val activity: Activity,
@@ -75,6 +80,7 @@ class CompassChannelHandler(
     private var lastSentCalibration = false
     private var lastRotationVectorAtMs = 0L
     private var hasMagnetic = false
+    private var usingUncalibratedMagnetic = false
     private val gravity = FloatArray(3)
     private val geomagnetic = FloatArray(3)
     private var hasGravity = false
@@ -82,6 +88,12 @@ class CompassChannelHandler(
     private var lastTiltDegrees: Double? = null
     private val heartbeatHandler = Handler(Looper.getMainLooper())
     private var heartbeat: Runnable? = null
+    private var pendingRetry: Runnable? = null
+    private var listenStartedAtMs = 0L
+    private var registerRound = 0
+    private var registerFailures = 0
+    private var errorSent = false
+    private var registeredSources: List<String> = emptyList()
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         stopSensors()
@@ -95,6 +107,12 @@ class CompassChannelHandler(
         lastRotationVectorAtMs = 0L
         hasGravity = false
         hasGeomagnetic = false
+        usingUncalibratedMagnetic = false
+        registerRound = 0
+        registerFailures = 0
+        errorSent = false
+        registeredSources = emptyList()
+        listenStartedAtMs = SystemClock.elapsedRealtime()
         val args = arguments as? Map<*, *>
         val latitude = (args?.get("latitude") as? Number)?.toFloat()
         val longitude = (args?.get("longitude") as? Number)?.toFloat()
@@ -112,29 +130,132 @@ class CompassChannelHandler(
         } else {
             0f
         }
-        val sensors = activity.getSystemService(Context.SENSOR_SERVICE)
-            as? SensorManager
-        if (sensors == null || !registerSensors(sensors)) {
-            events?.error("unavailable", "لا حساس اتجاه", null)
-        } else {
-            startHeartbeat()
-        }
+        tryRegister()
     }
 
     /**
-     * نبضة قلب مستقلة عن أحداث الحساس: تعيد آخر اتجاه
-     * معروف كل [HEARTBEAT_MS] ما دام مستمع حاضراً، فلا
-     * يموت البث والهاتف ثابت ولا يعيد Dart الاستماع.
+     * محاولة تسجيل واحدة؛ فشلها لا يعلن التعذر فوراً بل
+     * يعاد بعد مهلة قصيرة مرات، مع نبضة انتظار تخبر Dart
+     * أن القناة حية فلا يخنق الحساس بإعادة استماعه.
+     */
+    private fun tryRegister() {
+        if (eventSink == null) return
+        val sensors = activity.getSystemService(Context.SENSOR_SERVICE)
+            as? SensorManager
+        if (sensors != null && registerSensors(sensors, registerRound)) {
+            registerFailures = 0
+            sendWaiting()
+            startHeartbeat()
+            return
+        }
+        registerFailures++
+        if (registerFailures <= MAX_REGISTER_FAILURES) {
+            sendWaiting()
+            val retry = Runnable {
+                pendingRetry = null
+                if (eventSink != null && !errorSent) {
+                    tryRegister()
+                }
+            }
+            pendingRetry = retry
+            heartbeatHandler.postDelayed(retry, REGISTER_RETRY_MS)
+            return
+        }
+        sendUnavailable(sensors)
+    }
+
+    /** نبضة انتظار: القناة حية والتسجيل جارٍ أو ناجح. */
+    private fun sendWaiting() {
+        if (errorSent) return
+        eventSink?.success(
+            mapOf<String, Any?>(
+                "waiting" to true,
+                "sources" to registeredSources,
+            ),
+        )
+    }
+
+    /**
+     * تعذر صريح بعد استنفاد البدائل، مع تشخيص بوجود كل
+     * حساس كي تقول الواجهة السبب الحقيقي (بلا مغناطيسي
+     * مثلاً) وتعرض البديل اليدوي، لا رسالة عامة.
+     */
+    private fun sendUnavailable(sensors: SensorManager?) {
+        if (errorSent) return
+        errorSent = true
+        val sink = eventSink
+        stopSensors()
+        sink?.error(
+            "unavailable",
+            "لا حساس اتجاه",
+            diagnostics(sensors),
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun diagnostics(sensors: SensorManager?): Map<String, Any?> {
+        fun present(type: Int): Boolean =
+            sensors?.getSensorList(type)?.isNotEmpty() == true
+        return mapOf(
+            "rotationVector" to present(Sensor.TYPE_ROTATION_VECTOR),
+            "geomagneticRotationVector" to
+                present(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR),
+            "magneticField" to
+                (present(Sensor.TYPE_MAGNETIC_FIELD) ||
+                    present(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED)),
+            "accelerometer" to
+                (present(Sensor.TYPE_ACCELEROMETER) ||
+                    present(Sensor.TYPE_GRAVITY)),
+            "orientation" to present(Sensor.TYPE_ORIENTATION),
+            "sources" to registeredSources,
+        )
+    }
+
+    /**
+     * نبضة قلب مستقلة عن أحداث الحساس: تعيد آخر اتجاه كل
+     * [HEARTBEAT_MS] ما دام مستمع حاضراً، وقبل أول اتجاه
+     * ترسل نبضة انتظار وتراقب صمت المصادر فتعيد التسجيل
+     * بجولة أخرى بدل ترك بوصلة ميتة صامتة.
      */
     private fun startHeartbeat() {
         stopHeartbeat()
         val beat = object : Runnable {
             override fun run() {
-                val sink = eventSink ?: return
+                if (eventSink == null || errorSent) return
                 val heading = lastSentHeading
                 if (heading != null) {
                     lastSentAtMs = SystemClock.elapsedRealtime()
-                    sink.success(headingMap(heading))
+                    eventSink?.success(headingMap(heading))
+                } else {
+                    val waitedMs =
+                        SystemClock.elapsedRealtime() - listenStartedAtMs
+                    when {
+                        waitedMs > FIRST_HEADING_DEADLINE_MS -> {
+                            val sensors = activity.getSystemService(
+                                Context.SENSOR_SERVICE,
+                            ) as? SensorManager
+                            sendUnavailable(sensors)
+                            return
+                        }
+                        waitedMs >
+                            SILENCE_ROUND_MS * (registerRound + 1) &&
+                            registerRound < MAX_REGISTER_ROUND -> {
+                            // مصدر سجّل وصمت: جولة أخرى بترتيب
+                            // ومعدل ونسخ مختلفة، لا استسلام.
+                            registerRound++
+                            val sensors = activity.getSystemService(
+                                Context.SENSOR_SERVICE,
+                            ) as? SensorManager
+                            if (sensors == null ||
+                                !registerSensors(sensors, registerRound)
+                            ) {
+                                sendUnavailable(sensors)
+                                return
+                            }
+                            sendWaiting()
+                        }
+                        else -> sendWaiting()
+                    }
                 }
                 heartbeatHandler.postDelayed(this, HEARTBEAT_MS)
             }
@@ -157,17 +278,83 @@ class CompassChannelHandler(
             "headingAccuracyDegrees" to headingAccuracyDegrees,
             "magneticFieldMicroTesla" to magneticFieldMicroTesla,
             "needsCalibration" to
-                (sensorAccuracy == 0 || sensorAccuracy == 1 || disturbed),
+                (sensorAccuracy == 0 || sensorAccuracy == 1 ||
+                    disturbed || usingUncalibratedMagnetic),
             "tiltDegrees" to lastTiltDegrees,
         )
     }
 
+    /** كل نسخ نوع الحساس، غير الموقظة أولاً. */
+    private fun instances(
+        sensors: SensorManager,
+        type: Int,
+    ): List<Sensor> {
+        val list = try {
+            sensors.getSensorList(type) ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        return list.sortedBy { if (it.isWakeUpSensor) 1 else 0 }
+    }
+
     /**
-     * يسجل كل مصدر متاح معاً: متجه الدوران (أو الجيومغناطيسي)
-     * قائداً، والتسارع مع المغناطيسي بديلاً حياً ودقة معايرة.
-     * ينجح إن وجد مصدر اتجاه واحد على الأقل قابل للتسجيل.
+     * يسجل أول نسخة تقبل التسجيل من الأنواع بترتيبها،
+     * مبدوءاً من نسخة الجولة حتى لا تعلق إعادة المحاولة
+     * على النسخة الصامتة نفسها. زمن تقرير أقصى صفر فلا
+     * تجميع أحداث يؤخر أول قراءة على بعض الأجهزة.
      */
-    private fun registerSensors(sensors: SensorManager): Boolean {
+    private fun registerFirstOf(
+        sensors: SensorManager,
+        listener: SensorEventListener,
+        types: List<Int>,
+        delay: Int,
+        round: Int,
+    ): Sensor? {
+        for (type in types) {
+            val candidates = instances(sensors, type)
+            if (candidates.isEmpty()) continue
+            val start = round % candidates.size
+            for (offset in candidates.indices) {
+                val sensor = candidates[(start + offset) % candidates.size]
+                val ok = try {
+                    sensors.registerListener(
+                        listener,
+                        sensor,
+                        delay,
+                        0,
+                        Handler(Looper.getMainLooper()),
+                    )
+                } catch (_: Throwable) {
+                    false
+                }
+                if (ok) return sensor
+            }
+        }
+        return null
+    }
+
+    /**
+     * يسجل سلسلة البدائل كلها معاً: قائد اندماجي إن وجد،
+     * وتسارع/جاذبية مع مغناطيسي بديلاً حياً ودقة معايرة،
+     * وحساس الاتجاه القديم إن لم يوجد غيره. ينجح إن وجد
+     * مصدر اتجاه واحد على الأقل قابل للتسجيل فعلاً.
+     */
+    @Suppress("DEPRECATION")
+    private fun registerSensors(
+        sensors: SensorManager,
+        round: Int,
+    ): Boolean {
+        // إعادة تسجيل نظيفة: لا مستمع قديم يزاحم الجديد.
+        sensorListener?.let { old ->
+            try {
+                sensors.unregisterListener(old)
+            } catch (_: Throwable) {
+                // مستمع منته لا يكسر شيئاً.
+            }
+        }
+        hasGravity = false
+        hasGeomagnetic = false
+        lastRotationVectorAtMs = 0L
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 when (event.sensor.type) {
@@ -177,10 +364,10 @@ class CompassChannelHandler(
                         if (!event.values.all { it.isFinite() }) {
                             return
                         }
-                        lastRotationVectorAtMs = SystemClock.elapsedRealtime()
-                        // القيمة الخامسة في متجه الدوران هامش
-                        // خطأ الاتجاه بالراديان إن أبلغه الجهاز،
-                        // فيصل الواجهة برقم دقة صادق لا ادعاء.
+                        lastRotationVectorAtMs =
+                            SystemClock.elapsedRealtime()
+                        // القيمة الخامسة هامش خطأ الاتجاه
+                        // بالراديان إن أبلغه الجهاز.
                         headingAccuracyDegrees =
                             if (event.values.size >= 5 &&
                                 event.values[4] >= 0f &&
@@ -197,15 +384,20 @@ class CompassChannelHandler(
                         )
                         sendHeading(matrix)
                     }
-                    Sensor.TYPE_ACCELEROMETER -> {
+                    Sensor.TYPE_ACCELEROMETER,
+                    Sensor.TYPE_GRAVITY,
+                    Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+                    -> {
                         lowPass(gravity, event.values, hasGravity)
                         hasGravity = true
                         sendFromGravityAndMagnetic()
                     }
-                    Sensor.TYPE_MAGNETIC_FIELD -> {
-                        // دقة المغناطيسي هي إشارة المعايرة الحقيقية،
-                        // وقوة المجال تكشف حديداً أو مغناطيساً
-                        // قريباً: مجال الأرض نحو ٢٥..٦٥ ميكروتسلا.
+                    Sensor.TYPE_MAGNETIC_FIELD,
+                    Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+                    -> {
+                        // دقة المغناطيسي إشارة المعايرة، وقوة
+                        // المجال تكشف حديداً قريباً: مجال
+                        // الأرض نحو ٢٥..٦٥ ميكروتسلا.
                         sensorAccuracy = event.accuracy
                         val x = event.values[0].toDouble()
                         val y = event.values[1].toDouble()
@@ -217,13 +409,25 @@ class CompassChannelHandler(
                         hasGeomagnetic = true
                         sendFromGravityAndMagnetic()
                     }
+                    Sensor.TYPE_ORIENTATION -> {
+                        // آخر بديل: سمت جاهز من الشمال
+                        // المغناطيسي، وميل تقريبي من الانحدار.
+                        val azimuth = event.values[0].toDouble()
+                        if (!azimuth.isFinite()) return
+                        val pitch = event.values.getOrNull(1)?.toDouble()
+                        lastTiltDegrees = pitch
+                            ?.let { abs(it).coerceIn(0.0, 90.0) }
+                        sendHeadingDegrees(azimuth)
+                    }
                 }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-                // بلا مغناطيسي تؤخذ دقة متجه الدوران، وبوجوده
+                // بلا مغناطيسي تؤخذ دقة القائد، وبوجوده
                 // دقته هو وحدها فلا تتذبذب إشارة المعايرة.
                 if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD ||
+                    sensor?.type ==
+                    Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED ||
                     (!hasMagnetic &&
                         (sensor?.type == Sensor.TYPE_ROTATION_VECTOR ||
                             sensor?.type ==
@@ -234,56 +438,87 @@ class CompassChannelHandler(
             }
         }
         sensorListener = listener
-        val mainHandler = Handler(Looper.getMainLooper())
-        val rotationVector =
-            sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-                ?: sensors.getDefaultSensor(
-                    Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
-                )
-        val magnetic = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
-        val accelerometer =
-            sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        hasMagnetic = magnetic != null
-        var rotationVectorOk = false
-        var fallbackOk = false
-        if (rotationVector != null) {
-            rotationVectorOk = sensors.registerListener(
-                listener,
-                rotationVector,
-                SensorManager.SENSOR_DELAY_GAME,
-                mainHandler,
+        val delay = when (round) {
+            0 -> SensorManager.SENSOR_DELAY_GAME
+            1 -> SensorManager.SENSOR_DELAY_UI
+            else -> SensorManager.SENSOR_DELAY_NORMAL
+        }
+        val primaryTypes = if (round % 2 == 0) {
+            listOf(
+                Sensor.TYPE_ROTATION_VECTOR,
+                Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
+            )
+        } else {
+            listOf(
+                Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
+                Sensor.TYPE_ROTATION_VECTOR,
             )
         }
-        if (accelerometer != null && magnetic != null) {
-            val accelOk = sensors.registerListener(
-                listener,
-                accelerometer,
-                SensorManager.SENSOR_DELAY_GAME,
-                mainHandler,
-            )
-            val magneticOk = sensors.registerListener(
-                listener,
-                magnetic,
-                SensorManager.SENSOR_DELAY_GAME,
-                mainHandler,
-            )
-            fallbackOk = accelOk && magneticOk
-            if (!fallbackOk) {
-                // بديل ناقص لا يقود أبداً، لكن المغناطيسي
-                // وحده ما زال يبلغ الدقة إن سجل.
-                hasGeomagnetic = false
+        val sources = mutableListOf<String>()
+        val primary = registerFirstOf(
+            sensors,
+            listener,
+            primaryTypes,
+            delay,
+            round,
+        )
+        if (primary != null) {
+            sources += if (
+                primary.type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR
+            ) {
+                "geomagneticRotationVector"
+            } else {
+                "rotationVector"
             }
-        } else if (magnetic != null && rotationVectorOk) {
-            // مغناطيسي وحده بلا تسارع: لبلاغ الدقة فقط.
-            sensors.registerListener(
-                listener,
-                magnetic,
-                SensorManager.SENSOR_DELAY_UI,
-                mainHandler,
-            )
         }
-        if (!rotationVectorOk && !fallbackOk) {
-            stopSensors()
+        val gravitySource = registerFirstOf(
+            sensors,
+            listener,
+            listOf(
+                Sensor.TYPE_ACCELEROMETER,
+                Sensor.TYPE_GRAVITY,
+                Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+            ),
+            delay,
+            round,
+        )
+        if (gravitySource != null) sources += "accelerometer"
+        val magneticSource = registerFirstOf(
+            sensors,
+            listener,
+            listOf(
+                Sensor.TYPE_MAGNETIC_FIELD,
+                Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+            ),
+            delay,
+            round,
+        )
+        if (magneticSource != null) sources += "magneticField"
+        hasMagnetic = magneticSource != null
+        usingUncalibratedMagnetic =
+            magneticSource?.type ==
+                Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED
+        val fallbackOk = gravitySource != null && magneticSource != null
+        var orientationOk = false
+        if (primary == null && !fallbackOk) {
+            val orientation = registerFirstOf(
+                sensors,
+                listener,
+                listOf(Sensor.TYPE_ORIENTATION),
+                delay,
+                round,
+            )
+            orientationOk = orientation != null
+            if (orientationOk) sources += "orientation"
+        }
+        registeredSources = sources
+        if (primary == null && !fallbackOk && !orientationOk) {
+            try {
+                sensors.unregisterListener(listener)
+            } catch (_: Throwable) {
+                // لا شيء مسجلاً أصلاً.
+            }
+            sensorListener = null
             return false
         }
         return true
@@ -302,8 +537,8 @@ class CompassChannelHandler(
 
     private fun sendFromGravityAndMagnetic() {
         if (!hasGravity || !hasGeomagnetic) return
-        // متجه الدوران الحي يقود؛ البديل يقود فقط إن صمت،
-        // فلا يتنازع مصدران الإبرة ولا تقفز بين قراءتين.
+        // القائد الحي يقود؛ البديل يقود فقط إن صمت، فلا
+        // يتنازع مصدران الإبرة ولا تقفز بين قراءتين.
         val silentForMs =
             SystemClock.elapsedRealtime() - lastRotationVectorAtMs
         if (lastRotationVectorAtMs != 0L &&
@@ -325,13 +560,18 @@ class CompassChannelHandler(
     }
 
     private fun sendHeading(rotationMatrix: FloatArray) {
-        val sink = eventSink ?: return
         // قيام الهاتف من مركبة أعلى الشاشة العمودية قبل
         // تعويض دوران الشاشة: صفر مسطحاً و٩٠ قائماً.
         val up = rotationMatrix[7].toDouble().coerceIn(-1.0, 1.0)
         lastTiltDegrees = Math.toDegrees(asin(up)).coerceIn(0.0, 90.0)
         val matrix = remapForDisplay(rotationMatrix)
-        var heading = headingFromMatrix(matrix) + declinationDegrees
+        sendHeadingDegrees(headingFromMatrix(matrix))
+    }
+
+    private fun sendHeadingDegrees(rawHeading: Double) {
+        val sink = eventSink ?: return
+        if (errorSent) return
+        var heading = rawHeading + declinationDegrees
         heading %= 360.0
         if (heading < 0) heading += 360.0
         if (!heading.isFinite()) {
@@ -345,13 +585,11 @@ class CompassChannelHandler(
         val field = magneticFieldMicroTesla
         val disturbed = field != null && (field < 20.0 || field > 70.0)
         val needsCalibration =
-            sensorAccuracy == 0 || sensorAccuracy == 1 || disturbed
+            sensorAccuracy == 0 || sensorAccuracy == 1 ||
+                disturbed || usingUncalibratedMagnetic
         val calibrationChanged = needsCalibration != lastSentCalibration
-        // نبضة كل ثانية على الأقل كي يعرف Dart أن الحساس
-        // حي ولو ثبت الهاتف، وإرسال فوري عند تغير الدقة
-        // أو المعايرة كي يظهر طلبها أو يختفي في وقته.
-        // عتبة الإرسال ٠٫١٥ درجة فيتبع الاتجاه تحريك
-        // الهاتف بدقة، وتنعيم العرض في Dart يمنع الارتجاف.
+        // عتبة إرسال ٠٫١٥ درجة فيتبع الاتجاه تحريك الهاتف
+        // بدقة، ونبضة القلب تبقي البث حياً والهاتف ثابت.
         if (last != null && !accuracyChanged && !calibrationChanged &&
             delta < 0.15 && now - lastSentAtMs < 1_000L
         ) {
@@ -366,9 +604,9 @@ class CompassChannelHandler(
 
     /**
      * سمت وجه الهاتف من مصفوفة الدوران: إسقاط أعلى الشاشة
-     * (العمود الثاني) أو ظهر الهاتف (عكس العمود الثالث)
-     * أيهما أقوى أفقاً. مسطحاً يقود الأعلى، وقائماً في اليد
-     * يقود الظهر، وعند ميل 45 درجة يتفق السمتان.
+     * أو ظهر الهاتف أيهما أقوى أفقاً. مسطحاً يقود الأعلى،
+     * وقائماً في اليد يقود الظهر، وعند ميل 45 درجة يتفق
+     * السمتان فلا قفزة.
      */
     private fun headingFromMatrix(r: FloatArray): Double {
         val topEast = r[1].toDouble()
@@ -420,6 +658,8 @@ class CompassChannelHandler(
 
     private fun stopSensors() {
         stopHeartbeat()
+        pendingRetry?.let { heartbeatHandler.removeCallbacks(it) }
+        pendingRetry = null
         val listener = sensorListener ?: return
         sensorListener = null
         try {
@@ -437,5 +677,10 @@ class CompassChannelHandler(
         private const val LOW_PASS_ALPHA = 0.25f
         private const val ROTATION_VECTOR_SILENCE_MS = 600L
         private const val HEARTBEAT_MS = 800L
+        private const val REGISTER_RETRY_MS = 700L
+        private const val MAX_REGISTER_FAILURES = 3
+        private const val SILENCE_ROUND_MS = 2_500L
+        private const val MAX_REGISTER_ROUND = 3
+        private const val FIRST_HEADING_DEADLINE_MS = 14_000L
     }
 }

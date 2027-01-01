@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- بطاقة الصلاة القادمة بصورة مسجد: كل الأحجام التي يسمح
+     بها المشغّل أفقياً وعمودياً، بلا حد أقصى مثبت وبلا
+     maxResize، فتصغيرها وتكبيرها في الهاتف لا يوقفها:
+     كثافة المحتوى تتبع المساحة الفعلية عند كل تحجيم،
+     والتحديث التلقائي بفترة النظام ومنبه حدّ الصلاة.
+     التصميم ثابت، وشاشة الإعداد لخط هذا الودجت وحجمه وحدهما
+     أو وراثة خط التطبيق العام، كسائر الودجتات. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="app.hamishalmushaf.quran.widgets.HamishWidgetConfigureActivity"
+    android:description="@string/widget_nabawi_description"
+    android:initialLayout="@layout/widget_prayer_card_medium"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minWidth="40dp"
+    android:previewLayout="@layout/widget_prayer_card_medium"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

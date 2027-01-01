@@ -31,6 +31,25 @@ String _fixtureJson() {
   return jsonEncode(<String, Object>{'adhkar': adhkar});
 }
 
+/// إظهار العنصر في منتصف الشاشة لا عند حافتها فيضيع الضغط.
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    120,
+    scrollable: find.byType(Scrollable).last,
+    maxScrolls: 40,
+  );
+  await tester.pump(const Duration(milliseconds: 300));
+  if (tester.getCenter(finder).dy < 100) {
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, 250),
+      warnIfMissed: false,
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
 void main() {
   testWidgets(
       'الأذكار مخفية خلف مجموعاتها ولوح المجموعة بعدّاداته '
@@ -40,9 +59,12 @@ void main() {
     await pumpScreen(tester, AdhkarScreen(repository: repository));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // الصفحة للمجموعات دوائر كالقراء، ولا شبكة أذكار ظاهرة:
-    // لا ذكر ثانٍ ولا رأس ذكر قابل للفتح قبل اختيار مجموعة.
-    expect(find.text('فئات الأذكار'), findsWidgets);
+    // الصفحة خطوات مرقمة والمجموعات دوائر كالقراء، ولا شبكة
+    // أذكار ظاهرة: لا ذكر ثانٍ ولا رأس ذكر قابل للفتح قبل
+    // اختيار مجموعة.
+    expect(find.text('اختر مجموعة أو ابحث عن ذكر'), findsWidgets);
+    expect(find.text('عدّ بالسبحة'), findsWidgets);
+    expect(find.text('اختر صوت الذكر'), findsWidgets);
     expect(
       find.bySemanticsLabel(RegExp('افتح فئة أذكار الصباح من الأسفل')),
       findsWidgets,
@@ -52,9 +74,8 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
 
     // عدّ السبحة وإتمامها ينقلها إلى الذكر التالي في مجموعته.
-    final Finder countButton = find.text('عدّ مرة واحدة');
-    await tester.ensureVisible(countButton);
-    await tester.pump(const Duration(milliseconds: 300));
+    final Finder countButton = find.text('عدّ مرة');
+    await _reveal(tester, countButton);
     await tester.tap(countButton);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('أنجزت ١ من ٢'), findsWidgets);
@@ -71,8 +92,7 @@ void main() {
     // أذكارها وعدّاداتها: الأول متم بعدده، والثاني عند صفره.
     final Finder groupCircle =
         find.bySemanticsLabel(RegExp('وهي المختارة الآن'));
-    await tester.ensureVisible(groupCircle);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _reveal(tester, groupCircle);
     await tester.tap(groupCircle);
     await tester.pump(const Duration(milliseconds: 700));
 
@@ -82,10 +102,10 @@ void main() {
     expect(sheetRect.bottom, greaterThanOrEqualTo(844 - 2),
         reason: 'لوح المجموعة ليس من الأسفل: $sheetRect');
     expect(find.textContaining('تقدم '), findsWidgets);
-    expect(find.textContaining('أتممت 1 من 2'), findsWidgets);
+    expect(find.textContaining('أتممت ١ من ٢'), findsWidgets);
     // عدد البطاقة المكتملة لا يمحوه تصفير السبحة بعد الانتقال.
-    expect(find.textContaining('عددك 2 من 2'), findsWidgets);
-    expect(find.textContaining('عددك 0 من 2'), findsWidgets);
+    expect(find.textContaining('عددك ٢ من ٢'), findsWidgets);
+    expect(find.textContaining('عددك ٠ من ٢'), findsWidgets);
 
     // عدّاد الذكر الثاني يعمل داخل اللوح نفسه، وتراجعه يعمل.
     final Finder inlineCount = find.descendant(
@@ -93,16 +113,14 @@ void main() {
       matching: find.text('عدّ مرة'),
     );
     expect(inlineCount, findsOneWidget);
-    await tester.ensureVisible(inlineCount);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _reveal(tester, inlineCount);
     await tester.tap(inlineCount);
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.textContaining('عددك 1 من 2'), findsWidgets);
+    expect(find.textContaining('عددك ١ من ٢'), findsWidgets);
     expect(find.textContaining('تقدم '), findsWidgets);
 
     // إغلاق اللوح: السبحة اعتمدت عدد اللوح لذكرها الحالي.
-    await tester.ensureVisible(find.text('إغلاق'));
-    await tester.pump(const Duration(milliseconds: 300));
+    await _reveal(tester, find.text('إغلاق'));
     await tester.tap(find.text('إغلاق'));
     await tester.pumpAndSettle(const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate, const Duration(seconds: 5));

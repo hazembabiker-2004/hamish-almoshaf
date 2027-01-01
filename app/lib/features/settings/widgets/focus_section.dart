@@ -57,7 +57,10 @@ class _FocusSectionState extends State<FocusSection>
       widget.controller ?? FocusController(MethodChannelFocusPlatform());
 
   int _minutes = 30;
-  bool _doNotDisturb = true;
+
+  /// عدم الإزعاج اختياري ومتوقف أصلاً: التركيز يحجب المختار
+  /// فقط، وبقية الهاتف وإشعاراته تعمل طبيعياً ما لم يفعّله.
+  bool _doNotDisturb = false;
   List<FocusAppInfo>? _apps;
   final Set<String> _blocked = <String>{};
   String _query = '';
@@ -167,7 +170,7 @@ class _FocusSectionState extends State<FocusSection>
         if (a.neverBlocked != b.neverBlocked) {
           return a.neverBlocked ? 1 : -1;
         }
-        return a.label.compareTo(b.label);
+        return a.label.toLowerCase().compareTo(b.label.toLowerCase());
       });
       _cachedApps = List<FocusAppInfo>.unmodifiable(apps);
       _cachedAt = DateTime.now();
@@ -381,6 +384,50 @@ class _FocusSectionState extends State<FocusSection>
         Duration(milliseconds: _session.remainingMillis),
       );
 
+  /// اسم التطبيق كما يعرفه المستخدم، لا اسم حزمته، إن عرف.
+  String _labelFor(String packageName) {
+    for (final FocusAppInfo app in _apps ?? const <FocusAppInfo>[]) {
+      if (app.packageName == packageName) {
+        return app.label;
+      }
+    }
+    return packageName;
+  }
+
+  /// أسماء المختار مرتبة أبجدياً، واضحة واحدة واحدة.
+  List<String> _sortedLabels(Iterable<String> packages) {
+    final List<String> labels = packages.map(_labelFor).toList()
+      ..sort(
+        (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
+      );
+    return labels;
+  }
+
+  /// آية أو ذكر مرافق يتبدل بهدوء كل اثنتي عشرة ثانية.
+  static const List<String> _verses = <String>[
+    '﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾',
+    '﴿فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي﴾',
+    '﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾',
+    'سبحان الله وبحمده، سبحان الله العظيم',
+    '﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾',
+  ];
+
+  String get _verseNow {
+    final int elapsedSeconds =
+        (_session.durationMinutes * 60) - (_session.remainingMillis ~/ 1000);
+    final int index = (elapsedSeconds ~/ 12).clamp(0, 1 << 30);
+    return _verses[index % _verses.length];
+  }
+
+  /// كسر ما بقي من الجلسة لحلقة التقدم حول العد.
+  double get _remainingFraction {
+    final int total = _session.durationMinutes * 60000;
+    if (total <= 0) {
+      return 1;
+    }
+    return (_session.remainingMillis / total).clamp(0.0, 1.0);
+  }
+
   List<FocusAppInfo> get _visibleApps {
     final List<FocusAppInfo> apps = _apps ?? const <FocusAppInfo>[];
     final String query = _query.trim();
@@ -414,10 +461,9 @@ class _FocusSectionState extends State<FocusSection>
       children: <Widget>[
         const SectionTitle(
           title: 'وضع التركيز الصارم',
-          subtitle: 'وقت محمي لوردك وحفظك: تحجب التطبيقات التي '
-              'تختارها حتى ينتهي الوقت، والمكالمات والطوارئ '
-              'والمنبهات والمواقيت لا تحجب أبداً، ولا قفل مطلق '
-              'على جهازك فإعداداته بيدك دائماً.',
+          subtitle: 'وقت محمي لوردك: تحجب التطبيقات التي تختارها '
+              'فقط، وبقية هاتفك يعمل طبيعياً. المكالمات والطوارئ '
+              'والمنبهات والمواقيت لا تحجب أبداً.',
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -513,6 +559,39 @@ class _FocusSectionState extends State<FocusSection>
                   color: AppColors.goldDark,
                 ),
               ),
+              if (_blocked.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final String label in _sortedLabels(_blocked))
+                      Chip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mosqueDark,
+                          ),
+                        ),
+                        backgroundColor: AppColors.mist,
+                        side: BorderSide(color: AppColors.gold),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'هذه وحدها تحجب، وكل ما عداها يعمل طبيعياً.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -522,7 +601,7 @@ class _FocusSectionState extends State<FocusSection>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          'عدم الإزعاج أثناء التركيز',
+                          'عدم الإزعاج أثناء التركيز (اختياري)',
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 16,
@@ -532,8 +611,9 @@ class _FocusSectionState extends State<FocusSection>
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'يهدئ الإشعارات المشتتة، ويسمح دائماً '
-                          'بالمكالمات والمنبهات والتذكيرات.',
+                          'متوقف أصلاً فتصلك إشعاراتك كالعادة. إن '
+                          'فعّلته هدّأ الإشعارات المشتتة، ويسمح '
+                          'دائماً بالمكالمات والمنبهات والتذكيرات.',
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,
@@ -573,24 +653,151 @@ class _FocusSectionState extends State<FocusSection>
                     label: 'المتبقي على انتهاء التركيز نحو '
                         '${(_session.remainingMillis / 60000).ceil()} دقيقة',
                     child: ExcludeSemantics(
-                      child: Text(
-                        _remainingLabel,
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 46,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.mosqueDark,
+                      child: SizedBox.square(
+                        dimension: 232,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: <Widget>[
+                            SizedBox.square(
+                              dimension: 232,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  end: _remainingFraction,
+                                ),
+                                duration: HamishMotion.durationFor(
+                                  context,
+                                  const Duration(milliseconds: 900),
+                                ),
+                                curve: HamishMotion.curve,
+                                builder: (
+                                  BuildContext context,
+                                  double value,
+                                  Widget? child,
+                                ) {
+                                  return CircularProgressIndicator(
+                                    value: value,
+                                    strokeWidth: 11,
+                                    strokeCap: StrokeCap.round,
+                                    backgroundColor: AppColors.mist,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      AppColors.gold,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  'بقي من الوقت',
+                                  style: TextStyle(
+                                    fontFamily: 'IBMPlexSansArabic',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                // العد معزول LTR فلا تنعكس أرقامه
+                                // داخل الصفحة العربية أبداً.
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    '\u2066$_remainingLabel\u2069',
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 48,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.mosqueDark,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
+                const SizedBox(height: 12),
+                AnimatedSwitcher(
+                  duration: HamishMotion.durationFor(
+                    context,
+                    const Duration(milliseconds: 700),
+                  ),
+                  switchInCurve: HamishMotion.curve,
+                  switchOutCurve: HamishMotion.reverseCurve,
+                  transitionBuilder:
+                      (Widget child, Animation<double> animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.12),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    _verseNow,
+                    key: ValueKey<String>(_verseNow),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 20,
+                      height: 1.7,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'التطبيقات المحجوبة الآن فقط',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final String label
+                        in _sortedLabels(_session.blockedPackages))
+                      Chip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mosqueDark,
+                          ),
+                        ),
+                        backgroundColor: AppColors.mist,
+                        side: BorderSide(color: AppColors.gold),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Center(
                   child: Text(
                     'التركيز يعمل الآن، والحجب مستمر حتى ينتهي '
-                    'وقته وحده فلا زر ينهيه قبل ذلك. المكالمات '
-                    'والطوارئ والمنبهات ومواقيت الصلاة تعمل '
-                    'كالعادة دائماً.',
+                    'وقته وحده فلا زر ينهيه قبل ذلك. بقية هاتفك '
+                    'يعمل طبيعياً، والمكالمات والطوارئ والمنبهات '
+                    'ومواقيت الصلاة تعمل كالعادة دائماً. الخطوة '
+                    'التالية: أكمل وردك، وعند انتهاء الوقت تفتح '
+                    'تطبيقاتك وحدها.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',

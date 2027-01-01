@@ -454,26 +454,53 @@ class CastingServer {
       }
       final HttpClientResponse source = await upstream.close();
       final HttpResponse response = request.response;
-      response.statusCode = source.statusCode;
       response.headers
         ..set(HttpHeaders.acceptRangesHeader, 'bytes')
         ..set(HttpHeaders.cacheControlHeader, 'no-store')
         ..contentType = source.headers.contentType ??
             ContentType.parse(_mimeFor(track.uri));
-      final String? contentRange =
-          source.headers.value(HttpHeaders.contentRangeHeader);
-      if (contentRange != null) {
-        response.headers.set(HttpHeaders.contentRangeHeader, contentRange);
-      }
-      if (source.contentLength >= 0) {
-        response.headers.contentLength = source.contentLength;
+      // مصادر كثيرة تتجاهل نطاق البايتات وتعيد الملف كاملاً
+      // بـ200؛ متصفح تلفاز يطلب موضعاً فيفشل أو يبدأ من
+      // الصفر. هنا يقص البث عندنا: نتخطى ما قبل النطاق
+      // ونقف عند آخره ونرد 206 صادقة بنطاقها.
+      final ({int start, int end})? wanted =
+          range == null || source.statusCode != HttpStatus.ok
+              ? null
+              : _parseRange(range, source.contentLength);
+      if (wanted != null && source.contentLength > 0) {
+        response.statusCode = HttpStatus.partialContent;
+        response.headers
+          ..set(
+            HttpHeaders.contentRangeHeader,
+            'bytes ${wanted.start}-${wanted.end}/${source.contentLength}',
+          )
+          ..contentLength = wanted.end - wanted.start + 1;
+      } else {
+        response.statusCode = source.statusCode;
+        final String? contentRange =
+            source.headers.value(HttpHeaders.contentRangeHeader);
+        if (contentRange != null) {
+          response.headers.set(HttpHeaders.contentRangeHeader, contentRange);
+        }
+        if (source.contentLength >= 0) {
+          response.headers.contentLength = source.contentLength;
+        }
       }
       if (request.method == 'HEAD') {
-        await source.drain<void>();
+        // لا نسحب الملف كله لطلب رأس؛ نلغي البث فوراً.
+        final StreamSubscription<List<int>> sub =
+            source.listen((List<int> _) {});
+        await sub.cancel();
         await response.close();
         return;
       }
-      await response.addStream(source);
+      if (wanted != null && source.contentLength > 0) {
+        await response.addStream(
+          _sliceBytes(source, wanted.start, wanted.end),
+        );
+      } else {
+        await response.addStream(source);
+      }
       await response.close();
     } on Object {
       try {
@@ -487,6 +514,34 @@ class CastingServer {
       }
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// قص بث وارد إلى بايتات [start]..[end] شاملة الطرفين،
+  /// بتخطي ما قبل البداية وقطع ما بعد النهاية، فيصل
+  /// متصفح الشاشة نطاقه الذي طلبه ولو تجاهله المصدر.
+  Stream<List<int>> _sliceBytes(
+    Stream<List<int>> source,
+    int start,
+    int end,
+  ) async* {
+    int seen = 0;
+    await for (final List<int> chunk in source) {
+      final int chunkStart = seen;
+      final int chunkEnd = seen + chunk.length - 1;
+      seen += chunk.length;
+      if (chunkEnd < start) {
+        continue;
+      }
+      if (chunkStart > end) {
+        break;
+      }
+      final int from = start > chunkStart ? start - chunkStart : 0;
+      final int to = end < chunkEnd ? end - chunkStart + 1 : chunk.length;
+      yield chunk.sublist(from, to);
+      if (chunkEnd >= end) {
+        break;
+      }
     }
   }
 
@@ -701,7 +756,9 @@ class CastingServer {
         "default-src 'none'; style-src 'unsafe-inline'; "
             "script-src 'unsafe-inline'; connect-src 'self'; "
             "font-src 'self'; "
-            "media-src 'self'; img-src 'self' data:; "
+            // data: لصوت صامت قصير يفتح به متصفح الشاشة
+            // باب الصوت بضغطة المستخدم قبل وصول المقطع.
+            "media-src 'self' data:; img-src 'self' data:; "
             'frame-src https://www.youtube-nocookie.com '
             'https://www.youtube.com',
       );
@@ -720,28 +777,43 @@ const String _tokenEntryPage = '''
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>هامش المصحف — رمز الاقتران</title>
 <style>
+*{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;
 justify-content:center;background:#081711;color:#F5ECD7;
-font-family:system-ui,sans-serif;text-align:center;padding:24px}
-.card{max-width:480px;width:100%}
-h1{font-size:34px;margin:0 0 10px}
-p{font-size:19px;line-height:1.8;color:#D3C7AF}
-input{width:100%;box-sizing:border-box;font-size:28px;letter-spacing:4px;
-text-align:center;padding:16px;border-radius:14px;border:2px solid #B59E6B;
-background:#0E2419;color:#F5ECD7;text-transform:uppercase}
-button{width:100%;margin-top:14px;font-size:22px;font-weight:700;
-padding:16px;border:0;border-radius:14px;background:#1E5C3D;color:#F5ECD7;
-cursor:pointer}
+font-family:system-ui,"Segoe UI",sans-serif;text-align:center;
+padding:24px}
+.card{max-width:520px;width:100%;background:#0E2419;
+border:2px solid #B59E6B;border-radius:24px;padding:36px 28px}
+.star{width:64px;height:64px;color:#B59E6B}
+h1{font-size:clamp(30px,6vw,44px);margin:10px 0 6px;color:#DCC9A6}
+p{font-size:19px;line-height:1.9;color:#D3C7AF;margin:0 0 20px}
+input{width:100%;font-size:32px;letter-spacing:6px;font-weight:700;
+direction:ltr;unicode-bidi:isolate;
+text-align:center;padding:18px;border-radius:16px;
+border:2px solid #B59E6B;background:#122B1E;color:#F5ECD7;
+text-transform:uppercase}
+input:focus-visible,button:focus-visible{outline:4px solid #DCC9A6;
+outline-offset:2px}
+button{width:100%;margin-top:16px;font-size:22px;font-weight:800;
+min-height:64px;padding:16px;border:2px solid #1E5C3D;
+border-radius:16px;background:#1E5C3D;color:#F5ECD7;cursor:pointer}
+.step{font-size:16px;color:#A7CAB7;margin-top:18px}
 </style>
 </head>
 <body>
 <div class="card">
+<svg class="star" viewBox="0 0 100 100" aria-hidden="true"><g fill="none"
+stroke="currentColor" stroke-width="4"><rect x="22" y="22" width="56"
+height="56"/><rect x="22" y="22" width="56" height="56"
+transform="rotate(45 50 50)"/><circle cx="50" cy="50" r="10"/></g></svg>
 <h1>هامش المصحف</h1>
-<p>اكتب رمز الاقتران الظاهر في قسم الأجهزة والمزامنة على الهاتف،
-لترى الواجهة الحية الكاملة هنا على هذا الجهاز.</p>
+<p>اكتب رمز الاقتران الظاهر في قسم الأجهزة والمزامنة على هاتفك،
+فتفتح الواجهة الحية كاملة هنا على هذه الشاشة.</p>
 <input id="code" autocomplete="off" autocapitalize="characters"
-placeholder="رمز الاقتران" aria-label="رمز الاقتران">
+dir="ltr" placeholder="رمز الاقتران" aria-label="رمز الاقتران">
 <button id="open" type="button">افتح الواجهة الحية</button>
+<p class="step">الخطوة التالية: بعد الفتح اضغط «الصوت على هذه
+الشاشة» مرة واحدة ليصلك صوت التلاوة هنا.</p>
 </div>
 <script>
 function go(){

@@ -274,17 +274,42 @@ void main() {
 
     testWidgets('تغيير تصميم الساعة والوضعية يحفظ على الهاتف',
         (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpScreen(
         tester,
         const PreciseLocationResult(status: PreciseLocationStatus.denied),
       );
+      // الخيارات في ورقة من الأسفل تفتح بزرها، لا في متن
+      // الشاشة.
       expect(find.text('شكل الساعة ووضعية المواقيت'), findsOneWidget);
-      await tester.ensureVisible(find.text('قوس المحراب'));
+      expect(find.text('قوس المحراب'), findsNothing);
+      await tester.ensureVisible(find.text('شكل الساعة ووضعية المواقيت'));
+      await tester.tap(find.text('شكل الساعة ووضعية المواقيت'));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('شكل الساعة ووضعية المواقيت'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('قوس المحراب'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 40,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('قوس المحراب'));
-      await tester.pump(const Duration(milliseconds: 700));
-      await tester.ensureVisible(find.text('المدار المتحرك'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.scrollUntilVisible(
+        find.text('المدار المتحرك'),
+        120,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 40,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('المدار المتحرك'));
-      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 300));
       final SharedPreferences saved = await SharedPreferences.getInstance();
       expect(saved.getString('hamish_prayer_clock_design'), 'mihrabArch');
       expect(saved.getString('hamish_prayer_times_layout'), 'orbit');
