@@ -357,3 +357,17 @@
   `lectures_sync.dart` يمر على كل مداخل الكتالوج فيشمل البرنامجين
   تلقائياً بلا أي تعديل خارج بيانات المحاضرات: مصادر الفحص
   الخلفي صارت 105 (8 بودكاست و28 قناة يوتيوب و69 قائمة فريدة).
+
+
+## 17. صور الودجتات (2027-01-01)
+
+- الكعبة كاملة نهاراً: deendotsg، CC BY 2.0،
+  https://commons.wikimedia.org/wiki/File:Kaaba_-Mecca_-Saudi_Arabia-1Aug2008.jpg
+  قصت وصغرت وضغطت لتناسب الودجتات والمعاينة.
+- مظلات ساحة المسجد النبوي المشرقة: Ahmed Sadoon، CC BY 2.0،
+  https://commons.wikimedia.org/wiki/File:Umbrellas_at_Prophet%27s_Mosque_in_Medina.jpg
+  قصت وصغرت وضغطت لتناسب الودجتات والمعاينة.
+- الكعبة كاملة ليلاً: Bjelica، CC0 1.0. المسجد النبوي واسعاً:
+  TheHadiRahim، CC0 1.0. كسوة الكعبة: Abdullah Shakoor، CC0 1.0.
+- التفاصيل والبصمات في WIDGET_IMAGES.md، والنسبة داخل التطبيق في
+  صفحة «المصادر والحقوق».

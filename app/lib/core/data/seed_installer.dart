@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:hamish_almushaf/core/data/data_exceptions.dart';
 import 'package:hamish_almushaf/core/data/quran_seed_manifest.dart';
@@ -112,7 +113,7 @@ final class SeedInstaller {
 
     if (target.existsSync()) {
       try {
-        _verifyHash(target);
+        await _verifyHash(target);
         await _verifyDatabase(target);
         return target;
       } on HamishDataException {
@@ -149,7 +150,7 @@ final class SeedInstaller {
     }
     temp.writeAsBytesSync(databaseBytes, flush: true);
     try {
-      _verifyHash(temp);
+      await _verifyHash(temp);
       try {
         temp.renameSync(target.path);
       } on FileSystemException {
@@ -167,8 +168,10 @@ final class SeedInstaller {
     }
   }
 
-  void _verifyHash(File file) {
-    final String digest = sha256.convert(file.readAsBytesSync()).toString();
+  /// بصمة القاعدة في isolate خلفي: قراءة نحو ٢٫٥MB
+  /// وحساب SHA-256 لا يعلقان خيط الواجهة عند فتح اليوم.
+  Future<void> _verifyHash(File file) async {
+    final String digest = await compute(_sha256OfFile, file.path);
     if (digest != expectedDatabaseSha256) {
       throw const SeedCorruptException(
           'بصمة قاعدة بذرة المصحف لا تطابق المثبت');
@@ -234,3 +237,7 @@ final class SeedInstaller {
 }
 
 DatabaseFactory _platformDatabaseFactory() => databaseFactory;
+
+/// يعمل في isolate خلفي عبر compute.
+String _sha256OfFile(String path) =>
+    sha256.convert(File(path).readAsBytesSync()).toString();

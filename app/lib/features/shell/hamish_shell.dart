@@ -229,6 +229,10 @@ class _HamishShellState extends State<HamishShell> {
   Future<void> _runBackgroundStages() async {
     CrashLog.shared.markStage(StartupStage.backgroundRefresh);
     await _readInitialSection();
+    // إطار كامل بين كل مرحلة خلفية والتالية: عمل المرحلة
+    // المتزامن لا يلتصق بعمل التي بعدها في إطار واحد
+    // فيتعليق «اليوم» فجأة بعد فتح التطبيق.
+    await WidgetsBinding.instance.endOfFrame;
     await _refreshOnOpen();
     CrashLog.shared.markStage(StartupStage.stable);
   }
@@ -263,6 +267,7 @@ class _HamishShellState extends State<HamishShell> {
     } on Object {
       // تجديد الأفق ينتظر الفتح التالي؛ الإعدادات محفوظة.
     }
+    await WidgetsBinding.instance.endOfFrame;
     try {
       // تسجيل مصادر جديد المحاضرات للفحص الخلفي الدوري
       // وإشعاراته؛ صامت تماماً عند التعذر.
@@ -271,6 +276,7 @@ class _HamishShellState extends State<HamishShell> {
     } on Object {
       // التسجيل ينتظر الفتح التالي؛ المحاضرات تعمل حية.
     }
+    await WidgetsBinding.instance.endOfFrame;
     try {
       await _guarded<int>(
         _homeWidgetDataService.refresh(),
@@ -903,6 +909,13 @@ class _HamishShellState extends State<HamishShell> {
         onOpenNamesDuas: _openNames,
         onOpenCalendar: _openCalendar,
         onOpenLectures: _openLectures,
+        // مستودعات الهيكل المشتركة نفسها: بطاقات اليوم لا
+        // تنشئ مستودع مصحف جديداً بمثبت بذرة جديد يعيد
+        // قراءة القاعدة وبصمتها تزامنياً عند الفتح، فالتحقق
+        // الثقيل مرة واحدة لعمر التطبيق ويشاركه الجميع.
+        quranRepository: _quranRepository,
+        userRepository: _userRepository,
+        citiesRepository: _citiesRepository,
       ),
       door(
         1,

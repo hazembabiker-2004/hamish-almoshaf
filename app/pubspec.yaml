@@ -1,7 +1,7 @@
 name: hamish_almushaf
 description: "هامش المصحف — كل ما يعينك في كتاب الله في هامش واحد"
 publish_to: "none"
-version: 0.4.0+30
+version: 0.4.1+31
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -47,6 +47,10 @@ flutter:
     # صور القراء السبع المرخصة من Wikimedia Commons (WebP نحو
     # 400px، مجموعها 105,562 بايت) وREADME نسبتها وتراخيصها.
     - assets/reciters/
+    # صور الودجتات المرخصة لمعاينة الإعدادات كما تظهر فعلاً.
+    - assets/widget-images/kaaba_full_day.jpg
+    - assets/widget-images/nabawi_wide_cc0.jpg
+    - assets/widget-images/nabawi_umbrellas_bright.jpg
   fonts:
     - family: Amiri
       fonts:
