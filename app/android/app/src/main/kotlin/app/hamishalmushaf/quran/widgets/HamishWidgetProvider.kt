@@ -31,7 +31,7 @@ data class HamishWidgetLines(
 )
 
 /**
- * أساس الودجتات العشرة: كل الأحجام التي يسمح بها المشغّل، من
+ * أساس الودجتات الأحد عشر: كل الأحجام التي يسمح بها المشغّل، من
  * خلية صغيرة إلى مساحة واسعة، بلا حد أقصى مثبت في تعريف
  * الودجت. صورة Bitmap واحدة فقط لكل ودجت بأبعاد خليته
  * الفعلية من خيارات النظام عند كل تحديث وتحجيم، وبحد آمن
@@ -345,6 +345,7 @@ abstract class HamishWidgetProvider : AppWidgetProvider() {
             setContentDescription(
                 R.id.widget_bitmap_image,
                 listOf(lines.title, lines.primary, lines.secondary)
+                    .map { WidgetGlassRenderer.arabicOnly(it) }
                     .filter { it.isNotBlank() }
                     .joinToString(" · "),
             )

@@ -43,6 +43,8 @@ import 'package:hamish_almushaf/core/data/wird_models.dart';
 import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/core/home_widgets/app_section.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widget_appearance.dart';
+import 'package:hamish_almushaf/core/widgets/number_text.dart'
+    show easternDigits;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// كاتب الخريطة إلى الأصلي؛ يعيد عدد الودجتات التي حدّثت فعلاً.
@@ -82,25 +84,11 @@ const List<(int, int)> ayahOfDayRefs = <(int, int)>[
   return ayahOfDayRefs[index < 0 ? index + ayahOfDayRefs.length : index];
 }
 
-/// أرقام عربية مشرقية كما في بقية التطبيق.
-String arabicDigits(Object value) {
-  const List<String> digits = <String>[
-    '٠',
-    '١',
-    '٢',
-    '٣',
-    '٤',
-    '٥',
-    '٦',
-    '٧',
-    '٨',
-    '٩',
-  ];
-  return value.toString().split('').map((String ch) {
-    final int? digit = int.tryParse(ch);
-    return digit == null ? ch : digits[digit];
-  }).join();
-}
+/// أرقام عربية مشرقية كما في بقية التطبيق: كل وقت وتاريخ
+/// وعدد يكتبه هذا الكاتب للودجتات يمر هنا، فيتحول أي رقم
+/// غربي أو ممتد ونسبة غربية إلى المشرقية العربية قبل أن
+/// يصل الودجت، فلا إنجليزي على الشاشة الرئيسية أبداً.
+String arabicDigits(Object value) => easternDigits(value);
 
 final class HomeWidgetDataService {
   HomeWidgetDataService({

@@ -41,6 +41,9 @@ internal class HamishWidgetConfigureActivity : Activity() {
     private var fontFamily = "plex"
     private var fontScale = 100
 
+    /** مقاس المعاينة: صغير ومتوسط وكبير، فالحجم المرن يرى قبل الاعتماد. */
+    private var previewSize = "medium"
+
     /**
      * ودجتات بتصميم افتراضي من صور حازم: شاشة إعدادها
      * تعرض متغيرات التصميم والخط وحجمه، فلا تعرض
@@ -70,13 +73,14 @@ internal class HamishWidgetConfigureActivity : Activity() {
         HamishWidgetAppearance.migrateForcedFontPins(prefs)
         val providerClass = AppWidgetManager.getInstance(this)
             .getAppWidgetInfo(appWidgetId)?.provider?.className.orEmpty()
-        dedicatedDesign =
-            providerClass.endsWith("PrayerWidgetProvider") ||
-                providerClass.endsWith("PrayerCardWidgetProvider") ||
-                providerClass.endsWith("PrayerGlassWidgetProvider") ||
-                providerClass.endsWith("DateWidgetProvider") ||
-                providerClass.endsWith("DhikrWidgetProvider")
+        // الودجتات الأحد عشر كلها بتصميم نهائي واحد
+        // وخمسة تصاميم لكل واحد: شاشة الإعداد تعرض
+        // التصميم والخط وحجمه ومقاس المعاينة فقط.
+        dedicatedDesign = true
         kind = when {
+            // النبوي قبل بطاقة القادمة: اسمه ينتهي بها
+            // تقريباً وكان يسقط لمعاينة المواقيت خطأً.
+            providerClass.endsWith("NabawiWidgetProvider") -> "nabawi"
             providerClass.endsWith("PrayerCardWidgetProvider") -> "prayer_card"
             providerClass.endsWith("PrayerGlassWidgetProvider") -> "prayer_glass"
             providerClass.endsWith("DateWidgetProvider") -> "date"
@@ -125,6 +129,19 @@ internal class HamishWidgetConfigureActivity : Activity() {
             ),
         )
         column.addView(buildPreview())
+        column.addView(sectionTitle("مقاس المعاينة"))
+        addChoices(
+            column,
+            "previewSize",
+            listOf(
+                "small" to "صغير",
+                "medium" to "متوسط",
+                "large" to "كبير",
+            ),
+        ) { selected ->
+            previewSize = selected
+            refreshPreview(animate = true)
+        }
 
         column.addView(sectionTitle("تصميم الودجت"))
         addChoices(
@@ -229,6 +246,12 @@ internal class HamishWidgetConfigureActivity : Activity() {
         fun value(key: String, sample: String): String =
             text(prefs, key).ifBlank { sample }
         return when (kind) {
+            "nabawi" -> HamishWidgetLines(
+                primary = value("prayer_next_time", "٥:٤٨"),
+                secondary = "المغرب بعد ٤٧ دقيقة",
+                tertiary = value("prayer_date_label", "الجمعة ١ يناير ٢٠٢٧"),
+                footer = "بعدها العشاء ٧:٠٩",
+            )
             "prayer_card" -> HamishWidgetLines(
                 primary = value("prayer_next_time", "٥:٤٨"),
                 secondary = "المغرب بعد ٤٧ دقيقة",
@@ -349,6 +372,7 @@ internal class HamishWidgetConfigureActivity : Activity() {
             "variant" to variant,
             "font" to fontFamily,
             "scale" to fontScale.toString(),
+            "previewSize" to previewSize,
         )
         for ((group, buttons) in choiceButtons) {
             for ((value, button) in buttons) {
@@ -380,7 +404,16 @@ internal class HamishWidgetConfigureActivity : Activity() {
         val bitmap = try {
             WidgetGlassRenderer.renderPreview(
                 this, prefs, kind, previewLines(prefs),
-                widthDp = 340, heightDp = 215,
+                widthDp = when (previewSize) {
+                    "small" -> 170
+                    "large" -> 360
+                    else -> 340
+                },
+                heightDp = when (previewSize) {
+                    "small" -> 110
+                    "large" -> 300
+                    else -> 215
+                },
                 variant = variant,
                 familyName = fontFamily,
                 scalePercent = fontScale,

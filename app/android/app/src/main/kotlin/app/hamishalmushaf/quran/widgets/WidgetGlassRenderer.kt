@@ -23,7 +23,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * عارض الودجتات العشرة صورةً واحدة بأبعاد الخلية الفعلية.
+ * عارض الودجتات الأحد عشر صورةً واحدة بأبعاد الخلية الفعلية.
  *
  * إصلاح الانعكاس جذرياً: لا يرسم أي رقم أو وقت أو تاريخ
  * باعتماد ترتيب bidi في drawText. كل سطر يقطّع إلى مقاطع
@@ -40,8 +40,11 @@ import kotlin.math.min
  * واحد بنظام واحد لكل الودجتات يختار من شاشة الإعداد:
  * زجاجي داكن، أبيض مشرق بصورة، ثلث ذهبي، المسجد النبوي
  * بصورته الكاملة، الكعبة بصورتها الكاملة (احتواء fit لا
- * قص). خطوط الصور بالتحديد: Poppins Light للوقت الزجاجي
- * الرفيع، Oswald Bold للوقت الضخم المكثف، Almarai
+ * قص). خطوط الصور بروحها وبأرقام مشرقية حقيقية:
+ * IBM Plex Sans Arabic Regular للوقت الزجاجي الرفيع
+ * (Poppins/Oswald لا يحملان ٠١٢٣٤٥٦٧٨٩ أصلاً فكان
+ * الرقم يسقط لخط نظام غريب أو مربع)، وIBM Plex Bold
+ * مضغوطاً أفقياً للوقت الضخم المكثف، Almarai
  * ExtraBold للعربي العريض، Katibeh لليوم والآية، وخط
  * المستخدم المختار يعمل بتناغم: عائلة عربية مختارة تصير
  * خط العربي كله، وبوبينز/أوزوالد يتبادلان دور الرقم.
@@ -64,13 +67,55 @@ internal object WidgetGlassRenderer {
         return typeface
     }
 
-    /** Poppins Light: الوقت الزجاجي الرفيع في الصورة الأولى. */
-    private fun thin(context: Context) =
-        font(context, "poppins_light", R.font.poppins_light)
+    /**
+     * الوقت الزجاجي الرفيع: IBM Plex Sans Arabic
+     * Regular، رفيع كصورة حازم ويحمل الأرقام المشرقية
+     * ٠١٢٣٤٥٦٧٨٩ بنفسه. خط لاتيني رفيع هنا كان يرسم
+     * الرقم المشرقي بخط نظام بديل مختلف الشكل.
+     */
+    private fun thin(context: Context) = font(
+        context,
+        "ibm_plex_sans_arabic_regular",
+        R.font.ibm_plex_sans_arabic_regular,
+    )
 
-    /** Oswald Bold: الوقت الضخم المكثف في الصورة الثانية. */
-    private fun condensed(context: Context) =
-        font(context, "oswald_bold", R.font.oswald_bold)
+    /**
+     * الوقت الضخم المكثف: IBM Plex Sans Arabic Bold
+     * مضغوطاً أفقياً في [Draw.paint]، عريض مكثف كصورة
+     * حازم وبأرقام مشرقية من الخط نفسه لا بديل نظام.
+     */
+    private fun condensed(context: Context) = font(
+        context,
+        "ibm_plex_sans_arabic_bold",
+        R.font.ibm_plex_sans_arabic_bold,
+    )
+
+    /**
+     * تطبيع كل نص يصل الودجت قبل رسمه: أرقام غربية
+     * وفارسية إلى مشرقية ٠١٢٣٤٥٦٧٨٩، وحذف أي لاتيني
+     * (AM/PM أو اسم إنجليزي من مصدر) فلا إنجليزي في
+     * الودجت أبداً، وتنظيف فواصل يتيمة خلّفها الحذف.
+     * يطبق مركزياً في الرسم والقياس والالتفاف فلا
+     * يتسرب رقم غربي من أي مفتاح بيانات قديم.
+     */
+    internal fun arabicOnly(value: String): String {
+        if (value.isEmpty()) return value
+        val mapped = value.map { ch ->
+            when (ch) {
+                in '0'..'9' -> '٠' + (ch - '0')
+                in '۰'..'۹' -> '٠' + (ch - '۰')
+                '%' -> '٪'
+                else -> ch
+            }
+        }.joinToString("")
+        val noLatin = mapped.replace(Regex("[A-Za-z]+"), " ")
+        return noLatin
+            .replace(Regex("\s+"), " ")
+            .replace(Regex("^[\s·\-–—:،/]+"), "")
+            .replace(Regex("[\s·\-–—،/]+$"), "")
+            .replace(Regex("·\s*·"), "·")
+            .trim()
+    }
 
     /** Katibeh: خط الثلث لليوم والآية. */
     private fun thuluth(context: Context) =
@@ -145,7 +190,7 @@ internal object WidgetGlassRenderer {
         val draw = Draw(
             context, canvas, w.toFloat(), h.toFloat(),
             scale = 1f, familyName = "plex", fam = almarai(context),
-            variant = "glass_dark", preview = false,
+            variant = "glass_dark", preview = false, kind = "",
         )
         draw.simple(lines)
         return bitmap
@@ -212,6 +257,7 @@ internal object WidgetGlassRenderer {
         val draw = Draw(
             context, canvas, w.toFloat(), h.toFloat(), scale,
             familyName, family(context, familyName), variant, preview,
+            kind = kind,
         )
         when (kind) {
             "prayer_card", "nabawi" -> draw.prayerCard(prefs, lines)
@@ -252,8 +298,13 @@ internal object WidgetGlassRenderer {
         private val fam: Typeface,
         private val variant: String,
         private val preview: Boolean,
+        private val kind: String,
     ) {
         private val u = min(w, h)
+
+        /** خلية قصيرة عريضة: تخفف الأسطر الثانوية فلا ازدحام. */
+        private val short = h < w * 0.58f
+
         private val pad = max(u * 0.075f, w * 0.05f)
         private val radius = u * 0.11f
         private val blue = Color.rgb(0x1D, 0x6F, 0xC9)
@@ -328,6 +379,14 @@ internal object WidgetGlassRenderer {
             textSize = size * scale
             this.color = color
             textAlign = Paint.Align.LEFT
+            // تكثيف أفقي لخط البطل الضخم وتخفيف رفيع
+            // للزجاجي، والقياس والرسم معاً بنفس العامل
+            // فلا ينزاح رقم ولا ينعكس ترتيبه.
+            textScaleX = when (typeface) {
+                condensed(context) -> 0.78f
+                thin(context) -> 0.94f
+                else -> 1f
+            }
         }
 
         // ---- محرك النص: عزل LTR صريح لكل رقم/وقت/تاريخ ----
@@ -431,7 +490,8 @@ internal object WidgetGlassRenderer {
         }
 
         private fun lineWidth(value: String, typeface: Typeface, size: Float): Float =
-            runsOf(value).sumOf { runWidth(typeface, size, it).toDouble() }
+            runsOf(arabicOnly(value))
+                .sumOf { runWidth(typeface, size, it).toDouble() }
                 .toFloat()
 
         /** أكبر خط يلائم العرض، فلا قص في أي حجم. */
@@ -441,7 +501,7 @@ internal object WidgetGlassRenderer {
             maxSize: Float,
             maxWidth: Float,
         ): Float {
-            if (value.isBlank()) return maxSize
+            if (arabicOnly(value).isBlank()) return maxSize
             val measured = lineWidth(value, typeface, maxSize)
             val available = maxWidth.coerceAtLeast(u * 0.10f)
             return if (measured <= available || measured <= 0f) {
@@ -469,8 +529,9 @@ internal object WidgetGlassRenderer {
             glass: Boolean = false,
             numericColor: Int? = null,
         ) {
-            if (value.isBlank()) return
-            val runs = runsOf(value)
+            val clean = arabicOnly(value)
+            if (clean.isBlank()) return
+            val runs = runsOf(clean)
             val widths = runs.map { runWidth(typeface, size, it) }
             val total = widths.sum()
             var right = when (align) {
@@ -582,7 +643,8 @@ internal object WidgetGlassRenderer {
             rect: RectF,
             maxLines: Int = 12,
         ): Float {
-            if (value.isBlank() || rect.width() < 24f || rect.height() < 12f) {
+            val clean = arabicOnly(value)
+            if (clean.isBlank() || rect.width() < 24f || rect.height() < 12f) {
                 return 0f
             }
             var size = maxSize
@@ -592,7 +654,7 @@ internal object WidgetGlassRenderer {
             while (true) {
                 val p = paint(typeface, size, color)
                 layout = StaticLayout.Builder
-                    .obtain(value, 0, value.length, p, rect.width().toInt())
+                    .obtain(clean, 0, clean.length, p, rect.width().toInt())
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
                     .setTextDirection(TextDirectionHeuristics.RTL)
                     .setLineSpacing(0f, 1.3f)
@@ -753,15 +815,42 @@ internal object WidgetGlassRenderer {
             canvas.restore()
         }
 
-        /** صورة المتغير لهذا الودجت، أو صورته الأصلية. */
-        private fun variantPhoto(kindPhoto: Int): Int = when (variant) {
-            "nabawi" -> R.drawable.widget_photo_nabawi_slant
-            "kaaba" -> R.drawable.widget_photo_kaaba_slant
+        /**
+         * صورة المتغير لهذا الودجت، أو صورته الأصلية.
+         * صورتا الهوية مثبتتان لا يبدلهما متغير: ودجت
+         * المسجد النبوي صورته النبوي كاملة دائماً،
+         * والتلاوة صورتها الكعبة كاملة دائماً، والمتغير
+         * فيهما يبدل السطح والحبر والتمييز وحده فيبقى
+         * لكل ودجت هدفه المختلف. بقية الودجتات متغيرا
+         * النبوي والكعبة يبدلان صورتها كاملة بلا قص.
+         */
+        private fun variantPhoto(kindPhoto: Int): Int = when {
+            kind == "nabawi" -> R.drawable.widget_photo_nabawi_full
+            kind == "reciters" -> R.drawable.widget_photo_kaaba_full
+            variant == "nabawi" -> R.drawable.widget_photo_nabawi_full
+            variant == "kaaba" -> R.drawable.widget_photo_kaaba_full
             else -> kindPhoto
         }
 
         private fun variantFitWhole(kindFit: Boolean): Boolean =
-            kindFit || variant == "nabawi" || variant == "kaaba"
+            kindFit || kind == "nabawi" || kind == "reciters" ||
+                variant == "nabawi" || variant == "kaaba"
+
+        /**
+         * ارتفاع شريط الصورة بحسب التصميم: المشرق
+         * صورته أطول، والثلث الذهبي والزجاجي الداكن
+         * سطحهما أوسع وصورتهما أقصر، فالتصاميم الخمسة
+         * متميزة فعلاً في كل ودجت لا لوناً وحده.
+         */
+        private fun bandH(base: Float): Float {
+            val delta = when (variant) {
+                "bright_photo" -> 0.04f
+                "thuluth_gold" -> -0.05f
+                "glass_dark" -> -0.02f
+                else -> 0f
+            }
+            return h * (base + delta).coerceIn(0.16f, 0.68f)
+        }
 
         private fun hairline(y: Float, from: Float = pad, to: Float = w - pad) {
             canvas.drawLine(
@@ -823,8 +912,13 @@ internal object WidgetGlassRenderer {
             val next = text(prefs, "prayer_next_name")
                 .ifBlank { if (preview) "المغرب" else "" }
             val colW = (w - pad * 1.2f) / 6f
-            val nameSize = min(u * 0.062f, colW * 0.34f)
-            val timeSize = min(u * 0.078f, colW * 0.40f)
+            // كل اسم ووقت يلائم عموده وحده: الشروق لا
+            // يزاحم جاره والقادمة ملونة وحدها.
+            val nameSize = min(
+                u * 0.062f,
+                names.minOf { fit(it, arabic(), u * 0.062f, colW * 0.92f) },
+            )
+            val timeSize = min(u * 0.078f, colW * 0.42f)
             hairline(bottom - timeSize * 2.45f, pad * 0.6f, w - pad * 0.6f)
             for (i in names.indices) {
                 val cx = w - pad * 0.6f - colW * (i + 0.5f)
@@ -840,14 +934,21 @@ internal object WidgetGlassRenderer {
             }
         }
 
-        /** تاريخان هادئان: هجري يميناً وميلادي يساراً. */
+        /**
+         * تاريخان هادئان أسفل البطل: هجري يميناً وميلادي
+         * يساراً، وكل واحد يصغر خطه حتى يتسع في نصفه
+         * وحده فلا يتراكبان في خلية ضيقة أبداً.
+         */
         private fun datePair(prefs: SharedPreferences, baseline: Float, size: Float) {
+            val half = w / 2f - pad * 1.15f
+            val hijriSize = fit(hijri(prefs), arabic(), size, half)
+            val gregorianSize = fit(gregorian(prefs), arabic(), size, half)
             drawLine(
-                hijri(prefs), arabic(), size, theme.muted,
+                hijri(prefs), arabic(), hijriSize, theme.muted,
                 w - pad, baseline, Paint.Align.RIGHT,
             )
             drawLine(
-                gregorian(prefs), arabic(), size, theme.muted,
+                gregorian(prefs), arabic(), gregorianSize, theme.muted,
                 pad, baseline, Paint.Align.LEFT,
             )
         }
@@ -873,9 +974,12 @@ internal object WidgetGlassRenderer {
          */
         fun prayerCard(prefs: SharedPreferences, lines: HamishWidgetLines) {
             background()
-            val photoH = h * 0.54f
+            // النبوي صورته كاملة مثبتة، وبطاقة القادمة
+            // مسجد مشرق؛ القصيرة ترفع الصورة قليلاً
+            // وتختصر الأسفل في سطرين بلا ازدحام.
+            val photoH = bandH(if (short) 0.50f else 0.54f)
             photoBand(
-                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                variantPhoto(R.drawable.widget_photo_mosque_bright), photoH,
                 fitWhole = variantFitWhole(false),
             )
             val time = lines.primary.substringBefore(' ')
@@ -887,8 +991,11 @@ internal object WidgetGlassRenderer {
                 Color.argb(235, 255, 255, 255), w / 2, photoH * 0.84f,
             )
             val labelY = photoH + (h - photoH) * 0.30f
+            // أسفل أبيض في المشرق: عنوان أسود عريض
+            // والعدّ أزرق عريض كما في صورة حازم تماماً.
             text(
-                "الصلاة القادمة", arabic(), u * 0.078f, theme.muted,
+                "الصلاة القادمة", arabic(), u * 0.078f,
+                if (theme.dark) theme.muted else inkDark,
                 w / 2, labelY,
             )
             val countSize = fit(
@@ -906,7 +1013,7 @@ internal object WidgetGlassRenderer {
             } else {
                 lines.footer.substringBefore(" · $city")
             }.trim().trimEnd('·').trim()
-            if (h - photoH > u * 0.42f) {
+            if (!short && h - photoH > u * 0.42f) {
                 val afterSize = fit(after, arabic(), u * 0.068f, w - pad * 2)
                 text(after, arabic(), afterSize, theme.muted, w / 2, h - pad * 0.75f)
             }
@@ -919,7 +1026,7 @@ internal object WidgetGlassRenderer {
          */
         fun clockGlass(prefs: SharedPreferences, lines: HamishWidgetLines) {
             background()
-            val photoH = h * 0.62f
+            val photoH = bandH(0.62f)
             photoBand(
                 variantPhoto(R.drawable.widget_photo_kiswah), photoH,
                 fitWhole = variantFitWhole(true),
@@ -948,13 +1055,15 @@ internal object WidgetGlassRenderer {
                     Paint.Align.LEFT,
                 )
             }
-            val dates = listOf(hijri(prefs), gregorian(prefs))
-                .filter { it.isNotBlank() }.joinToString(" · ")
-            val dateSize = fit(dates, arabic(), u * 0.066f, w * 0.88f)
-            drawLine(
-                dates, arabic(), dateSize,
-                Color.argb(230, 255, 255, 255), w / 2, photoH * 0.86f,
-            )
+            if (!short) {
+                val dates = listOf(hijri(prefs), gregorian(prefs))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                val dateSize = fit(dates, arabic(), u * 0.066f, w * 0.88f)
+                drawLine(
+                    dates, arabic(), dateSize,
+                    Color.argb(230, 255, 255, 255), w / 2, photoH * 0.86f,
+                )
+            }
             val nextSize = fit(lines.secondary, arabic(), h * 0.105f, w - pad * 2)
             drawLine(
                 lines.secondary, arabic(), nextSize,
@@ -982,7 +1091,7 @@ internal object WidgetGlassRenderer {
             ) {
                 // صورة المتغير شريطاً علوياً هادئاً، والبطل تحتها.
                 photoBand(
-                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.30f,
+                    variantPhoto(R.drawable.widget_photo_mosque_bright), h * 0.30f,
                     fitWhole = variantFitWhole(false),
                 )
             }
@@ -991,11 +1100,17 @@ internal object WidgetGlassRenderer {
             } else {
                 h * 0.34f
             }
-            val titleSize = fit(lines.title, arabic(), u * 0.072f, w - pad * 2)
-            drawLine(
-                lines.title, arabic(), titleSize, theme.muted,
-                w - pad, topZone + titleSize, Paint.Align.RIGHT,
-            )
+            val titleSize = if (short) {
+                0f
+            } else {
+                fit(lines.title, arabic(), u * 0.072f, w - pad * 2)
+            }
+            if (!short) {
+                drawLine(
+                    lines.title, arabic(), titleSize, theme.muted,
+                    w - pad, topZone + titleSize, Paint.Align.RIGHT,
+                )
+            }
             val time = lines.primary.substringBefore(' ')
             val day = weekday(prefs)
             val daySize = u * 0.11f
@@ -1023,11 +1138,12 @@ internal object WidgetGlassRenderer {
 
         /** وقت البطل: ساعات ودقائق بلونين، خانة خانة LTR. */
         private fun drawHeroTime(
-            time: String,
+            rawTime: String,
             size: Float,
             left: Float,
             baseline: Float,
         ) {
+            val time = arabicOnly(rawTime)
             val colon = time.indexOf(':')
             val p = paint(heroCondensed(), size, theme.ink)
             var x = left
@@ -1055,7 +1171,7 @@ internal object WidgetGlassRenderer {
                 variant == "bright_photo"
             ) {
                 photoBand(
-                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.26f,
+                    variantPhoto(R.drawable.widget_photo_mosque_bright), h * 0.26f,
                     fitWhole = variantFitWhole(false),
                 )
             }
@@ -1104,9 +1220,12 @@ internal object WidgetGlassRenderer {
             val rowBottom = h - pad * 0.72f
             val ayahBottom = rowBottom - u * 0.205f
             if (ayah.isNotBlank() && ayahBottom > ayahTop + u * 0.08f) {
+                // الآية صف صغير مقروء بأميري، واليوم وحده
+                // الثلث الضخم في دائرته الذهبية.
                 wrapped(
-                    ayah, display(), u * 0.105f, theme.ink,
-                    RectF(pad, ayahTop, w - pad, ayahBottom), maxLines = 3,
+                    ayah, ayahFont(), u * 0.10f, theme.ink,
+                    RectF(pad, ayahTop, w - pad, ayahBottom),
+                    maxLines = if (short) 2 else 3,
                 )
             }
             prayerRow(prefs, rowBottom)
@@ -1199,7 +1318,7 @@ internal object WidgetGlassRenderer {
                 variant == "bright_photo"
             ) {
                 photoBand(
-                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.24f,
+                    variantPhoto(R.drawable.widget_photo_mosque_bright), h * 0.24f,
                     fitWhole = variantFitWhole(false),
                 )
             }
@@ -1247,8 +1366,10 @@ internal object WidgetGlassRenderer {
             )
             val streak = text(prefs, "wird_streak_label")
                 .ifBlank { lines.tertiary }
-            val streakSize = fit(streak, arabic(), u * 0.068f, w - pad * 2)
-            text(streak, arabic(), streakSize, theme.muted, w / 2, h - pad * 0.72f)
+            if (!short) {
+                val streakSize = fit(streak, arabic(), u * 0.068f, w - pad * 2)
+                text(streak, arabic(), streakSize, theme.muted, w / 2, h - pad * 0.72f)
+            }
         }
 
         private fun arabicNumber(value: Int): String =
@@ -1264,9 +1385,9 @@ internal object WidgetGlassRenderer {
          */
         fun recitation(prefs: SharedPreferences, lines: HamishWidgetLines) {
             background()
-            val photoH = h * 0.30f
+            val photoH = bandH(0.30f)
             photoBand(
-                variantPhoto(R.drawable.widget_photo_kaaba_slant), photoH,
+                variantPhoto(R.drawable.widget_photo_kaaba_full), photoH,
                 fitWhole = true,
                 darken = 0.12f,
             )
@@ -1277,7 +1398,7 @@ internal object WidgetGlassRenderer {
                 w / 2, photoH + headerSize * 1.45f,
             )
             val controlsH = max(u * 0.16f, h * 0.13f)
-            val waveH = h * 0.055f
+            val waveH = if (short) 0f else h * 0.055f
             val ayahTop = photoH + headerSize * 1.9f
             val ayahBottom = h - controlsH - waveH - u * 0.03f
             val follow = text(prefs, "recitation_follow_ayah_text")
@@ -1304,7 +1425,11 @@ internal object WidgetGlassRenderer {
             // موجة الصوت في شريطها وحده فوق الأزرار.
             val playing = text(prefs, "recitation_playback_status") == "playing"
             val waveBase = h - controlsH - u * 0.015f
-            val heights = listOf(0.35f, 0.65f, 1f, 0.55f, 0.85f, 0.45f, 0.75f, 0.3f)
+            val heights = if (short) {
+                emptyList()
+            } else {
+                listOf(0.35f, 0.65f, 1f, 0.55f, 0.85f, 0.45f, 0.75f, 0.3f)
+            }
             val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = if (playing) theme.accent else theme.hairline
             }
@@ -1372,9 +1497,9 @@ internal object WidgetGlassRenderer {
          */
         fun ayah(prefs: SharedPreferences, lines: HamishWidgetLines) {
             background()
-            val photoH = h * 0.28f
+            val photoH = bandH(0.28f)
             photoBand(
-                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                variantPhoto(R.drawable.widget_photo_mosque_bright), photoH,
                 fitWhole = variantFitWhole(false),
             )
             val titleSize = fit("آية اليوم", display(), photoH * 0.42f, w * 0.8f)
@@ -1404,7 +1529,7 @@ internal object WidgetGlassRenderer {
                 variant == "bright_photo"
             ) {
                 photoBand(
-                    variantPhoto(R.drawable.widget_photo_kaaba_slant), h * 0.24f,
+                    variantPhoto(R.drawable.widget_photo_kaaba_full), h * 0.24f,
                     fitWhole = true,
                 )
             }
@@ -1477,11 +1602,13 @@ internal object WidgetGlassRenderer {
                 if (theme.dark) theme.accent else blue,
                 w / 2, compassCy + compassR + u * 0.295f,
             )
-            val detailSize = fit(lines.tertiary, arabic(), u * 0.068f, w - pad * 2)
-            text(
-                lines.tertiary, arabic(), detailSize, theme.muted,
-                w / 2, h - pad * 0.72f,
-            )
+            if (!short) {
+                val detailSize = fit(lines.tertiary, arabic(), u * 0.068f, w - pad * 2)
+                text(
+                    lines.tertiary, arabic(), detailSize, theme.muted,
+                    w / 2, h - pad * 0.72f,
+                )
+            }
         }
 
         /**
@@ -1491,9 +1618,9 @@ internal object WidgetGlassRenderer {
          */
         fun ramadan(prefs: SharedPreferences, lines: HamishWidgetLines) {
             background()
-            val photoH = h * 0.34f
+            val photoH = bandH(0.34f)
             photoBand(
-                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                variantPhoto(R.drawable.widget_photo_mosque_bright), photoH,
                 fitWhole = variantFitWhole(false),
                 darken = max(theme.photoScrim, 0.35f),
             )
@@ -1515,9 +1642,14 @@ internal object WidgetGlassRenderer {
                 w / 2, photoH + (h - photoH) * 0.62f,
             )
             // التاريخ الهجري وحده أسفل، بلا مدينة ولا غد مزدحم.
-            val footer = lines.footer.substringBefore(" · ").trim()
-            val footerSize = fit(footer, arabic(), u * 0.064f, w - pad * 2)
-            text(footer, arabic(), footerSize, theme.muted, w / 2, h - pad * 0.72f)
+            if (!short) {
+                val footer = lines.footer.substringBefore(" · ").trim()
+                val footerSize = fit(footer, arabic(), u * 0.064f, w - pad * 2)
+                text(
+                    footer, arabic(), footerSize, theme.muted,
+                    w / 2, h - pad * 0.72f,
+                )
+            }
         }
     }
 }

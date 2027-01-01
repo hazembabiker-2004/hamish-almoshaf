@@ -49,7 +49,7 @@ internal object HamishWidgetAppearance {
 
     /**
      * متغيرات تصميم العارض الأصلي بنظام واحد لكل
-     * الودجتات العشرة، يختار لكل ودجت من شاشة إعداده
+     * الودجتات الأحد عشر، يختار لكل ودجت من شاشة إعداده
      * بمعاينة حقيقية، أو عاماً من التطبيق بمفتاح
      * `widget_design_variant`. كل متغير يبدل السطح
      * والصورة والتمييز ويبقي معلومة بطل الودجت وهدفه:
@@ -143,8 +143,10 @@ internal object HamishWidgetAppearance {
         "ruqaa" to "رقعة",
         "thuluth" to "ثلث",
         "almarai" to "المراعي العريض",
-        "poppins" to "بوبينز الرفيع",
-        "oswald" to "أوزوالد المكثف",
+        // المعرفان قديمان لعقد البيانات، والرسم رفيع
+        // زجاجي ومكثف ضخم بخط عربي يحمل المشرقية.
+        "poppins" to "رفيع زجاجي",
+        "oswald" to "مكثف ضخم",
     )
 
     private val FONT_FAMILY_IDS = FONT_FAMILIES.map { it.first }.toSet()
