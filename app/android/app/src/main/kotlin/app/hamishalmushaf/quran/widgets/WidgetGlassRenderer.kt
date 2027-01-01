@@ -110,10 +110,10 @@ internal object WidgetGlassRenderer {
         }.joinToString("")
         val noLatin = mapped.replace(Regex("[A-Za-z]+"), " ")
         return noLatin
-            .replace(Regex("\s+"), " ")
-            .replace(Regex("^[\s·\-–—:،/]+"), "")
-            .replace(Regex("[\s·\-–—،/]+$"), "")
-            .replace(Regex("·\s*·"), "·")
+            .replace(Regex("[ \t]+"), " ")
+            .replace(Regex("^[ \t·\-–—:،/]+"), "")
+            .replace(Regex("[ \t·\-–—،/]+$"), "")
+            .replace(Regex("·[ \t]*·"), "·")
             .trim()
     }
 
