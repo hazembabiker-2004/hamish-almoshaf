@@ -92,8 +92,8 @@ enum HomeWidgetFontFamily {
   ruqaa('ruqaa', 'رقعة', AppFonts.ruqaa),
   thuluth('thuluth', 'ثلث', AppFonts.katibeh),
   almarai('almarai', 'المراعي العريض', AppFonts.almarai),
-  poppins('poppins', 'بوبينز الرفيع', AppFonts.poppins),
-  oswald('oswald', 'أوزوالد المكثف', AppFonts.oswald);
+  poppins('poppins', 'رفيع زجاجي', AppFonts.poppins),
+  oswald('oswald', 'مكثف ضخم', AppFonts.oswald);
 
   const HomeWidgetFontFamily(this.id, this.labelAr, this.flutterFamily);
 
@@ -179,4 +179,80 @@ final class HomeWidgetAppearance {
         'widget_font_family': fontFamily.id,
         'widget_font_scale_percent': fontSize.percent,
       };
+}
+
+/// أدوار خطوط الودجتات بتناغم صور حازم، كما ينفذها
+/// العارض الأصلي حرفياً وتنفذها معاينة الإعدادات هنا،
+/// فما يراه المستخدم في المعاينة هو ما يصل شاشته:
+///
+/// - بلا عائلة عربية مختارة (خط الواجهة أو بوبينز أو
+///   أوزوالد): العربي العريض بالمراعي، واليوم والعنوان
+///   بكاتبه الثلث، والآية بأميري، والوقت الزجاجي الرفيع
+///   ببوبينز، والوقت الضخم المكثف بأوزوالد.
+/// - عائلة عربية مختارة (القاهرة، تجوال، أميري، رقعة،
+///   ثلث، المراعي) تصير خط العربي واليوم والآية كله،
+///   ويبقى دورا الرقم لبوبينز وأوزوالد.
+/// - بوبينز وأوزوالد يتبادلان دور الرقم ولا يرسمان
+///   عربياً أبداً: اختيار أوزوالد يجعل الوقت الزجاجي
+///   مكثفاً، واختيار بوبينز يجعل الوقت الضخم رفيعاً.
+/// - بوبينز وأوزوالد لا يحملان الأرقام المشرقية
+///   (٠١٢٣٤٥٦٧٨٩) في ملفيهما، فأرقام الوقت ترسم
+///   بالاحتياطي العربي المتناغم مع الدور: رفيع مقروء
+///   للزجاجي، وعريض للقاهرة للضخم المكثف، وعائلة
+///   العربي المختارة بعدهما. النقطتان والفواصل من خط
+///   الوقت نفسه كما في الصور.
+final class HomeWidgetFontRoles {
+  const HomeWidgetFontRoles(this.family);
+
+  /// العائلة التي اختارها المستخدم من الإعدادات.
+  final HomeWidgetFontFamily family;
+
+  /// هل اختار عائلة عربية تصير خط العربي كله؟
+  bool get arabicChosen => switch (family) {
+        HomeWidgetFontFamily.cairo ||
+        HomeWidgetFontFamily.tajawal ||
+        HomeWidgetFontFamily.amiri ||
+        HomeWidgetFontFamily.ruqaa ||
+        HomeWidgetFontFamily.thuluth ||
+        HomeWidgetFontFamily.almarai =>
+          true,
+        HomeWidgetFontFamily.plex ||
+        HomeWidgetFontFamily.poppins ||
+        HomeWidgetFontFamily.oswald =>
+          false,
+      };
+
+  /// خط العربي العريض: المراعي افتراضياً كما في الصورة
+  /// الأولى، أو العائلة العربية المختارة.
+  String get arabic => arabicChosen ? family.flutterFamily : AppFonts.almarai;
+
+  /// خط اليوم والعنوان العرضي: كاتبه الثلث افتراضياً كما
+  /// في الصورة الثالثة، أو العائلة العربية المختارة.
+  String get display => arabicChosen ? family.flutterFamily : AppFonts.katibeh;
+
+  /// خط الآية المقروء: أميري افتراضياً، أو العائلة
+  /// العربية المختارة.
+  String get ayah => arabicChosen ? family.flutterFamily : AppFonts.amiri;
+
+  /// خط الوقت الزجاجي الرفيع فوق الصورة: بوبينز، إلا إن
+  /// اختار المستخدم أوزوالد فيصير مكثفاً باختياره.
+  String get heroThin => family == HomeWidgetFontFamily.oswald
+      ? AppFonts.oswald
+      : AppFonts.poppins;
+
+  /// خط الوقت الضخم المكثف: أوزوالد، إلا إن اختار
+  /// المستخدم بوبينز فيصير رفيعاً باختياره.
+  String get heroCondensed => family == HomeWidgetFontFamily.poppins
+      ? AppFonts.poppins
+      : AppFonts.oswald;
+
+  /// احتياطي أرقام الوقت الزجاجي المشرقية، رفيعاً مقروءاً
+  /// بتناغم بوبينز الرفيع ثم خط العربي.
+  List<String> get heroThinFallback =>
+      <String>[AppFonts.plexArabic, arabic, AppFonts.amiri];
+
+  /// احتياطي أرقام الوقت الضخم المشرقية، عريضاً بتناغم
+  /// أوزوالد المكثف ثم خط العربي.
+  List<String> get heroCondensedFallback =>
+      <String>[AppFonts.cairo, arabic, AppFonts.amiri];
 }

@@ -369,8 +369,8 @@ void main() {
     expect(renderer, contains('fontChoice(prefs, appWidgetId).family'));
     expect(renderer, contains('glassText('));
     expect(renderer, contains('katibeh_regular'));
-    expect(renderer, contains('poppins_light'));
-    expect(renderer, contains('oswald_bold'));
+    expect(renderer, contains('ibm_plex_sans_arabic_regular'));
+    expect(renderer, contains('ibm_plex_sans_arabic_bold'));
     final String appearance =
         _stripKotlinComments(_read('$_widgetsDir/HamishWidgetAppearance.kt'));
     // البحث بالاسم بلاحقة العائلة يصل كل نسخة مولدة،
