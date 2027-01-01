@@ -6,7 +6,7 @@
 /// الصلوات تدخل متتابعة بمنحنى هادئ عند ظهور الوضعية،
 /// ولمس أي صلاة يبدل تفاصيلها أسفل المدار بحركة ناعمة.
 ///
-/// كل وضعية تعرض الاسم والوقت بنظام ١٢ وصباحاً/مساءً
+/// كل وضعية تعرض الاسم والوقت بنظام ١٢ والساعة فقط
 /// وجرس التنبيه وزر المشاركة بأهداف لمس لا تقل عن ٥٦،
 /// فالاختيار بينها ذوق عرض لا نقص وظيفة. الاختيار يحفظ
 /// على هاتف المستخدم باسمه.
@@ -348,14 +348,30 @@ class _PrayerCard extends StatelessWidget {
                 ),
             ],
           ),
-          Text(
-            entry.clockLabel,
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              color: nameColor,
-            ),
+          // الجرس والمشاركة بجانب الوقت مباشرة لا أسفل البطاقة.
+          Row(
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  entry.clockLabel,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: nameColor,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              _AlertAndShare(
+                entry: entry,
+                alertOn: alertOn,
+                onToggleAlert: onToggleAlert,
+                onShare: onShare,
+                light: isNext,
+              ),
+            ],
           ),
           Text(
             _stateLabel(entry, now, isNext),
@@ -364,16 +380,6 @@ class _PrayerCard extends StatelessWidget {
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
               color: subColor,
-            ),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: _AlertAndShare(
-              entry: entry,
-              alertOn: alertOn,
-              onToggleAlert: onToggleAlert,
-              onShare: onShare,
-              light: isNext,
             ),
           ),
         ],
@@ -480,13 +486,16 @@ class _TimelineLayout extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Text(
-                      entry.clockLabel,
-                      style: TextStyle(
-                        fontFamily: 'IBMPlexSansArabic',
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.mosqueDark,
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        entry.clockLabel,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosqueDark,
+                        ),
                       ),
                     ),
                     _AlertAndShare(
@@ -672,9 +681,48 @@ class _OrbitLayoutState extends State<_OrbitLayout>
     return -math.pi / 2 + fraction * math.pi * 2 * 0.88;
   }
 
+  /// زوايا عرض البطاقات بفصل زاوي أدنى: مواضع الأوقات
+  /// الحقيقية تقرّب الفجر من الشروق حتى تتراكب بطاقتاهما،
+  /// فتتباعد البطاقات بترتيبها نفسه على المدار بلا تراكب،
+  /// وعلامة الآن وحدها على موضع الوقت الحقيقي.
+  List<double> _displayAngles() {
+    final List<double> angles = <double>[
+      for (final PrayerEntry entry in widget.entries) _angleOf(entry.at),
+    ];
+    if (angles.length < 2) {
+      return angles;
+    }
+    const double minSeparation = 0.92;
+    const double start = -math.pi / 2;
+    const double end = start + math.pi * 2 * 0.88;
+    for (int i = 1; i < angles.length; i++) {
+      if (angles[i] < angles[i - 1] + minSeparation) {
+        angles[i] = angles[i - 1] + minSeparation;
+      }
+    }
+    if (angles.last > end) {
+      angles[angles.length - 1] = end;
+      for (int i = angles.length - 2; i >= 0; i--) {
+        if (angles[i] > angles[i + 1] - minSeparation) {
+          angles[i] = angles[i + 1] - minSeparation;
+        }
+      }
+    }
+    if (angles.first < start) {
+      angles[0] = start;
+      for (int i = 1; i < angles.length; i++) {
+        if (angles[i] < angles[i - 1] + minSeparation) {
+          angles[i] = angles[i - 1] + minSeparation;
+        }
+      }
+    }
+    return angles;
+  }
+
   @override
   Widget build(BuildContext context) {
     final PrayerEntry selected = _selected;
+    final List<double> displayAngles = _displayAngles();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -741,14 +789,17 @@ class _OrbitLayoutState extends State<_OrbitLayout>
                                     color: AppColors.mosqueDark,
                                   ),
                                 ),
-                                Text(
-                                  selected.clockLabel,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'IBMPlexSansArabic',
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.goldDark,
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    selected.clockLabel,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.goldDark,
+                                    ),
                                   ),
                                 ),
                                 Text(
@@ -774,6 +825,7 @@ class _OrbitLayoutState extends State<_OrbitLayout>
                             context,
                             entry: widget.entries[i],
                             index: i,
+                            angle: displayAngles[i],
                             center: center,
                             orbitRadius: orbitRadius,
                             size: size,
@@ -861,11 +913,18 @@ class _OrbitLayoutState extends State<_OrbitLayout>
                     ],
                   ),
                 ),
-                _AlertAndShare(
-                  entry: selected,
-                  alertOn: widget.alertsOn.contains(selected.name),
-                  onToggleAlert: widget.onToggleAlert,
-                  onShare: widget.onShare,
+                // الجرس على بطاقة المدار بجانب وقتها؛ هنا
+                // المشاركة وحدها فلا يتكرر الجرس.
+                IconButton(
+                  constraints:
+                      const BoxConstraints(minWidth: 56, minHeight: 56),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => widget.onShare(selected),
+                  tooltip: 'تنزيل ومشاركة ${selected.name} بالصورة',
+                  icon: Icon(
+                    Icons.share_outlined,
+                    color: AppColors.mosqueDark,
+                  ),
                 ),
               ],
             ),
@@ -882,17 +941,17 @@ class _OrbitLayoutState extends State<_OrbitLayout>
     BuildContext context, {
     required PrayerEntry entry,
     required int index,
+    required double angle,
     required Offset center,
     required double orbitRadius,
     required double size,
   }) {
-    final double angle = _angleOf(entry.at);
     final Offset point = Offset(
       center.dx + orbitRadius * math.cos(angle),
       center.dy + orbitRadius * math.sin(angle),
     );
-    const double nodeWidth = 86;
-    const double nodeHeight = 62;
+    final double nodeWidth = size < 320 ? 82 : 94;
+    const double nodeHeight = 76;
     final double left =
         (point.dx - nodeWidth / 2).clamp(0, math.max(0, size - nodeWidth));
     final double top =
@@ -971,19 +1030,58 @@ class _OrbitLayoutState extends State<_OrbitLayout>
                                 ),
                         ),
                       ),
-                      Text(
-                        entry.clockLabel,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: isNext
-                              ? AppColors.paper
-                              : AppColors.goldDark.withValues(
-                                  alpha: passed ? 0.7 : 1,
+                      // الوقت وجرسه بجانبه مباشرة على البطاقة.
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              entry.clockLabel,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isNext
+                                    ? AppColors.paper
+                                    : AppColors.goldDark.withValues(
+                                        alpha: passed ? 0.7 : 1,
+                                      ),
+                              ),
+                            ),
+                          ),
+                          if (entry.isPrayer)
+                            Semantics(
+                              button: true,
+                              selected: widget.alertsOn.contains(entry.name),
+                              label: widget.alertsOn.contains(entry.name)
+                                  ? 'تنبيه ${entry.name} مختار ومحفوظ، '
+                                      'اضغط لإلغاء اختياره'
+                                  : 'تنبيه ${entry.name} غير مختار، '
+                                      'اضغط لاختياره وحفظه',
+                              onTap: () => widget.onToggleAlert(entry),
+                              child: ExcludeSemantics(
+                                child: InkWell(
+                                  onTap: () => widget.onToggleAlert(entry),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Center(
+                                      child: DrawnBell(
+                                        active: widget.alertsOn
+                                            .contains(entry.name),
+                                        size: 24,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                        ),
+                              ),
+                            )
+                          else
+                            const SizedBox(width: 40, height: 40),
+                        ],
                       ),
                     ],
                   ),

@@ -1,6 +1,6 @@
 /// تصاميم ساعة المواقيت: ستة أشكال احترافية يختارها
 /// المستخدم وتحفظ على هاتفه، وكلها بنظام ١٢ ساعة بأرقام
-/// عربية مشرقية وصباحاً/مساءً، وكلها تعرض الصلاة القادمة
+/// عربية مشرقية والساعة فقط بلا صباحاً/مساءً، وكلها تعرض القادمة
 /// ووقتها والمتبقي عليها فلا يضيع المعنى في الزخرفة.
 ///
 /// - قرص الكسوة: ساعة عقارب حية بعقرب ثوانٍ ينساب بلا
@@ -258,7 +258,7 @@ class _PrayerClockState extends State<PrayerClock>
               ),
             ),
             Text(
-              'عند الساعة ${widget.next.clockLabel}',
+              'عند الساعة ${ltrIsolate(widget.next.clockLabel)}',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 17,
@@ -267,17 +267,22 @@ class _PrayerClockState extends State<PrayerClock>
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              _remainingLabel,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                color: AppColors.ink,
+            // العد التنازلي معزول الاتجاه LTR فلا تنعكس
+            // مجموعات أرقامه داخل الصفحة العربية.
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                ltrIsolate(_remainingLabel),
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
               ),
             ),
             Text(
-              'المتبقي على ${widget.next.name} من ساعة هاتفك الآن',
+              'المتبقي على ${widget.next.name}',
               style: TextStyle(
                 fontFamily: 'IBMPlexSansArabic',
                 fontSize: 14,
@@ -456,7 +461,10 @@ class _KiswaDialPainter extends CustomPainter {
           color: color,
         ),
       ),
-      textDirection: TextDirection.rtl,
+      // النص الرقمي (ساعة) يعزل LTR فلا تنعكس مجموعاته.
+      textDirection: RegExp(r'^[٠-٩0-9:]+$').hasMatch(text)
+          ? TextDirection.ltr
+          : TextDirection.rtl,
     )..layout();
     painter.paint(
       canvas,
@@ -511,14 +519,17 @@ class _MihrabArch extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  formatClock12ArShort(now),
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: compact ? 25 : 56,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppColors.mosqueDark,
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    ltrIsolate(formatClock12ArShort(now)),
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: compact ? 25 : 56,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      color: AppColors.mosqueDark,
+                    ),
                   ),
                 ),
               ],
@@ -737,25 +748,28 @@ class _MinaretPillars extends StatelessWidget {
           // المضغوط داخل معاينة 108: فواصل أقصر حتى لا يفيض
           // المحتوى 2px بالخطوط الحقيقية عند 360×640.
           SizedBox(height: compact ? 2 : 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _pillar(context, hour, 'الساعة'),
-              Padding(
-                padding: EdgeInsets.only(top: compact ? 20 : 52),
-                child: Text(
-                  ':',
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: compact ? 20 : 44,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.goldDark,
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _pillar(context, hour, 'الساعة'),
+                Padding(
+                  padding: EdgeInsets.only(top: compact ? 20 : 52),
+                  child: Text(
+                    ':',
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: compact ? 20 : 44,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.goldDark,
+                    ),
                   ),
                 ),
-              ),
-              _pillar(context, minute, 'الدقيقة'),
-            ],
+                _pillar(context, minute, 'الدقيقة'),
+              ],
+            ),
           ),
           SizedBox(height: compact ? 4 : 12),
           // شريط الثواني ينساب بكسور الثانية بلا قفز.
@@ -981,7 +995,10 @@ class _SunPathPainter extends CustomPainter {
           color: color,
         ),
       ),
-      textDirection: TextDirection.rtl,
+      // النص الرقمي (ساعة) يعزل LTR فلا تنعكس مجموعاته.
+      textDirection: RegExp(r'^[٠-٩0-9:]+$').hasMatch(text)
+          ? TextDirection.ltr
+          : TextDirection.rtl,
     )..layout();
     painter.paint(
       canvas,
@@ -1183,7 +1200,10 @@ class _HaramBoardPainter extends CustomPainter {
           color: color,
         ),
       ),
-      textDirection: TextDirection.rtl,
+      // النص الرقمي (ساعة) يعزل LTR فلا تنعكس مجموعاته.
+      textDirection: RegExp(r'^[٠-٩0-9:]+$').hasMatch(text)
+          ? TextDirection.ltr
+          : TextDirection.rtl,
     )..layout();
     painter.paint(
       canvas,
@@ -1378,7 +1398,10 @@ class _OrbitRingPainter extends CustomPainter {
           color: color,
         ),
       ),
-      textDirection: TextDirection.rtl,
+      // النص الرقمي (ساعة) يعزل LTR فلا تنعكس مجموعاته.
+      textDirection: RegExp(r'^[٠-٩0-9:]+$').hasMatch(text)
+          ? TextDirection.ltr
+          : TextDirection.rtl,
     )..layout();
     painter.paint(
       canvas,

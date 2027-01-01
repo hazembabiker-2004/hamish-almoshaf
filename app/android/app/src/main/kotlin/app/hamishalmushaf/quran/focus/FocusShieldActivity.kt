@@ -14,7 +14,9 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,14 +25,13 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.animation.PathInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.view.ViewGroup
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -63,6 +64,10 @@ internal class FocusShieldActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var remainingView: TextView
     private lateinit var waitingView: TextView
+    private lateinit var verseView: TextView
+    private var ringView: ProgressRingView? = null
+    private var verseIndex = 0
+    private var verseShownAtMillis = 0L
     private var drumLock: DrumLockView? = null
     private var receiverRegistered = false
 
@@ -78,7 +83,7 @@ internal class FocusShieldActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             if (refresh()) {
-                handler.postDelayed(this, 1_000L)
+                handler.postDelayed(this, 250L)
             }
         }
     }
@@ -86,7 +91,8 @@ internal class FocusShieldActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        hideSystemBars()
+        // شريطا النظام ظاهران دائماً: الساعة والإشعارات وستارة
+        // النظام بيد المستخدم، فلا تبدو الشاشة إيقافاً للجهاز.
         setContentView(buildContent())
         val filter = IntentFilter(FocusSessionManager.ACTION_SESSION_ENDED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -164,15 +170,23 @@ internal class FocusShieldActivity : Activity() {
         val hours = remainingSeconds / 3_600L
         val minutes = (remainingSeconds % 3_600L) / 60L
         val seconds = remainingSeconds % 60L
-        remainingView.text = arabicDigits(
+        remainingView.text = "\u2066" + arabicDigits(
             if (hours > 0) {
                 "%d:%02d:%02d".format(hours, minutes, seconds)
             } else {
                 "%02d:%02d".format(minutes, seconds)
             },
-        )
+        ) + "\u2069"
         remainingView.contentDescription =
             "بقي على انتهاء وقت التركيز $minutes دقيقة و$seconds ثانية"
+        val totalMillis = session.durationMinutes * 60_000L
+        if (totalMillis > 0L) {
+            ringView?.setFraction(
+                (session.remainingMillis(this).toFloat() / totalMillis)
+                    .coerceIn(0f, 1f),
+            )
+        }
+        rotateVerseIfDue()
         return true
     }
 
@@ -184,6 +198,42 @@ internal class FocusShieldActivity : Activity() {
                 append(if (char in '0'..'9') digits[char - '0'] else char)
             }
         }
+    }
+
+    /** آية أو ذكر يتبدل بهدوء كل اثنتي عشرة ثانية. */
+    private fun rotateVerseIfDue() {
+        if (!::verseView.isInitialized) return
+        val now = System.currentTimeMillis()
+        if (verseShownAtMillis == 0L) {
+            verseShownAtMillis = now
+            return
+        }
+        if (now - verseShownAtMillis < 12_000L) return
+        verseShownAtMillis = now
+        verseIndex = (verseIndex + 1) % VERSES.size
+        val next = VERSES[verseIndex]
+        if (!animationsEnabled()) {
+            verseView.text = next
+            return
+        }
+        verseView.animate().alpha(0f).translationY(dp(8).toFloat())
+            .setDuration(420L)
+            .withEndAction {
+                verseView.text = next
+                verseView.translationY = -dp(8).toFloat()
+                verseView.animate().alpha(1f).translationY(0f)
+                    .setDuration(520L).start()
+            }.start()
+    }
+
+    private fun blockedLabels(): List<String> {
+        val labels = intent.getStringArrayListExtra(EXTRA_BLOCKED_LABELS)
+            ?.filter { it.isNotBlank() }
+            ?.sortedBy { it.lowercase() }
+        if (!labels.isNullOrEmpty()) return labels
+        val single = intent.getStringExtra(EXTRA_BLOCKED_LABEL)
+            ?.takeIf { it.isNotBlank() }
+        return if (single != null) listOf(single) else emptyList()
     }
 
     private fun waitingText(): String {
@@ -212,23 +262,76 @@ internal class FocusShieldActivity : Activity() {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
         }
         val lock = DrumLockView(this, colors).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(168), dp(168))
+            layoutParams = LinearLayout.LayoutParams(dp(132), dp(132))
             contentDescription = "قفل التركيز أغلق فوق التطبيق المحجوب"
         }
         drumLock = lock
         card.addView(lock)
-        card.addView(spacer(6))
+        card.addView(spacer(4))
         card.addView(text("وقت التركيز", 34f, colors.heading, amiri))
         card.addView(text("ارجع إلى وردك وحفظك", 18f, colors.goldText, plexBold))
-        card.addView(spacer(16))
-        card.addView(text("بقي من الوقت", 15f, colors.ink, plex))
-        remainingView = text("٠٠:٠٠", 58f, colors.primary, plexBold).apply {
-            setPadding(0, 0, 0, 0)
-        }
-        card.addView(remainingView)
         waitingView = text(waitingText(), 17f, colors.ink, plex)
         card.addView(waitingView)
-        card.addView(spacer(22))
+        card.addView(spacer(14))
+        // حلقة تقدم واضحة حول العد، والعد معزول LTR فلا
+        // تنعكس أرقامه داخل الصفحة العربية أبداً.
+        val ring = ProgressRingView(this, colors).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        ringView = ring
+        remainingView = text("٠٠:٠٠", 52f, colors.primary, plexBold).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(0, 0, 0, 0)
+        }
+        val ringCenter = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            addView(text("بقي من الوقت", 15f, colors.ink, plex))
+            addView(remainingView)
+        }
+        card.addView(FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(236), dp(236))
+            addView(ring)
+            addView(ringCenter)
+        })
+        card.addView(spacer(14))
+        verseView = text(VERSES[verseIndex], 19f, colors.heading, amiri).apply {
+            setLineSpacing(0f, 1.5f)
+        }
+        card.addView(verseView)
+        val labels = blockedLabels()
+        if (labels.isNotEmpty()) {
+            card.addView(spacer(16))
+            card.addView(
+                text("التطبيقات المحجوبة الآن فقط", 16f, colors.goldText, plexBold),
+            )
+            for (label in labels) {
+                card.addView(text("•  $label", 16f, colors.ink, plex))
+            }
+            card.addView(
+                text(
+                    "بقية هاتفك يعمل طبيعياً كما هو",
+                    15f, colors.goldText, plexBold,
+                ),
+            )
+        }
+        card.addView(spacer(18))
+        card.addView(
+            text(
+                "الخطوة التالية: أكمل وردك، وعند انتهاء الوقت " +
+                    "تفتح تطبيقاتك وحدها",
+                15f, colors.ink, plex,
+            ).apply { setLineSpacing(0f, 1.6f) },
+        )
+        card.addView(spacer(18))
         card.addView(
             button(
                 "أرجع إلى هامش المصحف",
@@ -248,22 +351,23 @@ internal class FocusShieldActivity : Activity() {
             ) { goHome() },
         )
         card.addView(spacer(12))
+        // زر الطوارئ كامل العرض بلونه وحده، لا يقص ولا يشبه غيره.
         card.addView(
             button(
                 "مكالمة طوارئ",
-                colors.card,
                 colors.clay,
+                colors.card,
                 plexBold,
-                outlined = true,
+                minHeightDp = 66,
             ) { dialEmergency() },
         )
-        card.addView(spacer(20))
+        card.addView(spacer(18))
         card.addView(
             text(
                 "لا إيقاف مبكراً حتى ينتهي الوقت. المكالمات والطوارئ " +
                     "والمنبهات ومواقيت الصلاة تعمل كالعادة",
                 14f, colors.goldText, plexBold,
-            ),
+            ).apply { setLineSpacing(0f, 1.6f) },
         )
 
         val column = LinearLayout(this).apply {
@@ -393,15 +497,18 @@ internal class FocusShieldActivity : Activity() {
         foreground: Int,
         typeface: Typeface,
         outlined: Boolean = false,
+        minHeightDp: Int = 60,
         onClick: () -> Unit,
     ): Button = Button(this).apply {
         text = label
         textSize = 18f
+        maxLines = 1
         setTextColor(foreground)
         this.typeface = typeface
-        minHeight = dp(58)
+        minHeight = dp(minHeightDp)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
         stateListAnimator = null
-        this.background = GradientDrawable().apply {
+        val shape = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(background)
             cornerRadius = dp(16).toFloat()
@@ -409,6 +516,9 @@ internal class FocusShieldActivity : Activity() {
                 setStroke(dp(2), palette.gold)
             }
         }
+        this.background = RippleDrawable(
+            ColorStateList.valueOf(palette.gold), shape, null,
+        )
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -457,32 +567,79 @@ internal class FocusShieldActivity : Activity() {
         finish()
     }
 
-    private fun hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.apply {
-                hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        }
-    }
-
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
     companion object {
         const val EXTRA_BLOCKED_LABEL = "blocked_label"
+        const val EXTRA_BLOCKED_LABELS = "blocked_labels"
+
+        private val VERSES = listOf(
+            "﴿أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ﴾",
+            "﴿فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي﴾",
+            "﴿وَقُل رَّبِّ زِدْنِي عِلْمًا﴾",
+            "سبحان الله وبحمده، سبحان الله العظيم",
+            "﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾",
+        )
 
         /** تعرف به الخدمة أن الصفحة وجه الشاشة الآن. */
         @Volatile
         var isShowing: Boolean = false
             private set
+    }
+
+    /**
+     * حلقة تقدم العد: قوس ذهبي على مسار هادئ ينقص مع الوقت،
+     * يتحرك بسلاسة بين كل تحديث وآخر فلا يقفز مع الثانية.
+     */
+    private class ProgressRingView(
+        context: Context,
+        private val colors: ShieldPalette,
+    ) : View(context) {
+        private var fraction = 1f
+        private var animator: ValueAnimator? = null
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            color = colors.mist
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            color = colors.gold
+        }
+        private val rect = RectF()
+
+        fun setFraction(target: Float) {
+            if (kotlin.math.abs(target - fraction) < 0.0005f) return
+            animator?.cancel()
+            val from = fraction
+            animator = ValueAnimator.ofFloat(from, target).apply {
+                duration = 260L
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener {
+                    fraction = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onDetachedFromWindow() {
+            animator?.cancel()
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val stroke = min(width, height) * 0.045f
+            trackPaint.strokeWidth = stroke
+            arcPaint.strokeWidth = stroke
+            val inset = stroke / 2f + 2f
+            rect.set(inset, inset, width - inset, height - inset)
+            canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+            canvas.drawArc(rect, -90f, 360f * fraction, false, arcPaint)
+        }
     }
 
     /**

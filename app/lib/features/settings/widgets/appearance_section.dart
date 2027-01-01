@@ -66,8 +66,8 @@ class AppearanceSection extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'فاتح وليلي، ولون التطبيق كله من ألوان مشاركة الآية، '
-                      'واختيارك يحفظ على جهازك ويبقى كما تركته.',
+                      'فاتح أو ليلي، ولون التطبيق كله. '
+                      'اختيارك يحفظ على جهازك.',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 14,
@@ -245,7 +245,7 @@ class _MarginFrame extends StatelessWidget {
                         child: Text(
                           'المظهر',
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
                           style: TextStyle(
                             fontFamily: 'IBMPlexSansArabic',
                             fontSize: 14,

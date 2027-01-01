@@ -52,11 +52,14 @@ internal object FocusShieldLauncher {
         }
         lastShieldPackage = packageName
         lastShieldAtMillis = now
-        show(context, appLabel(context, packageName))
+        val labels = session.blockedPackages
+            .map { appLabel(context, it) }
+            .sortedBy { it.lowercase() }
+        show(context, appLabel(context, packageName), labels)
         return true
     }
 
-    private fun show(context: Context, blockedLabel: String) {
+    private fun show(context: Context, blockedLabel: String, blockedLabels: List<String>) {
         if (Settings.canDrawOverlays(context)) {
             // إذن الظهور فوق التطبيقات يعفي أيضاً من قيود
             // إطلاق النشاط من الخلفية، فتظهر الشاشة الكاملة
@@ -65,6 +68,10 @@ internal object FocusShieldLauncher {
                 context.startActivity(
                     Intent(context, FocusShieldActivity::class.java)
                         .putExtra(FocusShieldActivity.EXTRA_BLOCKED_LABEL, blockedLabel)
+                        .putStringArrayListExtra(
+                            FocusShieldActivity.EXTRA_BLOCKED_LABELS,
+                            ArrayList(blockedLabels),
+                        )
                         .addFlags(
                             Intent.FLAG_ACTIVITY_NEW_TASK or
                                 Intent.FLAG_ACTIVITY_CLEAR_TOP or

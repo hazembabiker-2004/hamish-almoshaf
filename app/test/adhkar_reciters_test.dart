@@ -71,7 +71,13 @@ final class _FakeStore extends AdhkarReciterStore {
       downloaded.where((String name) => name.startsWith(reciter.id)).length;
 
   @override
-  Future<void> download(AdhkarReciter reciter, HisnDhikrRef ref) async {
+  Future<void> download(
+    AdhkarReciter reciter,
+    HisnDhikrRef ref, {
+    void Function(int bytes, int total)? onProgress,
+    Future<void> Function()? waitWhilePaused,
+    bool Function()? isCancelled,
+  }) async {
     downloaded.add(reciter.fileName(ref));
     final File file = File('${dir.path}/adhkar_reciters/'
         '${reciter.fileName(ref)}');
@@ -222,7 +228,7 @@ void main() {
   });
 
   group('منتقي القراء وحصن المسلم دوائر', () {
-    testWidgets('دوائر القراء بجانب نطق الهاتف وحقوق ظاهرة',
+    testWidgets('دوائر القراء بجانب نطق الهاتف ونسبة عربية قصيرة',
         (WidgetTester tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final _FakePlatform platform = _FakePlatform();
@@ -239,22 +245,36 @@ void main() {
         _host(AdhkarReciterPicker(controller: controller)),
       );
       await tester.pumpAndSettle();
-      expect(find.text('قراء الأذكار'), findsOneWidget);
+      expect(find.text('من يقرأ لك الأذكار؟'), findsOneWidget);
       expect(find.text('نطق الهاتف'), findsOneWidget);
       expect(find.text('محمد جمعة'), findsOneWidget);
       expect(find.text('حمد الدريهم'), findsOneWidget);
-      expect(find.text('79 من 96 ذكراً'), findsOneWidget);
+      expect(find.text('يقرأ ٧٩ من ٩٦ ذكراً'), findsOneWidget);
       await tester.tap(find.text('محمد جمعة'));
-      await tester.pumpAndSettle();
+      // دائرة الصوت الناطق تنبض بحركة متكررة فلا استقرار كاملاً.
+      await tester.pump(const Duration(milliseconds: 700));
+      // سطر نسبة عربي قصير فقط؛ نص الرخصة الإنجليزي بقي في
+      // الكتالوج (مختبَر أعلاه) وخرج من الصفحة.
       expect(
-        find.text('Recitation by Muhammad Jumah for OpenDua.'),
+        find.textContaining('تسجيلات محمد جمعة من OpenDua'),
         findsOneWidget,
       );
-      expect(find.textContaining('CC BY 4.0'), findsOneWidget);
+      expect(find.textContaining('Recitation by'), findsNothing);
+      expect(find.textContaining('CC BY 4.0'), findsNothing);
       expect(find.textContaining('نزّل تسجيلات محمد جمعة'), findsOneWidget);
       await tester.tap(find.text('حمد الدريهم'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('hisnmuslim.com'), findsWidgets);
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        find.textContaining('قراءة حمد الدريهم من موقع حصن المسلم'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('hisnmuslim.com'), findsNothing);
+      expect(
+        find.text('استماع داخل التطبيق فقط، بلا تنزيل'),
+        findsOneWidget,
+      );
       // لا زر تنزيل لمن لا يسمح مصدره.
       expect(find.textContaining('نزّل تسجيلات'), findsNothing);
     });

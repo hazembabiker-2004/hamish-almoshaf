@@ -25,6 +25,8 @@ import 'package:hamish_almushaf/features/settings/widgets/notifications_section.
 import 'package:hamish_almushaf/features/settings/widgets/widgets_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/hamish_harness.dart';
+
 const City _khartoum = City(
   nameAr: 'الخرطوم',
   countryAr: 'السودان',
@@ -147,6 +149,10 @@ List<ScheduledNotificationItem> _ramadanOnly(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await loadRealFontsFromAssets();
+  });
 
   group('مخطط إشعارات رمضان', () {
     test('قبل الإفطار وعنده وقبل الإمساك وعنده بمعرفات ثابتة', () {
@@ -574,26 +580,47 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('قسم الودجتات يعرض ودجت رمضان ضمن العشرة بمقاساته',
+    testWidgets('قسم الودجتات يعرض ودجت رمضان ضمن الأحد عشر بمقاساته',
         (WidgetTester tester) async {
-      await pump(tester, const WidgetsSection());
-      expect(find.textContaining('عشر قصاصات'), findsOneWidget);
+      await pump(tester, const WidgetsSection(), size: const Size(390, 844));
+      expect(find.text('عناصر الشاشة الرئيسية'), findsOneWidget);
       expect(find.text('رمضان: الإفطار والإمساك'), findsWidgets);
       expect(find.text('يفتح باب اليوم وبطاقة وضع رمضان'), findsOneWidget);
-      expect(find.text('٢×٢'), findsNWidgets(10));
-      expect(find.text('٤×٢'), findsNWidgets(10));
-      expect(find.text('٤×٤'), findsNWidgets(10));
-      // مظهر Liquid وكل الأساليب والألوان، وصورة الشيخ في التلاوة.
-      expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
-      expect(find.text('زجاجي سائل'), findsOneWidget);
-      expect(find.text('ورقي دافئ'), findsOneWidget);
-      expect(find.text('شفاف'), findsOneWidget);
-      expect(find.text('أخضر المسجد'), findsOneWidget);
-      expect(find.text('فيروزي'), findsOneWidget);
+      expect(find.text('٢×٢'), findsNWidgets(11));
+      expect(find.text('٤×٢'), findsNWidgets(11));
+      expect(find.text('٤×٤'), findsNWidgets(11));
+      // التصاميم الخمسة داخل لوح يفتح بضغط معاينة ودجت،
+      // لا أساليب وألوان منفصلة في متن القسم، وصورة الشيخ
+      // في التلاوة.
+      expect(find.text('زجاجي داكن'), findsNothing);
+      final Finder preview =
+          find.bySemanticsLabel(RegExp('^عدّل مظهر ودجت رمضان')).first;
+      await tester.ensureVisible(preview);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(preview);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('التصميم'), findsOneWidget);
+      expect(find.text('زجاجي داكن'), findsOneWidget);
+      expect(find.text('أبيض مشرق بصورة'), findsOneWidget);
+      expect(find.text('ثلث ذهبي'), findsOneWidget);
+      expect(find.text('المسجد النبوي'), findsOneWidget);
+      expect(find.text('الكعبة كاملة'), findsOneWidget);
+      expect(find.text('خط الودجتات'), findsOneWidget);
+      expect(find.text('حجم خط الودجتات'), findsOneWidget);
+      await tester.ensureVisible(find.text('تم، هذا تصميمي'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('تم، هذا تصميمي'));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('خط الودجتات'), findsNothing);
       expect(find.byType(Image), findsWidgets);
+      // وسم المعاينة مدمج في زر تعديل مظهرها لقارئ الشاشة.
       expect(
-        find.bySemanticsLabel(RegExp('معاينة ودجت تلاوة سريعة.*صورة الشيخ')),
-        findsWidgets,
+        find.bySemanticsLabel(
+          RegExp(r'^عدّل مظهر ودجت تلاوة سريعة: التصميم والخط وحجمه$'),
+        ),
+        findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });
@@ -633,13 +660,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text('ذكر اليوم'), findsOneWidget);
+      // عنوان الصف ورقاقة ملخصه في الأعلى.
+      expect(find.text('ذكر اليوم'), findsNWidgets(2));
       expect(find.text('وقت ذكر اليوم'), findsOneWidget);
-      expect(find.text('١٠:٣٠'), findsOneWidget);
+      expect(find.textContaining('١٠:٣٠'), findsWidgets);
       expect(find.text('تجربة تنبيه ذكر اليوم'), findsOneWidget);
       expect(find.text('آية اليوم'), findsOneWidget);
       expect(find.text('وقت آية اليوم'), findsOneWidget);
-      expect(find.text('٧:١٥'), findsOneWidget);
+      expect(find.textContaining('٧:١٥'), findsWidgets);
       expect(find.text('تجربة تنبيه آية اليوم'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

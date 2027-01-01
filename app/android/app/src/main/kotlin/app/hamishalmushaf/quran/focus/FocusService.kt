@@ -18,45 +18,41 @@ import android.os.IBinder
  * بمعرفة التطبيق المفتوح والظهور فوقه فقط، وبلا أي خدمة
  * إمكانية وصول في هذا التطبيق أبداً.
  *
- * تعرف الظاهر من أحداث UsageStats بدورة حياة كل نشاط لا
- * بآخر مستأنف فقط: المستأنف ظاهر، والموقوف مؤقتاً بلا
- * إيقاف كامل ظاهر أيضاً (نصف شاشة ثانٍ، نافذة صغيرة، صورة
- * داخل صورة، أو تحت ستارة إشعارات)، والموقوف كاملاً غائب. فإذا كان أي ظاهر من المحظورين أغلق بشاشة
- * الحجب مهما كان طريق فتحه بقدر ما ترصده الأحداث: أيقونة
- * أو إشعار أو رابط من تطبيق آخر أو أخيرة أو تقسيم شاشة.
+ * قاعدة الحجب صارمة وبسيطة: لا تظهر شاشة التركيز إلا إذا
+ * كان وجه الشاشة نفسه — آخر تطبيق استؤنف ولم يوقف بعد —
+ * من التطبيقات التي اختارها المستخدم بنفسه. كل ما عداها
+ * يعمل طبيعياً تماماً: الشاشة الرئيسية، الإعدادات، المكالمات
+ * والطوارئ والمنبهات ومواقيت الصلاة، هامش المصحف نفسه،
+ * وأي تطبيق لم يختره المستخدم. وإن لم يختر تطبيقاً فلا
+ * جلسة ولا حجب لأي شيء أصلاً.
  *
- * المراقبة سريعة بقدر الإمكان بلا إمكانية وصول: دورة كل
- * 150ms أثناء الجلسة وحدها، وكل دورة تعيد مسح آخر ثلاث
- * ثوانٍ متداخلة مع إزالة المكرر، فلا يفوت حدث وصل متأخراً
- * من النظام، وفحص فوري عند إضاءة الشاشة وفتح قفلها فلا
- * ينتظر فتحٌ من إشعار على شاشة مطفأة دورة كاملة.
+ * الإيقاف المؤقت يعني الغياب لا الظهور: تطبيق أوقف مؤقتاً
+ * خلف شاشة التركيز أو خلف الرئيسية أو خلف تطبيق آخر ليس
+ * وجه الشاشة، فلا يعيد إطلاق شاشة التركيز فوق الرئيسية
+ * ولا فوق أي تطبيق مسموح. هذا هو إصلاح عطل «يوقف الجهاز
+ * كله»: كان الموقوف مؤقتاً يعد ظاهراً بلا انتهاء، وكانت
+ * الرئيسية وتطبيقنا وستارة النظام مستثناة من الإعفاء،
+ * فكل هروب إلى الرئيسية أعاد شاشة الحجب فوقها فوراً.
  *
- * تبقى بعد إغلاق واجهة التطبيق لأنها خدمة أمامية بإشعار
- * دائم، ويعيدها النظام بـSTART_STICKY إن قتلت العملية،
- * ويستأنفها مستقبل الإقلاع بعد إعادة التشغيل.
- *
- * حدود صادقة لحد نصف الشاشة وما يشبهه: أحداث الاستعمال قد
- * تتأخر عن الظهور الفعلي فقد يلمح المحظور لحظة قصيرة قبل
- * شاشة الحجب، ولا سبيل بلا إمكانية وصول إلى لحظة الظهور
- * نفسها. المحظور في نصف الشاشة الثاني يرصد ما دام موقوفاً
- * مؤقتاً بلا إيقاف كامل فيحجب، إلا إن كان وجه الشاشة
- * مكالمة أو طوارئ أو منبهاً أو مواقيت أو إعدادات فلا شاشة
- * حجب فوقها أبداً ولو كان المحظور بجانبها في نصف آخر،
- * فيبقى ظاهراً حتى يظهر وحده أو يزول وجه الشاشة ذاك.
- * وفقاعة عائمة أو صورة داخل صورة قد تبقى فوق شاشة الحجب
- * لأن النظام لا يعطي تطبيقاً آخر إغلاقها، وبعض واجهات
- * المصنّعين تقتل الخدمات رغم ذلك؛ لا وعد بقفل مطلق أبداً.
+ * حدود صادقة: في تقسيم الشاشة لا يحجب النصف المختار إلا
+ * حين يصبح وجه الشاشة بلمسه أو فتحه، ونافذة صورة داخل
+ * صورة أو فقاعة عائمة لتطبيق مختار قد تبقى ظاهرة لأن
+ * النظام لا يعطي تطبيقاً آخر إغلاقها، وأحداث الاستعمال قد
+ * تتأخر لحظة قصيرة عن الظهور الفعلي. بعض واجهات المصنّعين
+ * تقتل الخدمات رغم ذلك؛ لا وعد بقفل مطلق أبداً، وإعدادات
+ * الهاتف وإيقاف التطبيق قسراً بيد المستخدم دائماً.
  */
 internal class FocusService : Service() {
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
 
-    /** حزم نوافذها ظاهرة الآن: مستأنفة أو موقوفة مؤقتاً فقط. */
-    private val visiblePackages = LinkedHashSet<String>()
-
-    /** آخر حزمة استؤنفت أو لمست، وهي وجه الشاشة الآن. */
-    private var topPackage: String? = null
+    /**
+     * وجه الشاشة الآن وحده: آخر حزمة استؤنفت ولم توقف بعد.
+     * الإيقاف المؤقت أو الكامل يفرّغه، فلا حزمة قديمة تعيد
+     * الحجب فوق الرئيسية أو فوق تطبيق مسموح.
+     */
+    private var foregroundPackage: String? = null
 
     /** آخر وقت حدث استعمال عولج، فلا يعاد مسح التاريخ كله. */
     private var lastEventMillis = 0L
@@ -187,7 +183,7 @@ internal class FocusService : Service() {
                 return
             }
             refreshOngoingNotification(session)
-            checkVisible(session, now)
+            checkForeground(session, now)
             handler?.postDelayed(this, POLL_MILLIS)
         }
     }
@@ -212,57 +208,51 @@ internal class FocusService : Service() {
         }
     }
 
-    private fun checkVisible(session: FocusStore.Session, now: Long) {
-        updateVisible(now)
-        // وجه الشاشة مكالمة أو طوارئ أو منبه أو مواقيت أو
-        // إعدادات: لا شاشة حجب فوقها أبداً، ولو كان محظور
-        // موقوفاً مؤقتاً خلفها. أما الرئيسية وستارة النظام
-        // وتطبيقنا فقد تطفو فوقها نافذة محظورة صغيرة أو نصف
-        // شاشة، والمحظور في الخلفية العادية موقوف كاملاً
-        // فلا يظهر في مجموعة الظاهر أصلاً.
-        val top = topPackage
-        if (top != null && top != packageName &&
-            top != SYSTEM_UI_PACKAGE &&
-            !FocusGuard.isHomePackage(this, top) &&
-            FocusGuard.isNeverBlocked(this, top)
-        ) {
-            return
-        }
+    private fun checkForeground(session: FocusStore.Session, now: Long) {
+        if (session.blockedPackages.isEmpty()) return
+        updateForeground(session, now)
+        val foreground = foregroundPackage ?: return
+        // المختار فقط حصراً: غير المختار يعمل طبيعياً مهما كان.
+        if (foreground !in session.blockedPackages) return
+        // وما لا يحظر أبداً لا يحظر ولو وصل لقائمة قديمة:
+        // مكالمات وطوارئ ومنبهات ومواقيت ورئيسية وإعدادات
+        // نظام وهامش المصحف نفسه.
+        if (foreground == packageName) return
+        if (foreground == SYSTEM_UI_PACKAGE) return
+        if (FocusGuard.isHomePackage(this, foreground)) return
+        if (FocusGuard.isNeverBlocked(this, foreground)) return
         if (FocusGuard.isCallInProgress(this)) return
-        // أي محظور ظاهر يغلق، لا وجه الشاشة وحده: نصف ثانٍ
-        // أو نافذة صغيرة أو تحت ستارة أو أخيرة.
-        for (visible in visiblePackages) {
-            if (visible in session.blockedPackages &&
-                FocusShieldLauncher.maybeShow(this, visible)
-            ) {
-                return
-            }
-        }
+        FocusShieldLauncher.maybeShow(this, foreground)
     }
 
     /**
-     * يحدث مجموعة الظاهر من أحداث الاستعمال: أول مرة من
-     * نصف ساعة مضت حتى يعرف ما كان مفتوحاً قبل بدء الجلسة
-     * أو قبل إحياء الخدمة، ثم كل دورة من ثلاث ثوانٍ قبل
-     * آخر حدث عولج، فحدثٌ سلّمه النظام متأخراً داخل هذه
-     * النافذة لا يفوت. المكرر يزال بمفتاحه، والمتأخر
-     * الأقدم من حدث طبق بعده على حزمته يهمل فلا يحيي
-     * محظوراً أغلق.
+     * يحدث وجه الشاشة من أحداث الاستعمال: الاستئناف وحده
+     * يجعل الحزمة وجه الشاشة، وإيقافها المؤقت أو الكامل
+     * يفرّغه إن كانت هي الوجه. لا لمس ولا اختصار ولا إيقاف
+     * مؤقت يصنع وجهاً، فلا حدث قديم أو خلفي يحجب شيئاً.
+     *
+     * أول مرة يمسح منذ بدء الجلسة (بسقف ساعتين) حتى يعرف
+     * وجه الشاشة إن أعيد إحياء الخدمة وسط الجلسة؛ ولأن
+     * الإيقاف يفرّغ، فآخر حدث هو الحكم: مختار استؤنف ثم
+     * أوقف خلف الرئيسية لا يبقى وجهاً ولا يحجبها. ثم كل
+     * دورة من ثلاث ثوانٍ قبل آخر حدث عولج، فحدث سلّمه
+     * النظام متأخراً داخل النافذة لا يفوت، والمكرر يزال
+     * بمفتاحه، والمتأخر الأقدم من حدث طبق بعده على حزمته
+     * يهمل فلا يحيي وجهاً غاب.
      */
-    private fun updateVisible(now: Long) {
+    private fun updateForeground(session: FocusStore.Session, now: Long) {
         val usage = getSystemService(Context.USAGE_STATS_SERVICE)
             as? UsageStatsManager ?: return
         val begin = if (seeded) {
             (lastEventMillis - OVERLAP_MILLIS).coerceAtLeast(0L)
         } else {
-            now - SEED_WINDOW_MILLIS
+            maxOf(session.startedAtMillis, now - SEED_WINDOW_MILLIS)
         }
         val events = try {
             usage.queryEvents(begin, now)
         } catch (_: RuntimeException) {
             return
         }
-        // مفاتيح أقدم من نافذة التداخل لا تعاد رؤيتها.
         val pruneBefore = now - OVERLAP_MILLIS
         processedEvents.entries.removeAll { it.value < pruneBefore }
         val event = UsageEvents.Event()
@@ -283,28 +273,12 @@ internal class FocusService : Service() {
                 lastEventMillis = event.timeStamp
             }
             when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED,
-                UsageEvents.Event.USER_INTERACTION,
-                UsageEvents.Event.SHORTCUT_INVOCATION -> {
-                    visiblePackages.add(packageName)
-                    topPackage = packageName
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        // موقوف مؤقتاً بلا إيقاف كامل: نافذته
-                        // ما تزال ظاهرة (نصف شاشة أو صغيرة أو
-                        // ستارة)، ويزيله حدث الإيقاف الكامل.
-                        visiblePackages.add(packageName)
-                    } else {
-                        // قبل Android 10 لا حدث إيقاف كامل،
-                        // فالإيقاف المؤقت هو الغياب نفسه.
-                        visiblePackages.remove(packageName)
-                    }
-                }
+                UsageEvents.Event.ACTIVITY_RESUMED ->
+                    foregroundPackage = packageName
+                UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    visiblePackages.remove(packageName)
-                    if (topPackage == packageName) {
-                        topPackage = visiblePackages.lastOrNull()
+                    if (foregroundPackage == packageName) {
+                        foregroundPackage = null
                     }
                 }
                 else -> Unit
@@ -316,7 +290,7 @@ internal class FocusService : Service() {
     companion object {
         private const val POLL_MILLIS = 150L
         private const val OVERLAP_MILLIS = 3_000L
-        private const val SEED_WINDOW_MILLIS = 30 * 60_000L
+        private const val SEED_WINDOW_MILLIS = 2 * 60 * 60_000L
         private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
 
         fun start(context: Context) {

@@ -59,6 +59,10 @@ class _QiblaCompassState extends State<QiblaCompass>
   double? _displayHeading;
   double _glow = 0;
 
+  /// ميل معروض منعم: الكعبة تنساب مع ميل الهاتف ولا
+  /// تقفز مع كل قراءة حساس.
+  double _displayTilt = 45;
+
   bool get _aligned =>
       _displayHeading != null &&
       isFacingQibla(
@@ -105,6 +109,10 @@ class _QiblaCompassState extends State<QiblaCompass>
           : smoothHeading(_displayHeading!, widget.headingDegrees!,
               factor: 0.55);
       _glow = _aligned ? 1 : _glow * 0.6;
+    }
+    final double? tilt = widget.tiltDegrees;
+    if (tilt != null) {
+      _displayTilt += (tilt.clamp(0.0, 90.0) - _displayTilt) * 0.35;
     }
     if (widget.headingDegrees == null) {
       // فقد الحساس: الشمال أعلى القرص بصدق، لا تجميد على
@@ -196,7 +204,7 @@ class _QiblaCompassState extends State<QiblaCompass>
                     headingDegrees: _displayHeading,
                     entranceTurn: (1 - t) * -55,
                     glow: _glow,
-                    tiltDegrees: widget.tiltDegrees,
+                    tiltDegrees: _displayTilt,
                   ),
                 ),
               ),
@@ -374,13 +382,30 @@ class _CompassPainter extends CustomPainter {
       Paint()..color = Color.lerp(_Kiswa.gold, _Kiswa.aligned, glow * 0.55)!,
     );
 
-    // معينة ذهبية عند طرف الإبرة تشير إلى درجة القبلة.
-    _diamond(
-      canvas,
-      tip,
-      6,
-      Color.lerp(_Kiswa.goldSoft, _Kiswa.aligned, glow)!,
+    // سهم اتجاه واضح عند طرف الإبرة يشير إلى القبلة،
+    // بمعينة ذهبية في قلبه.
+    final Color arrowColor = Color.lerp(_Kiswa.goldSoft, _Kiswa.aligned, glow)!;
+    final Offset arrowTip = Offset(
+      center.dx + (radius - 24) * math.cos(qiblaAngle),
+      center.dy + (radius - 24) * math.sin(qiblaAngle),
     );
+    final Offset arrowBase = Offset(
+      center.dx + (radius - 46) * math.cos(qiblaAngle),
+      center.dy + (radius - 46) * math.sin(qiblaAngle),
+    );
+    final Path arrow = Path()
+      ..moveTo(arrowTip.dx, arrowTip.dy)
+      ..lineTo(
+        arrowBase.dx + 11 * math.cos(side),
+        arrowBase.dy + 11 * math.sin(side),
+      )
+      ..lineTo(
+        arrowBase.dx - 11 * math.cos(side),
+        arrowBase.dy - 11 * math.sin(side),
+      )
+      ..close();
+    canvas.drawPath(arrow, Paint()..color = arrowColor);
+    _diamond(canvas, tip, 5, _Kiswa.discDeep);
 
     // الكعبة ثلاثية الأبعاد في المركز تدور بزاوية القبلة
     // على الشاشة نفسها: صفر عند الاستقبال فيستقيم وجه

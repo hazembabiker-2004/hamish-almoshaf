@@ -184,7 +184,7 @@ void main() {
     // معاينة الإعدادات بالتصميم الجديد ونص الآية الكاملة.
     final String preview =
         _read('lib/features/settings/widgets/widgets_section.dart');
-    expect(preview, contains('بطاقة الودجت نفسها كما على الشاشة'));
+    expect(preview, contains('اضغط المعاينة لتعديل التصميم والخط وحجمه'));
     expect(preview, contains('الآية الجارية كاملة مظللة'));
     expect(preview, isNot(contains('متابعة كلمة كلمة')));
     expect(preview, isNot(contains('0xFF0B1F2A')));
@@ -212,7 +212,8 @@ void main() {
     final String configure = _read(
       '$_widgetsDir/HamishWidgetConfigureActivity.kt',
     );
-    expect(configure, contains('HamishWidgetAppearance.MODES'));
+    expect(configure, contains('HamishWidgetAppearance.DESIGN_VARIANTS'));
+    expect(configure, isNot(contains('HamishWidgetAppearance.MODES')));
     expect(configure, contains('HamishWidgetAppearance.FONT_FAMILIES'));
     expect(configure, contains('HamishWidgetAppearance.saveFont('));
     expect(configure, contains('HamishWidgetAppearance.clearChoice('));

@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import app.hamishalmushaf.quran.R
 import app.hamishalmushaf.quran.widgets.HamishWidgetData.text
@@ -22,27 +23,31 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * رسم الودجتات العشرة صورةً واحدة بأمر حازم 2026-12-31:
- * الصورتان الأوليان لكل الودجت من كل شيء حتى الخط،
- * والخط زجاجي مع الخلفيات، والصورة الثالثة لودجت
- * الأيام مع آية واليوم بنفس الخط، والخطوط نفسها.
+ * عارض الودجتات العشرة صورةً واحدة بأبعاد الخلية الفعلية.
  *
- * الصورة الأولى: بطاقة بيضاء مستديرة، صورة حقيقية في
- * أعلاها ووقت زجاجي رفيع فوقها، وتحت الصورة نص عربي
- * عريض أزرق واضح من أول نظرة.
- * الصورة الثانية: أسود، حبة حمراء، وقت ضخم مكثف
- * أبيض ودقائقه حمراء، واليوم بخط الثلث أبيض فوق
- * الوقت، وصف مواقيت تحت.
- * الصورة الثالثة: أسود يذوب في أزرق، اليوم ضخماً بخط
- * الثلث الأبيض، وآية تحته بنفس الخط، وصف مواقيت.
+ * إصلاح الانعكاس جذرياً: لا يرسم أي رقم أو وقت أو تاريخ
+ * باعتماد ترتيب bidi في drawText. كل سطر يقطّع إلى مقاطع
+ * (عربي / رقمي / محايد)، والمقاطع توضع من اليمين لليسار
+ * بترتيبها المنطقي، والمقطع الرقمي وحده يرسم خانةً خانة
+ * من اليسار إلى اليمين بعزل LTR صريح (١١:٥٢ تبقى ١١:٥٢
+ * دائماً)، والمقطع العربي يرسم كتلةً مشكّلة واحدة بمحاذاة
+ * وسط مقطعه. النص الملتف اتجاهه RTL صريح ويصغّر خطه حتى
+ * يتسع كاملاً بلا ellipsize وبلا قص عند أي حافة.
  *
- * الرسم Bitmap داخل ImageView وحده: عنصر مدعوم رسمياً
- * في RemoteViews فلا «Can't load widget» أبداً، والحجم
- * مرن لأن الرسم على أبعاد الخلية الفعلية عند كل تحجيم،
- * والخط الزجاجي تدرج شفاف فوق الصورة لا يستطيع
- * TextView وحده رسمه. كل ودجت بهدف مختلف تماماً:
- * صلاة قادمة، مواقيت كاملة، ساعة الآن، أيام وآية،
- * ورد، ذكر، تلاوة، آية اليوم، قبلة، رمضان.
+ * لكل ودجت معلومة بطل واحدة وهدف مختلف ومساحة فارغة:
+ * صلاة قادمة، مواقيت كاملة، ساعة الآن، أيام وآية، ورد،
+ * ذكر دائري، تلاوة، آية اليوم، قبلة، رمضان. ومتغير تصميم
+ * واحد بنظام واحد لكل الودجتات يختار من شاشة الإعداد:
+ * زجاجي داكن، أبيض مشرق بصورة، ثلث ذهبي، المسجد النبوي
+ * بصورته الكاملة، الكعبة بصورتها الكاملة (احتواء fit لا
+ * قص). خطوط الصور بالتحديد: Poppins Light للوقت الزجاجي
+ * الرفيع، Oswald Bold للوقت الضخم المكثف، Almarai
+ * ExtraBold للعربي العريض، Katibeh لليوم والآية، وخط
+ * المستخدم المختار يعمل بتناغم: عائلة عربية مختارة تصير
+ * خط العربي كله، وبوبينز/أوزوالد يتبادلان دور الرقم.
+ *
+ * صورة Bitmap واحدة بحد البكسل الآمن كما في 0.3.8،
+ * وعنصر ImageView وحده في RemoteViews فلا «Can't load».
  */
 internal object WidgetGlassRenderer {
 
@@ -59,29 +64,34 @@ internal object WidgetGlassRenderer {
         return typeface
     }
 
-    /** خط الوقت الرفيع الزجاجي في الصورة الأولى. */
+    /** Poppins Light: الوقت الزجاجي الرفيع في الصورة الأولى. */
     private fun thin(context: Context) =
         font(context, "poppins_light", R.font.poppins_light)
 
-    /** خط الوقت الضخم المكثف في الصورة الثانية. */
+    /** Oswald Bold: الوقت الضخم المكثف في الصورة الثانية. */
     private fun condensed(context: Context) =
         font(context, "oswald_bold", R.font.oswald_bold)
 
-    /** خط الثلث لليوم والآية في الصورتين الثانية والثالثة. */
+    /** Katibeh: خط الثلث لليوم والآية. */
     private fun thuluth(context: Context) =
         font(context, "katibeh_regular", R.font.katibeh_regular)
+
+    /** Almarai ExtraBold: العربي العريض الأزرق في الصورة الأولى. */
+    private fun almarai(context: Context) =
+        font(context, "almarai_extrabold", R.font.almarai_extrabold)
+
+    private fun amiri(context: Context) =
+        font(context, "amiri_bold", R.font.amiri_bold)
 
     /** خط عائلة المستخدم المختارة من الإعدادات، يعمل فعلاً. */
     private fun family(context: Context, family: String): Typeface =
         when (family) {
             "cairo" -> font(context, "cairo_extrabold", R.font.cairo_extrabold)
             "tajawal" -> font(context, "tajawal_bold", R.font.tajawal_bold)
-            "amiri" -> font(context, "amiri_bold", R.font.amiri_bold)
+            "amiri" -> amiri(context)
             "ruqaa" -> font(context, "aref_ruqaa", R.font.aref_ruqaa)
             "thuluth" -> thuluth(context)
-            // خطوط الصور بالتحديد عائلات قابلة للاختيار
-            // تعمل بالكامل في الودجتات كلها.
-            "almarai" -> cairo(context)
+            "almarai" -> almarai(context)
             "poppins" -> thin(context)
             "oswald" -> condensed(context)
             else -> font(
@@ -91,22 +101,14 @@ internal object WidgetGlassRenderer {
             )
         }
 
-    private fun amiri(context: Context) =
-        font(context, "amiri_bold", R.font.amiri_bold)
-
-    private fun cairo(context: Context) =
-        font(context, "almarai_extrabold", R.font.almarai_extrabold)
-
     /**
-     * حد آمن لمجموع بكسلات صورة الودجت الواحدة
-     * (إصلاح 0.3.8): نحو 350 ألف بكسل ARGB_8888
-     * أي نحو 1.4MB خاماً، تحت حد Binder/Parcel
-     * بمسافة آمنة، والمشغّل يكبّرها fitXY لملء
-     * الخلية فتبقى حادة عملياً في مقاسات الودجت.
+     * حد آمن لمجموع بكسلات صورة الودجت الواحدة (0.3.8):
+     * نحو 350 ألف بكسل ARGB_8888 أي نحو 1.4MB خاماً، تحت
+     * حد Binder/Parcel بمسافة آمنة، والمشغّل يكبّرها
+     * fitXY لملء الخلية فتبقى حادة عملياً.
      */
     private const val MAX_PIXELS = 350_000
 
-    /** أبعاد رسم محدودة البكسلات تناسبياً أبداً فوق الحد. */
     private fun boundedSize(
         context: Context,
         widthDp: Int,
@@ -127,10 +129,9 @@ internal object WidgetGlassRenderer {
     }
 
     /**
-     * صورة زجاجية أبسط عند أي فشل جزئي في الرسم
-     * الكامل: تدرج وهلال وإطار ذهبي وأسطر الودجت
-     * نفسها بخط النظام، بلا صور وبلا خطوط خاصة
-     * وبلا قصاصة نصية احتياطية.
+     * صورة أبسط عند فشل جزئي في الرسم الكامل: تدرج داكن
+     * هادئ وأسطر الودجت نفسها بعزل LTR للأرقام، بلا إطار
+     * مزدحم وبلا قصاصة نصية احتياطية.
      */
     fun renderSimple(
         context: Context,
@@ -141,70 +142,12 @@ internal object WidgetGlassRenderer {
         val (w, h) = boundedSize(context, widthDp, heightDp)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val wf = w.toFloat()
-        val hf = h.toFloat()
-        val radius = min(wf, hf) * 0.11f
-        val path = Path().apply {
-            addRoundRect(RectF(0f, 0f, wf, hf), radius, radius, Path.Direction.CW)
-        }
-        canvas.clipPath(path)
-        canvas.drawRect(
-            RectF(0f, 0f, wf, hf),
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, 0f, wf, hf,
-                    Color.rgb(0x07, 0x1E, 0x2A),
-                    Color.rgb(0x0B, 0x3D, 0xC9),
-                    Shader.TileMode.CLAMP,
-                )
-            },
+        val draw = Draw(
+            context, canvas, w.toFloat(), h.toFloat(),
+            scale = 1f, familyName = "plex", fam = almarai(context),
+            variant = "glass_dark", preview = false,
         )
-        val gold = Color.rgb(0xE3, 0xC5, 0x78)
-        val inset = min(wf, hf) * 0.045f
-        canvas.drawRoundRect(
-            RectF(inset, inset, wf - inset, hf - inset),
-            radius * 0.8f, radius * 0.8f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = max(1.5f, min(wf, hf) * 0.008f)
-                color = Color.argb(170, Color.red(gold), Color.green(gold), Color.blue(gold))
-            },
-        )
-        // هلال زجاجي في الزاوية.
-        val cr = min(wf, hf) * 0.13f
-        val cx = wf - cr * 1.5f
-        val cy = cr * 1.5f
-        canvas.drawCircle(cx, cy, cr, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(210, 255, 255, 255)
-        })
-        canvas.drawCircle(
-            cx + cr * 0.45f, cy - cr * 0.25f, cr * 0.85f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(0x0A, 0x2A, 0x44)
-            },
-        )
-        fun simpleText(value: String, size: Float, y: Float, color: Int, bold: Boolean) {
-            if (value.isBlank()) return
-            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                textSize = size
-                this.color = color
-                textAlign = Paint.Align.CENTER
-            }
-            var fitted = size
-            val measured = paint.measureText(value)
-            if (measured > wf * 0.86f && measured > 0f) {
-                fitted = size * wf * 0.86f / measured
-                paint.textSize = fitted
-            }
-            canvas.drawText(value, wf / 2, y, paint)
-        }
-        simpleText(lines.title, min(wf, hf) * 0.11f, hf * 0.30f, gold, true)
-        simpleText(lines.primary, min(wf, hf) * 0.20f, hf * 0.58f, Color.WHITE, true)
-        simpleText(
-            lines.secondary, min(wf, hf) * 0.10f, hf * 0.78f,
-            Color.argb(225, 255, 255, 255), false,
-        )
+        draw.simple(lines)
         return bitmap
     }
 
@@ -217,18 +160,61 @@ internal object WidgetGlassRenderer {
         heightDp: Int,
         appWidgetId: Int,
     ): Bitmap {
+        val variant = HamishWidgetAppearance
+            .designVariant(prefs, appWidgetId, kind)
+        return renderInternal(
+            context, prefs, kind, lines, widthDp, heightDp,
+            variant = variant,
+            familyName = HamishWidgetAppearance.fontChoice(prefs, appWidgetId).family,
+            scale = HamishWidgetAppearance
+                .fontChoice(prefs, appWidgetId).scalePercent / 100f,
+            preview = false,
+        )
+    }
+
+    /**
+     * معاينة شاشة الإعداد: الرسم نفسه تماماً باختيارات لم
+     * تحفظ بعد، فما يراه المستخدم هو ما يصل شاشته.
+     */
+    fun renderPreview(
+        context: Context,
+        prefs: SharedPreferences,
+        kind: String,
+        lines: HamishWidgetLines,
+        widthDp: Int,
+        heightDp: Int,
+        variant: String,
+        familyName: String,
+        scalePercent: Int,
+    ): Bitmap = renderInternal(
+        context, prefs, kind, lines, widthDp, heightDp,
+        variant = variant,
+        familyName = familyName,
+        scale = scalePercent.coerceIn(85, 130) / 100f,
+        preview = true,
+    )
+
+    private fun renderInternal(
+        context: Context,
+        prefs: SharedPreferences,
+        kind: String,
+        lines: HamishWidgetLines,
+        widthDp: Int,
+        heightDp: Int,
+        variant: String,
+        familyName: String,
+        scale: Float,
+        preview: Boolean,
+    ): Bitmap {
         val (w, h) = boundedSize(context, widthDp, heightDp)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val scale = HamishWidgetAppearance
-            .fontChoice(prefs, appWidgetId).scalePercent / 100f
-        val fam = family(
-            context,
-            HamishWidgetAppearance.fontChoice(prefs, appWidgetId).family,
+        val draw = Draw(
+            context, canvas, w.toFloat(), h.toFloat(), scale,
+            familyName, family(context, familyName), variant, preview,
         )
-        val draw = Draw(context, canvas, w.toFloat(), h.toFloat(), scale, fam)
         when (kind) {
-            "prayer_card" -> draw.prayerCard(prefs, lines)
+            "prayer_card", "nabawi" -> draw.prayerCard(prefs, lines)
             "prayer" -> draw.prayerDark(prefs, lines)
             "prayer_glass" -> draw.clockGlass(prefs, lines)
             "date" -> draw.days(prefs, lines)
@@ -243,64 +229,388 @@ internal object WidgetGlassRenderer {
         return bitmap
     }
 
+    /** سطح متغير التصميم: ألوانه وصورته وطبيعته فاتحاً/داكناً. */
+    private data class Theme(
+        val dark: Boolean,
+        val bgTop: Int,
+        val bgBottom: Int,
+        val ink: Int,
+        val muted: Int,
+        val accent: Int,
+        val heroAccent: Int,
+        val hairline: Int,
+        val photoScrim: Float,
+    )
+
     private class Draw(
         private val context: Context,
         private val canvas: Canvas,
         private val w: Float,
         private val h: Float,
         private val scale: Float,
+        private val familyName: String,
         private val fam: Typeface,
+        private val variant: String,
+        private val preview: Boolean,
     ) {
-        private val pad = min(w, h) * 0.07f
-        private val radius = min(w, h) * 0.11f
+        private val u = min(w, h)
+        private val pad = max(u * 0.075f, w * 0.05f)
+        private val radius = u * 0.11f
         private val blue = Color.rgb(0x1D, 0x6F, 0xC9)
         private val red = Color.rgb(0xE8, 0x3B, 0x30)
-        private val ink = Color.rgb(0x14, 0x1A, 0x22)
+        private val gold = Color.rgb(0xE3, 0xC5, 0x78)
+        private val inkDark = Color.rgb(0x14, 0x1A, 0x22)
 
-        /**
-         * تناغم خطوط الصور: بوبينز وأوزوالد لاتينيان
-         * للأرقام والوقت، فالنص العربي بهما يرسم
-         * بالمراعي العريض تلقائياً لا بخط نظام غريب،
-         * وكل خط يعمل في دوره كما في الصور تماماً.
-         */
-        private fun effective(typeface: Typeface, text: String): Typeface =
-            if (
-                (typeface === thin(context) || typeface === condensed(context)) &&
-                text.any { it in '\u0600'..'\u06FF' }
-            ) {
-                cairo(context)
-            } else {
-                typeface
-            }
+        private val theme: Theme = when (variant) {
+            "bright_photo" -> Theme(
+                dark = false,
+                bgTop = Color.WHITE, bgBottom = Color.rgb(0xF4, 0xF7, 0xFB),
+                ink = inkDark, muted = Color.rgb(0x5A, 0x6B, 0x7A),
+                accent = blue, heroAccent = blue,
+                hairline = Color.argb(46, 20, 26, 34), photoScrim = 0.18f,
+            )
+            "thuluth_gold" -> Theme(
+                dark = true,
+                bgTop = Color.rgb(0x05, 0x08, 0x14),
+                bgBottom = Color.rgb(0x0A, 0x1E, 0x3D),
+                ink = Color.rgb(0xFF, 0xFD, 0xF4),
+                muted = Color.rgb(0xB9, 0xC4, 0xD4),
+                accent = gold, heroAccent = gold,
+                hairline = Color.argb(90, 227, 197, 120), photoScrim = 0.45f,
+            )
+            "nabawi" -> Theme(
+                dark = false,
+                bgTop = Color.WHITE, bgBottom = Color.rgb(0xF2, 0xF6, 0xFA),
+                ink = inkDark, muted = Color.rgb(0x5A, 0x6B, 0x7A),
+                accent = blue, heroAccent = blue,
+                hairline = Color.argb(46, 20, 26, 34), photoScrim = 0.10f,
+            )
+            "kaaba" -> Theme(
+                dark = true,
+                bgTop = Color.rgb(0x06, 0x09, 0x10),
+                bgBottom = Color.rgb(0x0D, 0x16, 0x22),
+                ink = Color.WHITE, muted = Color.rgb(0xA9, 0xBC, 0xCB),
+                accent = gold, heroAccent = gold,
+                hairline = Color.argb(80, 227, 197, 120), photoScrim = 0.30f,
+            )
+            else -> Theme( // glass_dark: هدوء داكن زجاجي
+                dark = true,
+                bgTop = Color.rgb(0x07, 0x13, 0x1F),
+                bgBottom = Color.rgb(0x0C, 0x22, 0x33),
+                ink = Color.WHITE, muted = Color.rgb(0xA9, 0xBC, 0xCB),
+                accent = Color.rgb(0x7F, 0xC4, 0xF2), heroAccent = red,
+                hairline = Color.argb(64, 255, 255, 255), photoScrim = 0.42f,
+            )
+        }
+
+        // تناغم الخط: الافتراضي خطوط الصور بالتحديد، وعائلة
+        // عربية مختارة تصير خط العربي كله، وبوبينز/أوزوالد
+        // يتبادلان دور الرقم ولا يرسمان عربياً أبداً.
+        private val arabicChosen = familyName in
+            setOf("cairo", "tajawal", "amiri", "ruqaa", "thuluth", "almarai")
+        private fun arabic(): Typeface =
+            if (arabicChosen) fam else almarai(context)
+        private fun display(): Typeface =
+            if (arabicChosen) fam else thuluth(context)
+        private fun ayahFont(): Typeface =
+            if (arabicChosen) fam else amiri(context)
+        private fun heroThin(): Typeface =
+            if (familyName == "oswald") condensed(context) else thin(context)
+        private fun heroCondensed(): Typeface =
+            if (familyName == "poppins") thin(context) else condensed(context)
 
         private fun paint(
             typeface: Typeface,
             size: Float,
             color: Int,
-            align: Paint.Align = Paint.Align.CENTER,
         ) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.typeface = typeface
             textSize = size * scale
             this.color = color
-            textAlign = align
+            textAlign = Paint.Align.LEFT
         }
+
+        // ---- محرك النص: عزل LTR صريح لكل رقم/وقت/تاريخ ----
+
+        private enum class RunKind { ARABIC, NUMERIC, NEUTRAL }
+        private data class Run(val text: String, val kind: RunKind)
+
+        private fun isDigit(ch: Char): Boolean =
+            ch in '0'..'9' || ch in '٠'..'٩' || ch in '۰'..'۹'
+
+        private fun isArabic(ch: Char): Boolean =
+            ch in '\u0600'..'\u06FF' || ch in '\u0750'..'\u077F' ||
+                ch in '\uFB50'..'\uFDFF' || ch in '\uFE70'..'\uFEFF'
+
+        /**
+         * تقطيع السطر مقاطع منطقية: رقم كامل بفواصله الداخلية
+         * (وقت ١١:٥٢، تاريخ ٣١/١٢/٢٠٢٦، نسبة ٤٧٪، درجة ٤٥°)
+         * مقطع واحد، والعربي مقطع مشكّل واحد، وما عداه محايد.
+         */
+        private fun runsOf(value: String): List<Run> {
+            val runs = mutableListOf<Run>()
+            var i = 0
+            while (i < value.length) {
+                val ch = value[i]
+                when {
+                    isDigit(ch) -> {
+                        var j = i
+                        while (j < value.length) {
+                            val c = value[j]
+                            if (isDigit(c)) {
+                                j++
+                            } else if (
+                                c in ":/.-" && j + 1 < value.length &&
+                                isDigit(value[j + 1])
+                            ) {
+                                j++
+                            } else {
+                                break
+                            }
+                        }
+                        if (j < value.length && value[j] in "٪%°") j++
+                        runs += Run(value.substring(i, j), RunKind.NUMERIC)
+                        i = j
+                    }
+                    isArabic(ch) -> {
+                        var j = i
+                        while (j < value.length && isArabic(value[j])) j++
+                        runs += Run(value.substring(i, j), RunKind.ARABIC)
+                        i = j
+                    }
+                    else -> {
+                        var j = i
+                        while (
+                            j < value.length && !isDigit(value[j]) &&
+                            !isArabic(value[j])
+                        ) {
+                            j++
+                        }
+                        runs += Run(value.substring(i, j), RunKind.NEUTRAL)
+                        i = j
+                    }
+                }
+            }
+            return runs
+        }
+
+        private fun runTypeface(base: Typeface, run: Run): Typeface =
+            when (run.kind) {
+                // الرقم بخط دوره (بوبينز/أوزوالد) أو بخط
+                // السطر نفسه إن كان عربياً يحمل أرقامه.
+                RunKind.NUMERIC ->
+                    if (base === thin(context) || base === condensed(context)) {
+                        base
+                    } else if (arabicChosen || base === almarai(context) ||
+                        base === amiri(context) || base === thuluth(context)
+                    ) {
+                        // أرقام مشرقية داخل سطر عربي: خط
+                        // العربي نفسه، لكن الرسم خانة خانة LTR.
+                        base
+                    } else {
+                        base
+                    }
+                RunKind.ARABIC ->
+                    if (base === thin(context) || base === condensed(context)) {
+                        arabic()
+                    } else {
+                        base
+                    }
+                RunKind.NEUTRAL -> base
+            }
+
+        private fun runWidth(base: Typeface, size: Float, run: Run): Float {
+            val p = paint(runTypeface(base, run), size, Color.WHITE)
+            return if (run.kind == RunKind.NUMERIC) {
+                // عرض الرقم مجموع خاناته كما سترسم LTR تماماً.
+                run.text.sumOf { p.measureText(it.toString()).toDouble() }
+                    .toFloat()
+            } else {
+                p.measureText(run.text)
+            }
+        }
+
+        private fun lineWidth(value: String, typeface: Typeface, size: Float): Float =
+            runsOf(value).sumOf { runWidth(typeface, size, it).toDouble() }
+                .toFloat()
 
         /** أكبر خط يلائم العرض، فلا قص في أي حجم. */
         private fun fit(
-            text: String,
+            value: String,
             typeface: Typeface,
             maxSize: Float,
             maxWidth: Float,
         ): Float {
-            if (text.isBlank()) return maxSize
-            val p = paint(effective(typeface, text), maxSize, Color.WHITE)
-            val measured = p.measureText(text)
-            return if (measured <= maxWidth) {
+            if (value.isBlank()) return maxSize
+            val measured = lineWidth(value, typeface, maxSize)
+            val available = maxWidth.coerceAtLeast(u * 0.10f)
+            return if (measured <= available || measured <= 0f) {
                 maxSize
             } else {
-                maxSize * maxWidth / measured
+                (maxSize * available / measured).coerceAtLeast(8f)
             }
         }
+
+        /**
+         * رسم سطر واحد: المقاطع بترتيبها المنطقي من اليمين
+         * لليسار، والرقمي خانةً خانة من اليسار لليمين بعزل
+         * صريح فلا ينعكس وقت ولا تاريخ ولا عدد أبداً، والعربي
+         * كتلة مشكّلة بمحاذاة وسط مقطعه. [anchorX] مركز
+         * السطر أو حافته بحسب [align].
+         */
+        private fun drawLine(
+            value: String,
+            typeface: Typeface,
+            size: Float,
+            color: Int,
+            anchorX: Float,
+            baseline: Float,
+            align: Paint.Align = Paint.Align.CENTER,
+            glass: Boolean = false,
+            numericColor: Int? = null,
+        ) {
+            if (value.isBlank()) return
+            val runs = runsOf(value)
+            val widths = runs.map { runWidth(typeface, size, it) }
+            val total = widths.sum()
+            var right = when (align) {
+                Paint.Align.LEFT -> anchorX + total
+                Paint.Align.RIGHT -> anchorX
+                else -> anchorX + total / 2f
+            }
+            for (index in runs.indices) {
+                val run = runs[index]
+                val width = widths[index]
+                val left = right - width
+                val runColor = if (
+                    run.kind == RunKind.NUMERIC && numericColor != null
+                ) {
+                    numericColor
+                } else {
+                    color
+                }
+                val p = paint(runTypeface(typeface, run), size, runColor)
+                if (glass) applyGlass(p, size, baseline, runColor)
+                when (run.kind) {
+                    RunKind.NUMERIC -> {
+                        // العزل الجذري: خانة خانة LTR من حافة
+                        // المقطع اليسرى، بلا bidi إطلاقاً.
+                        var x = left
+                        for (ch in run.text) {
+                            val glyph = ch.toString()
+                            canvas.drawText(glyph, x, baseline, p)
+                            if (glass) drawGlassStroke(
+                                glyph, runTypeface(typeface, run),
+                                size, x, baseline, Paint.Align.LEFT,
+                            )
+                            x += p.measureText(glyph)
+                        }
+                    }
+                    else -> {
+                        p.textAlign = Paint.Align.CENTER
+                        canvas.drawText(run.text, left + width / 2f, baseline, p)
+                        if (glass) drawGlassStroke(
+                            run.text, runTypeface(typeface, run),
+                            size, left + width / 2f, baseline,
+                            Paint.Align.CENTER,
+                        )
+                    }
+                }
+                right = left
+            }
+        }
+
+        private fun applyGlass(p: TextPaint, size: Float, baseline: Float, tint: Int) {
+            val top = baseline - size * scale
+            p.shader = LinearGradient(
+                0f, top, 0f, baseline + size * 0.18f,
+                intArrayOf(
+                    Color.argb(240, Color.red(tint), Color.green(tint), Color.blue(tint)),
+                    Color.argb(165, Color.red(tint), Color.green(tint), Color.blue(tint)),
+                    Color.argb(105, Color.red(tint), Color.green(tint), Color.blue(tint)),
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            p.setShadowLayer(size * 0.05f, 0f, size * 0.025f, Color.argb(80, 0, 0, 0))
+        }
+
+        private fun drawGlassStroke(
+            value: String,
+            typeface: Typeface,
+            size: Float,
+            x: Float,
+            baseline: Float,
+            align: Paint.Align,
+        ) {
+            val stroke = paint(typeface, size, Color.argb(64, 255, 255, 255))
+            stroke.style = Paint.Style.STROKE
+            stroke.strokeWidth = max(1f, size * 0.011f)
+            stroke.textAlign = align
+            canvas.drawText(value, x, baseline, stroke)
+        }
+
+        /** خط زجاجي شفاف بتدرج يذوب في الخلفية كما في الصور. */
+        private fun glassText(
+            value: String,
+            typeface: Typeface,
+            size: Float,
+            cx: Float,
+            baseline: Float,
+            tint: Int = Color.WHITE,
+        ) = drawLine(value, typeface, size, tint, cx, baseline, glass = true)
+
+        private fun text(
+            value: String,
+            typeface: Typeface,
+            size: Float,
+            color: Int,
+            cx: Float,
+            baseline: Float,
+        ) = drawLine(value, typeface, size, color, cx, baseline)
+
+        /**
+         * نص ملتف كامل بلا قص: اتجاه RTL صريح، والخط يصغّر
+         * تدريجياً حتى تتسع الأسطر كلها في المستطيل، بلا
+         * ellipsize أبداً. يعيد الارتفاع المستعمل.
+         */
+        private fun wrapped(
+            value: String,
+            typeface: Typeface,
+            maxSize: Float,
+            color: Int,
+            rect: RectF,
+            maxLines: Int = 12,
+        ): Float {
+            if (value.isBlank() || rect.width() < 24f || rect.height() < 12f) {
+                return 0f
+            }
+            var size = maxSize
+            // الاكتمال قبل الحجم: يصغّر حتى يتسع النص كله.
+            val floor = 6f
+            var layout: StaticLayout
+            while (true) {
+                val p = paint(typeface, size, color)
+                layout = StaticLayout.Builder
+                    .obtain(value, 0, value.length, p, rect.width().toInt())
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setTextDirection(TextDirectionHeuristics.RTL)
+                    .setLineSpacing(0f, 1.3f)
+                    .setIncludePad(false)
+                    .build()
+                val fits = layout.lineCount <= maxLines &&
+                    layout.height <= rect.height()
+                if (fits || size <= floor) break
+                size = max(floor, size * 0.92f)
+            }
+            canvas.save()
+            canvas.translate(rect.left, rect.top)
+            layout.draw(canvas)
+            canvas.restore()
+            return layout.height.toFloat()
+        }
+
+        // ---- الأسطح والصور الحقيقية الموجودة في الأصول ----
 
         private fun clipCard() {
             val path = Path().apply {
@@ -309,30 +619,64 @@ internal object WidgetGlassRenderer {
             canvas.clipPath(path)
         }
 
-        private fun photo(resId: Int, rect: RectF, darken: Float = 0f) {
-            // فك ترميز مقصوص العينة على قدر المستطيل
-            // مضاعفاً، فلا صورة كاملة الحجم في الذاكرة
-            // عند كل تحديث ودجت.
-            val bounds = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
+        private fun background() {
+            clipCard()
+            canvas.drawRect(
+                RectF(0f, 0f, w, h),
+                Paint().apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h,
+                        theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+        }
+
+        private fun fill(color: Int, rect: RectF) {
+            canvas.drawRect(rect, Paint().apply { this.color = color })
+        }
+
+        /**
+         * فك صورة أصلية مقصوصة العينة على قدر مستطيلها، مع
+         * استبعاد حد 9-patch الأسود (بكسل التمدد) فلا يظهر
+         * في الرسم أبداً.
+         */
+        private fun decodePhoto(resId: Int, targetW: Float, targetH: Float): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeResource(context.resources, resId, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             while (
-                bounds.outWidth / (sample * 2) >= rect.width() * 2 &&
-                bounds.outHeight / (sample * 2) >= rect.height() * 2
+                bounds.outWidth / (sample * 2) >= targetW * 1.5f &&
+                bounds.outHeight / (sample * 2) >= targetH * 1.5f
             ) {
                 sample *= 2
             }
-            val source = BitmapFactory.decodeResource(
+            return BitmapFactory.decodeResource(
                 context.resources, resId,
                 BitmapFactory.Options().apply { inSampleSize = sample },
-            ) ?: return
-            val scaleFactor = max(rect.width() / source.width, rect.height() / source.height)
-            val sw = rect.width() / scaleFactor
-            val sh = rect.height() / scaleFactor
-            val left = (source.width - sw) / 2f
-            val top = (source.height - sh) / 2f
+            )
+        }
+
+        private fun sourceRect(source: Bitmap): Rect {
+            val inset = max(1, source.width / 280)
+            return Rect(
+                inset, inset,
+                source.width - inset, source.height - inset,
+            )
+        }
+
+        /** صورة تملأ مستطيلها قصاً وسطياً (لأشرطة الصور فقط). */
+        private fun photoCover(resId: Int, rect: RectF, darken: Float = 0f) {
+            val source = decodePhoto(resId, rect.width(), rect.height()) ?: return
+            val src = sourceRect(source)
+            val factor = max(
+                rect.width() / src.width(), rect.height() / src.height(),
+            )
+            val sw = rect.width() / factor
+            val sh = rect.height() / factor
+            val left = src.left + (src.width() - sw) / 2f
+            val top = src.top + (src.height() - sh) / 2f
             canvas.drawBitmap(
                 source,
                 Rect(
@@ -343,193 +687,105 @@ internal object WidgetGlassRenderer {
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
             )
             if (darken > 0f) {
-                canvas.drawRect(
-                    rect,
-                    Paint().apply {
-                        color = Color.argb((darken * 255).toInt(), 4, 10, 18)
-                    },
-                )
+                fill(Color.argb((darken * 255).toInt(), 4, 10, 18), rect)
             }
             source.recycle()
         }
 
-        private fun fill(color: Int, rect: RectF = RectF(0f, 0f, w, h)) {
-            canvas.drawRect(rect, Paint().apply { this.color = color })
-        }
-
-        private fun gradient(top: Int, bottom: Int, rect: RectF = RectF(0f, 0f, w, h)) {
-            canvas.drawRect(
-                rect,
-                Paint().apply {
-                    shader = LinearGradient(
-                        0f, rect.top, 0f, rect.bottom,
-                        top, bottom, Shader.TileMode.CLAMP,
-                    )
-                },
+        /**
+         * صورة كاملة غير مقصوصة أبداً (احتواء fit): الكعبة
+         * والمسجد النبوي يظهران بكاملهما داخل مستطيلهما،
+         * وما حولهما سطح هادئ بلون التصميم.
+         */
+        private fun photoFit(resId: Int, rect: RectF, backdrop: Int) {
+            fill(backdrop, rect)
+            val source = decodePhoto(resId, rect.width(), rect.height()) ?: return
+            val src = sourceRect(source)
+            val factor = min(
+                rect.width() / src.width(), rect.height() / src.height(),
             )
+            val dw = src.width() * factor
+            val dh = src.height() * factor
+            val dest = RectF(
+                rect.centerX() - dw / 2f, rect.centerY() - dh / 2f,
+                rect.centerX() + dw / 2f, rect.centerY() + dh / 2f,
+            )
+            canvas.drawBitmap(
+                source, src, dest,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+            )
+            source.recycle()
         }
 
         /**
-         * الخط الزجاجي: حروف شفافة بتدرج أبيض يذوب في
-         * الخلفية، بحد رفيع وظل خفيف، كما في الصور.
+         * شريط صورة بحافة سفلية مائلة هادئة: الصورة تميل
+         * حافتها مع الشريط بلا ازدحام وبلا تشويه. عند
+         * الاحتواء الكامل تبقى الصورة كلها فوق الميل.
          */
-        private fun glassText(
-            text: String,
-            typeface: Typeface,
-            size: Float,
-            cx: Float,
-            baseline: Float,
-            tint: Int = Color.WHITE,
+        private fun photoBand(
+            resId: Int,
+            bandH: Float,
+            fitWhole: Boolean,
+            darken: Float = theme.photoScrim,
         ) {
-            if (text.isBlank()) return
-            val p = paint(effective(typeface, text), size, Color.WHITE)
-            val top = baseline - size * scale
-            p.shader = LinearGradient(
-                0f, top, 0f, baseline + size * 0.18f,
-                intArrayOf(
-                    Color.argb(235, Color.red(tint), Color.green(tint), Color.blue(tint)),
-                    Color.argb(150, Color.red(tint), Color.green(tint), Color.blue(tint)),
-                    Color.argb(90, Color.red(tint), Color.green(tint), Color.blue(tint)),
-                ),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            p.setShadowLayer(size * 0.06f, 0f, size * 0.03f, Color.argb(90, 0, 0, 0))
-            canvas.drawText(text, cx, baseline, p)
-            val stroke = paint(effective(typeface, text), size, Color.argb(70, 255, 255, 255))
-            stroke.style = Paint.Style.STROKE
-            stroke.strokeWidth = max(1f, size * 0.012f)
-            canvas.drawText(text, cx, baseline, stroke)
-        }
-
-        private fun text(
-            value: String,
-            typeface: Typeface,
-            size: Float,
-            color: Int,
-            cx: Float,
-            baseline: Float,
-        ) {
-            if (value.isBlank()) return
-            val p = paint(effective(typeface, value), size, color)
-            canvas.drawText(value, cx, baseline, p)
-        }
-
-        /** نص ملتف بمحاذاة وسط، يعيد الارتفاع المستعمل. */
-        private fun wrapped(
-            value: String,
-            typeface: Typeface,
-            size: Float,
-            color: Int,
-            rect: RectF,
-            maxLines: Int,
-        ): Float {
-            if (value.isBlank()) return 0f
-            val p = paint(effective(typeface, value), size, color)
-            val layout = StaticLayout.Builder
-                .obtain(value, 0, value.length, p, rect.width().toInt())
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setMaxLines(maxLines)
-                .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                .setLineSpacing(0f, 1.25f)
-                .build()
+            val slant = min(h * 0.045f, bandH * 0.16f)
+            val path = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, bandH - slant)
+                lineTo(0f, bandH)
+                close()
+            }
             canvas.save()
-            canvas.translate(rect.left, rect.top)
-            layout.draw(canvas)
+            canvas.clipPath(path)
+            if (fitWhole) {
+                photoFit(
+                    resId, RectF(0f, 0f, w, bandH - slant),
+                    if (theme.dark) theme.bgTop else Color.rgb(0xE8, 0xEE, 0xF4),
+                )
+                fill(
+                    if (theme.dark) theme.bgTop else Color.rgb(0xE8, 0xEE, 0xF4),
+                    RectF(0f, bandH - slant, w, bandH),
+                )
+            } else {
+                photoCover(resId, RectF(0f, 0f, w, bandH), darken)
+            }
             canvas.restore()
-            return layout.height.toFloat()
+        }
+
+        /** صورة المتغير لهذا الودجت، أو صورته الأصلية. */
+        private fun variantPhoto(kindPhoto: Int): Int = when (variant) {
+            "nabawi" -> R.drawable.widget_photo_nabawi_slant
+            "kaaba" -> R.drawable.widget_photo_kaaba_slant
+            else -> kindPhoto
+        }
+
+        private fun variantFitWhole(kindFit: Boolean): Boolean =
+            kindFit || variant == "nabawi" || variant == "kaaba"
+
+        private fun hairline(y: Float, from: Float = pad, to: Float = w - pad) {
+            canvas.drawLine(
+                from, y, to, y,
+                Paint().apply {
+                    color = theme.hairline
+                    strokeWidth = max(1f, u * 0.004f)
+                },
+            )
         }
 
         private fun pill(label: String, cx: Float, top: Float, bg: Int, fg: Int) {
             if (label.isBlank()) return
-            val size = min(w, h) * 0.085f
-            val p = paint(cairo(context), size, fg)
-            val textWidth = p.measureText(label)
-            val pw = textWidth + size * 1.6f
-            val ph = size * 1.9f
+            val size = fit(label, arabic(), u * 0.085f, w - pad * 3)
+            val textWidth = lineWidth(label, arabic(), size)
+            val pw = textWidth + size * 1.7f
+            val ph = size * 1.95f
             val rect = RectF(cx - pw / 2, top, cx + pw / 2, top + ph)
             canvas.drawRoundRect(rect, ph / 2, ph / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = bg
             })
-            canvas.drawText(label, cx, top + ph * 0.72f, p)
+            drawLine(label, arabic(), size, fg, cx, top + ph * 0.71f)
         }
 
-        /** صف المواقيت الستة كما في الصورتين الثانية والثالثة. */
-        private fun prayerRow(prefs: SharedPreferences, bottom: Float, dark: Boolean) {
-            val names = listOf("الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء")
-            val keys = listOf(
-                "prayer_fajr", "prayer_sunrise", "prayer_dhuhr",
-                "prayer_asr", "prayer_maghrib", "prayer_isha",
-            )
-            val next = text(prefs, "prayer_next_name")
-            val colW = (w - pad * 2) / 6f
-            val nameSize = min(w, h) * 0.062f
-            val timeSize = min(w, h) * 0.075f
-            // RTL: الفجر يميناً والعشاء يساراً.
-            for (i in names.indices) {
-                val cx = w - pad - colW * (i + 0.5f)
-                val isNext = names[i] == next
-                text(
-                    names[i], fam, nameSize,
-                    if (isNext) red else if (dark) Color.rgb(0xB0, 0xBE, 0xC5) else ink,
-                    cx, bottom - timeSize * 1.7f,
-                )
-                text(
-                    text(prefs, keys[i]).substringBefore(' '),
-                    condensed(context), timeSize,
-                    if (isNext) red else if (dark) Color.WHITE else ink,
-                    cx, bottom,
-                )
-            }
-            val linePaint = Paint().apply {
-                color = if (dark) Color.argb(70, 255, 255, 255) else Color.argb(50, 0, 0, 0)
-                strokeWidth = max(1f, h * 0.004f)
-            }
-            canvas.drawLine(
-                pad, bottom - timeSize * 2.3f, w - pad, bottom - timeSize * 2.3f, linePaint,
-            )
-        }
-
-        private fun weekday(prefs: SharedPreferences): String =
-            text(prefs, "prayer_date_label").substringBefore(' ')
-
-        private fun progressBar(percent: Int, rect: RectF, color: Int, track: Int) {
-            val r = rect.height() / 2
-            canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = track
-            })
-            val filled = RectF(
-                rect.right - rect.width() * percent.coerceIn(0, 100) / 100f,
-                rect.top, rect.right, rect.bottom,
-            )
-            if (filled.width() > r) {
-                canvas.drawRoundRect(filled, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.color = color
-                })
-            }
-        }
-
-        // ---- تصاميم جديدة 0.3.8 لكل الودجتات العشرة ----
-        // زخارف زجاجية خفيفة مرسومة: إطار ذهبي داخلي،
-        // هلال، نجوم، حلقة نقاط، علامات بوصلة، معينات
-        // زوايا وأقواس توهج، لكل ودجت لمسته الخاصة.
-
-        private val gold = Color.rgb(0xE3, 0xC5, 0x78)
-
-        private fun innerBorder(color: Int, alpha: Int = 150) {
-            val inset = min(w, h) * 0.035f
-            canvas.drawRoundRect(
-                RectF(inset, inset, w - inset, h - inset),
-                radius * 0.85f, radius * 0.85f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = max(1.5f, min(w, h) * 0.007f)
-                    this.color = Color.argb(
-                        alpha, Color.red(color), Color.green(color), Color.blue(color),
-                    )
-                },
-            )
-        }
 
         private fun crescent(cx: Float, cy: Float, r: Float, color: Int, cut: Int) {
             canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -541,478 +797,727 @@ internal object WidgetGlassRenderer {
             )
         }
 
-        private fun stars(color: Int) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            val points = listOf(
-                0.08f to 0.14f, 0.20f to 0.07f, 0.86f to 0.10f,
-                0.93f to 0.24f, 0.12f to 0.86f, 0.90f to 0.84f,
-                0.70f to 0.06f, 0.32f to 0.92f,
+        private fun weekday(prefs: SharedPreferences): String =
+            text(prefs, "prayer_date_label").substringBefore(' ')
+                .ifBlank { if (preview) "الجمعة" else "" }
+
+        private fun gregorian(prefs: SharedPreferences): String =
+            text(prefs, "prayer_date_label").substringAfter(' ', "")
+                .ifBlank { if (preview) "١ يناير ٢٠٢٧" else "" }
+
+        private fun hijri(prefs: SharedPreferences): String =
+            text(prefs, "qibla_hijri_label")
+                .ifBlank { if (preview) "٢٣ رجب ١٤٤٨هـ" else "" }
+
+        /**
+         * صف المواقيت الستة مرتباً: الفجر يميناً والعشاء
+         * يساراً، والقادمة وحدها ملونة، وأوقاته بعزل LTR.
+         */
+        private fun prayerRow(prefs: SharedPreferences, bottom: Float) {
+            val names = listOf("الفجر", "الشروق", "الظهر", "العصر", "المغرب", "العشاء")
+            val keys = listOf(
+                "prayer_fajr", "prayer_sunrise", "prayer_dhuhr",
+                "prayer_asr", "prayer_maghrib", "prayer_isha",
             )
-            for ((fx, fy) in points) {
-                canvas.drawCircle(
-                    w * fx, h * fy, max(1.5f, min(w, h) * 0.008f), paint,
+            val sample = listOf("٥:١٢", "٦:٣١", "١٢:٠٥", "٣:٢٤", "٥:٤٨", "٧:٠٩")
+            val next = text(prefs, "prayer_next_name")
+                .ifBlank { if (preview) "المغرب" else "" }
+            val colW = (w - pad * 1.2f) / 6f
+            val nameSize = min(u * 0.062f, colW * 0.34f)
+            val timeSize = min(u * 0.078f, colW * 0.40f)
+            hairline(bottom - timeSize * 2.45f, pad * 0.6f, w - pad * 0.6f)
+            for (i in names.indices) {
+                val cx = w - pad * 0.6f - colW * (i + 0.5f)
+                val isNext = names[i] == next
+                val color = if (isNext) theme.heroAccent else theme.muted
+                text(names[i], arabic(), nameSize, color, cx, bottom - timeSize * 1.55f)
+                val time = text(prefs, keys[i]).substringBefore(' ')
+                    .ifBlank { if (preview) sample[i] else "" }
+                drawLine(
+                    time, heroCondensed(), timeSize,
+                    if (isNext) theme.heroAccent else theme.ink, cx, bottom,
                 )
             }
         }
 
-        private fun dotsRing(cx: Float, cy: Float, r: Float, color: Int) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            val dot = max(2f, min(w, h) * 0.012f)
-            for (i in 0 until 36) {
-                val angle = Math.toRadians(i * 10.0)
-                canvas.drawCircle(
-                    cx + (r * kotlin.math.cos(angle)).toFloat(),
-                    cy + (r * kotlin.math.sin(angle)).toFloat(),
-                    dot, paint,
-                )
+        /** تاريخان هادئان: هجري يميناً وميلادي يساراً. */
+        private fun datePair(prefs: SharedPreferences, baseline: Float, size: Float) {
+            drawLine(
+                hijri(prefs), arabic(), size, theme.muted,
+                w - pad, baseline, Paint.Align.RIGHT,
+            )
+            drawLine(
+                gregorian(prefs), arabic(), size, theme.muted,
+                pad, baseline, Paint.Align.LEFT,
+            )
+        }
+
+        /** الرسم البسيط الاحتياطي: بطل واحد ومساحة فارغة. */
+        fun simple(lines: HamishWidgetLines) {
+            background()
+            val titleSize = fit(lines.title, arabic(), u * 0.10f, w - pad * 2)
+            text(lines.title, arabic(), titleSize, gold, w / 2, h * 0.30f)
+            val primarySize = fit(lines.primary, arabic(), u * 0.20f, w - pad * 2)
+            text(lines.primary, arabic(), primarySize, Color.WHITE, w / 2, h * 0.58f)
+            val secondarySize = fit(lines.secondary, arabic(), u * 0.09f, w - pad * 2)
+            text(
+                lines.secondary, arabic(), secondarySize,
+                Color.argb(220, 255, 255, 255), w / 2, h * 0.78f,
+            )
+        }
+
+        /**
+         * الصلاة القادمة وحدها: مسجد مشرق، وقت زجاجي رفيع
+         * غير معكوس فوق الصورة، تاريخ هادئ، وأسفل نظيف
+         * بعربي عريض أزرق وأسود ومساحة فارغة، بلا مدينة.
+         */
+        fun prayerCard(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            val photoH = h * 0.54f
+            photoBand(
+                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                fitWhole = variantFitWhole(false),
+            )
+            val time = lines.primary.substringBefore(' ')
+            val size = fit(time, heroThin(), photoH * 0.50f, w * 0.84f)
+            glassText(time, heroThin(), size, w / 2, photoH * 0.60f)
+            val dateSize = fit(lines.tertiary, arabic(), u * 0.072f, w * 0.86f)
+            drawLine(
+                lines.tertiary, arabic(), dateSize,
+                Color.argb(235, 255, 255, 255), w / 2, photoH * 0.84f,
+            )
+            val labelY = photoH + (h - photoH) * 0.30f
+            text(
+                "الصلاة القادمة", arabic(), u * 0.078f, theme.muted,
+                w / 2, labelY,
+            )
+            val countSize = fit(
+                lines.secondary, arabic(), (h - photoH) * 0.30f, w - pad * 2,
+            )
+            drawLine(
+                lines.secondary, arabic(), countSize,
+                if (theme.dark) theme.ink else blue,
+                w / 2, photoH + (h - photoH) * 0.62f,
+            )
+            // ما بعدها فقط، بلا سطر مدينة زائد.
+            val city = text(prefs, "prayer_city")
+            val after = if (city.isBlank()) {
+                lines.footer
+            } else {
+                lines.footer.substringBefore(" · $city")
+            }.trim().trimEnd('·').trim()
+            if (h - photoH > u * 0.42f) {
+                val afterSize = fit(after, arabic(), u * 0.068f, w - pad * 2)
+                text(after, arabic(), afterSize, theme.muted, w / 2, h - pad * 0.75f)
             }
         }
 
-        private fun compassTicks(cx: Float, cy: Float, r: Float, color: Int) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                strokeWidth = max(1.5f, min(w, h) * 0.008f)
-                strokeCap = Paint.Cap.ROUND
+        /**
+         * ساعة الآن وحدها: وقت زجاجي رفيع فوق صورة الكسوة،
+         * واليوم ثلثاً صغيراً بجانبه لا فوقه فلا تراكب
+         * الجمعة، وتحت الصورة القادمة وعدّها بهدوء.
+         */
+        fun clockGlass(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            val photoH = h * 0.62f
+            photoBand(
+                variantPhoto(R.drawable.widget_photo_kiswah), photoH,
+                fitWhole = variantFitWhole(true),
+                darken = max(theme.photoScrim, 0.30f),
+            )
+            val day = weekday(prefs)
+            val daySize = u * 0.105f
+            val dayWidth = if (day.isBlank()) 0f else {
+                lineWidth(day, display(), daySize) + u * 0.06f
             }
-            for (i in 0 until 24) {
-                val angle = Math.toRadians(i * 15.0)
-                val inner = if (i % 6 == 0) r * 1.12f else r * 1.20f
-                canvas.drawLine(
-                    cx + (inner * kotlin.math.cos(angle)).toFloat(),
-                    cy + (inner * kotlin.math.sin(angle)).toFloat(),
-                    cx + (r * 1.32f * kotlin.math.cos(angle)).toFloat(),
-                    cy + (r * 1.32f * kotlin.math.sin(angle)).toFloat(),
-                    paint,
+            val size = fit(
+                lines.primary, heroThin(), photoH * 0.48f, w * 0.86f - dayWidth,
+            )
+            val timeWidth = lineWidth(lines.primary, heroThin(), size)
+            val groupLeft = (w - timeWidth - dayWidth) / 2f
+            val baseline = photoH * 0.58f
+            // الوقت يسار المجموعة واليوم بجانبه يميناً.
+            drawLine(
+                lines.primary, heroThin(), size, Color.WHITE,
+                groupLeft, baseline, Paint.Align.LEFT, glass = true,
+            )
+            if (day.isNotBlank()) {
+                drawLine(
+                    day, display(), daySize, gold,
+                    groupLeft + timeWidth + u * 0.06f, baseline,
+                    Paint.Align.LEFT,
                 )
             }
+            val dates = listOf(hijri(prefs), gregorian(prefs))
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            val dateSize = fit(dates, arabic(), u * 0.066f, w * 0.88f)
+            drawLine(
+                dates, arabic(), dateSize,
+                Color.argb(230, 255, 255, 255), w / 2, photoH * 0.86f,
+            )
+            val nextSize = fit(lines.secondary, arabic(), h * 0.105f, w - pad * 2)
+            drawLine(
+                lines.secondary, arabic(), nextSize,
+                if (theme.dark) theme.ink else inkDark,
+                w / 2, photoH + (h - photoH) * 0.44f,
+            )
+            val countSize = fit(lines.dense1, arabic(), h * 0.095f, w - pad * 2)
+            drawLine(
+                lines.dense1, arabic(), countSize,
+                if (theme.dark) theme.accent else blue,
+                w / 2, photoH + (h - photoH) * 0.78f,
+            )
         }
 
-        private fun cornerDiamonds(color: Int) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-            val s = min(w, h) * 0.028f
-            val m = min(w, h) * 0.075f
-            for ((cx, cy) in listOf(m to m, w - m to m, m to h - m, w - m to h - m)) {
-                val path = Path().apply {
-                    moveTo(cx, cy - s)
-                    lineTo(cx + s, cy)
-                    lineTo(cx, cy + s)
-                    lineTo(cx - s, cy)
-                    close()
+        /**
+         * مواقيت اليوم الستة: وقت بطل ضخم غير معكوس، يوم
+         * ثلث صغير بجانبه لا فوقه، تاريخان أسفله يميناً
+         * ويساراً، صف مواقيت مرتب والقادمة ملونة وحدها،
+         * بلا حبة كبيرة ولا عدّ زائد ولا خط مائل.
+         */
+        fun prayerDark(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            if (variant == "nabawi" || variant == "kaaba" ||
+                variant == "bright_photo"
+            ) {
+                // صورة المتغير شريطاً علوياً هادئاً، والبطل تحتها.
+                photoBand(
+                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.30f,
+                    fitWhole = variantFitWhole(false),
+                )
+            }
+            val topZone = if (variant == "glass_dark" || variant == "thuluth_gold") {
+                pad * 0.9f
+            } else {
+                h * 0.34f
+            }
+            val titleSize = fit(lines.title, arabic(), u * 0.072f, w - pad * 2)
+            drawLine(
+                lines.title, arabic(), titleSize, theme.muted,
+                w - pad, topZone + titleSize, Paint.Align.RIGHT,
+            )
+            val time = lines.primary.substringBefore(' ')
+            val day = weekday(prefs)
+            val daySize = u * 0.11f
+            val dayWidth = if (day.isBlank()) 0f else {
+                lineWidth(day, display(), daySize) + u * 0.07f
+            }
+            val heroMax = min(h * 0.34f, max(u * 0.16f, (h - topZone - u * 0.44f) / 1.35f))
+            val size = fit(time, heroCondensed(), heroMax, w - pad * 2 - dayWidth)
+            val timeWidth = lineWidth(time, heroCondensed(), size)
+            val groupLeft = (w - timeWidth - dayWidth) / 2f
+            val baseline = topZone + titleSize + size * 1.18f
+            // الساعات بلون الحبر والدقائق بلون التمييز،
+            // والرسم خانة خانة LTR فلا انعكاس أبداً.
+            drawHeroTime(time, size, groupLeft, baseline)
+            if (day.isNotBlank()) {
+                drawLine(
+                    day, display(), daySize, theme.accent,
+                    groupLeft + timeWidth + u * 0.07f, baseline,
+                    Paint.Align.LEFT,
+                )
+            }
+            datePair(prefs, baseline + u * 0.13f, u * 0.068f)
+            prayerRow(prefs, h - pad * 0.72f)
+        }
+
+        /** وقت البطل: ساعات ودقائق بلونين، خانة خانة LTR. */
+        private fun drawHeroTime(
+            time: String,
+            size: Float,
+            left: Float,
+            baseline: Float,
+        ) {
+            val colon = time.indexOf(':')
+            val p = paint(heroCondensed(), size, theme.ink)
+            var x = left
+            for (index in time.indices) {
+                val glyph = time[index].toString()
+                p.color = if (colon > 0 && index >= colon) {
+                    theme.heroAccent
+                } else {
+                    theme.ink
                 }
-                canvas.drawPath(path, paint)
+                if (theme.dark) applyGlass(p, size, baseline, p.color)
+                canvas.drawText(glyph, x, baseline, p)
+                x += p.measureText(glyph)
             }
         }
 
-        private fun glowArc(color: Int) {
-            canvas.drawArc(
-                RectF(-w * 0.25f, -h * 0.55f, w * 1.25f, h * 0.45f),
-                15f, 150f, false,
+        /**
+         * الأيام والآية: يوم ثلث ضخم داخل دائرة زجاجية
+         * ذهبية، آية تحته كاملة، تاريخان هادئان، وصف
+         * مواقيت صغير أسفل. لا إطار مزدوج ولا زخرفة مزدحمة.
+         */
+        fun days(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            if (variant == "nabawi" || variant == "kaaba" ||
+                variant == "bright_photo"
+            ) {
+                photoBand(
+                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.26f,
+                    fitWhole = variantFitWhole(false),
+                )
+            }
+            val topZone = if (variant == "glass_dark" || variant == "thuluth_gold") {
+                h * 0.06f
+            } else {
+                h * 0.30f
+            }
+            val day = lines.title.ifBlank { weekday(prefs) }
+            val circleR = min(w * 0.27f, (h - topZone) * 0.215f)
+            val circleCy = topZone + circleR + u * 0.02f
+            // دائرة زجاجية ذهبية واحدة رفيعة حول اليوم.
+            canvas.drawCircle(
+                w / 2, circleCy, circleR,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    strokeWidth = max(2f, min(w, h) * 0.02f)
-                    this.color = Color.argb(
-                        90, Color.red(color), Color.green(color), Color.blue(color),
+                    strokeWidth = max(1.5f, u * 0.006f)
+                    color = Color.argb(
+                        150, Color.red(gold), Color.green(gold), Color.blue(gold),
                     )
                 },
             )
-        }
-
-        private fun accentBar(y: Float, color: Int) {
-            val bw = w * 0.22f
-            val bh = max(3f, h * 0.014f)
-            canvas.drawRoundRect(
-                RectF(w / 2 - bw / 2, y, w / 2 + bw / 2, y + bh),
-                bh / 2, bh / 2,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color },
-            )
-        }
-
-        // ---- الصورة الأولى: بطاقة بيضاء وصورة ووقت زجاجي ----
-
-        /** هدفها: الصلاة القادمة وعدّها، لا غير. */
-        fun prayerCard(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            fill(Color.WHITE)
-            val photoH = h * 0.58f
-            photo(R.drawable.widget_photo_mosque, RectF(0f, 0f, w, photoH))
-            val time = lines.primary.substringBefore(' ')
-            val size = fit(time, thin(context), photoH * 0.52f, w * 0.86f)
-            glassText(time, thin(context), size, w / 2, photoH * 0.62f)
-            text(
-                lines.tertiary, fam, min(w, h) * 0.075f,
-                Color.argb(230, 255, 255, 255), w / 2, photoH * 0.86f,
-            )
-            text(
-                "الصلاة القادمة", fam, min(w, h) * 0.085f,
-                Color.rgb(0x5A, 0x6B, 0x7A), w / 2, photoH + h * 0.14f,
-            )
-            val countdown = lines.secondary
-            val cSize = fit(countdown, cairo(context), h * 0.13f, w - pad * 2)
-            text(countdown, cairo(context), cSize, blue, w / 2, photoH + h * 0.30f)
-            text(
-                lines.footer, fam, min(w, h) * 0.07f,
-                Color.rgb(0x5A, 0x6B, 0x7A), w / 2, h - pad * 0.7f,
-            )
-            // تصميم جديد: شريط تمييز أزرق وإطار ذهبي.
-            accentBar(photoH + h * 0.035f, blue)
-            innerBorder(gold, 120)
-        }
-
-        /** هدفها: ساعة الآن كبيرة، والقادمة وعدّها تحتها. */
-        fun clockGlass(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            val photoH = h * 0.66f
-            photo(R.drawable.widget_photo_kiswah, RectF(0f, 0f, w, photoH), 0.25f)
-            fill(Color.WHITE, RectF(0f, photoH, w, h))
-            val size = fit(lines.primary, thin(context), photoH * 0.55f, w * 0.88f)
-            glassText(lines.primary, thin(context), size, w / 2, photoH * 0.60f)
-            text(
-                weekday(prefs), thuluth(context), photoH * 0.20f,
-                Color.argb(235, 255, 255, 255), w / 2, photoH * 0.88f,
-            )
-            val next = lines.secondary
-            val nSize = fit(next, cairo(context), h * 0.11f, w - pad * 2)
-            text(next, cairo(context), nSize, ink, w / 2, photoH + h * 0.16f)
-            text(
-                lines.dense1, cairo(context), h * 0.10f, blue,
-                w / 2, photoH + h * 0.29f,
-            )
-            // تصميم جديد: حلقة نقاط حول الساعة وإطار.
-            dotsRing(w / 2, photoH * 0.46f, min(w, photoH) * 0.44f, Color.argb(120, 255, 255, 255))
-            innerBorder(gold, 110)
-        }
-
-        /** هدفها: ذكر اليوم وعدّاده وزر التسبيح. */
-        fun dhikr(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            fill(Color.WHITE)
-            val photoH = h * 0.44f
-            photo(R.drawable.widget_photo_kiswah, RectF(0f, 0f, w, photoH), 0.35f)
-            val dhikrSize = fit(lines.title, thuluth(context), photoH * 0.42f, w * 0.88f)
-            glassText(lines.title, thuluth(context), dhikrSize, w / 2, photoH * 0.66f)
-            val count = lines.primary.map { ch ->
-                if (ch in '٠'..'٩') ('0' + (ch - '٠')) else ch
-            }.joinToString("")
-            val countSize = fit(count, condensed(context), h * 0.30f, w * 0.7f)
-            text(
-                count, condensed(context), countSize, blue,
-                w / 2, photoH + h * 0.34f,
-            )
-            text(
-                lines.secondary, fam, min(w, h) * 0.085f,
-                Color.rgb(0x5A, 0x6B, 0x7A), w / 2, photoH + h * 0.45f,
-            )
-            pill("سبّح", w / 2, h - h * 0.16f, blue, Color.WHITE)
-            // تصميم جديد: حلقة نقاط برتقالية حول العدد.
-            dotsRing(
-                w / 2, photoH + h * 0.22f, min(w, h) * 0.30f,
-                Color.argb(170, 0xF2, 0x8C, 0x28),
-            )
-            innerBorder(blue, 90)
-        }
-
-        /** هدفها: آية اليوم وحدها بمصدرها. */
-        fun ayah(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            fill(Color.WHITE)
-            val photoH = h * 0.34f
-            photo(R.drawable.widget_photo_mosque, RectF(0f, 0f, w, photoH), 0.2f)
-            glassText(
-                "آية اليوم", thuluth(context), photoH * 0.42f, w / 2, photoH * 0.68f,
-            )
-            val ayahSize = if (lines.primary.length > 140) h * 0.075f else h * 0.095f
-            val used = wrapped(
-                lines.primary, amiri(context), ayahSize, ink,
-                RectF(pad, photoH + h * 0.05f, w - pad, h * 0.86f), 5,
-            )
-            text(
-                lines.secondary, fam, min(w, h) * 0.075f, blue,
-                w / 2, min(h - pad * 0.7f, photoH + h * 0.05f + used + h * 0.09f),
-            )
-            // تصميم جديد: إطار مزدوج ومعينات زوايا ذهبية.
-            innerBorder(gold, 170)
-            cornerDiamonds(gold)
-        }
-
-        // ---- الصورة الثانية: أسود ووقت ضخم وحبة حمراء ----
-
-        /** هدفها: مواقيت اليوم الستة كلها. */
-        fun prayerDark(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            gradient(Color.rgb(0x0A, 0x0A, 0x0C), Color.rgb(0x1A, 0x0E, 0x0E))
-            val dateLabel = text(prefs, "prayer_date_label")
-            pill(
-                dateLabel.ifBlank { lines.title }, w / 2, pad * 0.7f,
-                red, Color.WHITE,
-            )
-            val time = lines.primary
-            val size = fit(time, condensed(context), h * 0.40f, w * 0.92f)
-            val baseline = h * 0.62f
-            // الساعات بيضاء زجاجية والدقائق حمراء كما في الصورة.
-            val colon = time.indexOf(':')
-            if (colon > 0) {
-                val hours = time.substring(0, colon + 1)
-                val minutes = time.substring(colon + 1)
-                val p = paint(condensed(context), size, Color.WHITE)
-                val total = p.measureText(time)
-                val hoursWidth = p.measureText(hours)
-                glassText(
-                    hours, condensed(context), size,
-                    w / 2 - total / 2 + hoursWidth / 2, baseline,
-                )
-                text(
-                    minutes, condensed(context), size, red,
-                    w / 2 + hoursWidth / 2, baseline,
-                )
-            } else {
-                glassText(time, condensed(context), size, w / 2, baseline)
-            }
-            // اليوم بخط الثلث أبيض فوق الوقت كما في الصورة.
-            text(
-                weekday(prefs), thuluth(context), size * 0.34f,
-                Color.argb(240, 255, 255, 255), w * 0.72f, baseline - size * 0.08f,
-            )
-            text(
-                lines.secondary, cairo(context), min(w, h) * 0.09f,
-                Color.rgb(0xFF, 0xC9, 0xC4), w / 2, baseline + h * 0.11f,
-            )
-            prayerRow(prefs, h - pad * 0.8f, dark = true)
-            // تصميم جديد: قوس توهج أحمر وإطار ذهبي رفيع.
-            glowArc(red)
-            innerBorder(gold, 100)
-        }
-
-        /** هدفها: ورد اليوم وسلسلة الحضور وأسبوعه. */
-        fun wird(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            gradient(Color.rgb(0x07, 0x14, 0x10), Color.rgb(0x0E, 0x2A, 0x1E))
-            pill("ورد اليوم", w / 2, pad * 0.7f, red, Color.WHITE)
-            val percent = HamishWidgetData.int(prefs, "wird_progress_percent", -1)
-            val hero = if (percent >= 0) "${percent.coerceIn(0, 100)}%" else lines.primary
-            val size = fit(hero, condensed(context), h * 0.34f, w * 0.9f)
-            glassText(hero, condensed(context), size, w / 2, h * 0.58f)
-            text(
-                lines.secondary, cairo(context), min(w, h) * 0.10f,
-                Color.WHITE, w / 2, h * 0.70f,
-            )
-            if (percent >= 0) {
-                progressBar(
-                    percent,
-                    RectF(pad, h * 0.76f, w - pad, h * 0.76f + h * 0.035f),
-                    Color.rgb(0x2E, 0xCC, 0x8F), Color.argb(60, 255, 255, 255),
-                )
-            }
-            val streak = text(prefs, "wird_streak_label")
-            text(
-                streak.ifBlank { lines.tertiary }, fam, min(w, h) * 0.08f,
-                Color.rgb(0xC8, 0xE6, 0xD5), w / 2, h - pad * 0.8f,
-            )
-            // تصميم جديد: قوس تقدم دائري حول النسبة.
-            if (percent >= 0) {
-                val r = min(w, h) * 0.30f
-                canvas.drawArc(
-                    RectF(w / 2 - r, h * 0.44f - r, w / 2 + r, h * 0.44f + r),
-                    -90f, percent.coerceIn(0, 100) * 3.6f, false,
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        strokeWidth = max(3f, min(w, h) * 0.018f)
-                        strokeCap = Paint.Cap.ROUND
-                        color = Color.rgb(0x2E, 0xCC, 0x8F)
-                    },
-                )
-            }
-            innerBorder(gold, 90)
-        }
-
-        /** هدفها: التلاوة الجارية وآيتها وتحكمها. */
-        fun recitation(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            photo(R.drawable.widget_photo_kiswah, RectF(0f, 0f, w, h), 0.62f)
-            val header = lines.primary
-            val hSize = fit(header, cairo(context), min(w, h) * 0.11f, w - pad * 2)
-            text(header, cairo(context), hSize, Color.WHITE, w / 2, pad + hSize)
-            val follow = text(prefs, "recitation_follow_ayah_text")
-            if (follow.isNotBlank()) {
-                val aSize = if (follow.length > 160) h * 0.085f else h * 0.11f
-                wrapped(
-                    follow, amiri(context), aSize, Color.rgb(0xFF, 0xFD, 0xF4),
-                    RectF(pad, h * 0.24f, w - pad, h * 0.78f), 6,
-                )
-            } else {
-                text(
-                    lines.secondary, fam, min(w, h) * 0.10f,
-                    Color.WHITE, w / 2, h * 0.52f,
-                )
-            }
-            val playing = text(prefs, "recitation_playback_status") == "playing"
-            val cy = h - h * 0.11f
-            val glyph = min(w, h) * 0.11f
-            val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            fun triangle(cx: Float, flip: Boolean) {
-                val path = Path()
-                if (flip) {
-                    path.moveTo(cx + glyph * 0.5f, cy - glyph * 0.85f)
-                    path.lineTo(cx + glyph * 0.5f, cy + glyph * 0.15f)
-                    path.lineTo(cx - glyph * 0.6f, cy - glyph * 0.35f)
-                } else {
-                    path.moveTo(cx - glyph * 0.5f, cy - glyph * 0.85f)
-                    path.lineTo(cx - glyph * 0.5f, cy + glyph * 0.15f)
-                    path.lineTo(cx + glyph * 0.6f, cy - glyph * 0.35f)
-                }
-                path.close()
-                canvas.drawPath(path, white)
-            }
-            fun bar(cx: Float) {
-                canvas.drawRect(
-                    cx - glyph * 0.14f, cy - glyph * 0.85f,
-                    cx + glyph * 0.14f, cy + glyph * 0.15f, white,
-                )
-            }
-            bar(w * 0.18f - glyph * 0.55f)
-            triangle(w * 0.18f + glyph * 0.25f, flip = true)
-            val r = glyph * 1.05f
             canvas.drawCircle(
-                w / 2, cy - glyph * 0.35f, r,
+                w / 2, circleCy, circleR,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(70, 255, 255, 255)
+                    color = if (theme.dark) {
+                        Color.argb(36, 255, 255, 255)
+                    } else {
+                        Color.argb(28, 29, 111, 201)
+                    }
                 },
             )
-            if (playing) {
-                bar(w / 2 - glyph * 0.32f)
-                bar(w / 2 + glyph * 0.32f)
+            val daySize = fit(day, display(), circleR * 0.78f, circleR * 1.72f)
+            if (theme.dark) {
+                glassText(day, display(), daySize, w / 2, circleCy + daySize * 0.36f)
             } else {
-                triangle(w / 2 + glyph * 0.08f, flip = false)
+                text(
+                    day, display(), daySize, blue,
+                    w / 2, circleCy + daySize * 0.36f,
+                )
             }
-            triangle(w * 0.82f - glyph * 0.25f, flip = false)
-            bar(w * 0.82f + glyph * 0.55f)
-            // تصميم جديد: أعمدة موجة صوت زجاجية أعلى التحكم.
-            val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(150, 255, 255, 255)
+            datePair(prefs, circleCy + circleR + u * 0.115f, u * 0.066f)
+            val ayah = text(prefs, "ayah_text")
+                .ifBlank { if (preview) "إِنَّ مَعَ الْعُسْرِ يُسْرًا" else "" }
+            val ayahTop = circleCy + circleR + u * 0.17f
+            val rowBottom = h - pad * 0.72f
+            val ayahBottom = rowBottom - u * 0.205f
+            if (ayah.isNotBlank() && ayahBottom > ayahTop + u * 0.08f) {
+                wrapped(
+                    ayah, display(), u * 0.105f, theme.ink,
+                    RectF(pad, ayahTop, w - pad, ayahBottom), maxLines = 3,
+                )
             }
+            prayerRow(prefs, rowBottom)
+        }
+
+        /**
+         * ذكر دائري: الاسم ثلثاً كاملاً غير مقصوص أعلى،
+         * وعدد كبير داخل حلقة تقدم، والهدف تحته، وزر
+         * التسبيح أسفل. لا صورة تزاحم العدد.
+         */
+        fun dhikr(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            if (variant == "nabawi" || variant == "kaaba" ||
+                variant == "bright_photo"
+            ) {
+                photoBand(
+                    variantPhoto(R.drawable.widget_photo_kiswah), h * 0.24f,
+                    fitWhole = variantFitWhole(true),
+                )
+            }
+            val topZone = if (variant == "glass_dark" || variant == "thuluth_gold") {
+                pad * 0.85f
+            } else {
+                h * 0.28f
+            }
+            val nameSize = fit(lines.title, display(), u * 0.13f, w - pad * 2)
+            if (theme.dark) {
+                glassText(
+                    lines.title, display(), nameSize,
+                    w / 2, topZone + nameSize * 0.95f,
+                )
+            } else {
+                text(
+                    lines.title, display(), nameSize, blue,
+                    w / 2, topZone + nameSize * 0.95f,
+                )
+            }
+            val goal = HamishWidgetData.int(prefs, "dhikr_goal", 0)
+            val countValue = HamishWidgetData.int(prefs, "dhikr_count", 0)
+            val fraction = if (goal > 0) {
+                (countValue.toFloat() / goal).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val ringTop = topZone + nameSize * 1.35f
+            val ringBottom = h - u * 0.20f
+            val ringR = min(w * 0.30f, max(u * 0.14f, (ringBottom - ringTop) / 2f))
+            val ringCy = ringTop + (ringBottom - ringTop) / 2f
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(3f, u * 0.016f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            ringPaint.color = theme.hairline
+            canvas.drawCircle(w / 2, ringCy, ringR, ringPaint)
+            if (fraction > 0f) {
+                ringPaint.color = if (theme.dark) gold else blue
+                canvas.drawArc(
+                    RectF(w / 2 - ringR, ringCy - ringR, w / 2 + ringR, ringCy + ringR),
+                    -90f, fraction * 360f, false, ringPaint,
+                )
+            }
+            val countSize = fit(
+                lines.primary, heroCondensed(), ringR * 0.85f, ringR * 1.55f,
+            )
+            drawLine(
+                lines.primary, heroCondensed(), countSize,
+                if (theme.dark) theme.ink else blue,
+                w / 2, ringCy + countSize * 0.36f,
+            )
+            val goalSize = fit(lines.secondary, arabic(), u * 0.07f, ringR * 1.7f)
+            text(
+                lines.secondary, arabic(), goalSize, theme.muted,
+                w / 2, ringCy + ringR * 0.62f,
+            )
+            pill(
+                "سبّح", w / 2, h - u * 0.195f,
+                if (theme.dark) gold else blue,
+                if (theme.dark) inkDark else Color.WHITE,
+            )
+        }
+
+        /**
+         * ورد اليوم وتقدمه: نسبة بطل داخل قوس تقدم، وسطر
+         * الإتمام، والسلسلة أسفل. معلومة واحدة بهدوء.
+         */
+        fun wird(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            if (variant == "nabawi" || variant == "kaaba" ||
+                variant == "bright_photo"
+            ) {
+                photoBand(
+                    variantPhoto(R.drawable.widget_photo_mosque), h * 0.24f,
+                    fitWhole = variantFitWhole(false),
+                )
+            }
+            val topZone = if (variant == "glass_dark" || variant == "thuluth_gold") {
+                pad * 0.85f
+            } else {
+                h * 0.28f
+            }
+            text(
+                "ورد اليوم", arabic(), u * 0.075f, theme.muted,
+                w / 2, topZone + u * 0.075f,
+            )
+            val percent = HamishWidgetData.int(prefs, "wird_progress_percent", -1)
+            val hero = if (percent >= 0) {
+                "${arabicNumber(percent.coerceIn(0, 100))}٪"
+            } else {
+                lines.primary
+            }
+            val ringR = min(w * 0.28f, max(u * 0.13f, (h - topZone - u * 0.36f) / 2f))
+            val ringCy = topZone + u * 0.13f + ringR
+            if (percent >= 0) {
+                val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(3f, u * 0.016f)
+                    strokeCap = Paint.Cap.ROUND
+                    color = theme.hairline
+                }
+                canvas.drawCircle(w / 2, ringCy, ringR, arcPaint)
+                arcPaint.color = Color.rgb(0x2E, 0xCC, 0x8F)
+                canvas.drawArc(
+                    RectF(w / 2 - ringR, ringCy - ringR, w / 2 + ringR, ringCy + ringR),
+                    -90f, percent.coerceIn(0, 100) * 3.6f, false, arcPaint,
+                )
+            }
+            val heroSize = fit(hero, heroCondensed(), ringR * 0.80f, ringR * 1.6f)
+            drawLine(
+                hero, heroCondensed(), heroSize, theme.ink,
+                w / 2, ringCy + heroSize * 0.36f,
+            )
+            val doneSize = fit(lines.secondary, arabic(), u * 0.095f, w - pad * 2)
+            drawLine(
+                lines.secondary, arabic(), doneSize,
+                if (theme.dark) theme.ink else blue,
+                w / 2, ringCy + ringR + u * 0.115f,
+            )
+            val streak = text(prefs, "wird_streak_label")
+                .ifBlank { lines.tertiary }
+            val streakSize = fit(streak, arabic(), u * 0.068f, w - pad * 2)
+            text(streak, arabic(), streakSize, theme.muted, w / 2, h - pad * 0.72f)
+        }
+
+        private fun arabicNumber(value: Int): String =
+            value.toString().map { ch ->
+                if (ch in '0'..'9') '٠' + (ch - '0') else ch
+            }.joinToString("")
+
+        /**
+         * التلاوة الجارية: صورة الكعبة كاملة غير مقصوصة
+         * أعلى، وآية كاملة غير مقصوصة في مساحتها وحدها،
+         * وموجة صوت صغيرة في شريطها، وأزرار تحكم في
+         * شريطها أسفل فلا تراكب بين شيء وشيء.
+         */
+        fun recitation(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            val photoH = h * 0.30f
+            photoBand(
+                variantPhoto(R.drawable.widget_photo_kaaba_slant), photoH,
+                fitWhole = true,
+                darken = 0.12f,
+            )
+            val headerSize = fit(lines.primary, arabic(), u * 0.082f, w - pad * 2)
+            drawLine(
+                lines.primary, arabic(), headerSize,
+                if (theme.dark) theme.ink else blue,
+                w / 2, photoH + headerSize * 1.45f,
+            )
+            val controlsH = max(u * 0.16f, h * 0.13f)
+            val waveH = h * 0.055f
+            val ayahTop = photoH + headerSize * 1.9f
+            val ayahBottom = h - controlsH - waveH - u * 0.03f
+            val follow = text(prefs, "recitation_follow_ayah_text")
+                .ifBlank {
+                    if (preview) {
+                        "وَقُل رَّبِّ زِدْنِي عِلْمًا"
+                    } else {
+                        ""
+                    }
+                }
+            if (follow.isNotBlank() && ayahBottom > ayahTop + u * 0.08f) {
+                // الآية كاملة: الخط يصغر حتى تتسع كلها.
+                wrapped(
+                    follow, ayahFont(), u * 0.115f, theme.ink,
+                    RectF(pad, ayahTop, w - pad, ayahBottom), maxLines = 14,
+                )
+            } else if (follow.isBlank()) {
+                val hintSize = fit(lines.secondary, arabic(), u * 0.09f, w - pad * 2)
+                text(
+                    lines.secondary, arabic(), hintSize, theme.muted,
+                    w / 2, (ayahTop + ayahBottom) / 2f,
+                )
+            }
+            // موجة الصوت في شريطها وحده فوق الأزرار.
+            val playing = text(prefs, "recitation_playback_status") == "playing"
+            val waveBase = h - controlsH - u * 0.015f
             val heights = listOf(0.35f, 0.65f, 1f, 0.55f, 0.85f, 0.45f, 0.75f, 0.3f)
-            val eqBase = h * 0.80f
-            val eqMax = h * 0.07f
-            val eqStep = w * 0.055f
+            val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (playing) theme.accent else theme.hairline
+            }
+            val eqStep = w * 0.045f
             var eqX = w / 2 - eqStep * (heights.size - 1) / 2
             for (fraction in heights) {
-                val bh = eqMax * fraction
+                val bh = waveH * fraction
                 canvas.drawRoundRect(
-                    RectF(eqX - eqStep * 0.18f, eqBase - bh, eqX + eqStep * 0.18f, eqBase),
+                    RectF(eqX - eqStep * 0.18f, waveBase - bh, eqX + eqStep * 0.18f, waveBase),
                     eqStep * 0.18f, eqStep * 0.18f, eqPaint,
                 )
                 eqX += eqStep
             }
-            innerBorder(gold, 90)
+            // أزرار التحكم في شريطها وحده أسفل.
+            val cy = h - controlsH / 2f
+            val glyph = min(u * 0.085f, controlsH * 0.34f)
+            val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = theme.ink
+            }
+            fun triangle(cx: Float, flip: Boolean) {
+                val path = Path()
+                if (flip) {
+                    path.moveTo(cx + glyph * 0.55f, cy - glyph * 0.8f)
+                    path.lineTo(cx + glyph * 0.55f, cy + glyph * 0.8f)
+                    path.lineTo(cx - glyph * 0.65f, cy)
+                } else {
+                    path.moveTo(cx - glyph * 0.55f, cy - glyph * 0.8f)
+                    path.lineTo(cx - glyph * 0.55f, cy + glyph * 0.8f)
+                    path.lineTo(cx + glyph * 0.65f, cy)
+                }
+                path.close()
+                canvas.drawPath(path, glyphPaint)
+            }
+            fun bar(cx: Float) {
+                canvas.drawRect(
+                    cx - glyph * 0.15f, cy - glyph * 0.8f,
+                    cx + glyph * 0.15f, cy + glyph * 0.8f, glyphPaint,
+                )
+            }
+            bar(w * 0.20f - glyph * 0.75f)
+            triangle(w * 0.20f + glyph * 0.35f, flip = true)
+            canvas.drawCircle(
+                w / 2, cy, glyph * 1.45f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (theme.dark) {
+                        Color.argb(52, 255, 255, 255)
+                    } else {
+                        Color.argb(36, 29, 111, 201)
+                    }
+                },
+            )
+            if (playing) {
+                bar(w / 2 - glyph * 0.38f)
+                bar(w / 2 + glyph * 0.38f)
+            } else {
+                triangle(w / 2 + glyph * 0.12f, flip = false)
+            }
+            triangle(w * 0.80f - glyph * 0.35f, flip = false)
+            bar(w * 0.80f + glyph * 0.75f)
         }
 
-        /** هدفها: اتجاه القبلة ودرجته ومسافته. */
+        /**
+         * آية اليوم وحدها: صورة هادئة أعلى، والآية كاملة
+         * غير مقصوصة في مساحتها، ومصدرها أسفلها.
+         */
+        fun ayah(prefs: SharedPreferences, lines: HamishWidgetLines) {
+            background()
+            val photoH = h * 0.28f
+            photoBand(
+                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                fitWhole = variantFitWhole(false),
+            )
+            val titleSize = fit("آية اليوم", display(), photoH * 0.42f, w * 0.8f)
+            glassText("آية اليوم", display(), titleSize, w / 2, photoH * 0.66f)
+            val refH = u * 0.13f
+            val ayahTop = photoH + u * 0.07f
+            val ayahBottom = h - refH
+            val used = wrapped(
+                lines.primary, ayahFont(), u * 0.105f, theme.ink,
+                RectF(pad, ayahTop, w - pad, ayahBottom), maxLines = 12,
+            )
+            val refY = min(h - pad * 0.72f, ayahTop + used + u * 0.11f)
+            val refSize = fit(lines.secondary, arabic(), u * 0.072f, w - pad * 2)
+            drawLine(
+                lines.secondary, arabic(), refSize,
+                if (theme.dark) theme.accent else blue, w / 2, refY,
+            )
+        }
+
+        /**
+         * اتجاه القبلة وحده: بوصلة دائرية هادئة وإبرتها،
+         * والدرجة بطلاً بعزل LTR، والمدينة والمسافة أسفل.
+         */
         fun qibla(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            gradient(Color.rgb(0x08, 0x10, 0x1C), Color.rgb(0x10, 0x24, 0x3A))
-            pill("اتجاه القبلة", w / 2, pad * 0.7f, red, Color.WHITE)
+            background()
+            if (variant == "nabawi" || variant == "kaaba" ||
+                variant == "bright_photo"
+            ) {
+                photoBand(
+                    variantPhoto(R.drawable.widget_photo_kaaba_slant), h * 0.24f,
+                    fitWhole = true,
+                )
+            }
+            val topZone = if (variant == "glass_dark" || variant == "thuluth_gold") {
+                pad * 0.85f
+            } else {
+                h * 0.28f
+            }
+            text(
+                "اتجاه القبلة", arabic(), u * 0.075f, theme.muted,
+                w / 2, topZone + u * 0.075f,
+            )
             val degrees = HamishWidgetData.int(prefs, "qibla_degrees_value", -1)
-            val size = fit(lines.primary, condensed(context), h * 0.32f, w * 0.62f)
-            glassText(lines.primary, condensed(context), size, w * 0.38f, h * 0.60f)
+            val compassR = min(w * 0.19f, max(u * 0.11f, (h - topZone - u * 0.42f) / 2f))
+            val compassCy = topZone + u * 0.13f + compassR
             if (degrees >= 0) {
-                val cx = w * 0.78f
-                val cy = h * 0.48f
-                val r = min(w, h) * 0.20f
-                val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = max(2f, r * 0.07f)
-                    color = Color.argb(160, 255, 255, 255)
-                }
-                canvas.drawCircle(cx, cy, r, ring)
-                val angle = Math.toRadians((degrees - 90).toDouble())
-                val needle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    strokeWidth = max(3f, r * 0.10f)
+                val cx = w / 2
+                canvas.drawCircle(
+                    cx, compassCy, compassR,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = max(2f, compassR * 0.05f)
+                        color = theme.hairline
+                    },
+                )
+                // علامات الاتجاهات الأربع فقط، بلا ازدحام.
+                val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = theme.muted
+                    strokeWidth = max(1.5f, u * 0.006f)
                     strokeCap = Paint.Cap.ROUND
-                    color = red
                 }
+                for (i in 0 until 4) {
+                    val angle = Math.toRadians(i * 90.0 - 90.0)
+                    canvas.drawLine(
+                        cx + (compassR * 1.08f * kotlin.math.cos(angle)).toFloat(),
+                        compassCy + (compassR * 1.08f * kotlin.math.sin(angle)).toFloat(),
+                        cx + (compassR * 1.22f * kotlin.math.cos(angle)).toFloat(),
+                        compassCy + (compassR * 1.22f * kotlin.math.sin(angle)).toFloat(),
+                        tickPaint,
+                    )
+                }
+                val angle = Math.toRadians((degrees - 90).toDouble())
                 canvas.drawLine(
-                    cx, cy,
-                    cx + (r * 0.82f * kotlin.math.cos(angle)).toFloat(),
-                    cy + (r * 0.82f * kotlin.math.sin(angle)).toFloat(),
-                    needle,
+                    cx, compassCy,
+                    cx + (compassR * 0.82f * kotlin.math.cos(angle)).toFloat(),
+                    compassCy + (compassR * 0.82f * kotlin.math.sin(angle)).toFloat(),
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeWidth = max(3f, compassR * 0.09f)
+                        strokeCap = Paint.Cap.ROUND
+                        color = theme.heroAccent
+                    },
                 )
-                text("ش", fam, r * 0.42f, Color.WHITE, cx, cy - r - r * 0.12f)
+                canvas.drawCircle(
+                    cx, compassCy, max(3f, compassR * 0.09f),
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.ink },
+                )
+                text(
+                    "ش", arabic(), compassR * 0.40f, theme.muted,
+                    cx, compassCy - compassR * 1.30f,
+                )
             }
-            text(
-                lines.secondary, cairo(context), min(w, h) * 0.10f,
-                Color.WHITE, w / 2, h * 0.76f,
+            val heroSize = fit(lines.primary, heroCondensed(), u * 0.17f, w - pad * 2)
+            drawLine(
+                lines.primary, heroCondensed(), heroSize, theme.ink,
+                w / 2, compassCy + compassR + u * 0.185f,
             )
-            text(
-                lines.tertiary, fam, min(w, h) * 0.08f,
-                Color.rgb(0xB0, 0xBE, 0xC5), w / 2, h - pad * 0.8f,
+            val citySize = fit(lines.secondary, arabic(), u * 0.085f, w - pad * 2)
+            drawLine(
+                lines.secondary, arabic(), citySize,
+                if (theme.dark) theme.accent else blue,
+                w / 2, compassCy + compassR + u * 0.295f,
             )
-            // تصميم جديد: علامات بوصلة ونجوم وإطار.
-            if (degrees >= 0) {
-                compassTicks(w * 0.78f, h * 0.48f, min(w, h) * 0.20f, Color.argb(160, 255, 255, 255))
-            }
-            stars(Color.argb(140, 255, 255, 255))
-            innerBorder(gold, 90)
+            val detailSize = fit(lines.tertiary, arabic(), u * 0.068f, w - pad * 2)
+            text(
+                lines.tertiary, arabic(), detailSize, theme.muted,
+                w / 2, h - pad * 0.72f,
+            )
         }
 
-        /** هدفها: رمضان وإفطاره وإمساكه وعدّهما. */
+        /**
+         * رمضان وحده: عنوان ثلث، والموعد القادم بطلاً
+         * واضحاً، وإفطار وإمساك بسطر واحد هادئ. لا نصوص
+         * صغيرة مزدحمة ولا أسطر زائدة.
+         */
         fun ramadan(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            photo(R.drawable.widget_photo_mosque, RectF(0f, 0f, w, h), 0.55f)
-            val headSize = fit(lines.primary, thuluth(context), h * 0.20f, w * 0.9f)
-            glassText(lines.primary, thuluth(context), headSize, w / 2, h * 0.34f)
-            val nextSize = fit(lines.secondary, cairo(context), h * 0.11f, w - pad * 2)
-            text(lines.secondary, cairo(context), nextSize, Color.WHITE, w / 2, h * 0.55f)
-            text(
-                lines.tertiary, fam, min(w, h) * 0.085f,
-                Color.rgb(0xFF, 0xE9, 0xB8), w / 2, h * 0.70f,
+            background()
+            val photoH = h * 0.34f
+            photoBand(
+                variantPhoto(R.drawable.widget_photo_mosque), photoH,
+                fitWhole = variantFitWhole(false),
+                darken = max(theme.photoScrim, 0.35f),
             )
-            text(
-                lines.footer, fam, min(w, h) * 0.075f,
-                Color.argb(220, 255, 255, 255), w / 2, h - pad * 0.8f,
-            )
-            // تصميم جديد: هلال ذهبي ونجوم وإطار.
             crescent(
-                w - min(w, h) * 0.16f, min(w, h) * 0.16f,
-                min(w, h) * 0.075f, gold, Color.rgb(0x1A, 0x2A, 0x3A),
+                w - pad * 0.95f, pad * 0.95f, u * 0.052f, gold,
+                Color.rgb(0x1A, 0x2A, 0x3A),
             )
-            stars(Color.argb(180, 255, 233, 184))
-            innerBorder(gold, 130)
-        }
-
-        // ---- الصورة الثالثة: أيام وآية بخط الثلث ----
-
-        /** هدفها: اليوم والتاريخان وآية، وصف مواقيت. */
-        fun days(prefs: SharedPreferences, lines: HamishWidgetLines) {
-            clipCard()
-            gradient(Color.rgb(0x02, 0x02, 0x08), Color.rgb(0x0B, 0x3D, 0xC9))
-            val hijri = text(prefs, "qibla_hijri_label")
-            val gregorian = text(prefs, "prayer_date_label")
-                .substringAfter(' ', "")
+            val headSize = fit(lines.primary, display(), photoH * 0.44f, w * 0.88f)
+            glassText(lines.primary, display(), headSize, w / 2, photoH * 0.62f)
+            val nextSize = fit(lines.secondary, arabic(), u * 0.115f, w - pad * 2)
+            drawLine(
+                lines.secondary, arabic(), nextSize,
+                if (theme.dark) theme.ink else blue,
+                w / 2, photoH + (h - photoH) * 0.36f,
+            )
+            val detailSize = fit(lines.tertiary, arabic(), u * 0.078f, w - pad * 2)
             text(
-                listOf(hijri, gregorian).filter { it.isNotBlank() }
-                    .joinToString(" · "),
-                fam, min(w, h) * 0.075f,
-                Color.argb(235, 255, 255, 255), w / 2, pad + min(w, h) * 0.075f,
+                lines.tertiary, arabic(), detailSize, theme.muted,
+                w / 2, photoH + (h - photoH) * 0.62f,
             )
-            val day = lines.title.ifBlank { weekday(prefs) }
-            val daySize = fit(day, thuluth(context), h * 0.34f, w * 0.94f)
-            glassText(day, thuluth(context), daySize, w / 2, h * 0.44f)
-            val ayah = text(prefs, "ayah_text")
-            if (ayah.isNotBlank()) {
-                val aSize = if (ayah.length > 90) h * 0.085f else h * 0.11f
-                wrapped(
-                    ayah, thuluth(context), aSize, Color.WHITE,
-                    RectF(pad, h * 0.50f, w - pad, h * 0.78f), 3,
-                )
-            }
-            prayerRow(prefs, h - pad * 0.8f, dark = true)
-            // تصميم جديد: هلال ونجوم وإطار ذهبي ومعينات.
-            crescent(
-                min(w, h) * 0.16f, min(w, h) * 0.16f,
-                min(w, h) * 0.07f, gold, Color.rgb(0x06, 0x1E, 0x5E),
-            )
-            stars(Color.argb(160, 255, 255, 255))
-            innerBorder(gold, 140)
-            cornerDiamonds(gold)
+            // التاريخ الهجري وحده أسفل، بلا مدينة ولا غد مزدحم.
+            val footer = lines.footer.substringBefore(" · ").trim()
+            val footerSize = fit(footer, arabic(), u * 0.064f, w - pad * 2)
+            text(footer, arabic(), footerSize, theme.muted, w / 2, h - pad * 0.72f)
         }
     }
 }

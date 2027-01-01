@@ -87,7 +87,8 @@ internal class FocusChannelHandler(
     private fun startSession(call: MethodCall, result: MethodChannel.Result) {
         val minutes = call.argument<Int>("minutes")
         val blocked = call.argument<List<String>>("blockedPackages")
-        val enableDnd = call.argument<Boolean>("enableDoNotDisturb") ?: true
+        // عدم الإزعاج اختيار صريح وحده؛ غيابه يعني بقية الهاتف طبيعية.
+        val enableDnd = call.argument<Boolean>("enableDoNotDisturb") ?: false
         val commitUntilEnd = call.argument<Boolean>("commitUntilEnd") ?: true
         if (minutes == null || blocked == null) {
             result.error(

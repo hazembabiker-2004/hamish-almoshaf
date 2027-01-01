@@ -397,6 +397,9 @@ class DivineNameRuqaaWriting extends StatelessWidget {
             constraints.maxWidth.isFinite ? constraints.maxWidth : 280;
         // الاسم الطويل يصغر خطه وحده حتى يسع العرض كاملاً،
         // فلا يقصّ حرف ولا يلتف سطراً ثانياً أثناء الكتابة.
+        // القياس بمكبّر خط النظام نفسه الذي سيرسم به النص،
+        // فلا يفيض الاسم ولا يقص عند كبر خط الهاتف.
+        final TextScaler scaler = MediaQuery.textScalerOf(context);
         double size = fontSize;
         TextPainter measure(double fontSize) => TextPainter(
               text: TextSpan(
@@ -409,6 +412,7 @@ class DivineNameRuqaaWriting extends StatelessWidget {
                 ),
               ),
               textDirection: TextDirection.rtl,
+              textScaler: scaler,
               maxLines: 1,
             )..layout();
         TextPainter painter = measure(size);
@@ -437,6 +441,7 @@ class DivineNameRuqaaWriting extends StatelessWidget {
                 child: Text(
                   name,
                   textAlign: TextAlign.center,
+                  textScaler: scaler,
                   maxLines: 1,
                   softWrap: false,
                   style: style(palette.gold.withValues(alpha: 0.18)),
@@ -448,6 +453,7 @@ class DivineNameRuqaaWriting extends StatelessWidget {
                   child: Text(
                     name,
                     textAlign: TextAlign.center,
+                    textScaler: scaler,
                     maxLines: 1,
                     softWrap: false,
                     style: style(palette.heading),

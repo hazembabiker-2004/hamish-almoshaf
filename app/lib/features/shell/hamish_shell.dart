@@ -35,18 +35,24 @@ import 'package:hamish_almushaf/features/reciters/widgets/player_bar.dart';
 import 'package:hamish_almushaf/features/settings/settings_screen.dart';
 import 'package:hamish_almushaf/features/shell/bottom_doors.dart';
 import 'package:hamish_almushaf/features/shell/page_scroll_scope.dart';
+import 'package:hamish_almushaf/features/shell/player_inset.dart';
 import 'package:hamish_almushaf/features/wird/wird_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:hamish_almushaf/features/shell/page_scroll_scope.dart'
     show HamishPageScrollScope;
+export 'package:hamish_almushaf/features/shell/player_inset.dart'
+    show HamishPlayerInset;
 
 /// هيكل «هامش المصحف»: يبدأ بالإنترو، ثم خمسة أبواب سفلية ثابتة
 /// (اليوم، المصحف، القراء، الأذكار، المواقيت)، وLoading أساسي قصير
 /// هادئ عند فتح كل صفحة، ودخول متدرج سلس، وذاكرة تنقل تحفظ حالة كل
 /// صفحة وموضعها، والإعدادات والورد والختمة والحفظ والأسماء
 /// والأدعية والتقويم والنسخ الاحتياطي صفحات فوق الأبواب بزر
-/// رجوع مكتوب، بلا كسر الأبواب الخمسة. عند فتح التطبيق يجدد أفق الإشعارات المحلية
+/// رجوع مكتوب، بلا كسر الأبواب الخمسة. المشغل السفلي يحجز
+/// مساحته خارج الجسم مع خلوص سفلي ديناميكي حول كل صفحة عند
+/// ظهوره فلا يقص محتوى أبداً ([HamishPlayerInset])، وضغط
+/// الباب المفتوح يعيد صفحته لأعلاها. عند فتح التطبيق يجدد أفق الإشعارات المحلية
 /// وبيانات ودجتات الشاشة الرئيسية بلا طلب أي إذن، ويوجه قسم فتح
 /// الودجت (hamish_section) إلى بابه بعد الإنترو.
 ///
@@ -435,12 +441,27 @@ class _HamishShellState extends State<HamishShell> {
   /// وسيطة، فلا يطبق إلا آخر طلب وذاكرة الرجوع تبقى صادقة.
   int _navGeneration = 0;
 
+  /// ارتفاع المشغل السفلي المقاس فعلياً إطاراً بإطار أثناء
+  /// صعوده ونزوله؛ وحده يعاد بناؤه عند تغيره (الحشو حول
+  /// الصفحات) فلا يعاد بناء أي صفحة مع حركة المشغل.
+  final ValueNotifier<double> _playerHeight = ValueNotifier<double>(0);
+  final GlobalKey _playerMeasureKey = GlobalKey();
+
+  /// مفاتيح نطاقات تمرير الأبواب الخمسة لعودة الصفحة
+  /// لأعلاها عند ضغط بابها المفتوح أصلاً.
+  final List<GlobalKey<HamishPageScrollScopeState>> _doorScrollKeys =
+      List<GlobalKey<HamishPageScrollScopeState>>.generate(
+    hamishDoors.length,
+    (int _) => GlobalKey<HamishPageScrollScopeState>(),
+  );
+
   @override
   void dispose() {
     for (final Timer timer in _timers) {
       timer.cancel();
     }
     _sectionReceiver.stopListening();
+    _playerHeight.dispose();
     _reciterAudioGateway.dispose();
     super.dispose();
   }
@@ -458,6 +479,7 @@ class _HamishShellState extends State<HamishShell> {
     unawaited(_rememberIntroSeen());
     if (mounted) {
       setState(() => _introDone = true);
+      _measurePlayerHeight();
       _startBackgroundAfterToday();
       _maybeShowFirstOpenPermissions();
       final LectureNotificationTarget? pendingTarget = _pendingLectureTarget;
@@ -530,6 +552,9 @@ class _HamishShellState extends State<HamishShell> {
   void _selectDoor(int index, {bool recordHistory = true}) {
     _visitedDoors.add(index);
     if (index == _index && !_anyOverlay) {
+      // ضغط الباب المفتوح نفسه خطوة تالية واضحة: عودة
+      // هادئة لأعلى صفحته، وتمرر كل صفحة مستقل كما هو.
+      _doorScrollKeys[index].currentState?.scrollToTop();
       return;
     }
     if (recordHistory && index != _index) {
@@ -696,7 +721,7 @@ class _HamishShellState extends State<HamishShell> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1080),
-                  child: _pages(),
+                  child: _pagesWithPlayerClearance(),
                 ),
               ),
             ),
@@ -747,9 +772,25 @@ class _HamishShellState extends State<HamishShell> {
             // فلا يكسر باباً ولا يزحم صفحة. لا يظهر أثناء
             // الإنترو حتى لا ينافسه.
             if (_introDone)
-              GlobalPlayerBar(
-                gateway: _reciterAudioGateway,
-                onOpenMushaf: _openMushafAtSurahAyah,
+              // قياس ارتفاع المشغل كلما تبدل حجمه (صعوده
+              // ونزوله وكبر خط النظام) لنشر مساحته المحفوظة
+              // وخلوصه الديناميكي حول الصفحات، انظر
+              // HamishPlayerInset. القياس وحده يتحرك، فلا
+              // يعاد بناء صفحة مع كل إطار من حركة المشغل.
+              NotificationListener<SizeChangedLayoutNotification>(
+                onNotification: (SizeChangedLayoutNotification _) {
+                  _measurePlayerHeight();
+                  return true;
+                },
+                child: SizeChangedLayoutNotifier(
+                  child: KeyedSubtree(
+                    key: _playerMeasureKey,
+                    child: GlobalPlayerBar(
+                      gateway: _reciterAudioGateway,
+                      onOpenMushaf: _openMushafAtSurahAyah,
+                    ),
+                  ),
+                ),
               ),
             BottomDoors(
               // أثناء الإعدادات لا باب مفتوحاً، فلا يوحي التمييز بغير ذلك.
@@ -800,6 +841,50 @@ class _HamishShellState extends State<HamishShell> {
           ],
         ),
       ),
+    );
+  }
+
+  /// قياس ارتفاع المشغل بعد الإطار الحالي ونشره إن تبدل؛
+  /// يستدعى عند تبدل حجمه وبعد الإنترو، فلا قياس أثناء
+  /// البناء ولا إعادة بناء إلا لحشو الصفحات وحده.
+  void _measurePlayerHeight() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final RenderObject? render =
+          _playerMeasureKey.currentContext?.findRenderObject();
+      final double height =
+          render is RenderBox && render.hasSize ? render.size.height : 0;
+      if ((height - _playerHeight.value).abs() > 0.5) {
+        _playerHeight.value = height;
+      }
+    });
+  }
+
+  /// الصفحات كلها (أبواباً وشاشات فوقها) داخل مساحة المشغل
+  /// المحفوظة: المشغل في شريط التنقل السفلي فيحجز ارتفاعه
+  /// خارج الجسم أصلاً فلا يغطي محتوى أبداً، وهنا حشو سفلي
+  /// ديناميكي يتناسب مع تقدم ظهوره فيتحرك المحتوى معه
+  /// إطاراً بإطار ولا يلتصق آخر بطاقة أو زر أو هدف عدّ به
+  /// ولا يقص عند ظهوره. الصفحات نفسها تمر طفلاً ثابتاً فلا
+  /// يعاد بناؤها مع حركة المشغل، وتمرير كل صفحة مستقل.
+  Widget _pagesWithPlayerClearance() {
+    final Widget pages = _pages();
+    return ValueListenableBuilder<double>(
+      valueListenable: _playerHeight,
+      child: pages,
+      builder: (BuildContext context, double height, Widget? child) {
+        return HamishPlayerInset(
+          reservedHeight: height,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: HamishPlayerInset.clearanceFor(height),
+            ),
+            child: child,
+          ),
+        );
+      },
     );
   }
 
@@ -869,7 +954,7 @@ class _HamishShellState extends State<HamishShell> {
               child: TickerMode(
                 enabled: !_anyOverlay && i == _index,
                 child: HamishPageScrollScope(
-                  key: ValueKey<String>('scroll-${doorScrollIds[i]}'),
+                  key: _doorScrollKeys[i],
                   pageId: doorScrollIds[i],
                   child: _entered(i, pages[i]),
                 ),
@@ -1056,11 +1141,11 @@ class _PageEntryState extends State<_PageEntry>
       opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.025),
+          begin: const Offset(0, 0.018),
           end: Offset.zero,
         ).animate(curved),
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.99, end: 1).animate(curved),
+          scale: Tween<double>(begin: 0.992, end: 1).animate(curved),
           child: RepaintBoundary(child: widget.child),
         ),
       ),

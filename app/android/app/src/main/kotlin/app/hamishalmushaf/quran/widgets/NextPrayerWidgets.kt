@@ -46,7 +46,7 @@ abstract class NextPrayerWidgetProvider : HamishWidgetProvider() {
 }
 
 /** بطاقة الصلاة القادمة البيضاء بصورة مسجد حقيقية. */
-class PrayerCardWidgetProvider : NextPrayerWidgetProvider() {
+open class PrayerCardWidgetProvider : NextPrayerWidgetProvider() {
     override val requestCode = 4108
     override val layoutKind = "prayer_card"
 
@@ -75,18 +75,22 @@ class PrayerCardWidgetProvider : NextPrayerWidgetProvider() {
                 join(name, remaining)
             },
             tertiary = text(prefs, "prayer_date_label"),
-            footer = join(
-                labelled(
-                    "بعدها",
-                    join(
-                        text(prefs, "prayer_after_name"),
-                        text(prefs, "prayer_after_time"),
-                    ),
+            // ما بعدها فقط، بلا سطر مدينة زائد يزحم البطاقة.
+            footer = labelled(
+                "بعدها",
+                join(
+                    text(prefs, "prayer_after_name"),
+                    text(prefs, "prayer_after_time"),
                 ),
-                text(prefs, "prayer_city"),
             ),
         )
     }
+}
+
+/** ودجت المسجد النبوي بصورته الكاملة والصلاة القادمة. */
+class NabawiWidgetProvider : PrayerCardWidgetProvider() {
+    override val requestCode = 4111
+    override val layoutKind = "nabawi"
 }
 
 /** الدائرية الزجاجية: الوقت الآن واليوم كبيراً والصلاة وعدّها. */
@@ -121,7 +125,7 @@ class PrayerGlassWidgetProvider : NextPrayerWidgetProvider() {
                 text(prefs, "prayer_date_label")
                     .substringAfter(' ', ""),
             ),
-            footer = text(prefs, "prayer_city"),
+            // بلا سطر مدينة: الساعة والقادمة وعدّها فقط.
             dense1 = countdownLine(nextRemaining(context, prefs)),
         )
     }

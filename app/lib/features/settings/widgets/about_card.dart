@@ -71,7 +71,7 @@ class AboutCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'الإصدار $kAppVersion',
+                'الإصدار \u2066$kAppVersion\u2069',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,

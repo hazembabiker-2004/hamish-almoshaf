@@ -382,7 +382,7 @@ void main() {
       const AdhkarScreen(),
       doorIndex: 3,
     );
-    await _waitText(tester, 'فئات الأذكار');
+    await _waitText(tester, 'اختر مجموعة أو ابحث عن ذكر');
     await tester.drag(
       find.byType(Scrollable).first,
       const Offset(0, -300),

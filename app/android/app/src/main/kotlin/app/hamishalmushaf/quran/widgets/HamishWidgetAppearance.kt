@@ -47,6 +47,85 @@ internal object HamishWidgetAppearance {
         "transparent" to "شفاف",
     )
 
+    /**
+     * متغيرات تصميم العارض الأصلي بنظام واحد لكل
+     * الودجتات العشرة، يختار لكل ودجت من شاشة إعداده
+     * بمعاينة حقيقية، أو عاماً من التطبيق بمفتاح
+     * `widget_design_variant`. كل متغير يبدل السطح
+     * والصورة والتمييز ويبقي معلومة بطل الودجت وهدفه:
+     * زجاجي داكن هادئ، أبيض مشرق بصورة، ثلث ذهبي،
+     * المسجد النبوي بصورته الكاملة، الكعبة بصورتها
+     * الكاملة (احتواء fit لا قص).
+     */
+    val DESIGN_VARIANTS = listOf(
+        "glass_dark" to "زجاجي داكن",
+        "bright_photo" to "أبيض مشرق بصورة",
+        "thuluth_gold" to "ثلث ذهبي",
+        "nabawi" to "المسجد النبوي",
+        "kaaba" to "الكعبة كاملة",
+    )
+
+    private val DESIGN_VARIANT_IDS = DESIGN_VARIANTS.map { it.first }.toSet()
+
+    /**
+     * متغير كل ودجت الافتراضي من صور حازم: البطاقة
+     * والساعة والذكر وآية اليوم مشرقة بصورة، والمواقيت
+     * والورد والقبلة زجاجية داكنة، والأيام ورمضان ثلث
+     * ذهبي، والتلاوة الكعبة كاملة.
+     */
+    fun defaultDesignVariant(kind: String): String = when (kind) {
+        "prayer_card", "prayer_glass", "adhkar", "ayah" -> "bright_photo"
+        "date", "ramadan" -> "thuluth_gold"
+        "reciters" -> "kaaba"
+        "nabawi" -> "nabawi"
+        else -> "glass_dark"
+    }
+
+    /** متغير التطبيق العام وحده، أو فارغاً إن لم يختر. */
+    fun globalDesignVariant(prefs: SharedPreferences): String =
+        HamishWidgetData.text(prefs, "widget_design_variant")
+            .takeIf { it in DESIGN_VARIANT_IDS }.orEmpty()
+
+    /**
+     * متغير تصميم هذا الودجت: الخاص
+     * (`widget_design_variant_<id>`) ثم العام ثم
+     * افتراضي نوع الودجت. قيمة غريبة ترجع للافتراضي.
+     */
+    fun designVariant(
+        prefs: SharedPreferences,
+        appWidgetId: Int,
+        kind: String,
+    ): String {
+        val own = HamishWidgetData.text(
+            prefs, "widget_design_variant_$appWidgetId",
+        ).takeIf { it in DESIGN_VARIANT_IDS }
+        return own ?: globalDesignVariant(prefs)
+            .ifBlank { defaultDesignVariant(kind) }
+    }
+
+    /**
+     * حفظ متغير هذا الودجت بقاعدة الوراثة نفسها: ما
+     * ساوى الموروث (العام أو افتراضي النوع) يمسح
+     * مفتاحه فيرث دائماً، والمختلف وحده يثبّت خاصاً.
+     */
+    fun saveDesignVariant(
+        context: Context,
+        appWidgetId: Int,
+        variant: String,
+        kind: String,
+    ) {
+        val prefs = HamishWidgetData.prefs(context)
+        val inherited = globalDesignVariant(prefs)
+            .ifBlank { defaultDesignVariant(kind) }
+        val editor = prefs.edit()
+        if (variant == inherited || variant !in DESIGN_VARIANT_IDS) {
+            editor.remove("widget_design_variant_$appWidgetId")
+        } else {
+            editor.putString("widget_design_variant_$appWidgetId", variant)
+        }
+        editor.apply()
+    }
+
     /** وضعيات العرض: ترتيبها كما في إعدادات التطبيق. */
     val MODES = listOf(
         "hamish" to "هامش",
@@ -226,6 +305,7 @@ internal object HamishWidgetAppearance {
             .remove("widget_mode_$appWidgetId")
             .remove("widget_font_family_$appWidgetId")
             .remove("widget_font_scale_percent_$appWidgetId")
+            .remove("widget_design_variant_$appWidgetId")
             .apply()
     }
 
@@ -237,6 +317,7 @@ internal object HamishWidgetAppearance {
                 .remove("widget_mode_$id")
                 .remove("widget_font_family_$id")
                 .remove("widget_font_scale_percent_$id")
+                .remove("widget_design_variant_$id")
         }
         editor.apply()
     }

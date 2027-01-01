@@ -198,9 +198,15 @@ void main() {
         SettingsScreen(onBack: () {}, repository: FakeQuranRepository()),
       );
       await tester.pump();
-      // المصادر داخل «عن التطبيق» آخر الإعدادات: يقفز إليه
-      // الفهرس ثم يمرر إلى مدخل المصادر والحقوق الكامل.
-      await tester.tap(find.text('عن التطبيق والمطور').first);
+      // المصادر داخل قسم «عن التطبيق والمطور» آخر الإعدادات،
+      // وزر فهرسه الحالي «عن التطبيق والمصادر والحقوق» يفتح
+      // القسم المطوي ويقفز إليه، ثم يمرر إلى مدخل المصادر
+      // والحقوق الكامل داخل بطاقة عن التطبيق.
+      await tester.ensureVisible(
+        find.text('عن التطبيق والمصادر والحقوق'),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('عن التطبيق والمصادر والحقوق'));
       await tester.pump(const Duration(milliseconds: 700));
       // القسم المطوي انفتح من الفهرس؛ مدخل المصادر أسفل
       // بطاقة عن التطبيق الطويلة فيمرر إليه حتى يظهر فعلياً
@@ -211,8 +217,9 @@ void main() {
           const Offset(0, -700),
         );
         await tester.pump(const Duration(milliseconds: 400));
-        final Offset center =
-            tester.getCenter(find.text('المصادر والحقوق والتفاصيل'));
+        final Finder entry = find.text('المصادر والحقوق والتفاصيل');
+        if (entry.evaluate().isEmpty) continue;
+        final Offset center = tester.getCenter(entry);
         if (center.dy > 0 && center.dy < 800) break;
       }
       await tester.tap(find.text('المصادر والحقوق والتفاصيل'));

@@ -360,7 +360,7 @@ void main() {
       expect(find.text(_dhikr.text), findsOneWidget);
       expect(find.text('أذكار الصباح'), findsOneWidget);
       expect(find.textContaining('رواه مسلم'), findsOneWidget);
-      expect(find.textContaining('100 مرة'), findsOneWidget);
+      expect(find.text('يكرر ١٠٠ مرة'), findsOneWidget);
       expect(find.text('هامش المصحف'), findsOneWidget);
     });
 
@@ -437,14 +437,29 @@ void main() {
           tester.widgetList<Switch>(find.byType(Switch)).toList();
       expect(switches, hasLength(2));
       expect(switches.every((Switch s) => s.value), isTrue);
-
+      // كل مفتاح بجانب عنوانه الحالي في الصف نفسه (مركزاهما
+      // على خط أفقي واحد تقريباً)، فلا يبحث المستخدم عن مفتاح
+      // بعيد عن معناه.
+      final List<String> titles = <String>[
+        'ذكر متكرر كل ٣ دقائق',
+        'هدوء ليلي',
+      ];
+      for (int i = 0; i < titles.length; i++) {
+        final double titleY = tester.getCenter(find.text(titles[i])).dy;
+        final double switchY = tester.getCenter(find.byType(Switch).at(i)).dy;
+        expect(
+          (titleY - switchY).abs(),
+          lessThan(28),
+          reason: 'مفتاح «${titles[i]}» ليس بجانب عنوانه',
+        );
+      }
       await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(
         platform.cancelledIds,
         contains(NotificationPlanner.frequentDhikrId),
       );
-      expect(find.textContaining('أوقفنا ذكر كل ٣ دقائق'), findsOneWidget);
+      expect(find.text('أوقفنا الذكر المتكرر.'), findsOneWidget);
     });
   });
 }

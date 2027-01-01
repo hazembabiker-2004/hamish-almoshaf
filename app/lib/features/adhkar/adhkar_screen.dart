@@ -18,22 +18,16 @@ import 'package:hamish_almushaf/features/adhkar/hisn_al_muslim_sheet.dart';
 import 'package:hamish_almushaf/features/adhkar/widgets/tasbih_counter.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 
-/// شاشة الأذكار بنفس تصميم صفحة القراء: مجموعات الأذكار
-/// وحدها دوائر رمز واسم فقط، ثلاثة في الصف على الهاتف كدوائر
-/// القراء، والأذكار نفسها مخفية لا تظهر في الصفحة أبداً.
-/// ضغط مجموعة (كأذكار الصباح) يصعد لوحها من الأسفل بنفس
-/// طريقة ظهور السور والقارئ ([showHamishSheet] بحركة
-/// [HamishMotion]) وفيه أذكارها كاملة بنصوصها ومصادرها
-/// وعدّاد لكل ذكر (عدّ وتراجع وإلى السبحة) وعدّاد تقدم
-/// المجموعة وزر الذكر التالي، وضغط ذكر في اللوح يصعد لوحه
-/// كبيراً بعدّاده كاملاً وتصفيره الآمن. وتحت المجموعات سبحة
-/// كاملة ثابتة في مكانها بعدّاد يعمل وأهداف وتصفير آمن.
-/// البيانات حقيقية من أصل محلي على الهاتف، والعدّ محفوظ في
-/// الجلسة متزامناً بين اللوح والسبحة. كل ذكر يستمع إليه
-/// صوتياً بقارئ حقيقي يختاره المستخدم من قراء الأذكار أو
-/// بنطق الهاتف العربي بجانبه، ويشارك وينزّل صورة، وبطاقة
-/// «ذكر كل ٣ دقائق» تشغّل إشعاره المتكرر وتوقفه وهدوءه
-/// الليلي من هنا.
+/// شاشة الأذكار بتجربة ظاهرة خطوة بخطوة: بطل «ابدأ من
+/// هنا» بذكر الوقت وتقدم مجموعته وزر بدئها، ثم بحث في كل
+/// الأذكار ومجموعات دوائر جنباً إلى جنب بعددها وتقدمها
+/// ظاهرين وضغطها يصعد أذكارها من الأسفل، ثم سبحة كاملة،
+/// ثم صوت الذكر (قراء حقيقيون ومتحدثو نطق الهاتف)، ثم
+/// ذكر يرافق اليوم. كل خطوة مرقمة بعنوان يقول ما يفعل
+/// المستخدم وما خطوته التالية، وبمساحات فارغة مريحة،
+/// وأرقام عربية غير معكوسة، وبلا إنجليزي إلا اسم مصدر
+/// ضروري. البيانات حقيقية من أصل محلي، والعدّ متزامن بين
+/// الألواح والسبحة.
 class AdhkarScreen extends StatefulWidget {
   const AdhkarScreen({
     super.key,
@@ -78,6 +72,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       AdhkarReciterController(onBeforePlay: () => _tts.stop());
   late final bool _ownsReciters = widget.reciterController == null;
   final GlobalKey _tasbihKey = GlobalKey();
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   /// ذكر أتمّته السبحة للتو: تصفيرها التلقائي بعد الانتقال لا
   /// يمحو عدد بطاقته المكتمل.
@@ -86,6 +82,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _searchController.dispose();
     if (_ownsTts) {
       _tts.dispose();
     }
@@ -162,6 +159,21 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         });
       }
     }
+  }
+
+  /// ذكر البطل المعروض: أقصر ذكر مكتمل المعنى في فئة
+  /// الوقت (حتى ١٤٠ حرفاً) فيقرأ كاملاً بلا قص ولا يزاحم
+  /// الصفحة، وإن لم يوجد فأول ذكر فيها.
+  Dhikr? _heroDisplayDhikr() {
+    final AdhkarCategory heroCategory =
+        adhkarOfTheTime(DateTime.now()).category;
+    final List<Dhikr> items = _byCategory[heroCategory] ?? const <Dhikr>[];
+    for (final Dhikr item in items) {
+      if (item.text.length <= 140) {
+        return item;
+      }
+    }
+    return items.isEmpty ? null : items.first;
   }
 
   /// ذكر البطل: أول ذكر في فئة الوقت، وإن خلت فأول ذكر متاح.
@@ -300,12 +312,21 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
       return (_cardCounts[item.id] ?? 0) >= target;
     }).length;
     final bool selected = _category == category;
+    final bool isTimeCategory =
+        adhkarOfTheTime(DateTime.now()).category == category;
     return _CircleTile(
       icon: _categoryIcon(category),
+      gradient: _categoryGradient(category),
       name: adhkarCategoryLabel(category),
+      detail: '${adhkarDigits(items.length)} ذكراً · '
+          'أتممت ${adhkarDigits(doneItems)}',
+      progress: items.isEmpty ? 0 : doneItems / items.length,
+      badge: isTimeCategory ? 'ابدأ هنا' : null,
       emphasized: selected,
       semanticsLabel: 'افتح فئة ${adhkarCategoryLabel(category)} من الأسفل، '
-          'فيها ${items.length} ذكراً، أتممت $doneItems منها'
+          'فيها ${adhkarDigits(items.length)} ذكراً، '
+          'أتممت ${adhkarDigits(doneItems)} منها'
+          '${isTimeCategory ? '، وهي مجموعة وقتك الآن' : ''}'
           '${selected ? '، وهي المختارة الآن' : ''}',
       selected: selected,
       onTap: () => _openCategory(category),
@@ -367,80 +388,96 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
 
     final heroDhikr = _heroDhikr(_byCategory);
     final tasbihDhikr = _tasbihDhikr ?? heroDhikr;
+    final ({String title, AdhkarCategory category}) timeInfo =
+        adhkarOfTheTime(DateTime.now());
+    final List<Dhikr> timeItems =
+        _byCategory[timeInfo.category] ?? const <Dhikr>[];
+    final int timeDone = timeItems.where((Dhikr item) {
+      final int target = item.repeat < 1 ? 1 : item.repeat;
+      return (_cardCounts[item.id] ?? 0) >= target;
+    }).length;
 
-    // الصفحة للمجموعات وحدها دوائر كالقراء، والأذكار مخفية
-    // حتى يختار المستخدم مجموعتها فيصعد لوحها من الأسفل.
-    final groupsColumn = Column(
+    // الخطوة الأولى: بطل «ابدأ من هنا» — أين يبدأ المستخدم
+    // وما خطوته التالية، بلا بحث ولا تخمين.
+    final Widget hero = _HeroCard(
+      title: timeInfo.title,
+      categoryLabel: adhkarCategoryLabel(timeInfo.category),
+      categoryIcon: _categoryIcon(timeInfo.category),
+      categoryGradient: _categoryGradient(timeInfo.category),
+      dhikr: _heroDisplayDhikr(),
+      done: timeDone,
+      total: timeItems.length,
+      onStart: () => _openCategory(timeInfo.category),
+      onListen: _heroDisplayDhikr() == null
+          ? null
+          : () => unawaited(_listenDhikr(_heroDisplayDhikr()!)),
+      isListening: () =>
+          _heroDisplayDhikr() != null &&
+          (_tts.speakingDhikrId == _heroDisplayDhikr()!.id ||
+              _reciters.playingDhikrId == _heroDisplayDhikr()!.id),
+      listenListenable: Listenable.merge(<Listenable>[_tts, _reciters]),
+    );
+
+    // الخطوة الثانية: بحث ومجموعات دوائر جنباً إلى جنب
+    // بعددها وتقدمها ظاهرين، واختيار مجموعة يصعد أذكارها
+    // من الأسفل، وبابا حصن المسلم والأسماء والأدعية.
+    final Widget groupsStep = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle(
-          title: 'فئات الأذكار',
-          subtitle: 'اختر مجموعة فتظهر أذكارها وعدّاداتها من الأسفل',
+        const _StepHeading(
+          step: 2,
+          title: 'اختر مجموعة أو ابحث عن ذكر',
+          subtitle: 'اضغط أي مجموعة فتظهر أذكارها وعدّاداتها من الأسفل',
         ),
+        _buildSearch(),
+        const SizedBox(height: 20),
         _CircleGrid(
           tiles: <Widget>[
             for (final category in kAdhkarCategoryOrder)
               _categoryTile(category),
           ],
         ),
-        const SizedBox(height: 18),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: FilledButton.icon(
-            onPressed: () => unawaited(showHisnAlMuslimSheet(context)),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.mosque,
-              foregroundColor: AppColors.paper,
-              textStyle: const TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            icon: HamishIconView(
-              icon: HamishIcon.mushaf,
-              size: 26,
-              color: AppColors.paper,
-            ),
-            label: const Text(
-              'حصن المسلم كاملاً: أبوابه الـ132، وقف لله تعالى',
-              textAlign: TextAlign.center,
-            ),
-          ),
+        const SizedBox(height: 20),
+        _DoorRow(
+          icon: HamishIcon.mushaf,
+          title: 'حصن المسلم كاملاً',
+          subtitle: 'أبوابه الـ${adhkarDigits(132)} · وقف لله تعالى',
+          filled: true,
+          onTap: () => unawaited(showHisnAlMuslimSheet(context)),
         ),
         if (widget.onOpenNamesDuas != null) ...[
-          const SizedBox(height: 18),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
-            child: OutlinedButton.icon(
-              onPressed: widget.onOpenNamesDuas,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.mosqueDark,
-                backgroundColor: AppColors.paperWarm,
-                side: BorderSide(
-                  color: AppColors.gold,
-                  width: 1.5,
-                ),
-                textStyle: const TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              icon: HamishIconView(
-                icon: HamishIcon.lantern,
-                size: 26,
-                color: AppColors.mosque,
-              ),
-              label: const Text(
-                'أسماء الله الحسنى والأدعية والرقية',
-              ),
-            ),
+          const SizedBox(height: 12),
+          _DoorRow(
+            icon: HamishIcon.lantern,
+            title: 'أسماء الله الحسنى والأدعية والرقية',
+            subtitle: 'أسماء وأدعية مأثورة بمعانيها',
+            filled: false,
+            onTap: widget.onOpenNamesDuas!,
           ),
         ],
-        const SizedBox(height: 18),
-        AdhkarReciterPicker(controller: _reciters),
-        const SizedBox(height: 18),
+      ],
+    );
+
+    // الخطوة الرابعة: صوت الذكر — قراء حقيقيون بدوائر
+    // مميزة ومعاينة فورية، ومتحدثو نطق الهاتف ببطاقات
+    // مميزة، فلا يتداخل صوتان أبداً.
+    final Widget voiceStep = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _StepHeading(
+          step: 4,
+          title: 'اختر صوت الذكر',
+          subtitle: 'اضغط أي صوت فتسمعه فوراً ويصير صوت أذكارك',
+        ),
+        AdhkarReciterPicker(
+          controller: _reciters,
+          onChoosePhone: () {
+            unawaited(_reciters.stop());
+            unawaited(_reciters.selectReciter(null));
+            unawaited(_tts.previewVoice(_tts.voice));
+          },
+        ),
+        const SizedBox(height: 16),
         AdhkarVoicePicker(
           controller: _tts,
           onChoose: () {
@@ -450,15 +487,33 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             unawaited(_reciters.selectReciter(null));
           },
         ),
-        const SizedBox(height: 18),
-        const FrequentDhikrCard(),
         _TtsNote(controller: _tts),
       ],
     );
 
-    final tasbih = tasbihDhikr == null
-        ? const SizedBox.shrink()
-        : KeyedSubtree(
+    // الخطوة الخامسة: ذكر يرافق اليوم.
+    const Widget frequentStep = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _StepHeading(
+          step: 5,
+          title: 'ذكر يرافق يومك',
+          subtitle: 'إشعار ذكر قصير يأتيك وحده، وتوقفه متى شئت',
+        ),
+        FrequentDhikrCard(),
+      ],
+    );
+
+    final Widget tasbihStep = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _StepHeading(
+          step: 3,
+          title: 'عدّ بالسبحة',
+          subtitle: 'المس السبحة أو زر «عدّ مرة»، وعند الإتمام تنتقل للتالي',
+        ),
+        if (tasbihDhikr != null)
+          KeyedSubtree(
             key: _tasbihKey,
             child: TasbihCounter(
               // مفتاح بالذكر: انتقال السبحة لذكر جديد يبدأ عدّه
@@ -471,29 +526,44 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               onCountChanged: (count) =>
                   _onTasbihCountChanged(tasbihDhikr, count),
             ),
-          );
+          ),
+      ],
+    );
 
     return SingleChildScrollView(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1180),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 900;
+              final bool wide = constraints.maxWidth >= 900;
               if (wide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(flex: 6, child: groupsColumn),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      flex: 5,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 20),
-                        child: tasbih,
-                      ),
+                    HamishEntrance(index: 0, child: hero),
+                    const SizedBox(height: 28),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 6,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              groupsStep,
+                              const SizedBox(height: 28),
+                              voiceStep,
+                              const SizedBox(height: 28),
+                              frequentStep,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 28),
+                        Expanded(flex: 5, child: tasbihStep),
+                      ],
                     ),
                   ],
                 );
@@ -501,14 +571,674 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  groupsColumn,
-                  const SizedBox(height: 18),
-                  tasbih,
+                  HamishEntrance(index: 0, child: hero),
+                  const SizedBox(height: 28),
+                  HamishEntrance(index: 1, child: groupsStep),
+                  const SizedBox(height: 28),
+                  HamishEntrance(index: 2, child: tasbihStep),
+                  const SizedBox(height: 28),
+                  HamishEntrance(index: 3, child: voiceStep),
+                  const SizedBox(height: 28),
+                  const HamishEntrance(index: 4, child: frequentStep),
                 ],
               );
             },
           ),
         ),
+      ),
+    );
+  }
+
+  /// استماع ذكر واحد بصوت القارئ المختار إن غطاه، وإلا
+  /// بنطق الهاتف بإعلان صادق، وبلا تداخل صوتين.
+  Future<void> _listenDhikr(Dhikr item) async {
+    if (_reciters.selectedReciter != null) {
+      final bool handled = await _reciters.toggleDhikr(item);
+      if (handled) {
+        return;
+      }
+      _reciters.showMessage(
+        'لا تسجيل عند ${_reciters.selectedReciter!.name} لهذا '
+        'الذكر بعد، يقرأ بنطق هاتفك.',
+      );
+    }
+    await _reciters.stop();
+    await _tts.toggleDhikr(item);
+  }
+
+  /// بحث في كل الأذكار بلا تشكيل: حقل واضح ونتائج فورية
+  /// تحته، كل نتيجة باسم ذكرها ومجموعتها وتكرارها،
+  /// وضغطها يفتح ذكرها كبيراً وزرها يرسله إلى السبحة.
+  Widget _buildSearch() {
+    final String query = adhkarSearchKey(_searchQuery.trim());
+    final List<Dhikr> results = query.isEmpty
+        ? const <Dhikr>[]
+        : <Dhikr>[
+            for (final AdhkarCategory category in kAdhkarCategoryOrder)
+              for (final Dhikr item in _byCategory[category] ?? const <Dhikr>[])
+                if (adhkarSearchKey(item.text).contains(query) ||
+                    adhkarSearchKey(adhkarCategoryLabel(category))
+                        .contains(query))
+                  item,
+          ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _searchController,
+          onChanged: (String value) => setState(() => _searchQuery = value),
+          textInputAction: TextInputAction.search,
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink,
+          ),
+          decoration: InputDecoration(
+            hintText: 'ابحث عن ذكر… مثل: سبحان الله',
+            hintStyle: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: AppColors.goldDark,
+            ),
+            prefixIcon: HamishIconView(
+              icon: HamishIcon.search,
+              size: 24,
+              color: AppColors.mosque,
+            ),
+            suffixIcon: _searchQuery.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'امسح البحث',
+                    icon: Icon(Icons.close_rounded, color: AppColors.clay),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  ),
+            filled: true,
+            fillColor: AppColors.paperWarm,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 18,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: AppColors.gold, width: 1.4),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: AppColors.gold, width: 1.4),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide(color: AppColors.mosque, width: 2),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: HamishMotion.durationFor(context, HamishMotion.section),
+          curve: HamishMotion.enterCurve,
+          alignment: Alignment.topCenter,
+          child: query.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: results.isEmpty
+                      ? Text(
+                          'لا ذكر يطابق «$_searchQuery» — جرّب كلمة '
+                          'أقصر من الذكر.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 15,
+                            height: 1.7,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.goldDark,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'وجدنا ${adhkarDigits(results.length)} ذكراً'
+                              '${results.length > 30 ? ' — نعرض أول ${adhkarDigits(30)}' : ''}',
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.mosqueDark,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            for (final Dhikr item in results.take(30))
+                              _SearchResultRow(
+                                item: item,
+                                onOpen: () => _openDhikrSheet(item),
+                                onSendToTasbih: () => _sendToTasbih(item),
+                              ),
+                          ],
+                        ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// عنوان خطوة مرقم: رقم الخطوة في دائرة ذهبية، وعنوان
+/// يقول الفعل، وسطر يقول الخطوة التالية، فلا يضيع
+/// المستخدم في الصفحة أبداً.
+class _StepHeading extends StatelessWidget {
+  const _StepHeading({
+    required this.step,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final int step;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[AppColors.gold, AppColors.goldDark],
+              ),
+              border: Border.all(color: AppColors.mosque, width: 1.4),
+            ),
+            child: Center(
+              child: Text(
+                adhkarDigits(step),
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.paperWarm,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 20,
+                      height: 1.45,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// بطاقة البطل «ابدأ من هنا»: مجموعة وقتك الآن وذكر منها
+/// كاملاً وتقدمك فيها وزر بدئها الكبير وزر استماعه، فأول
+/// ما تراه العين هو الخطوة الأولى وزرها.
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
+    required this.title,
+    required this.categoryLabel,
+    required this.categoryIcon,
+    required this.categoryGradient,
+    required this.dhikr,
+    required this.done,
+    required this.total,
+    required this.onStart,
+    required this.onListen,
+    required this.isListening,
+    required this.listenListenable,
+  });
+
+  final String title;
+  final String categoryLabel;
+  final HamishIcon categoryIcon;
+  final List<Color> categoryGradient;
+  final Dhikr? dhikr;
+  final int done;
+  final int total;
+  final VoidCallback onStart;
+  final VoidCallback? onListen;
+  final bool Function() isListening;
+  final Listenable listenListenable;
+
+  @override
+  Widget build(BuildContext context) {
+    final double progress = total == 0 ? 0 : done / total;
+    final bool allDone = total > 0 && done >= total;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            categoryGradient.first.withValues(alpha: 0.16),
+            AppColors.paperWarm,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: AppColors.gold, width: 1.6),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: AppColors.goldDark.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // التفاف لا صف قسري: شريحة «ابدأ من هنا» تلتف
+          // نصاً داخل حد الشاشة عند خط كبير وتنزل المدالية
+          // سطراً تالياً، بدل فيض مئات البكسلات يميناً.
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.mosque,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '١ · ابدأ من هنا',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.paperWarm,
+                  ),
+                ),
+              ),
+              _DhikrMedallion(
+                icon: categoryIcon,
+                size: 62,
+                gradient: categoryGradient,
+                ringColor: AppColors.mosque,
+                ringWidth: 2.6,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Semantics(
+            header: true,
+            child: Text(
+              '$title — $categoryLabel',
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 24,
+                height: 1.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.mosqueDark,
+              ),
+            ),
+          ),
+          if (dhikr != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              dhikr!.text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Amiri',
+                fontSize: 26,
+                height: 1.9,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'يكرر ${repeatLabel(dhikr!.repeat)}'
+              '${dhikrSourceLine(dhikr!).isEmpty ? '' : ' · ${dhikrSourceLine(dhikr!)}'}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: progress),
+            duration: HamishMotion.durationFor(context, HamishMotion.progress),
+            curve: HamishMotion.enterCurve,
+            builder: (BuildContext context, double value, Widget? child) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: value,
+                  minHeight: 11,
+                  backgroundColor: AppColors.mist,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    allDone ? AppColors.goldDark : AppColors.mosque,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            allDone
+                ? 'أتممت $categoryLabel كلها، تقبّل الله — '
+                    'اختر مجموعة أخرى أسفلاً أو أعدها'
+                : 'أتممت ${adhkarDigits(done)} من ${adhkarDigits(total)} '
+                    'في $categoryLabel',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.mosqueDark,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: HamishPressable(
+                  haptic: true,
+                  child: FilledButton.icon(
+                    onPressed: onStart,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.mosque,
+                      foregroundColor: AppColors.paper,
+                      minimumSize: const Size.fromHeight(62),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    icon: HamishIconView(
+                      icon: HamishIcon.tasbih,
+                      size: 24,
+                      color: AppColors.paper,
+                    ),
+                    label: Text(
+                      allDone
+                          ? 'أعد $categoryLabel'
+                          : done == 0
+                              ? 'ابدأ $categoryLabel الآن'
+                              : 'أكمل $categoryLabel',
+                    ),
+                  ),
+                ),
+              ),
+              if (onListen != null) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: ListenableBuilder(
+                    listenable: listenListenable,
+                    builder: (BuildContext context, Widget? child) {
+                      final bool listening = isListening();
+                      return HamishPressable(
+                        haptic: true,
+                        child: OutlinedButton.icon(
+                          onPressed: onListen,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.mosqueDark,
+                            backgroundColor: listening ? AppColors.mist : null,
+                            side: BorderSide(
+                              color: AppColors.mosque,
+                              width: 1.5,
+                            ),
+                            minimumSize: const Size.fromHeight(62),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            textStyle: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          icon: Icon(
+                            listening
+                                ? Icons.stop_circle_outlined
+                                : Icons.volume_up_outlined,
+                            size: 22,
+                          ),
+                          label: Text(listening ? 'أوقف الصوت' : 'استمع'),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// صف باب كبير واضح: رمز في مدالية وعنوان وسطر شرح وسهم
+/// فتح، بارتفاع لمس مريح ونظام واحد للبابين.
+class _DoorRow extends StatelessWidget {
+  const _DoorRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.filled,
+    required this.onTap,
+  });
+
+  final HamishIcon icon;
+  final String title;
+  final String subtitle;
+  final bool filled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return HamishPressable(
+      haptic: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: filled ? AppColors.mosque : AppColors.paperWarm,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: filled ? AppColors.mosqueDark : AppColors.gold,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: filled
+                      ? AppColors.paperWarm.withValues(alpha: 0.16)
+                      : AppColors.mist.withValues(alpha: 0.7),
+                  border: Border.all(color: AppColors.gold, width: 1.6),
+                ),
+                child: Center(
+                  child: HamishIconView(
+                    icon: icon,
+                    size: 27,
+                    color: filled ? AppColors.paperWarm : AppColors.mosque,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 16.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w800,
+                        color: filled ? AppColors.paper : AppColors.mosqueDark,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 13.5,
+                        height: 1.55,
+                        fontWeight: FontWeight.w700,
+                        color: filled
+                            ? AppColors.paperWarm.withValues(alpha: 0.88)
+                            : AppColors.goldDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              HamishIconView(
+                icon: HamishIcon.chevron,
+                size: 22,
+                color: filled ? AppColors.gold : AppColors.mosque,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// نتيجة بحث واحدة: اسم الذكر ومجموعته وتكراره، وضغطها
+/// يفتحه كبيراً وزر السبحة بجانبها يرسله إليها مباشرة.
+class _SearchResultRow extends StatelessWidget {
+  const _SearchResultRow({
+    required this.item,
+    required this.onOpen,
+    required this.onSendToTasbih,
+  });
+
+  final Dhikr item;
+  final VoidCallback onOpen;
+  final VoidCallback onSendToTasbih;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.paperWarm,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.gold, width: 1.2),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onOpen,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dhikrShortName(item.text),
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 19,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                    Text(
+                      '${adhkarCategoryLabel(item.category)} · '
+                      'يكرر ${repeatLabel(item.repeat)}',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 10),
+            child: IconButton(
+              tooltip: 'إلى السبحة',
+              onPressed: onSendToTasbih,
+              icon: HamishIconView(
+                icon: HamishIcon.tasbih,
+                size: 26,
+                color: AppColors.mosque,
+              ),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(52, 52),
+                backgroundColor: AppColors.mist.withValues(alpha: 0.65),
+                side: BorderSide(color: AppColors.gold, width: 1.2),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -535,7 +1265,7 @@ int _circleColumns(double width, double textScale) {
 double _circleItemHeight(double width, int columns, double textScale) {
   final double itemWidth = (width - 14 * (columns - 1)) / columns;
   final double diameter = (itemWidth * 0.84).clamp(64, 104);
-  return diameter + 13 + 17.5 * 1.45 * 2 * textScale;
+  return diameter + 10 + 13 + (17.5 * 1.45 * 2 + 12.5 * 1.5) * textScale + 4;
 }
 
 /// شبكة دوائر مجموعات الأذكار بنفس إيقاع شبكة القراء:
@@ -570,24 +1300,36 @@ class _CircleGrid extends StatelessWidget {
   }
 }
 
-/// دائرة رمز واسم فقط كدائرة القارئ واسمه تماماً: حلقة ذهبية
-/// رفيعة وحلقة داخلية هادئة وظل خفيف وتدرج ورقي هادئ،
-/// والمجموعة المختارة حلقتها أسمك بلونها، ولا مربع ولا نص
-/// زائد، والأذكار مخفية حتى يضغطها المستخدم.
+/// دائرة مجموعة مميزة بلونها ورمزها: حلقة تقدم حولها
+/// تظهر ما أتممته منها، واسمها وعدد أذكارها وتقدمها
+/// مكتوبين تحتها، وشارة «ابدأ هنا» لمجموعة وقتك، فتعرف
+/// من نظرة واحدة أين تبدأ وأين وصلت.
 class _CircleTile extends StatelessWidget {
   const _CircleTile({
     required this.icon,
+    required this.gradient,
     required this.name,
+    required this.detail,
+    required this.progress,
     required this.semanticsLabel,
     required this.onTap,
+    this.badge,
     this.emphasized = false,
     this.selected = false,
   });
 
   final HamishIcon icon;
+  final List<Color> gradient;
 
   /// الاسم وحده تحت الدائرة، بسطرين كاسم القارئ.
   final String name;
+
+  /// عدد الأذكار وما أتممته منها، ظاهراً لا لقارئ الشاشة وحده.
+  final String detail;
+
+  /// تقدم إتمام المجموعة (٠ إلى ١) حلقة حول الدائرة.
+  final double progress;
+  final String? badge;
   final String semanticsLabel;
   final VoidCallback onTap;
   final bool emphasized;
@@ -605,35 +1347,137 @@ class _CircleTile extends StatelessWidget {
           label: semanticsLabel,
           onTap: onTap,
           child: ExcludeSemantics(
-            child: InkWell(
-              onTap: onTap,
-              customBorder: const CircleBorder(),
-              splashColor: AppColors.mist.withValues(alpha: 0.55),
-              highlightColor: AppColors.mist.withValues(alpha: 0.35),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  _DhikrMedallion(
-                    icon: icon,
-                    size: diameter,
-                    ringColor: emphasized ? AppColors.mosque : AppColors.gold,
-                    ringWidth: emphasized ? 3.2 : 2.2,
-                  ),
-                  const SizedBox(height: 9),
-                  Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Amiri',
-                      fontSize: 17.5,
-                      height: 1.45,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mosqueDark,
+            child: HamishPressable(
+              haptic: true,
+              child: InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                splashColor: AppColors.mist.withValues(alpha: 0.55),
+                highlightColor: AppColors.mist.withValues(alpha: 0.35),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0, end: progress),
+                          duration: HamishMotion.durationFor(
+                            context,
+                            HamishMotion.progress,
+                          ),
+                          curve: HamishMotion.enterCurve,
+                          builder:
+                              (BuildContext context, double value, Widget? c) {
+                            return SizedBox(
+                              width: diameter + 10,
+                              height: diameter + 10,
+                              child: CircularProgressIndicator(
+                                value: value <= 0 ? 0 : value,
+                                strokeWidth: 4,
+                                strokeCap: StrokeCap.round,
+                                backgroundColor:
+                                    AppColors.mist.withValues(alpha: 0.7),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  progress >= 1
+                                      ? AppColors.goldDark
+                                      : AppColors.mosque,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        _DhikrMedallion(
+                          icon: icon,
+                          size: diameter,
+                          gradient: gradient,
+                          ringColor:
+                              emphasized ? AppColors.mosque : AppColors.gold,
+                          ringWidth: emphasized ? 3.2 : 2.2,
+                        ),
+                        if (badge != null)
+                          Positioned(
+                            top: -8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.mosque,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AppColors.gold,
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Text(
+                                badge!,
+                                style: TextStyle(
+                                  fontFamily: 'IBMPlexSansArabic',
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.paperWarm,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (progress >= 1)
+                          PositionedDirectional(
+                            end: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.mosque,
+                                border: Border.all(
+                                  color: AppColors.gold,
+                                  width: 1.6,
+                                ),
+                              ),
+                              child: Center(
+                                child: HamishIconView(
+                                  icon: HamishIcon.check,
+                                  size: 15,
+                                  color: AppColors.paperWarm,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 9),
+                    Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 17.5,
+                        height: 1.45,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 12.5,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -650,12 +1494,16 @@ class _DhikrMedallion extends StatelessWidget {
   const _DhikrMedallion({
     required this.icon,
     this.size = 76,
+    this.gradient,
     this.ringColor,
     this.ringWidth = 2.2,
   });
 
   final HamishIcon icon;
   final double size;
+
+  /// تدرج المدالية المميز لصاحبها، وغيابه الورقي الهادئ.
+  final List<Color>? gradient;
 
   /// لون الحلقة الخارجية، وغيابه الذهبي.
   final Color? ringColor;
@@ -672,10 +1520,11 @@ class _DhikrMedallion extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[
-            AppColors.paperWarm,
-            AppColors.mist,
-          ],
+          colors: gradient ??
+              <Color>[
+                AppColors.paperWarm,
+                AppColors.mist,
+              ],
         ),
         border:
             Border.all(color: ringColor ?? AppColors.gold, width: ringWidth),
@@ -691,7 +1540,9 @@ class _DhikrMedallion extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: AppColors.goldDark.withValues(alpha: 0.55),
+            color: gradient == null
+                ? AppColors.goldDark.withValues(alpha: 0.55)
+                : AppColors.paperWarm.withValues(alpha: 0.55),
             width: 1.2,
           ),
         ),
@@ -699,7 +1550,7 @@ class _DhikrMedallion extends StatelessWidget {
         child: HamishIconView(
           icon: icon,
           size: (size * 0.44).clamp(32, 56),
-          color: AppColors.mosqueDark,
+          color: gradient == null ? AppColors.mosqueDark : AppColors.paperWarm,
         ),
       ),
     );
@@ -824,6 +1675,7 @@ class _CategorySheetState extends State<_CategorySheet> {
               Center(
                 child: _DhikrMedallion(
                   icon: _categoryIcon(widget.category),
+                  gradient: _categoryGradient(widget.category),
                   size: 132,
                   ringColor: AppColors.mosque,
                   ringWidth: 3.2,
@@ -847,11 +1699,11 @@ class _CategorySheetState extends State<_CategorySheet> {
               Semantics(
                 liveRegion: true,
                 label: 'تقدم ${adhkarCategoryLabel(widget.category)}: '
-                    'أتممت $doneItems من ${items.length}',
+                    'أتممت ${adhkarDigits(doneItems)} من ${adhkarDigits(items.length)}',
                 child: ExcludeSemantics(
                   child: Text(
                     'تقدم ${adhkarCategoryLabel(widget.category)} · '
-                    'أتممت $doneItems من ${items.length}',
+                    'أتممت ${adhkarDigits(doneItems)} من ${adhkarDigits(items.length)}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -863,13 +1715,37 @@ class _CategorySheetState extends State<_CategorySheet> {
                 ),
               ),
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 12,
-                  backgroundColor: AppColors.mist,
-                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.mosque),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: progress),
+                duration:
+                    HamishMotion.durationFor(context, HamishMotion.progress),
+                curve: HamishMotion.enterCurve,
+                builder: (BuildContext context, double value, Widget? child) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: value,
+                      minHeight: 12,
+                      backgroundColor: AppColors.mist,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(AppColors.mosque),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              Text(
+                nextUnfinished == null
+                    ? 'أتممت المجموعة كلها، تقبّل الله'
+                    : 'عدّ كل ذكر حتى يكتمل، وذكرك التالي مميز '
+                        'بشارة «التالي» أسفلاً',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 14,
+                  height: 1.65,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.goldDark,
                 ),
               ),
               const SizedBox(height: 14),
@@ -928,7 +1804,12 @@ class _CategorySheetState extends State<_CategorySheet> {
                   ),
                 )
               else
-                for (final Dhikr item in items) _dhikrCard(context, item),
+                for (final Dhikr item in items)
+                  _dhikrCard(
+                    context,
+                    item,
+                    isNext: nextUnfinished?.id == item.id,
+                  ),
               const SizedBox(height: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
@@ -988,7 +1869,7 @@ class _CategorySheetState extends State<_CategorySheet> {
   /// بطاقة ذكر واحد في لوح مجموعته: رأس بمدالية واسمه المختصر
   /// يفتح لوحه كبيراً، ونصه كاملاً ومصدره وتكراره، وعدّاده
   /// يعمل هنا (عدّ وتراجع وإلى السبحة) متزامناً مع السبحة.
-  Widget _dhikrCard(BuildContext context, Dhikr item) {
+  Widget _dhikrCard(BuildContext context, Dhikr item, {bool isNext = false}) {
     final int target = _targetOf(item);
     final int count = _countOf(item);
     final bool done = count >= target;
@@ -1004,10 +1885,10 @@ class _CategorySheetState extends State<_CategorySheet> {
         border: Border.all(
           color: done
               ? AppColors.mosque
-              : inTasbih
+              : isNext || inTasbih
                   ? AppColors.goldDark
                   : AppColors.gold,
-          width: done || inTasbih ? 1.8 : 1.2,
+          width: done || isNext || inTasbih ? 1.8 : 1.2,
         ),
         borderRadius: BorderRadius.circular(18),
       ),
@@ -1018,7 +1899,7 @@ class _CategorySheetState extends State<_CategorySheet> {
             button: true,
             selected: inTasbih,
             label: 'افتح الذكر كبيراً: $shortText، '
-                '${done ? 'أتممته، عددك $count من $target' : 'عددك $count من $target'}'
+                '${done ? 'أتممته، عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}' : 'عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}'}'
                 '${inTasbih ? '، وهو في السبحة الآن' : ''}',
             onTap: () {
               Navigator.of(context).pop();
@@ -1035,6 +1916,7 @@ class _CategorySheetState extends State<_CategorySheet> {
                   children: [
                     _DhikrMedallion(
                       icon: _dhikrIcon(item),
+                      gradient: _categoryGradient(item.category),
                       size: 60,
                       ringColor: done
                           ? AppColors.mosque
@@ -1072,7 +1954,27 @@ class _CategorySheetState extends State<_CategorySheet> {
                         ],
                       ),
                     ),
-                    if (done)
+                    if (isNext && !done)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.mosque,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'التالي',
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.paperWarm,
+                          ),
+                        ),
+                      )
+                    else if (done)
                       Text(
                         '✓ أتممته',
                         style: TextStyle(
@@ -1102,13 +2004,13 @@ class _CategorySheetState extends State<_CategorySheet> {
           Semantics(
             liveRegion: true,
             label: done
-                ? 'أتممت هذا الذكر، عددك $count من $target'
-                : 'عددك $count من $target',
+                ? 'أتممت هذا الذكر، عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}'
+                : 'عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}',
             child: ExcludeSemantics(
               child: Text(
                 done
-                    ? 'أتممت هذا الذكر، تقبّل الله · عددك $count من $target'
-                    : 'عددك $count من $target',
+                    ? 'أتممت هذا الذكر، تقبّل الله · عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}'
+                    : 'عددك ${adhkarDigits(count)} من ${adhkarDigits(target)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
@@ -1514,7 +2416,7 @@ class _DhikrSheetState extends State<_DhikrSheet> {
           ),
         ),
         content: Text(
-          'عددك الآن $_count، وسيعود إلى صفر. هل أنت متأكد؟',
+          'عددك الآن ${adhkarDigits(_count)}، وسيعود إلى صفر. هل أنت متأكد؟',
           style: TextStyle(
             fontFamily: 'IBMPlexSansArabic',
             fontSize: 16,
@@ -1575,6 +2477,7 @@ class _DhikrSheetState extends State<_DhikrSheet> {
               Center(
                 child: _DhikrMedallion(
                   icon: _dhikrIcon(item),
+                  gradient: _categoryGradient(item.category),
                   size: 132,
                   ringColor: _done ? AppColors.mosque : AppColors.gold,
                   ringWidth: _done ? 3.2 : 2.4,
@@ -1622,13 +2525,13 @@ class _DhikrSheetState extends State<_DhikrSheet> {
               Semantics(
                 liveRegion: true,
                 label: _done
-                    ? 'أتممت هذا الذكر، عددك $_count من $_target'
-                    : 'عددك $_count من $_target',
+                    ? 'أتممت هذا الذكر، عددك ${adhkarDigits(_count)} من ${adhkarDigits(_target)}'
+                    : 'عددك ${adhkarDigits(_count)} من ${adhkarDigits(_target)}',
                 child: ExcludeSemantics(
                   child: Text(
                     _done
-                        ? 'أتممت هذا الذكر، تقبّل الله · عددك $_count من $_target'
-                        : 'عددك $_count من $_target',
+                        ? 'أتممت هذا الذكر، تقبّل الله · عددك ${adhkarDigits(_count)} من ${adhkarDigits(_target)}'
+                        : 'عددك ${adhkarDigits(_count)} من ${adhkarDigits(_target)}',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'IBMPlexSansArabic',
@@ -1788,6 +2691,36 @@ HamishIcon _categoryIcon(AdhkarCategory category) => switch (category) {
       AdhkarCategory.sleep => HamishIcon.star,
       AdhkarCategory.istighfar => HamishIcon.tasbih,
       AdhkarCategory.ruqyah => HamishIcon.mushaf,
+    };
+
+/// تدرج مدالية كل مجموعة مميزاً لها: صباح ذهبي ومساء
+/// ليلي وبعد صلاة أخضر ونوم عميق واستغفار هادئ ورقية
+/// طيني، فتميز المجموعات بلونها قبل قراءة اسمها.
+List<Color> _categoryGradient(AdhkarCategory category) => switch (category) {
+      AdhkarCategory.morning => const <Color>[
+          Color(0xFFC9A44C),
+          Color(0xFF7A5A16),
+        ],
+      AdhkarCategory.evening => const <Color>[
+          Color(0xFF31556B),
+          Color(0xFF122A3A),
+        ],
+      AdhkarCategory.afterPrayer => const <Color>[
+          Color(0xFF2E7D5B),
+          Color(0xFF0E3B2A),
+        ],
+      AdhkarCategory.sleep => const <Color>[
+          Color(0xFF4A4E7A),
+          Color(0xFF23244A),
+        ],
+      AdhkarCategory.istighfar => const <Color>[
+          Color(0xFF5B7A8C),
+          Color(0xFF2C4552),
+        ],
+      AdhkarCategory.ruqyah => const <Color>[
+          Color(0xFFB4664A),
+          Color(0xFF6E3520),
+        ],
     };
 
 /// أيقونة مدالية الذكر بحسب فئته.

@@ -39,6 +39,14 @@ enum CastingAction {
   /// ضبط سرعة التشغيل إلى قيمة مرسلة.
   setSpeed,
 
+  /// تكرار المقطع الحالي: قيمة ١ تشغيل وصفر إيقاف.
+  /// ينفذه متحكم الأجهزة على المشغل الواحد عند انتهاء
+  /// المقطع، فلا وضع تكرار مدعى بلا تنفيذ.
+  setRepeat,
+
+  /// مؤقت نوم يوقف التلاوة بعد دقائق مرسلة، وصفر يلغيه.
+  setSleepTimer,
+
   /// فتح قسم من أقسام الواجهة الحية على كل الشاشات.
   openSection,
 
@@ -346,6 +354,8 @@ final class CastingLiveState {
     this.buffering = false,
     this.surahNumber,
     this.ayahNumber,
+    this.repeatTrack = false,
+    this.sleepEndsAtMs = 0,
   });
 
   /// لا تلاوة بعد؛ الصفحة الحية تعرض دعوة هادئة للتشغيل.
@@ -448,6 +458,44 @@ final class CastingLiveState {
   final int? surahNumber;
   final int? ayahNumber;
 
+  /// تكرار المقطع الحالي عند انتهائه، كما ضبط من الشاشة
+  /// أو الهاتف؛ ينفذه متحكم الأجهزة على المشغل الواحد.
+  final bool repeatTrack;
+
+  /// لحظة انتهاء مؤقت النوم بالملي ثانية على ساعة الهاتف،
+  /// وصفر بلا مؤقت. الشاشة تحسب المتبقي بتصحيح فرق
+  /// ساعتها عن ساعة الهاتف فلا ينعكس ولا يختلف.
+  final int sleepEndsAtMs;
+
+  /// نسخة بحقول مستبدلة؛ يستعملها المتحكم لدمج التكرار
+  /// ومؤقت النوم في لقطة المشغل قبل بثها للشاشات.
+  CastingLiveState copyWith({
+    bool? repeatTrack,
+    int? sleepEndsAtMs,
+  }) {
+    return CastingLiveState(
+      title: title,
+      surahAyahLabel: surahAyahLabel,
+      reciterName: reciterName,
+      status: status,
+      position: position,
+      duration: duration,
+      speed: speed,
+      hasNext: hasNext,
+      hasPrevious: hasPrevious,
+      updatedAt: updatedAt,
+      trackId: trackId,
+      audioAvailable: audioAvailable,
+      clipStartMs: clipStartMs,
+      clipEndMs: clipEndMs,
+      buffering: buffering,
+      surahNumber: surahNumber,
+      ayahNumber: ayahNumber,
+      repeatTrack: repeatTrack ?? this.repeatTrack,
+      sleepEndsAtMs: sleepEndsAtMs ?? this.sleepEndsAtMs,
+    );
+  }
+
   /// هل المقطع الحالي محاضرة صوتية لا تلاوة؟
   bool get isLecture => trackId.startsWith('lecture:');
 
@@ -500,6 +548,8 @@ final class CastingLiveState {
       'surahNumber': surahNumber,
       'ayahNumber': ayahNumber,
       'isLecture': isLecture,
+      'repeatTrack': repeatTrack,
+      'sleepEndsAtMs': sleepEndsAtMs,
       'updatedAtMs': updatedAt.millisecondsSinceEpoch,
     };
   }
@@ -517,7 +567,9 @@ final class CastingLiveState {
       other.hasNext == hasNext &&
       other.hasPrevious == hasPrevious &&
       other.trackId == trackId &&
-      other.buffering == buffering;
+      other.buffering == buffering &&
+      other.repeatTrack == repeatTrack &&
+      other.sleepEndsAtMs == sleepEndsAtMs;
 
   @override
   int get hashCode => Object.hash(
@@ -532,6 +584,8 @@ final class CastingLiveState {
         hasPrevious,
         trackId,
         buffering,
+        repeatTrack,
+        sleepEndsAtMs,
       );
 }
 

@@ -10,6 +10,8 @@ import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
 import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
+import 'package:hamish_almushaf/features/prayer/widgets/adhan_picker_sheet.dart'
+    show showAdhanPickerSheet;
 import 'package:hamish_almushaf/features/ramadan/ramadan_repository.dart';
 import 'package:hamish_almushaf/features/settings/deferred_load.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -359,8 +361,40 @@ class _NotificationsSectionState extends State<NotificationsSection>
     await _reloadStatus();
   }
 
+  /// الوقت معزول الاتجاه فلا تنعكس أرقامه في النص العربي،
+  /// وبنظام ١٢ والساعة فقط بلا صباحاً ولا مساءً.
   String _timeLabel(DayTime time) =>
-      formatClock12ArParts(time.hour, time.minute);
+      '\u2066${formatClock12ArParts(time.hour, time.minute)}\u2069';
+
+  /// الأذان من الإعدادات نفسها: لوح المؤذنين يصعد من
+  /// الأسفل بمدينة مواقيتك، وبعد إغلاقه تقرأ حالته
+  /// الحقيقية من جديد فتظهر هنا كما هي.
+  Future<void> _openAdhanPicker() async {
+    final SavedPrayerChoice? choice = _choice;
+    if (choice == null) {
+      setState(() {
+        _note = 'افتح المواقيت مرة لاختيار مدينتك، ثم عد هنا للأذان.';
+      });
+      return;
+    }
+    await showAdhanPickerSheet(
+      context,
+      city: choice.city,
+      method: choice.method,
+      asrFactor: choice.asrFactor,
+    );
+    if (!mounted) {
+      return;
+    }
+    try {
+      final NotificationSettings settings = await _service.loadSettings();
+      if (mounted) {
+        setState(() => _settings = settings);
+      }
+    } on Object {
+      // تبقى الحالة المعروضة كما كانت عند تعذر القراءة.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -370,9 +404,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
       children: <Widget>[
         const SectionTitle(
           title: 'الإشعارات',
-          subtitle: 'تنبيهات محلية على هاتفك وحده لمواقيتك وأذكارك '
-              'وذكر يومك ووردك وآية يومك وإفطار رمضان وإمساكه، '
-              'ولا يطلب إذنها إلا عند تفعيلك لها.',
+          subtitle: 'الأذان والذكر والمواقيت والورد، كلها هنا '
+              'بأوقات تختارها. لا إذن يطلب إلا عند تفعيلك.',
         ),
         MarginFrame(
           marginLabel: 'الإشعارات',
@@ -405,8 +438,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.minaret,
                       title: 'مواقيت الصلاة',
-                      explanation: 'تنبيه عند دخول وقت كل صلاة من '
-                          'الصلوات الخمس، أو قبلها بدقائق تختارها.',
+                      explanation: 'عند دخول وقت كل صلاة، '
+                          'أو قبلها بدقائق تختارها.',
                       enabled: settings.prayerEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(prayerEnabled: value),
@@ -449,6 +482,7 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                       _testButton(NotificationCategory.prayer),
                     ],
+                    _adhanRow(settings),
                     Padding(
                       padding: const EdgeInsets.only(top: 14, bottom: 2),
                       child: Text(
@@ -462,9 +496,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                     ),
                     Text(
-                      'كل إشعارات الذكر هنا: أذكار الصباح والمساء '
-                      'وذكر اليوم والذكر المتكرر، ووقت ظهور كل '
-                      'منها يعدّل بضغطة واحدة.',
+                      'كل ذكر هنا، ووقته يعدّل بضغطة واحدة. '
+                      'اضغط أي وقت تحت لتغييره، أو لتفعيله إن كان متوقفاً.',
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
                         fontSize: 13.5,
@@ -472,11 +505,12 @@ class _NotificationsSectionState extends State<NotificationsSection>
                         color: AppColors.goldDark,
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    _dhikrTimeSummary(settings),
                     _categoryRow(
                       icon: HamishIcon.tasbih,
                       title: 'الأذكار',
-                      explanation: 'تنبيه أذكار الصباح وأذكار المساء '
-                          'في وقتين تختارهما على ساعة هاتفك.',
+                      explanation: 'أذكار الصباح والمساء في وقتين تختارهما.',
                       enabled: settings.adhkarEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(adhkarEnabled: value),
@@ -513,10 +547,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.tasbih,
                       title: 'ذكر اليوم',
-                      explanation: 'ذكر كامل من القرآن الكريم '
-                          'وكتب السنة بمصدره '
-                          'وعدد تكراره يصلك كل يوم في وقت تختاره، '
-                          'مستقلاً عن أذكار الصباح والمساء.',
+                      explanation: 'ذكر من القرآن والسنة بمصدره، '
+                          'يصلك كل يوم في وقت تختاره.',
                       enabled: settings.dailyDhikrEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(dailyDhikrEnabled: value),
@@ -543,13 +575,10 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       title: 'ذكر متكرر كل '
                           '${arabicDigits(settings.frequentDhikrIntervalMinutes)} '
                           'دقائق',
-                      explanation: 'إشعار بلا وقت ثابت يأتيك كل '
+                      explanation: 'ذكر جديد بمصدره كل '
                           '${arabicDigits(settings.frequentDhikrIntervalMinutes)} '
-                          'دقائق بذكر جديد من القرآن والسنة '
-                          'بمصدره، ويستبدل نفسه فلا تكدس في '
-                          'الدرج. عدّل فاصله ووقت هدوئه من '
-                          'هنا بسهولة، وأوقفه متى شئت من هنا '
-                          'أو من شاشة الأذكار.',
+                          'دقائق، ويستبدل نفسه فلا يتكدس. '
+                          'عدّل فاصله وهدوءه الليلي من هنا.',
                       enabled: settings.frequentDhikrEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(frequentDhikrEnabled: value),
@@ -600,10 +629,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       _categoryRow(
                         icon: HamishIcon.star,
                         title: 'الهدوء الليلي للذكر المتكرر',
-                        explanation: 'لا ذكر بين وقتي الهدوء '
-                            'على ساعة هاتفك، ويستأنف وحده '
-                            'بعدها. عدّل وقتيه من هنا، أو '
-                            'أوقفه إن أردت الذكر ليلاً أيضاً.',
+                        explanation: 'لا ذكر بين وقتي الهدوء، '
+                            'ويستأنف وحده بعدها.',
                         enabled: settings.frequentDhikrQuietNightEnabled,
                         onChanged: (bool value) => unawaited(_apply(
                           settings.copyWith(
@@ -642,8 +669,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.bookmark,
                       title: 'الورد اليومي',
-                      explanation: 'تذكير لطيف بوردك اليومي في وقت '
-                          'تختاره، بلا عقاب على فوات يوم.',
+                      explanation: 'تذكير بوردك في وقت تختاره، '
+                          'بلا عقاب على فوات يوم.',
                       enabled: settings.wirdEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(wirdEnabled: value),
@@ -667,9 +694,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.mushaf,
                       title: 'آية اليوم',
-                      explanation: 'آية كاملة من المصحف بسورةها '
-                          'ورقمها تصلك كل يوم في وقت تختاره، '
-                          'مستقلة عن تذكير الورد اليومي.',
+                      explanation: 'آية كاملة بموضعها تصلك كل يوم '
+                          'في وقت تختاره.',
                       enabled: settings.dailyAyahEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(dailyAyahEnabled: value),
@@ -694,12 +720,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.lantern,
                       title: 'رمضان: الإفطار والإمساك',
-                      explanation: 'تنبيه قبل إفطار المغرب وعنده وقبل '
-                          'إمساك الفجر وعنده في أيام رمضان بالتقويم '
-                          'الهجري الحسابي، وفي تجربة وضع رمضان إن '
-                          'فعّلتها. إعلان بلدك للصيام هو المعتمد، '
-                          'وإن فعّلت مواقيت الصلاة عند الوقت نفسه '
-                          'لم يتكرر التنبيه في اللحظة نفسها.',
+                      explanation: 'قبل الإفطار وعنده، وقبل الإمساك '
+                          'وعنده، في رمضان. إعلان بلدك هو المعتمد.',
                       enabled: settings.ramadanEnabled,
                       onChanged: (bool value) => unawaited(_apply(
                         settings.copyWith(ramadanEnabled: value),
@@ -728,12 +750,8 @@ class _NotificationsSectionState extends State<NotificationsSection>
                     _categoryRow(
                       icon: HamishIcon.tasbih,
                       title: 'اهتزاز الإشعارات',
-                      explanation: 'يهتز هاتفك اهتزازاً قصيراً '
-                          'مع كل إشعار من التطبيق: المواقيت '
-                          'والأذكار وذكر كل ٣ دقائق والورد '
-                          'ورمضان والمناسبات وانتهاء التركيز. '
-                          'أوقفه من هنا متى شئت وتبقى '
-                          'الإشعارات تظهر كما هي.',
+                      explanation: 'اهتزاز قصير مع كل إشعار. '
+                          'أوقفه وتبقى الإشعارات كما هي.',
                       enabled: settings.vibrationEnabled,
                       onChanged: (bool value) =>
                           unawaited(_applyVibration(value)),
@@ -901,6 +919,216 @@ class _NotificationsSectionState extends State<NotificationsSection>
     return warnings;
   }
 
+  /// صف الأذان بحالته الحقيقية وزر فعله البسيط: اختيار
+  /// المؤذن وتفعيله وإيقافه من لوحه السفلي نفسه.
+  Widget _adhanRow(NotificationSettings settings) {
+    final bool active = settings.adhanActive;
+    final String state = active
+        ? 'الحالة: مفعّل'
+            '${settings.adhanMuezzinNameAr.isEmpty ? '' : ' بصوت ${settings.adhanMuezzinNameAr}'}'
+        : 'الحالة: متوقف';
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          HamishIconView(
+            icon: HamishIcon.minaret,
+            size: 30,
+            color: AppColors.mosque,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'أذان وقت الصلاة',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'اختر مؤذنك مرة، فيؤذن عند كل صلاة بلا إنترنت.',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    height: 1.6,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  state,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _busy ? null : () => unawaited(_openAdhanPicker()),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(56, 56),
+                    foregroundColor: AppColors.mosque,
+                    side: BorderSide(color: AppColors.mosque, width: 1.4),
+                    textStyle: const TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  child: const Text('اختر المؤذن'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// ملخص أوقات الذكر كلها في نظرة واحدة: كل بطاقة وقتها
+  /// الحقيقي أو «متوقف»، وضغطها يغير الوقت أو يفعّل الذكر.
+  Widget _dhikrTimeSummary(NotificationSettings settings) {
+    void pickOrEnable({
+      required bool enabled,
+      required DayTime time,
+      required NotificationSettings Function(DayTime picked) update,
+      required NotificationSettings enable,
+    }) {
+      if (enabled) {
+        unawaited(_pickTime(time, update));
+      } else {
+        unawaited(_apply(enable, enabling: true));
+      }
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        _dhikrTimeChip(
+          label: 'أذكار الصباح',
+          enabled: settings.adhkarEnabled,
+          time: settings.morningAdhkarTime,
+          onTap: () => pickOrEnable(
+            enabled: settings.adhkarEnabled,
+            time: settings.morningAdhkarTime,
+            update: (DayTime picked) =>
+                settings.copyWith(morningAdhkarTime: picked),
+            enable: settings.copyWith(adhkarEnabled: true),
+          ),
+        ),
+        _dhikrTimeChip(
+          label: 'أذكار المساء',
+          enabled: settings.adhkarEnabled,
+          time: settings.eveningAdhkarTime,
+          onTap: () => pickOrEnable(
+            enabled: settings.adhkarEnabled,
+            time: settings.eveningAdhkarTime,
+            update: (DayTime picked) =>
+                settings.copyWith(eveningAdhkarTime: picked),
+            enable: settings.copyWith(adhkarEnabled: true),
+          ),
+        ),
+        _dhikrTimeChip(
+          label: 'ذكر اليوم',
+          enabled: settings.dailyDhikrEnabled,
+          time: settings.dailyDhikrTime,
+          onTap: () => pickOrEnable(
+            enabled: settings.dailyDhikrEnabled,
+            time: settings.dailyDhikrTime,
+            update: (DayTime picked) =>
+                settings.copyWith(dailyDhikrTime: picked),
+            enable: settings.copyWith(dailyDhikrEnabled: true),
+          ),
+        ),
+        _dhikrTimeChip(
+          label: 'ذكر متكرر',
+          enabled: settings.frequentDhikrEnabled,
+          valueLabel: settings.frequentDhikrEnabled
+              ? 'كل ${arabicDigits(settings.frequentDhikrIntervalMinutes)} دقائق'
+              : null,
+          onTap: () {
+            if (!settings.frequentDhikrEnabled) {
+              unawaited(
+                _apply(
+                  settings.copyWith(frequentDhikrEnabled: true),
+                  enabling: true,
+                ),
+              );
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _dhikrTimeChip({
+    required String label,
+    required bool enabled,
+    DayTime? time,
+    String? valueLabel,
+    required VoidCallback onTap,
+  }) {
+    final String value =
+        enabled ? (valueLabel ?? _timeLabel(time!)) : 'متوقف، اضغط للتفعيل';
+    return Semantics(
+      button: true,
+      label: '$label، $value',
+      onTap: _busy ? null : onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: _busy ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: enabled ? AppColors.paperWarm : AppColors.paper,
+              border: Border.all(
+                color: enabled ? AppColors.mosque : AppColors.goldDark,
+                width: 1.2,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: enabled ? AppColors.mosqueDark : AppColors.goldDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _categoryRow({
     required HamishIcon icon,
     required String title,
@@ -1009,14 +1237,28 @@ class _NotificationsSectionState extends State<NotificationsSection>
                       ),
                     ),
                   ),
-                  Text(
-                    _timeLabel(time),
-                    style: TextStyle(
-                      fontFamily: 'IBMPlexSansArabic',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.mosqueDark,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      Text(
+                        _timeLabel(time),
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.mosqueDark,
+                        ),
+                      ),
+                      Text(
+                        'اضغط لتغييره',
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.goldDark,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(width: 8),
                   HamishIconView(

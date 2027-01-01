@@ -8,18 +8,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/hamish_harness.dart';
 
+/// رقائق التصميم والخط والحجم داخل لوح يفتح بضغط معاينة
+/// ودجت في الإعدادات، لا في متن القسم.
+Future<void> _reveal(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    120,
+    scrollable: find.byType(Scrollable).last,
+    maxScrolls: 40,
+  );
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+Future<void> _openWidgetEditor(WidgetTester tester) async {
+  final Finder preview =
+      find.bySemanticsLabel(RegExp('^عدّل مظهر ودجت ')).first;
+  await _reveal(tester, preview);
+  await tester.tap(preview);
+  await tester.pump(const Duration(milliseconds: 700));
+}
+
 void main() {
   setUpAll(() async {
     await loadRealFontsFromAssets();
   });
 
   group('عقد خط الودجتات', () {
-    test('الافتراضي خط الواجهة بحجم عادي مع الأسلوب واللون', () {
+    test('الافتراضي زجاجي داكن بخط الواجهة بحجم عادي', () {
       const HomeWidgetAppearance appearance = HomeWidgetAppearance();
       expect(appearance.toWidgetValues(), <String, Object?>{
-        'widget_style': 'liquid',
-        'widget_accent': 'mosque',
-        'widget_mode': 'hamish',
+        'widget_design_variant': 'glass_dark',
         'widget_font_family': 'plex',
         'widget_font_scale_percent': 100,
       });
@@ -54,25 +72,54 @@ void main() {
       );
     });
 
-    test('كل تصميم ووضعية يصلان العقد بقيمهما الثابتة', () {
-      for (final HomeWidgetStyle style in HomeWidgetStyle.values) {
-        for (final HomeWidgetMode mode in HomeWidgetMode.values) {
-          final Map<String, Object?> values = HomeWidgetAppearance(
-            style: style,
-            mode: mode,
-          ).toWidgetValues();
-          expect(values['widget_style'], style.id);
-          expect(values['widget_mode'], mode.id);
-        }
+    test('كل متغير تصميم يصل العقد بقيمته الثابتة', () {
+      for (final HomeWidgetDesignVariant variant
+          in HomeWidgetDesignVariant.values) {
+        final Map<String, Object?> values =
+            HomeWidgetAppearance(designVariant: variant).toWidgetValues();
+        expect(values['widget_design_variant'], variant.id);
+        // لا أسلوب ولا وضعية ولا لون تمييز في العقد بعد الدمج.
+        expect(values.containsKey('widget_style'), isFalse);
+        expect(values.containsKey('widget_mode'), isFalse);
+        expect(values.containsKey('widget_accent'), isFalse);
       }
       expect(
-        HomeWidgetStyle.values.map((HomeWidgetStyle s) => s.id),
-        containsAll(<String>['mihrab', 'zellij', 'dawn']),
+        HomeWidgetDesignVariant.values
+            .map((HomeWidgetDesignVariant v) => v.id)
+            .toList(),
+        <String>[
+          'glass_dark',
+          'bright_photo',
+          'thuluth_gold',
+          'nabawi',
+          'kaaba',
+        ],
       );
-      expect(HomeWidgetMode.fromStorage('وضعية-غريبة'), HomeWidgetMode.hamish);
-      expect(HomeWidgetMode.fromStorage(null), HomeWidgetMode.hamish);
-      expect(HomeWidgetStyle.mihrab.isDark, isTrue);
-      expect(HomeWidgetStyle.dawn.isDark, isFalse);
+      expect(
+        HomeWidgetDesignVariant.values
+            .map((HomeWidgetDesignVariant v) => v.labelAr)
+            .toList(),
+        <String>[
+          'زجاجي داكن',
+          'أبيض مشرق بصورة',
+          'ثلث ذهبي',
+          'المسجد النبوي',
+          'الكعبة كاملة',
+        ],
+      );
+      expect(
+        HomeWidgetDesignVariant.fromStorage('تصميم-غريب'),
+        HomeWidgetDesignVariant.glassDark,
+      );
+      expect(
+        HomeWidgetDesignVariant.fromStorage(null),
+        HomeWidgetDesignVariant.glassDark,
+      );
+      expect(HomeWidgetDesignVariant.glassDark.isDark, isTrue);
+      expect(HomeWidgetDesignVariant.thuluthGold.isDark, isTrue);
+      expect(HomeWidgetDesignVariant.kaaba.isDark, isTrue);
+      expect(HomeWidgetDesignVariant.brightPhoto.isDark, isFalse);
+      expect(HomeWidgetDesignVariant.nabawi.isDark, isFalse);
     });
 
     test('قيم محفوظة غريبة تعود للافتراضي ولا تكسر شيئاً', () {
@@ -85,16 +132,14 @@ void main() {
       expect(HomeWidgetFontSize.fromStorage(null), HomeWidgetFontSize.normal);
     });
 
-    test('تغيير الخط وحده يحفظ الأسلوب واللون والحجم', () {
+    test('تغيير الخط وحده يحفظ متغير التصميم والحجم', () {
       const HomeWidgetAppearance appearance = HomeWidgetAppearance(
-        style: HomeWidgetStyle.night,
-        accent: HomeWidgetAccent.gold,
+        designVariant: HomeWidgetDesignVariant.nabawi,
         fontSize: HomeWidgetFontSize.large,
       );
       final HomeWidgetAppearance next =
           appearance.copyWith(fontFamily: HomeWidgetFontFamily.ruqaa);
-      expect(next.style, HomeWidgetStyle.night);
-      expect(next.accent, HomeWidgetAccent.gold);
+      expect(next.designVariant, HomeWidgetDesignVariant.nabawi);
       expect(next.fontSize, HomeWidgetFontSize.large);
       expect(next.fontFamily, HomeWidgetFontFamily.ruqaa);
     });
@@ -102,6 +147,9 @@ void main() {
 
   testWidgets('اختيار خط وحجم في الإعدادات يحفظ ويكتب عقد الودجت',
       (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final List<Map<Object?, Object?>> writes = <Map<Object?, Object?>>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -133,30 +181,41 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('وضعية العرض'), findsOneWidget);
-    expect(find.text('هامش'), findsOneWidget);
-    expect(find.text('زجاجي بسيط'), findsOneWidget);
-    expect(find.text('محراب'), findsOneWidget);
-    expect(find.text('زليج'), findsOneWidget);
-    expect(find.text('فجر'), findsOneWidget);
+    // القسم نفسه للمعاينات فقط: الرقائق لا تظهر إلا في اللوح.
+    expect(find.text('عناصر الشاشة الرئيسية'), findsOneWidget);
+    expect(
+      find.text('اضغط المعاينة لتعديل التصميم والخط وحجمه'),
+      findsWidgets,
+    );
+    expect(find.text('خط الودجتات'), findsNothing);
+    expect(find.text('حجم خط الودجتات'), findsNothing);
+    await _openWidgetEditor(tester);
+
+    expect(find.text('التصميم'), findsOneWidget);
+    expect(find.text('زجاجي داكن'), findsOneWidget);
+    expect(find.text('أبيض مشرق بصورة'), findsOneWidget);
+    expect(find.text('ثلث ذهبي'), findsOneWidget);
+    expect(find.text('المسجد النبوي'), findsOneWidget);
+    expect(find.text('الكعبة كاملة'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('تصميم زجاجي داكن، مختار'),
+      findsOneWidget,
+    );
     expect(find.text('خط الودجتات'), findsOneWidget);
     expect(find.text('حجم خط الودجتات'), findsOneWidget);
     expect(find.text('خط الواجهة'), findsOneWidget);
     expect(find.text('أميري'), findsOneWidget);
     expect(find.text('رقعة'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('أميري'));
+    await _reveal(tester, find.text('أميري'));
     await tester.tap(find.text('أميري'));
-    await tester.pump();
-    await tester.ensureVisible(find.text('أكبر ١٣٠٪'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await _reveal(tester, find.text('أكبر ١٣٠٪'));
     await tester.tap(find.text('أكبر ١٣٠٪'));
-    await tester.pump();
-    await tester.ensureVisible(find.text('بطل كبير'));
-    await tester.tap(find.text('بطل كبير'));
-    await tester.pump();
-    await tester.ensureVisible(find.text('محراب'));
-    await tester.tap(find.text('محراب'));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final Finder kaaba = find.bySemanticsLabel('تصميم الكعبة كاملة');
+    await _reveal(tester, kaaba);
+    await tester.tap(kaaba);
+    await tester.pump(const Duration(milliseconds: 300));
 
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     expect(
@@ -164,27 +223,43 @@ void main() {
       'amiri',
     );
     expect(prefs.getInt(HomeWidgetAppearance.fontSizeStorageKey), 130);
+    expect(
+      prefs.getString(HomeWidgetAppearance.designVariantStorageKey),
+      'kaaba',
+    );
     expect(writes, isNotEmpty);
     expect(writes.last['widget_font_family'], 'amiri');
     expect(writes.last['widget_font_scale_percent'], 130);
-    expect(writes.last['widget_style'], 'mihrab');
-    expect(writes.last['widget_mode'], 'hero');
-    expect(writes.last['widget_accent'], 'mosque');
+    expect(writes.last['widget_design_variant'], 'kaaba');
+    expect(writes.last.containsKey('widget_style'), isFalse);
+    expect(writes.last.containsKey('widget_mode'), isFalse);
+    expect(writes.last.containsKey('widget_accent'), isFalse);
     expect(
-      prefs.getString(HomeWidgetAppearance.modeStorageKey),
-      'hero',
+      find.bySemanticsLabel('تصميم الكعبة كاملة، مختار'),
+      findsOneWidget,
     );
-    expect(
-      prefs.getString(HomeWidgetAppearance.styleStorageKey),
-      'mihrab',
-    );
-    expect(find.textContaining('بوضعية بطل كبير'), findsOneWidget);
+    expect(find.textContaining('تصميم الكعبة كاملة'), findsWidgets);
+    expect(find.textContaining('بخط أميري بحجم أكبر'), findsWidgets);
+
+    // إغلاق اللوح يبقي ملاحظة التطبيق ظاهرة في القسم.
+    await tester.ensureVisible(find.text('تم، هذا تصميمي'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('تم، هذا تصميمي'));
+    for (int i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('خط الودجتات'), findsNothing);
+    expect(find.textContaining('طبقنا تصميم الكعبة كاملة'), findsOneWidget);
     expect(find.textContaining('بخط أميري بحجم أكبر'), findsOneWidget);
   });
 
-  testWidgets('خط محفوظ يظهر مختاراً عند فتح قسم الودجتات',
+  testWidgets('خط محفوظ يظهر مختاراً عند فتح لوح تعديل ودجت',
       (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(<String, Object>{
+      HomeWidgetAppearance.designVariantStorageKey: 'thuluth_gold',
       HomeWidgetAppearance.fontFamilyStorageKey: 'ruqaa',
       HomeWidgetAppearance.fontSizeStorageKey: 85,
     });
@@ -198,7 +273,9 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    await _openWidgetEditor(tester);
 
+    expect(find.bySemanticsLabel('تصميم ثلث ذهبي، مختار'), findsOneWidget);
     expect(find.bySemanticsLabel('رقعة، مختار'), findsOneWidget);
     expect(find.bySemanticsLabel('صغير ٨٥٪، مختار'), findsOneWidget);
   });

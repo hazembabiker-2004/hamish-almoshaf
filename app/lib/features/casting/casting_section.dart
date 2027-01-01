@@ -44,6 +44,11 @@ class _CastingSectionState extends State<CastingSection> {
   Timer? _headphonesTimer;
   final Map<String, double> _dlnaVolumes = <String, double>{};
 
+  /// رابط الفتح لا يعرض عنوان الشبكة أبداً افتراضياً؛
+  /// رمز الاقتران والاسم البسيط وحدهما، والرابط يظهر
+  /// فقط إن طلب المستخدم كتابته على تلفاز لا نسخ له.
+  bool _showLink = false;
+
   @override
   void initState() {
     super.initState();
@@ -229,14 +234,14 @@ class _CastingSectionState extends State<CastingSection> {
       children: <Widget>[
         _bodyText(
           broadcasting
-              ? 'الواجهة الحية تعمل الآن على شبكتك. افتح الرابط '
-                  'في متصفح التلفاز أو هاتف آخر على الواي فاي '
+              ? 'الواجهة الحية تعمل الآن على شبكتك. اكتب رمز '
+                  'الاقتران في متصفح التلفاز أو هاتف آخر على الواي فاي '
                   'نفسه، فتظهر الصفحات كلها كبيرة بأبوابها '
                   'السفلية وتتزامن لحظة بلحظة، واضغط «الصوت على '
                   'هذه الشاشة» هناك '
                   'ليصلها صوت التلاوة أو المحاضرة، وأزرارها '
                   'تتحكم بالهاتف من هناك.'
-              : 'شغل الواجهة الحية، ثم افتح رابطها في متصفح '
+              : 'شغل الواجهة الحية، ثم اكتب رمز اقترانها في متصفح '
                   'التلفاز أو هاتف آخر على شبكة الواي فاي نفسها، '
                   'فتظهر كل صفحات التطبيق كبيرة متزامنة بهوية '
                   'الهامش وأبوابه، مع صوت '
@@ -265,38 +270,96 @@ class _CastingSectionState extends State<CastingSection> {
                 : () => unawaited(_controller.startBroadcast()),
           )
         else ...<Widget>[
-          _bodyText('رمز الاقتران: ${_controller.pairingCode}'),
-          const SizedBox(height: 4),
+          // البطل هنا رمز الاقتران وحده باسم بسيط، بلا
+          // عنوان شبكة ظاهر؛ الرابط ينسخ بلا عرضه.
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.paperWarm,
+              border: Border.all(color: AppColors.gold, width: 2),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: <Widget>[
+                _bodyText('شاشة هامش المصحف في بيتك'),
+                const SizedBox(height: 4),
+                Semantics(
+                  label: 'رمز الاقتران ${_controller.pairingCode}',
+                  child: Text(
+                    _controller.pairingCode,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 34,
+                      letterSpacing: 6,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mosqueDark,
+                    ),
+                  ),
+                ),
+                _bodyText(
+                  'اكتب هذا الرمز في متصفح التلفاز أو هاتف آخر '
+                  'على الواي فاي نفسه، أو انسخ رابط الفتح '
+                  'وأرسله للجهاز الآخر.',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           _bodyText(
             _controller.viewers == 0
-                ? 'لا جهاز يعرض الواجهة الحية بعد.'
-                : 'أجهزة تعرض الواجهة الحية الآن: ${_controller.viewers}',
+                ? 'لا شاشة تعرض الواجهة الحية بعد.'
+                : 'شاشات تعرض الواجهة الحية الآن: '
+                    '${_controller.viewers}',
           ),
+          if (live.repeatTrack || live.sleepEndsAtMs > 0) ...<Widget>[
+            const SizedBox(height: 4),
+            _bodyText(
+              <String>[
+                if (live.repeatTrack) 'تكرار المقطع الحالي مضبوط',
+                if (live.sleepEndsAtMs > 0) 'مؤقت النوم مضبوط',
+              ].join(' · '),
+            ),
+          ],
           const SizedBox(height: 10),
-          for (final String url in _controller.urls) ...<Widget>[
-            SelectableText(
-              url,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                fontFamily: 'IBMPlexSansArabic',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.mosqueDark,
-              ),
+          if (_controller.urls.isNotEmpty)
+            _primaryButton(
+              label: 'انسخ رابط الفتح',
+              icon: Icons.copy_outlined,
+              onPressed: () => unawaited(_copyUrl(_controller.urls.first)),
+            ),
+          const SizedBox(height: 8),
+          _secondaryButton(
+            label: _showLink
+                ? 'أخف رابط الفتح'
+                : 'أحتاج كتابة الرابط على التلفاز بنفسي',
+            icon: Icons.tv_outlined,
+            onPressed: () => setState(() => _showLink = !_showLink),
+          ),
+          if (_showLink) ...<Widget>[
+            const SizedBox(height: 8),
+            _bodyText(
+              'اكتب هذا الرابط مرة واحدة في متصفح التلفاز، '
+              'ثم احفظه في مفضلاته فلا تعيد كتابته:',
             ),
             const SizedBox(height: 6),
-            _secondaryButton(
-              label: 'انسخ الرابط',
-              icon: Icons.copy_outlined,
-              onPressed: () => unawaited(_copyUrl(url)),
-            ),
-            const SizedBox(height: 10),
+            for (final String url in _controller.urls) ...<Widget>[
+              SelectableText(
+                url,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  fontFamily: 'IBMPlexSansArabic',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
           ],
-          _bodyText(
-            'إن فتحت عنوان الهاتف في متصفح التلفاز بلا الرابط '
-            'الكامل، اكتب رمز الاقتران هناك. بلا الرمز لا '
-            'تظهر التلاوة ولا يعمل أي تحكم من الشبكة.',
-          ),
           const SizedBox(height: 12),
           _bodyText('القسم المعروض على الشاشات الآن: '
               '${_controller.sharedState.section.labelAr} — بدله '
@@ -377,9 +440,10 @@ class _CastingSectionState extends State<CastingSection> {
                         color: AppColors.ink,
                       ),
                     ),
+                    // اسم الجهاز ونوعه وحدهما؛ عنوان الشبكة
+                    // لا يعرض للمستخدم.
                     _bodyText(
-                      '${device.kind.label} — ${device.address}'
-                      '${device.port == null ? '' : ':${device.port}'}'
+                      '${device.kind.label}'
                       '${device.supportsDlna ? ' — يقبل DLNA' : ''}',
                     ),
                     if (device.supportsDlna) ...<Widget>[
@@ -447,6 +511,9 @@ class _CastingSectionState extends State<CastingSection> {
                         Semantics(
                           label: 'حجم صوت جهاز DLNA',
                           child: Slider(
+                            activeColor: AppColors.mosque,
+                            thumbColor: AppColors.goldDark,
+                            inactiveColor: AppColors.mist,
                             value: _dlnaVolumes[device.address] ?? 0.5,
                             onChanged: (double value) => setState(
                               () => _dlnaVolumes[device.address] = value,
@@ -512,6 +579,9 @@ class _CastingSectionState extends State<CastingSection> {
             Semantics(
               label: 'حجم صوت الوسائط',
               child: Slider(
+                activeColor: AppColors.mosque,
+                thumbColor: AppColors.goldDark,
+                inactiveColor: AppColors.mist,
                 value: status.volumeFraction!,
                 onChanged: (double value) =>
                     unawaited(_controller.setVolume(value)),

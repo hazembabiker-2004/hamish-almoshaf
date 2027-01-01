@@ -185,11 +185,12 @@ void main() {
         theme.expansionTileTheme.expansionAnimationStyle?.reverseCurve,
         HamishMotion.exitCurve,
       );
-      // منحنى الدخول الانسيابي الجديد Cubic(0.22, 1, 0.36, 1):
-      // يبدأ واثقاً فيتجاوز النصف قبل منتصف الزمن، ويستقر
-      // بلا تجاوز ولا ارتداد، وأسلوبا الأقسام والألواح عليه.
-      expect(HamishMotion.enterCurve, const Cubic(0.22, 1, 0.36, 1));
-      expect(HamishMotion.exitCurve, const Cubic(0.55, 0, 0.85, 0.36));
+      // منحنى الدخول الهادئ المقصود Cubic(0.32, 0.72, 0.24, 1):
+      // يبدأ بلا قفزة سرعة، يتجاوز النصف قبل منتصف الزمن،
+      // ويستقر بذيل طويل ناعم بلا تجاوز ولا ارتداد، ومنحنى
+      // الخروج صورته الهادئة، وأسلوبا الأقسام والألواح عليهما.
+      expect(HamishMotion.enterCurve, const Cubic(0.32, 0.72, 0.24, 1));
+      expect(HamishMotion.exitCurve, const Cubic(0.55, 0.06, 0.68, 0.55));
       expect(HamishMotion.enterCurve.transform(0), 0);
       expect(HamishMotion.enterCurve.transform(1), 1);
       expect(HamishMotion.enterCurve.transform(0.5), greaterThan(0.5));

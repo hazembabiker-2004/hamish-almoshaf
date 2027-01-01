@@ -81,13 +81,11 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
         _busy = false;
         _permissionDenied = enabled && !result.notificationsGranted;
         _note = !enabled
-            ? 'أوقفنا ذكر كل ٣ دقائق، ولن يأتيك بعده شيء حتى '
-                'تشغّله من هنا.'
+            ? 'أوقفنا الذكر المتكرر.'
             : result.notificationsGranted
-                ? 'ذكر جديد يأتيك كل ٣ دقائق'
-                    '${quiet ? '، ويصمت ليلاً من ١١ إلى ٥ فجراً' : ''}.'
-                : 'شغّلناه، لكن إذن الإشعارات غير ممنوح على '
-                    'هاتفك فلن تراه حتى تسمح به.';
+                ? 'ذكر جديد كل ٣ دقائق'
+                    '${quiet ? '، ويصمت ليلاً' : ''}.'
+                : 'شغّلناه، لكن إذن الإشعارات غير ممنوح على هاتفك.';
       });
     } on Object {
       if (!mounted) {
@@ -101,55 +99,57 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
     }
   }
 
+  /// صف مفتاح واحد: العنوان والمفتاح بجانبه مباشرة في
+  /// السطر نفسه، وسطر شرح قصير تحتهما، فلا يبحث المستخدم
+  /// عن المفتاح ولا يقرأ فقرة ليفهمه.
   Widget _switchRow({
     required String title,
     required String explanation,
     required bool value,
     required ValueChanged<bool>? onChanged,
   }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
                 title,
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 17,
+                  fontSize: 16.5,
+                  height: 1.5,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                explanation,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14.5,
-                  height: 1.7,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.goldDark,
+            ),
+            const SizedBox(width: 12),
+            Semantics(
+              label: '$title، ${value ? 'مفعّل' : 'متوقف'}. $explanation',
+              child: SizedBox(
+                width: 64,
+                height: 56,
+                child: Center(
+                  child: Switch(
+                    value: value,
+                    onChanged: onChanged,
+                    activeTrackColor: AppColors.mosque,
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Semantics(
-          label: '$title، ${value ? 'مفعّل' : 'متوقف'}. $explanation',
-          child: SizedBox(
-            width: 64,
-            height: 56,
-            child: Center(
-              child: Switch(
-                value: value,
-                onChanged: onChanged,
-                activeTrackColor: AppColors.mosque,
-              ),
             ),
+          ],
+        ),
+        Text(
+          explanation,
+          style: TextStyle(
+            fontFamily: 'IBMPlexSansArabic',
+            fontSize: 14,
+            height: 1.65,
+            fontWeight: FontWeight.w600,
+            color: AppColors.goldDark,
           ),
         ),
       ],
@@ -168,11 +168,11 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
         settings?.frequentDhikrQuietEnd ?? const DayTime(5, 0);
     String clock(DayTime time) => formatClock12ArParts(time.hour, time.minute);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
         color: AppColors.paperWarm,
         border: Border.all(color: AppColors.gold, width: 1.2),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,12 +201,8 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
           const SizedBox(height: 10),
           _switchRow(
             title: 'ذكر متكرر كل ${arabicDigits(interval)} دقائق',
-            explanation: 'إشعار بلا وقت ثابت يأتيك كل '
-                '${arabicDigits(interval)} دقائق بذكر جديد من '
-                'القرآن والسنة بمصدره، ويستبدل نفسه فلا تكدس '
-                'إشعارات في درج هاتفك. عدّل فاصله ووقت هدوئه '
-                'من إعدادات الإشعارات، وأوقفه متى شئت من '
-                'هذا المفتاح.',
+            explanation: 'إشعار بذكر جديد بمصدره، يستبدل نفسه '
+                'فلا يكدس في درج هاتفك.',
             value: enabled,
             onChanged: _busy || settings == null
                 ? null
@@ -214,12 +210,13 @@ class _FrequentDhikrCardState extends State<FrequentDhikrCard> {
                     unawaited(_apply(enabled: value, quiet: quiet)),
           ),
           if (enabled) ...<Widget>[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            Divider(color: AppColors.gold.withValues(alpha: 0.45), height: 1),
+            const SizedBox(height: 4),
             _switchRow(
               title: 'هدوء ليلي',
-              explanation: 'لا ذكر من ${clock(quietStart)} إلى '
-                  '${clock(quietEnd)} على ساعة هاتفك، ويستأنف '
-                  'وحده بعدها. أوقفه إن أردت الذكر ليلاً أيضاً.',
+              explanation: 'يصمت من ${clock(quietStart)} إلى '
+                  '${clock(quietEnd)} ويستأنف وحده بعدها.',
               value: quiet,
               onChanged: _busy || settings == null
                   ? null

@@ -271,13 +271,17 @@ class AudioDownloadState {
     this.progress,
     this.message,
     this.sizeBytes,
+    this.receivedBytes,
+    this.totalBytes,
   });
 
   const AudioDownloadState.notDownloaded()
       : status = AudioDownloadStatus.notDownloaded,
         progress = null,
         message = null,
-        sizeBytes = null;
+        sizeBytes = null,
+        receivedBytes = null,
+        totalBytes = null;
 
   final AudioDownloadStatus status;
 
@@ -290,6 +294,12 @@ class AudioDownloadState {
   /// حجم الملف المنزّل على الهاتف بالبايت عند [downloaded]،
   /// لتعرضه الواجهة ومجموع إدارة التنزيلات بلا تخمين.
   final int? sizeBytes;
+
+  /// المستلم حتى الآن والحجم الكلي بالبايت أثناء التنزيل،
+  /// إن أعلنهما المصدر، لعرض تقدم السورة الجارية بحجمها
+  /// لا بنسبتها وحدها في تنزيل الكل.
+  final int? receivedBytes;
+  final int? totalBytes;
 
   bool get isDownloaded => status == AudioDownloadStatus.downloaded;
   bool get isDownloading => status == AudioDownloadStatus.downloading;
@@ -1225,6 +1235,8 @@ class CoreReciterAudioGateway
               },
               progress: progress.fraction,
               sizeBytes: progress.file?.sizeBytes,
+              receivedBytes: progress.receivedBytes,
+              totalBytes: progress.totalBytes,
             ),
           );
         }
@@ -1309,6 +1321,8 @@ class CoreReciterAudioGateway
             },
             progress: progress.fraction,
             sizeBytes: progress.file?.sizeBytes,
+            receivedBytes: progress.receivedBytes,
+            totalBytes: progress.totalBytes,
             message: progress.status == DownloadStatus.error
                 ? 'تعذّر تنزيل الآية إلى هاتفك الآن، حاول مرة أخرى.'
                 : null,

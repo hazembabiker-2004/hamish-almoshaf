@@ -18,10 +18,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// كل ودجت بكل أحجامه ٢×٢ و٤×٢ و٤×٤ ومحتواه المكتوب لكل
 /// مقاس ومعاينة حية للمقاس المختار وبابه الذي يفتحه عند لمسه على
 /// الشاشة الرئيسية، وودجت التلاوة بصورة الشيخ واسمه. مظهر
-/// الودجتات كلها يختار هنا: Liquid زجاجي وبقية الأساليب وألوان
-/// التمييز، ويكتب اختياراً عاماً يصل الودجتات على الشاشة
-/// الرئيسية فوراً، ولكل ودجت وحده اختيار خاص من شاشة إعداده
-/// عند إضافته. خطوة الإضافة صادقة بحدود أندرويد: لا وعد
+/// الودجتات كلها يختار هنا: متغيرات تصميم العارض الأصلي
+/// الخمسة الحقيقية (زجاجي داكن، أبيض مشرق بصورة، ثلث
+/// ذهبي، المسجد النبوي، الكعبة كاملة) والخط وحجمه، ويكتب
+/// اختياراً عاماً يصل الودجتات على الشاشة الرئيسية فوراً،
+/// ولكل ودجت وحده اختيار خاص من شاشة إعداده عند إضافته.
+/// خطوة الإضافة صادقة بحدود أندرويد: لا وعد
 /// بعدّ ثوانٍ حيّ ولا بشاشة قفل، والإضافة الفعلية من مشغّل الهاتف.
 class WidgetsSection extends StatefulWidget {
   const WidgetsSection({super.key, this.deferLoad = false});
@@ -60,12 +62,8 @@ class _WidgetsSectionState extends State<WidgetsSection> {
   Future<void> _loadAppearance() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? styleId =
-          prefs.getString(HomeWidgetAppearance.styleStorageKey);
-      final String? accentId =
-          prefs.getString(HomeWidgetAppearance.accentStorageKey);
-      final String? modeId =
-          prefs.getString(HomeWidgetAppearance.modeStorageKey);
+      final String? designVariantId =
+          prefs.getString(HomeWidgetAppearance.designVariantStorageKey);
       final String? fontFamilyId =
           prefs.getString(HomeWidgetAppearance.fontFamilyStorageKey);
       final int? fontScalePercent =
@@ -75,15 +73,13 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       }
       setState(() {
         _appearance = HomeWidgetAppearance(
-          style: HomeWidgetStyle.fromStorage(styleId),
-          accent: HomeWidgetAccent.fromStorage(accentId),
-          mode: HomeWidgetMode.fromStorage(modeId),
+          designVariant: HomeWidgetDesignVariant.fromStorage(designVariantId),
           fontFamily: HomeWidgetFontFamily.fromStorage(fontFamilyId),
           fontSize: HomeWidgetFontSize.fromStorage(fontScalePercent),
         );
       });
     } on Object {
-      // الافتراضي Liquid الزجاجي هو الصادق عند تعذر القراءة.
+      // الافتراضي الزجاجي الداكن هو الصادق عند تعذر القراءة.
     }
   }
 
@@ -97,16 +93,8 @@ class _WidgetsSectionState extends State<WidgetsSection> {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        HomeWidgetAppearance.styleStorageKey,
-        next.style.id,
-      );
-      await prefs.setString(
-        HomeWidgetAppearance.accentStorageKey,
-        next.accent.id,
-      );
-      await prefs.setString(
-        HomeWidgetAppearance.modeStorageKey,
-        next.mode.id,
+        HomeWidgetAppearance.designVariantStorageKey,
+        next.designVariant.id,
       );
       await prefs.setString(
         HomeWidgetAppearance.fontFamilyStorageKey,
@@ -123,12 +111,9 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       ).timeout(const Duration(seconds: 2));
       if (mounted) {
         setState(() {
-          _appearanceNote = 'طبقنا تصميم ${next.style.labelAr} '
-              'بوضعية ${next.mode.labelAr} ولون ${next.accent.labelAr} '
+          _appearanceNote = 'طبقنا تصميم ${next.designVariant.labelAr} '
               'وبخط ${next.fontFamily.labelAr} بحجم '
-              '${next.fontSize.labelAr} على ودجتاتك فوراً. ودجت '
-              'اخترت له من شاشة إعداده مظهراً مختلفاً عمداً يبقى '
-              'على خاصه حتى ترجعه لاختيار التطبيق من هناك.';
+              '${next.fontSize.labelAr} على ودجتاتك فوراً.';
         });
       }
     } on Object {
@@ -172,6 +157,22 @@ class _WidgetsSectionState extends State<WidgetsSection> {
         'وقتها بخط كبير',
         'الصلاة القادمة وعدّها التنازلي',
         'بعدها ومدينتك',
+      ],
+    ),
+    _HamishWidget(
+      key: 'nabawi',
+      icon: HamishIcon.minaret,
+      name: 'المسجد النبوي: الصلاة القادمة',
+      door: 'يفتح باب المواقيت والقبلة',
+      small: 'صورة المسجد النبوي كاملة ووقت الصلاة القادمة كبيراً',
+      medium: 'صورة المسجد النبوي كاملة وتاريخ اليوم ووقتها وعدّها',
+      large: 'صورة المسجد النبوي كاملة وتاريخ اليوم ووقتها وعدّها ومدينتك',
+      previewSmall: ['وقتها بخط كبير', 'المسجد النبوي كاملاً'],
+      previewMedium: ['وقتها بخط كبير', 'تاريخ اليوم وعدّها التنازلي'],
+      previewLarge: [
+        'وقتها بخط كبير',
+        'الصلاة القادمة وعدّها التنازلي',
+        'المسجد النبوي كاملاً ومدينتك',
       ],
     ),
     _HamishWidget(
@@ -235,7 +236,7 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       previewLarge: [
         'ذكر اليوم مكتوباً كاملاً',
         'عدّك من هدفك',
-        'أذكار وقتك: صباحاً أو مساءً',
+        'أذكار وقتك الآن',
       ],
     ),
     _HamishWidget(
@@ -314,17 +315,26 @@ class _WidgetsSectionState extends State<WidgetsSection> {
       children: [
         const SectionTitle(
           title: 'عناصر الشاشة الرئيسية',
-          subtitle: 'عشر قصاصات هامش بكل أحجامها ٢×٢ و٤×٢ و٤×٤، '
-              'بتصاميم واضحة أول نظرة وخطوط تختارها '
-              'وتحفظ، ولمسها على شاشتك يفتح بابها.',
+          subtitle: 'اضغط معاينة أي ودجت، فتظهر تعديلاته عليها '
+              'وحولها من الأسفل: التصميم والخط وحجمه، '
+              'وتتغير المعاينة فوراً.',
         ),
-        _AppearanceCard(
-          appearance: _appearance,
-          note: _appearanceNote,
-          onChanged: (HomeWidgetAppearance next) =>
-              unawaited(_applyAppearance(next)),
-        ),
-        const SizedBox(height: 14),
+        if (_appearanceNote != null) ...<Widget>[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _appearanceNote!,
+              style: TextStyle(
+                fontFamily: 'IBMPlexSansArabic',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                height: 1.65,
+                color: AppColors.goldDark,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 900
@@ -342,7 +352,12 @@ class _WidgetsSectionState extends State<WidgetsSection> {
                 for (final widget in _widgets)
                   SizedBox(
                     width: cardWidth,
-                    child: _WidgetCard(widget: widget, appearance: _appearance),
+                    child: _WidgetCard(
+                      widget: widget,
+                      appearance: _appearance,
+                      onAppearanceChanged: (HomeWidgetAppearance next) =>
+                          unawaited(_applyAppearance(next)),
+                    ),
                   ),
               ],
             );
@@ -399,10 +414,17 @@ class _HamishWidget {
 const List<String> _sizeLabels = ['٢×٢', '٤×٢', '٤×٤'];
 
 class _WidgetCard extends StatefulWidget {
-  const _WidgetCard({required this.widget, required this.appearance});
+  const _WidgetCard({
+    required this.widget,
+    required this.appearance,
+    required this.onAppearanceChanged,
+  });
 
   final _HamishWidget widget;
   final HomeWidgetAppearance appearance;
+
+  /// تطبيق تعديل المظهر فوراً على المعاينات والودجتات.
+  final ValueChanged<HomeWidgetAppearance> onAppearanceChanged;
 
   @override
   State<_WidgetCard> createState() => _WidgetCardState();
@@ -432,6 +454,28 @@ class _WidgetCardState extends State<_WidgetCard> {
     if (!added) {
       _openAddSteps();
     }
+  }
+
+  /// تعديل الودجت في نفسه: ضغط معاينته يفتح لوحاً سفلياً
+  /// سلساً فيه المعاينة الحية كبيرة في الأعلى وتعديلاتها
+  /// حولها تحتها، فكل اختيار يغير المعاينة في اللحظة نفسها.
+  void _openEditor() {
+    unawaited(
+      showHamishSheet<void>(
+        context: context,
+        backgroundColor: AppColors.paper,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) => _WidgetEditorSheet(
+          widget: widget.widget,
+          sizeIndex: _sizeIndex,
+          appearance: widget.appearance,
+          onChanged: widget.onAppearanceChanged,
+        ),
+      ),
+    );
   }
 
   void _openAddSteps() {
@@ -496,8 +540,44 @@ class _WidgetCardState extends State<_WidgetCard> {
             ),
           ),
           const SizedBox(height: 12),
-          _WidgetPreview(
-              widget: w, sizeIndex: _sizeIndex, appearance: widget.appearance),
+          Semantics(
+            button: true,
+            label: 'عدّل مظهر ودجت ${w.name}: التصميم والخط وحجمه',
+            onTap: _openEditor,
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: _openEditor,
+                borderRadius: BorderRadius.circular(18),
+                child: _WidgetPreview(
+                  widget: w,
+                  sizeIndex: _sizeIndex,
+                  appearance: widget.appearance,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              HamishIconView(
+                icon: HamishIcon.star,
+                size: 20,
+                color: AppColors.goldDark,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'اضغط المعاينة لتعديل التصميم والخط وحجمه',
+                  style: TextStyle(
+                    fontFamily: 'IBMPlexSansArabic',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.goldDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -547,210 +627,628 @@ class _WidgetCardState extends State<_WidgetCard> {
   }
 }
 
-/// بطاقة مظهر الودجتات العام: أساليب Liquid الزجاجي وبقيتها
-/// وألوان التمييز، تطبق فوراً على المعاينات تحتها وعلى
-/// الودجتات الموجودة على الشاشة الرئيسية.
-class _AppearanceCard extends StatelessWidget {
-  const _AppearanceCard({
+/// تعديل ودجت في نفسه من الأسفل: معاينته الحية ثابتة في
+/// أعلى اللوح، وتعديلاتها حولها تحتها تمرر بسلاسة، وكل
+/// ضغطة تطبق فوراً فتتغير المعاينة أمام عينك في اللحظة
+/// نفسها وتحفظ وتصل ودجتات شاشتك. التصاميم هي متغيرات
+/// العارض الأصلي الخمسة الحقيقية ببطاقات مصغرة بتصميمها
+/// نفسه تختار منها بنظرة، ثم الخط بخطه نفسه وحجم الخط؛
+/// لا أسلوب ولا وضعية ولا لون لا يصل العارض.
+class _WidgetEditorSheet extends StatefulWidget {
+  const _WidgetEditorSheet({
+    required this.widget,
+    required this.sizeIndex,
     required this.appearance,
-    required this.note,
     required this.onChanged,
   });
 
+  final _HamishWidget widget;
+  final int sizeIndex;
   final HomeWidgetAppearance appearance;
-  final String? note;
   final ValueChanged<HomeWidgetAppearance> onChanged;
 
   @override
+  State<_WidgetEditorSheet> createState() => _WidgetEditorSheetState();
+}
+
+class _WidgetEditorSheetState extends State<_WidgetEditorSheet> {
+  late HomeWidgetAppearance _appearance = widget.appearance;
+
+  void _apply(HomeWidgetAppearance next) {
+    setState(() => _appearance = next);
+    widget.onChanged(next);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.paperWarm,
-        border: Border.all(color: AppColors.gold),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            'مظهر الودجتات وألوانها',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: Container(
+                      width: 52,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'تعديل ودجت ${widget.widget.name}',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'غيّر ما تشاء، والمعاينة تتغير فوراً '
+                    'وتحفظ وحدها.',
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 14,
+                      height: 1.6,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.goldDark,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // المعاينة الحية: تبدلها يذوب بسلاسة
+                  // بحركة الهامش، فترى كل اختيار عليها
+                  // قبل أن ترفع إصبعك عن اللوح.
+                  HamishOverlap(
+                    duration: HamishMotion.small,
+                    child: _WidgetPreview(
+                      key: ValueKey<String>(
+                        '${_appearance.designVariant.id}-'
+                        '${_appearance.fontFamily.id}-'
+                        '${_appearance.fontSize.percent}',
+                      ),
+                      widget: widget.widget,
+                      sizeIndex: widget.sizeIndex,
+                      appearance: _appearance,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'الآن: تصميم ${_appearance.designVariant.labelAr} '
+                      'وبخط ${_appearance.fontFamily.labelAr} '
+                      'بحجم ${_appearance.fontSize.labelAr}.',
+                      style: TextStyle(
+                        fontFamily: 'IBMPlexSansArabic',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        height: 1.6,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'اختر تصميماً ووضعية ولوناً وخطاً وحجم خط فيطبق '
-            'كلها فوراً على ودجتاتك بكل أحجامها ويحفظ. ولكل '
-            'ودجت وحده مظهر خاص تختاره من شاشة إعداده عند '
-            'إضافته أو إعادة إعداده على شاشتك الرئيسية، '
-            'ومنها زر يرجعه لاختيار التطبيق هذا. اسم '
-            'التطبيق يبقى بالرقعة دائماً، وبطاقتا الصلاة '
-            'القادمة (المسجد والزجاجي الشفاف) بتصميمهما '
-            'الثابت ويصلهما الخط وحجمه وحدهما.',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 14,
-              height: 1.65,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'التصميم',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final HomeWidgetStyle style in HomeWidgetStyle.values)
-                _AppearanceChip(
-                  label: style.labelAr,
-                  selected: appearance.style == style,
-                  swatch: _styleSwatch(style),
-                  onTap: () => onChanged(appearance.copyWith(style: style)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'وضعية العرض',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'هامش بإطاره وشريط نجومه، زجاجي بسيط بلا إطار، '
-            'بطل كبير يقرأ بلمحة، ومدمج أهدأ وأصغر.',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 13,
-              height: 1.6,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final HomeWidgetMode mode in HomeWidgetMode.values)
-                _AppearanceChip(
-                  label: mode.labelAr,
-                  selected: appearance.mode == mode,
-                  onTap: () => onChanged(appearance.copyWith(mode: mode)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'لون التمييز',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final HomeWidgetAccent accent in HomeWidgetAccent.values)
-                _AppearanceChip(
-                  label: accent.labelAr,
-                  selected: appearance.accent == accent,
-                  swatch: _accentColor(accent, dark: false),
-                  onTap: () => onChanged(appearance.copyWith(accent: accent)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'خط الودجتات',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final HomeWidgetFontFamily family
-                  in HomeWidgetFontFamily.values)
-                _AppearanceChip(
-                  label: family.labelAr,
-                  selected: appearance.fontFamily == family,
-                  fontFamily: family.flutterFamily,
-                  onTap: () =>
-                      onChanged(appearance.copyWith(fontFamily: family)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'حجم خط الودجتات',
-            style: TextStyle(
-              fontFamily: 'IBMPlexSansArabic',
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final HomeWidgetFontSize size in HomeWidgetFontSize.values)
-                _AppearanceChip(
-                  label: '${size.labelAr} ${size.percentLabelAr}',
-                  selected: appearance.fontSize == size,
-                  fontFamily: appearance.fontFamily.flutterFamily,
-                  fontSize: 14 * size.scale,
-                  onTap: () => onChanged(appearance.copyWith(fontSize: size)),
-                ),
-            ],
-          ),
-          if (note != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                note!,
-                style: TextStyle(
-                  fontFamily: 'IBMPlexSansArabic',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  height: 1.65,
-                  color: AppColors.goldDark,
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _EditorGroup(
+                      title: 'التصميم',
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: <Widget>[
+                          for (final HomeWidgetDesignVariant variant
+                              in HomeWidgetDesignVariant.values)
+                            _DesignTile(
+                              variant: variant,
+                              selected: _appearance.designVariant == variant,
+                              onTap: () => _apply(
+                                _appearance.copyWith(designVariant: variant),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    _EditorGroup(
+                      title: 'خط الودجتات',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final HomeWidgetFontFamily family
+                              in HomeWidgetFontFamily.values)
+                            _AppearanceChip(
+                              label: family.labelAr,
+                              selected: _appearance.fontFamily == family,
+                              fontFamily: family.flutterFamily,
+                              onTap: () => _apply(
+                                _appearance.copyWith(fontFamily: family),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    _EditorGroup(
+                      title: 'حجم خط الودجتات',
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final HomeWidgetFontSize size
+                              in HomeWidgetFontSize.values)
+                            _AppearanceChip(
+                              label: '${size.labelAr} ${size.percentLabelAr}',
+                              selected: _appearance.fontSize == size,
+                              fontFamily: _appearance.fontFamily.flutterFamily,
+                              fontSize: 14 * size.scale,
+                              onTap: () => _apply(
+                                _appearance.copyWith(fontSize: size),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.mosque,
+                          foregroundColor: AppColors.paper,
+                          textStyle: const TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        child: const Text('تم، هذا تصميمي'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// مجموعة تعديل واحدة في لوح الودجت: عنوان كامل قصير
+/// واختياراتها تحته مباشرة.
+class _EditorGroup extends StatelessWidget {
+  const _EditorGroup({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'IBMPlexSansArabic',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          child,
         ],
       ),
     );
+  }
+}
+
+/// ألوان متغير التصميم بقيم ثيمات العارض الأصلي نفسها
+/// (WidgetGlassRenderer): سطحه وحبره وخافته وتمييزه وحدّه.
+class _VariantTheme {
+  const _VariantTheme({
+    required this.gradient,
+    required this.ink,
+    required this.muted,
+    required this.accent,
+    required this.border,
+  });
+
+  final LinearGradient gradient;
+  final Color ink;
+  final Color muted;
+  final Color accent;
+  final Color border;
+}
+
+_VariantTheme _variantTheme(HomeWidgetDesignVariant variant) =>
+    switch (variant) {
+      HomeWidgetDesignVariant.glassDark => const _VariantTheme(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: <Color>[Color(0xFF07131F), Color(0xFF0C2233)],
+          ),
+          ink: Colors.white,
+          muted: Color(0xFFA9BCCB),
+          accent: Color(0xFF7FC4F2),
+          border: Color(0x40FFFFFF),
+        ),
+      HomeWidgetDesignVariant.brightPhoto => const _VariantTheme(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[Colors.white, Color(0xFFF4F7FB)],
+          ),
+          ink: Color(0xFF141A22),
+          muted: Color(0xFF5A6B7A),
+          accent: Color(0xFF1D6FC9),
+          border: Color(0x2E141A22),
+        ),
+      HomeWidgetDesignVariant.thuluthGold => const _VariantTheme(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: <Color>[Color(0xFF050814), Color(0xFF0A1E3D)],
+          ),
+          ink: Color(0xFFFFFDF4),
+          muted: Color(0xFFB9C4D4),
+          accent: Color(0xFFE3C578),
+          border: Color(0x5AE3C578),
+        ),
+      HomeWidgetDesignVariant.nabawi => const _VariantTheme(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[Colors.white, Color(0xFFF2F6FA)],
+          ),
+          ink: Color(0xFF141A22),
+          muted: Color(0xFF5A6B7A),
+          accent: Color(0xFF1D6FC9),
+          border: Color(0x2E141A22),
+        ),
+      HomeWidgetDesignVariant.kaaba => const _VariantTheme(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: <Color>[Color(0xFF060910), Color(0xFF0D1622)],
+          ),
+          ink: Colors.white,
+          muted: Color(0xFFA9BCCB),
+          accent: Color(0xFFE3C578),
+          border: Color(0x50E3C578),
+        ),
+    };
+
+/// بطاقة تصميم مصغرة بتصميمها نفسه: زجاجي داكن بسطحه
+/// الداكن وخطه الزجاجي، ومشرق بصورة بشريط صورته، وثلث
+/// ذهبي بخط الثلث الذهبي، ونبوي بقبته الخضراء، وكعبة
+/// بمكعبها وحزامها الذهبي. الاسم كامل تحتها، والمختار
+/// مؤطر وموسوم بعلامة.
+class _DesignTile extends StatelessWidget {
+  const _DesignTile({
+    required this.variant,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final HomeWidgetDesignVariant variant;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final _VariantTheme theme = _variantTheme(variant);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'تصميم ${variant.labelAr}${selected ? '، مختار' : ''}',
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            width: 104,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  height: 76,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    gradient: theme.gradient,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: selected ? AppColors.mosque : theme.border,
+                      width: selected ? 2.4 : 1.2,
+                    ),
+                  ),
+                  child: _VariantMiniArt(variant: variant, theme: theme),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    if (selected) ...<Widget>[
+                      HamishIconView(
+                        icon: HamishIcon.check,
+                        size: 18,
+                        color: AppColors.mosque,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        variant.labelAr,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'IBMPlexSansArabic',
+                          fontSize: 14,
+                          height: 1.45,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// رسم مصغر يميز كل متغير بنظرة واحدة داخل بطاقته.
+class _VariantMiniArt extends StatelessWidget {
+  const _VariantMiniArt({required this.variant, required this.theme});
+
+  final HomeWidgetDesignVariant variant;
+  final _VariantTheme theme;
+
+  Widget _bars() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            height: 7,
+            margin: const EdgeInsetsDirectional.only(end: 22),
+            decoration: BoxDecoration(
+              color: theme.accent,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Container(
+            height: 5,
+            margin: const EdgeInsetsDirectional.only(end: 8),
+            decoration: BoxDecoration(
+              color: theme.ink.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (variant) {
+      HomeWidgetDesignVariant.glassDark => Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Container(
+                height: 1.4,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: <Color>[
+                      Colors.white.withValues(alpha: 0.75),
+                      Colors.white.withValues(alpha: 0.08),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                height: 8,
+                margin: const EdgeInsetsDirectional.only(end: 26),
+                decoration: BoxDecoration(
+                  color: theme.accent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                height: 5,
+                margin: const EdgeInsetsDirectional.only(end: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                height: 5,
+                margin: const EdgeInsetsDirectional.only(end: 38),
+                decoration: BoxDecoration(
+                  color: theme.muted.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ],
+          ),
+        ),
+      HomeWidgetDesignVariant.brightPhoto => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Color(0xFF265C96),
+                      Color(0xFF6EA8CD),
+                      Color(0xFFF6D6A8),
+                    ],
+                  ),
+                ),
+                child: Center(
+                  child: HamishIconView(
+                    icon: HamishIcon.minaret,
+                    size: 22,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            _bars(),
+          ],
+        ),
+      HomeWidgetDesignVariant.thuluthGold => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Text(
+              'اقرأ',
+              style: TextStyle(
+                fontFamily: AppFonts.katibeh,
+                fontSize: 30,
+                height: 1.1,
+                color: theme.accent,
+              ),
+            ),
+            Container(
+              width: 38,
+              height: 2,
+              decoration: BoxDecoration(
+                color: theme.accent.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ],
+        ),
+      HomeWidgetDesignVariant.nabawi => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[Color(0xFFBFD9EE), Color(0xFFF2F6FA)],
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE3C578),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Container(
+                      width: 42,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            Color(0xFF2E8B62),
+                            Color(0xFF14532D),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(999),
+                          bottom: Radius.circular(4),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 58,
+                      height: 5,
+                      color: Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _bars(),
+          ],
+        ),
+      HomeWidgetDesignVariant.kaaba => Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Container(
+              width: 44,
+              height: 38,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0xFF0A0A0C),
+                border: Border.all(
+                  color: theme.accent.withValues(alpha: 0.65),
+                ),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const SizedBox(height: 7),
+                  Container(height: 8, color: theme.accent),
+                ],
+              ),
+            ),
+            const SizedBox(height: 7),
+            Container(
+              width: 34,
+              height: 2,
+              decoration: BoxDecoration(
+                color: theme.accent.withValues(alpha: 0.8),
+                borderRadius: BorderRadius.circular(1),
+              ),
+            ),
+          ],
+        ),
+    };
   }
 }
 
@@ -759,17 +1257,12 @@ class _AppearanceChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.swatch,
     this.fontFamily,
     this.fontSize,
   });
 
   final String label;
   final bool selected;
-
-  /// عينة لون الأسلوب أو التمييز؛ بلا عينة في رقائق الخط
-  /// وحجمه، إذ يعرض الاسم نفسه بالخط والحجم المختارين.
-  final Color? swatch;
 
   /// خط عرض الاسم، لرقائق خط الودجتات وحجمه.
   final String? fontFamily;
@@ -805,18 +1298,6 @@ class _AppearanceChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                if (swatch != null) ...<Widget>[
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: swatch,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.goldDark, width: 1.2),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 if (selected) ...<Widget>[
                   HamishIconView(
                     icon: HamishIcon.check,
@@ -846,40 +1327,33 @@ class _AppearanceChip extends StatelessWidget {
   }
 }
 
-/// لون عينة الأسلوب كما في خلفيته الأصلية على الشاشة الرئيسية.
-Color _styleSwatch(HomeWidgetStyle style) => switch (style) {
-      HomeWidgetStyle.liquid => const Color(0xB3FFFFFF),
-      HomeWidgetStyle.paper => const Color(0xFFFFFDF4),
-      HomeWidgetStyle.night => const Color(0xFF122B1E),
-      HomeWidgetStyle.mosque => const Color(0xFF17573A),
-      HomeWidgetStyle.mihrab => const Color(0xFF0E3D28),
-      HomeWidgetStyle.zellij => const Color(0xFF0F5E63),
-      HomeWidgetStyle.dawn => const Color(0xFFF0C9B8),
-      HomeWidgetStyle.sand => const Color(0xFFE5DBBF),
-      HomeWidgetStyle.transparent => const Color(0x14FFFFFF),
-    };
+/// سطر معاينة كامل بلا نقاط قص: يصغر لليسع عرضه فيظهر
+/// النص كله كما هو، لا مقصوصاً ولا مبتوراً.
+class _PreviewLine extends StatelessWidget {
+  const _PreviewLine(this.text, {required this.style});
 
-/// لون التمييز بقيمه الأصلية نفسها في HamishWidgetAppearance.kt.
-Color _accentColor(HomeWidgetAccent accent, {required bool dark}) =>
-    switch (accent) {
-      HomeWidgetAccent.mosque =>
-        dark ? const Color(0xFFA8D8BC) : const Color(0xFF17573A),
-      HomeWidgetAccent.gold =>
-        dark ? const Color(0xFFE3C578) : const Color(0xFF7A5A1E),
-      HomeWidgetAccent.clay =>
-        dark ? const Color(0xFFF0B48E) : const Color(0xFFA34A2A),
-      HomeWidgetAccent.night =>
-        dark ? const Color(0xFFA9C6E8) : const Color(0xFF1D3A5F),
-      HomeWidgetAccent.rose =>
-        dark ? const Color(0xFFF2C4CE) : const Color(0xFF8E3B52),
-      HomeWidgetAccent.teal =>
-        dark ? const Color(0xFF9FDDD8) : const Color(0xFF0F5E63),
-    };
+  final String text;
+  final TextStyle style;
 
-/// معاينة قصاصة الهامش بالمقاس والأسلوب واللون المختارين،
-/// وودجت التلاوة بصورة الشيخ الدائرية كما على الشاشة الرئيسية.
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(text, maxLines: 1, softWrap: false, style: style),
+    );
+  }
+}
+
+/// معاينة الودجت بالمقاس ومتغير التصميم المختارين، بألوان
+/// ثيم العارض الأصلي نفسه: المشرق والنبوي بشريط صورتهما
+/// فوق النص، والثلث الذهبي بخط الثلث، والكعبة بأيقونتها
+/// الذهبية، والزجاجي الداكن بخطه الزجاجي العلوي. وودجت
+/// التلاوة بصورة الشيخ الدائرية كما على الشاشة الرئيسية،
+/// والخط وحجمه المختاران يصلان نصوصها كلها.
 class _WidgetPreview extends StatelessWidget {
   const _WidgetPreview({
+    super.key,
     required this.widget,
     required this.sizeIndex,
     required this.appearance,
@@ -889,26 +1363,84 @@ class _WidgetPreview extends StatelessWidget {
   final int sizeIndex;
   final HomeWidgetAppearance appearance;
 
+  Widget _photoBand(HomeWidgetDesignVariant variant) {
+    final double height = switch (sizeIndex) {
+      0 => 44,
+      1 => 52,
+      _ => 88,
+    };
+    return SizedBox(
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: variant == HomeWidgetDesignVariant.nabawi
+                ? const <Color>[Color(0xFFBFD9EE), Color(0xFFF2F6FA)]
+                : const <Color>[
+                    Color(0xFF265C96),
+                    Color(0xFF6EA8CD),
+                    Color(0xFFF6D6A8),
+                  ],
+          ),
+        ),
+        child: Center(
+          child: variant == HomeWidgetDesignVariant.nabawi
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE3C578),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Container(
+                      width: sizeIndex == 2 ? 64 : 46,
+                      height: sizeIndex == 2 ? 36 : 26,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            Color(0xFF2E8B62),
+                            Color(0xFF14532D),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(999),
+                          bottom: Radius.circular(4),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: sizeIndex == 2 ? 88 : 64,
+                      height: 5,
+                      color: Colors.white,
+                    ),
+                  ],
+                )
+              : HamishIconView(
+                  icon: HamishIcon.minaret,
+                  size: sizeIndex == 2 ? 40 : 28,
+                  color: Colors.white,
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // بطاقتا الصلاة القادمة بتصميم ثابت: معاينتهما هي
-    // تصميمهما نفسه، لا أسلوب الودجتات العام.
-    if (<String>{'prayer', 'prayer_card', 'prayer_glass', 'date', 'dhikr'}
-        .contains(widget.key)) {
-      return _DedicatedPrayerPreview(
-        widget: widget,
-        sizeIndex: sizeIndex,
-        appearance: appearance,
-      );
-    }
-    final lines = widget.previewFor(sizeIndex);
-    final bool dark = appearance.style.isDark;
-    final bool ornamentVisible = appearance.mode == HomeWidgetMode.hamish;
-    final Color primary =
-        dark ? const Color(0xFFFFFDF4) : const Color(0xFF0E3D28);
-    final Color secondary =
-        dark ? const Color(0xFFF5ECD7) : const Color(0xFF2B2118);
-    final Color accent = _accentColor(appearance.accent, dark: dark);
+    final List<String> lines = widget.previewFor(sizeIndex);
+    final HomeWidgetDesignVariant variant = appearance.designVariant;
+    final _VariantTheme theme = _variantTheme(variant);
+    final bool photoBand = variant == HomeWidgetDesignVariant.brightPhoto ||
+        variant == HomeWidgetDesignVariant.nabawi;
     // نسبة حقيقية لكل مقاس: ٢×٢ مربع بنصف العرض، ٤×٢
     // عريض بضعف ارتفاعه تقريباً، ٤×٤ مربع بالعرض الكامل.
     return LayoutBuilder(
@@ -925,98 +1457,76 @@ class _WidgetPreview extends StatelessWidget {
               child: Semantics(
                 label: 'معاينة ودجت ${widget.name} بمقاس '
                     '${_sizeLabels[sizeIndex]} بتصميم '
-                    '${appearance.style.labelAr} ووضعية '
-                    '${appearance.mode.labelAr} ولون '
-                    '${appearance.accent.labelAr} وبخط '
+                    '${variant.labelAr} وبخط '
                     '${appearance.fontFamily.labelAr} بحجم '
                     '${appearance.fontSize.labelAr}: ${lines.join('، ')}'
                     '${widget.key == 'recitation' ? '، بصورة الشيخ واسمه' : ''}',
                 child: ExcludeSemantics(
-                  // خلفية ملونة خلف المعاينة حتى يقرأ Liquid
-                  // الزجاجي والشفاف كما على شاشة رئيسية حقيقية.
                   child: Container(
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topRight,
-                        end: Alignment.bottomLeft,
-                        colors: <Color>[
-                          Color(0xFF17573A),
-                          Color(0xFF7A5A1E),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(18),
+                      gradient: theme.gradient,
+                      border: Border.all(color: theme.border, width: 1.4),
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                    padding: const EdgeInsets.all(10),
-                    // بطاقة الودجت نفسها كما على الشاشة
-                    // الرئيسية: زاوية ٢٤ كودجتات سامسونج
-                    // الواقعية، وإطار ذهبي داخلي وشريط نجوم
-                    // في وضعية هامش وحدها، وسطح نظيف بلا
-                    // إطار في زجاجي بسيط، وقوس محراب داخلي
-                    // في تصميم محراب. المعاينة هي التصميم.
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: _styleGradient(appearance.style),
-                        border: Border.all(
-                          color: appearance.style == HomeWidgetStyle.liquid
-                              ? const Color(0xBFFFFFFF)
-                              : AppColors.gold,
-                          width: 1.4,
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Container(
-                        margin: EdgeInsets.all(
-                          appearance.mode == HomeWidgetMode.glass ? 0 : 5,
-                        ),
-                        decoration: BoxDecoration(
-                          border: appearance.mode == HomeWidgetMode.glass
-                              ? null
-                              : Border.all(color: AppColors.gold),
-                          borderRadius:
-                              appearance.style == HomeWidgetStyle.mihrab &&
-                                      appearance.mode != HomeWidgetMode.glass
-                                  ? const BorderRadius.vertical(
-                                      top: Radius.circular(120),
-                                      bottom: Radius.circular(18),
-                                    )
-                                  : BorderRadius.circular(19),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (ornamentVisible)
-                              SizedBox(
-                                width: 18,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Column(
-                                    children: [
-                                      for (int i = 0; i < 3; i++)
-                                        Padding(
-                                          padding:
-                                              const EdgeInsets.only(bottom: 8),
-                                          child: HamishIconView(
-                                            icon: HamishIcon.star,
-                                            size: 13,
-                                            color: AppColors.gold,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
+                    child: Stack(
+                      children: <Widget>[
+                        if (variant == HomeWidgetDesignVariant.kaaba)
+                          PositionedDirectional(
+                            end: 6,
+                            bottom: 2,
+                            child: HamishIconView(
+                              icon: HamishIcon.kaaba,
+                              size: sizeIndex == 2 ? 64 : 44,
+                              color: theme.accent.withValues(alpha: 0.28),
+                            ),
+                          ),
+                        if (variant == HomeWidgetDesignVariant.thuluthGold)
+                          PositionedDirectional(
+                            end: 10,
+                            bottom: 0,
+                            child: Text(
+                              'اقرأ',
+                              style: TextStyle(
+                                fontFamily: AppFonts.katibeh,
+                                fontSize: sizeIndex == 2 ? 56 : 40,
+                                height: 1.1,
+                                color: theme.accent.withValues(alpha: 0.3),
                               ),
-                            if (ornamentVisible)
-                              Container(width: 1, color: AppColors.gold),
+                            ),
+                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (photoBand) _photoBand(variant),
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.all(10),
+                                padding: const EdgeInsets.all(12),
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
+                                  children: <Widget>[
+                                    if (variant ==
+                                        HomeWidgetDesignVariant
+                                            .glassDark) ...<Widget>[
+                                      Container(
+                                        height: 1.4,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: <Color>[
+                                              Colors.white
+                                                  .withValues(alpha: 0.75),
+                                              Colors.white
+                                                  .withValues(alpha: 0.08),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                    ],
                                     Row(
-                                      children: [
+                                      children: <Widget>[
                                         if (widget.key == 'recitation')
                                           ClipOval(
                                             child: Image.asset(
@@ -1031,7 +1541,7 @@ class _WidgetPreview extends StatelessWidget {
                                                   HamishIconView(
                                                 icon: widget.icon,
                                                 size: 34,
-                                                color: accent,
+                                                color: theme.accent,
                                               ),
                                             ),
                                           )
@@ -1068,61 +1578,49 @@ class _WidgetPreview extends StatelessWidget {
                                             ),
                                           ),
                                         const SizedBox(width: 8),
-                                        if (sizeIndex != 0 &&
-                                            appearance.mode !=
-                                                HomeWidgetMode.hero)
+                                        if (sizeIndex != 0)
                                           Expanded(
-                                            child: Text(
+                                            child: _PreviewLine(
                                               widget.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
                                                 fontFamily: appearance
                                                     .fontFamily.flutterFamily,
                                                 fontSize: 15 *
                                                     appearance.fontSize.scale,
                                                 fontWeight: FontWeight.w800,
-                                                color: primary,
+                                                color: theme.ink,
                                               ),
                                             ),
-                                          ),
-                                        const Spacer(),
-                                        if (appearance.mode !=
-                                            HomeWidgetMode.compact)
-                                          Flexible(
-                                            child: Padding(
-                                              padding:
-                                                  AppFonts.ruqaaNamePadding(15),
-                                              child: Text(
-                                                'هامش المصحف',
-                                                maxLines: 1,
-                                                softWrap: false,
-                                                overflow: TextOverflow.visible,
-                                                style: AppFonts.ruqaaNameStyle(
-                                                  fontSize: 15,
-                                                  color: accent,
-                                                ),
-                                                strutStyle:
-                                                    AppFonts.ruqaaNameStrut(15),
+                                          )
+                                        else
+                                          const Spacer(),
+                                        Flexible(
+                                          child: Padding(
+                                            padding:
+                                                AppFonts.ruqaaNamePadding(15),
+                                            child: Text(
+                                              'هامش المصحف',
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              overflow: TextOverflow.visible,
+                                              style: AppFonts.ruqaaNameStyle(
+                                                fontSize: 15,
+                                                color: theme.accent,
                                               ),
+                                              strutStyle:
+                                                  AppFonts.ruqaaNameStrut(15),
                                             ),
                                           ),
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 4),
-                                    for (int i = 0;
-                                        i < lines.length &&
-                                            !(appearance.mode ==
-                                                    HomeWidgetMode.hero &&
-                                                i >= 2);
-                                        i++)
+                                    for (int i = 0; i < lines.length; i++)
                                       Padding(
                                         padding:
                                             const EdgeInsets.only(bottom: 2),
-                                        child: Text(
+                                        child: _PreviewLine(
                                           lines[i],
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             // المعاينة بخط الودجتات
                                             // وحجمه المختارين في
@@ -1130,18 +1628,14 @@ class _WidgetPreview extends StatelessWidget {
                                             // على الشاشة الرئيسية.
                                             fontFamily: appearance
                                                 .fontFamily.flutterFamily,
-                                            fontSize: (sizeIndex == 2
-                                                    ? 18
-                                                    : 16) *
-                                                appearance.fontSize.scale *
-                                                (i == 0 &&
-                                                        appearance.mode ==
-                                                            HomeWidgetMode.hero
-                                                    ? 1.24
-                                                    : 1),
+                                            fontSize:
+                                                (sizeIndex == 2 ? 18 : 16) *
+                                                    appearance.fontSize.scale,
                                             height: 1.4,
                                             fontWeight: FontWeight.w800,
-                                            color: i == 0 ? primary : secondary,
+                                            color: i == 0
+                                                ? theme.ink
+                                                : theme.muted,
                                           ),
                                         ),
                                       ),
@@ -1151,7 +1645,7 @@ class _WidgetPreview extends StatelessWidget {
                             ),
                           ],
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -1163,292 +1657,6 @@ class _WidgetPreview extends StatelessWidget {
     );
   }
 }
-
-/// معاينة بطاقتي الصلاة القادمة بتصميمهما الثابت كما
-/// على الشاشة الرئيسية: بطاقة مسجد بصورة ووقت كبير
-/// فوقها وعدّ تحتها، وزجاجي شفاف بنص أبيض متمركز.
-/// خط الودجتات المختار وحجمه يصلانها كما يصلان
-/// الودجت نفسه، وأسلوب الودجتات العام لا يبدلها.
-class _DedicatedPrayerPreview extends StatelessWidget {
-  const _DedicatedPrayerPreview({
-    required this.widget,
-    required this.sizeIndex,
-    required this.appearance,
-  });
-
-  final _HamishWidget widget;
-  final int sizeIndex;
-  final HomeWidgetAppearance appearance;
-
-  @override
-  Widget build(BuildContext context) {
-    final List<String> lines = widget.previewFor(sizeIndex);
-    final bool card = widget.key == 'prayer_card';
-    final String family = appearance.fontFamily.flutterFamily;
-    final double scale = appearance.fontSize.scale;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = switch (sizeIndex) {
-          0 => constraints.maxWidth * 0.52,
-          _ => constraints.maxWidth,
-        };
-        return Align(
-          child: SizedBox(
-            width: width,
-            child: AspectRatio(
-              aspectRatio: sizeIndex == 1 ? 1.85 : 1,
-              child: Semantics(
-                label: 'معاينة ودجت ${widget.name} بمقاس '
-                    '${_sizeLabels[sizeIndex]} بتصميم ثابت '
-                    'وبخط ${appearance.fontFamily.labelAr} بحجم '
-                    '${appearance.fontSize.labelAr}: ${lines.join('، ')}',
-                child: ExcludeSemantics(
-                  child: card
-                      ? Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                Color(0xFFFFFDF8),
-                                Color(0xFFF6EDD8),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: const Color(0xFFD8C491),
-                              width: 1.2,
-                            ),
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Expanded(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: <Color>[
-                                        Color(0xFF265C96),
-                                        Color(0xFF6EA8CD),
-                                        Color(0xFFF6D6A8),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: <Widget>[
-                                      HamishIconView(
-                                        icon: HamishIcon.minaret,
-                                        size: sizeIndex == 2 ? 44 : 32,
-                                        color: const Color(0xFFFFFDF4),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          8,
-                                          2,
-                                          8,
-                                          8,
-                                        ),
-                                        child: Text(
-                                          lines[0],
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontFamily: family,
-                                            fontSize:
-                                                (sizeIndex == 2 ? 24 : 20) *
-                                                    scale,
-                                            fontWeight: FontWeight.w800,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-                                child: Column(
-                                  children: <Widget>[
-                                    Text(
-                                      'الصلاة القادمة',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: family,
-                                        fontSize: 12 * scale,
-                                        fontWeight: FontWeight.w700,
-                                        color: const Color(0xFF5A6B62),
-                                      ),
-                                    ),
-                                    for (int i = 1; i < lines.length; i++)
-                                      Text(
-                                        lines[i],
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontFamily: family,
-                                          fontSize: (i == 1 ? 15 : 12) * scale,
-                                          fontWeight: FontWeight.w800,
-                                          color: i == 1
-                                              ? AppColors.mosque
-                                              : AppColors.goldDark,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : Container(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topRight,
-                              end: Alignment.bottomLeft,
-                              colors: <Color>[
-                                Color(0xFF17573A),
-                                Color(0xFF7A5A1E),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          padding: const EdgeInsets.all(10),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topRight,
-                                end: Alignment.bottomLeft,
-                                colors: <Color>[
-                                  Color(0xFF161A1E),
-                                  Color(0xFF05070A),
-                                ],
-                              ),
-                              border: Border.all(
-                                color: const Color(0xB3FFFFFF),
-                                width: 1.2,
-                              ),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                Text(
-                                  lines[1],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: family,
-                                    fontSize: 13 * scale,
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFFD9E6EC),
-                                  ),
-                                ),
-                                Text(
-                                  widget.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: family,
-                                    fontSize: 16 * scale,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                Text(
-                                  lines[0],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: family,
-                                    fontSize:
-                                        (sizeIndex == 2 ? 28 : 23) * scale,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                if (lines.length > 2)
-                                  Text(
-                                    lines[2],
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: family,
-                                      fontSize: 12 * scale,
-                                      fontWeight: FontWeight.w700,
-                                      color: const Color(0xFFD9E6EC),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// تدرج خلفية الأسلوب بقيم drawable الأصلي نفسها.
-LinearGradient _styleGradient(HomeWidgetStyle style) => switch (style) {
-      HomeWidgetStyle.liquid => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0x3DFFFFFF), Color(0x8FFFFFFF)],
-        ),
-      HomeWidgetStyle.paper => const LinearGradient(
-          colors: <Color>[Color(0xFFFFFDF4), Color(0xFFFFFDF4)],
-        ),
-      HomeWidgetStyle.night => const LinearGradient(
-          colors: <Color>[Color(0xFF122B1E), Color(0xFF122B1E)],
-        ),
-      HomeWidgetStyle.mosque => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFF17573A), Color(0xFF0E3D28)],
-        ),
-      HomeWidgetStyle.mihrab => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFF1B6B4A), Color(0xFF07281A)],
-        ),
-      HomeWidgetStyle.zellij => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFF14707A), Color(0xFF07333F)],
-        ),
-      HomeWidgetStyle.dawn => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFFFFF6DE), Color(0xFFF0C9B8)],
-        ),
-      HomeWidgetStyle.sand => const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: <Color>[Color(0xFFFFF8E6), Color(0xFFE5DBBF)],
-        ),
-      HomeWidgetStyle.transparent => const LinearGradient(
-          colors: <Color>[Color(0x14FFFFFF), Color(0x14FFFFFF)],
-        ),
-    };
 
 class _SizeChip extends StatelessWidget {
   const _SizeChip({

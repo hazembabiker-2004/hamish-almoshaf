@@ -39,6 +39,12 @@ internal object FocusGuard {
     private val systemPackages = setOf(
         "com.android.systemui",
         "com.android.settings",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.android.contacts",
+        "com.google.android.contacts",
+        "com.android.emergencyinfo",
+        "com.google.android.emergencyinfo",
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
         "com.android.permissioncontroller",
@@ -112,6 +118,11 @@ internal object FocusGuard {
         )
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         put(resolvedPackages(context, home), REASON_SYSTEM)
+        // إعدادات النظام باسم مصنّعها الحالي، لا باسم واحد ثابت.
+        put(
+            resolvedPackages(context, Intent(android.provider.Settings.ACTION_SETTINGS)),
+            REASON_SYSTEM,
+        )
         cachedReasons = reasons
         cachedAtMs = now
         return reasons

@@ -97,6 +97,14 @@ class _QiblaSheetState extends State<QiblaSheet> {
   bool _needsCalibration = false;
   HeadingReading? _headingReading;
   bool _sensorUnavailable = false;
+
+  /// تشخيص المعالج الأصلي: الهاتف بلا حساس مغناطيسي
+  /// أصلاً، فالبديل اليدوي هو الطريق لا إعادة المحاولة.
+  bool _noMagneticHardware = false;
+
+  /// اتجاه يدوي يضبطه المستخدم بالمنزلق عند غياب الحساس،
+  /// فيدور القرص والكعبة معه كأنه وجه هاتفه.
+  double? _manualHeading;
   bool _wasAligned = false;
   bool _busy = false;
   String? _note;
@@ -104,6 +112,10 @@ class _QiblaSheetState extends State<QiblaSheet> {
 
   double get _degrees => qiblaDegreesFor(_city);
   bool get _aligned => _wasAligned;
+
+  /// الاتجاه المعروض: الحساس الحي، أو اليدوي عند غيابه.
+  double? get _effectiveHeading =>
+      _heading ?? (_sensorUnavailable ? _manualHeading : null);
 
   @override
   void initState() {
@@ -173,17 +185,27 @@ class _QiblaSheetState extends State<QiblaSheet> {
           _sensorUnavailable = false;
         });
       },
-      onError: (Object _) {
-        // لا حساس على هذا الهاتف: تبقى البوصلة ثابتة الشمال
+      onError: (Object error) {
+        // لا حساس على هذا الهاتف: البديل اليدوي الواضح
         // والإرشاد مكتوباً بصدق، ولا ادعاء أنها حية.
         _headingLatitude = null;
         _headingLongitude = null;
+        bool noMagnetic = false;
+        if (error is PlatformException && error.details is Map) {
+          final Map<Object?, Object?> details =
+              error.details! as Map<Object?, Object?>;
+          noMagnetic = details['magneticField'] == false &&
+              details['rotationVector'] == false &&
+              details['geomagneticRotationVector'] == false;
+        }
         if (mounted) {
           setState(() {
             _heading = null;
             _needsCalibration = false;
             _headingReading = null;
             _sensorUnavailable = true;
+            _noMagneticHardware = noMagnetic;
+            _manualHeading ??= 0;
             _wasAligned = false;
           });
         }
@@ -251,41 +273,29 @@ class _QiblaSheetState extends State<QiblaSheet> {
     });
   }
 
+  /// معلومة واحدة لا تكرار: حالة الاستقبال أو الباقي
+  /// من الدوران أو إرشاد البديل اليدوي، في سطر واحد.
   String get _statusLine {
-    if (_heading == null) {
-      final String lead = _sensorUnavailable
-          ? 'لا حساس اتجاه على هذا الهاتف، فالبوصلة ثابتة؛ '
-          : 'الشمال في أعلى البوصلة؛ ';
-      return '$leadدر ${_degrees.round()} درجة باتجاه '
-          'عقارب الساعة منه نحو ${qiblaDirectionName(_degrees)}.';
+    final double? heading = _effectiveHeading;
+    if (heading == null) {
+      return 'جارٍ تشغيل حساس الاتجاه… حرّك هاتفك قليلاً';
     }
-    if (_aligned) {
+    if (_heading != null && _aligned) {
       return 'أنت تستقبل القبلة الآن، تقبل الله.';
     }
     final double delta = qiblaRelativeDegrees(
-      headingDegrees: _heading!,
+      headingDegrees: heading,
       qiblaDegrees: _degrees,
     );
-    return delta > 0
-        ? 'در هاتفك يميناً ببطء حتى يستقيم وجه الكعبة أمامك.'
-        : 'در هاتفك يساراً ببطء حتى يستقيم وجه الكعبة أمامك.';
-  }
-
-  /// كم بقي من الدوران مكتوباً، أو الاستقبال نفسه.
-  String? get _remainingLabel {
-    if (_heading == null) {
-      return null;
+    if (delta.abs() <= 3) {
+      return 'أنت تستقبل القبلة الآن، تقبل الله.';
     }
-    if (_aligned) {
-      return 'تستقبل القبلة الآن';
-    }
-    final double delta = qiblaRelativeDegrees(
-      headingDegrees: _heading!,
-      qiblaDegrees: _degrees,
-    );
-    return delta > 0
+    final String turn = delta > 0
         ? 'باقي ${delta.abs().round()} درجة يميناً'
         : 'باقي ${delta.abs().round()} درجة يساراً';
+    return _heading == null
+        ? 'يدوياً: $turn من الشمال حتى يستقيم وجه الكعبة أمامك'
+        : '$turn حتى يستقيم وجه الكعبة أمامك';
   }
 
   @override
@@ -356,7 +366,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
                   child: QiblaCompass(
                     degrees: _degrees,
                     directionName: qiblaDirectionName(_degrees),
-                    headingDegrees: _heading,
+                    headingDegrees: _effectiveHeading,
                     tiltDegrees: _headingReading?.tiltDegrees,
                     size: compassSize,
                   ),
@@ -371,8 +381,8 @@ class _QiblaSheetState extends State<QiblaSheet> {
                     // المفتاح بحالة الإرشاد لا بنصه المتغير كل
                     // درجة، وإلا أعيدت حركة التبديل بلا توقف.
                     key: ValueKey<String>(
-                      _heading == null
-                          ? 'static'
+                      _effectiveHeading == null
+                          ? 'waiting'
                           : _aligned
                               ? 'aligned'
                               : 'turn',
@@ -388,64 +398,106 @@ class _QiblaSheetState extends State<QiblaSheet> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _FactChip(
-                      label: '${_degrees.round()} درجة من الشمال',
+                // درجة بطل واحدة ومعلومتها في سطر واحد،
+                // بلا شرائح تكرر الدرجة والجهة والمسافة.
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    '${_degrees.round()}°',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'IBMPlexSansArabic',
+                      fontSize: 44,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.mosqueDark,
                     ),
-                    _FactChip(label: 'نحو ${qiblaDirectionName(_degrees)}'),
-                    _FactChip(
-                      label: 'إلى الكعبة نحو '
-                          '${qiblaDistanceKmFor(_city).round()} كم',
-                    ),
-                    if (_remainingLabel != null)
-                      _FactChip(label: _remainingLabel!),
-                    if (_headingReading != null)
-                      _FactChip(label: _headingReading!.accuracyLabelAr),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 12),
                 Text(
-                  _heading == null
-                      ? _sensorUnavailable
-                          ? 'حساس الاتجاه غير متاح الآن'
-                          : 'جارٍ تشغيل حساس الاتجاه… حرّك هاتفك قليلاً'
-                      : 'الحساس حي: وجه هاتفك الآن '
-                          '${_heading!.round()} درجة من الشمال، '
-                          'والكعبة تدور معه',
+                  'من الشمال نحو ${qiblaDirectionName(_degrees)} · '
+                  'إلى الكعبة نحو ${qiblaDistanceKmFor(_city).round()} كم'
+                  '${_headingReading == null ? '' : ' · ${_headingReading!.accuracyLabelAr}'}',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _heading == null
-                        ? AppColors.goldDark
-                        : AppColors.mosque,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.goldDark,
                   ),
                 ),
                 if (_sensorUnavailable) ...[
-                  const SizedBox(height: 10),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: OutlinedButton.icon(
-                      onPressed: () => _listenHeading(force: true),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.mosque,
-                        side: BorderSide(
-                          color: AppColors.mosque,
-                          width: 1.4,
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.paperWarm,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.8),
                       ),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('إعادة تشغيل حساس الاتجاه'),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _noMagneticHardware
+                              ? 'هاتفك بلا حساس مغناطيسي، فهذا بديلك اليدوي'
+                              : 'حساس الاتجاه غير متاح الآن، فهذا بديلك اليدوي',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.mosqueDark,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'اعرف الشمال حولك (شروق الشمس شرقاً مثلاً)، '
+                          'ثم حرّك المنزلق حتى يطابق شمال القرص '
+                          'شمالك، ووجّه أعلى هاتفك نحو الكعبة.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'IBMPlexSansArabic',
+                            fontSize: 14,
+                            height: 1.65,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.goldDark,
+                          ),
+                        ),
+                        Slider(
+                          value: (_manualHeading ?? 0).clamp(0, 360),
+                          min: 0,
+                          max: 360,
+                          divisions: 360,
+                          label: '${(_manualHeading ?? 0).round()} درجة',
+                          activeColor: AppColors.mosque,
+                          onChanged: (double value) =>
+                              setState(() => _manualHeading = value),
+                        ),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _listenHeading(force: true),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.mosque,
+                              side: BorderSide(
+                                color: AppColors.mosque,
+                                width: 1.4,
+                              ),
+                              textStyle: const TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('إعادة تشغيل حساس الاتجاه'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                     ),
                   ),
                 ],
@@ -462,9 +514,8 @@ class _QiblaSheetState extends State<QiblaSheet> {
                     ),
                     child: Text(
                       _headingReading?.calibrationReasonAr ??
-                          'حساس الاتجاه يحتاج معايرة الآن: ابعد الهاتف '
-                              'عن الحديد والمغناطيس وحرّكه في الهواء على '
-                              'شكل ثمانية مرات، وسيستقر الاتجاه.',
+                          'حساس الاتجاه يحتاج معايرة: حرّك الهاتف على شكل ثمانية '
+                              'بعيداً عن الحديد حتى يستقر الاتجاه.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'IBMPlexSansArabic',
@@ -500,11 +551,9 @@ class _QiblaSheetState extends State<QiblaSheet> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'إن ضغطت الزر طلبنا إذن موقعك الدقيق مرة '
-                        'واحدة لحساب القبلة ومواقيت الصلاة من '
-                        'موضعك أنت. يبقى موقعك على هاتفك وحده، '
-                        'لا يرسل إلى أي جهة ولا يتتبعك في الخلفية، '
-                        'وتستطيع رفضه واختيار مدينتك يدوياً.',
+                        'بضغط الزر نطلب إذن موقعك مرة واحدة لحساب '
+                        'القبلة والمواقيت من موضعك. يبقى على هاتفك '
+                        'وحده، وتستطيع رفضه واختيار مدينتك يدوياً.',
                         style: TextStyle(
                           fontFamily: 'IBMPlexSansArabic',
                           fontSize: 14,
@@ -609,8 +658,7 @@ class _QiblaSheetState extends State<QiblaSheet> {
                 const SizedBox(height: 10),
                 Text(
                   'امسك الهاتف مسطحاً أو قائماً كما يريحك؛ '
-                  'البوصلة تقرأ وجهه في الحالين. وإن اهتزت '
-                  'فابعدها عن الحديد والمغناطيس.',
+                  'البوصلة تقرأ وجهه في الحالين.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'IBMPlexSansArabic',
@@ -623,33 +671,6 @@ class _QiblaSheetState extends State<QiblaSheet> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FactChip extends StatelessWidget {
-  const _FactChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.mist.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.8)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: 'IBMPlexSansArabic',
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          color: AppColors.mosqueDark,
         ),
       ),
     );

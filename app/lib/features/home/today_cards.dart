@@ -10,27 +10,29 @@ import 'package:hamish_almushaf/core/data/wird_repository.dart';
 import 'package:hamish_almushaf/core/home_widgets/home_widget_data_service.dart'
     show ayahOfDayRef;
 import 'package:hamish_almushaf/core/theme/app_colors.dart';
+import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/prayer/clock_format.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_binding.dart';
 import 'package:hamish_almushaf/features/prayer/prayer_data.dart';
 import 'package:hamish_almushaf/features/ramadan/ramadan_card.dart';
 
-/// بطاقات صفحة «اليوم» ببيانات المستخدم الحقيقية فقط: آية اليوم
-/// الدوّارة من مستودع المصحف، والصلاة القادمة من مدينة المستخدم
-/// وطريقة حسابه المحفوظتين، وورد اليوم وحضوره من حالته المحفوظة،
-/// وآخر موضع من قاعدة المستخدم. ما تعذّرت قراءته يظهر حالة صادقة
-/// مكتوبة، ولا رقم ولا موضع ولا وقت من نموذج تجريبي أبداً.
+/// بطاقات صفحة «اليوم» الهادئة ببيانات المستخدم الحقيقية فقط:
+/// آية اليوم كاملة بمصدرها، والصلاة القادمة وورد اليوم
+/// بطاقتين خفيفتين لكل منهما معلومة واحدة وخطوة تالية واحدة
+/// واضحة، وآخر موضع سطراً هادئاً. لا شبكات ولا شرائح ولا
+/// زخارف تزاحم المعلومة، والأرقام والأوقات معزولة الاتجاه
+/// فلا تنعكس داخل الجمل العربية.
 
 const String _plex = 'IBMPlexSansArabic';
 const String _amiri = 'Amiri';
 
-TextStyle _cardTitle() => TextStyle(
+TextStyle _label() => TextStyle(
       fontFamily: _plex,
-      fontSize: 19,
-      height: 1.5,
+      fontSize: 14.5,
+      height: 1.6,
       fontWeight: FontWeight.w800,
-      color: AppColors.mosqueDark,
+      color: AppColors.goldDark,
     );
 
 TextStyle _body() => TextStyle(
@@ -45,12 +47,13 @@ TextStyle _muted() => TextStyle(
       fontSize: 14,
       height: 1.75,
       fontWeight: FontWeight.w600,
-      color: AppColors.ink.withValues(alpha: 0.78),
+      color: AppColors.ink.withValues(alpha: 0.74),
     );
 
-/// إطار بطاقة بهامش ذهبي في جهة البداية، بظل هادئ وزوايا أوسع.
-class _MarginCard extends StatelessWidget {
-  const _MarginCard({required this.child});
+/// إطار بطاقة واحد هادئ لكل «اليوم»: ورق، حد ذهبي رقيق،
+/// حشو واسع، وظل بالكاد يُرى. لا هامش جانبي ولا نجمة خلفية.
+class _QuietCard extends StatelessWidget {
+  const _QuietCard({required this.child});
 
   final Widget child;
 
@@ -58,88 +61,75 @@ class _MarginCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[AppColors.paperWarm, AppColors.paper],
-        ),
-        border: Border.all(color: AppColors.gold.withValues(alpha: 0.55)),
-        borderRadius: BorderRadius.circular(22),
+        color: AppColors.paperWarm,
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: AppColors.ink.withValues(alpha: 0.09),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: AppColors.ink.withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Stack(
-          children: <Widget>[
-            PositionedDirectional(
-              start: 0,
-              top: 0,
-              bottom: 0,
-              width: 6,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[AppColors.gold, AppColors.mosque],
-                  ),
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              end: 10,
-              top: 10,
-              child: Opacity(
-                opacity: 0.16,
-                child: HamishIconView(
-                  icon: HamishIcon.star,
-                  size: 34,
-                  color: AppColors.goldDark,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 24, 18),
-              child: child,
-            ),
-          ],
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+        child: child,
       ),
     );
   }
 }
 
-Widget _cardHeading(HamishIcon icon, String title, {Widget? trailing}) {
+/// عنوان بطاقة صغير: أيقونة واحدة وكلمة كاملة، بلا قرص ولا إطار.
+Widget _cardLabel(HamishIcon icon, String title) {
   return Row(
     children: <Widget>[
-      Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.mist,
-          border: Border.all(color: AppColors.gold, width: 1.6),
-        ),
-        alignment: Alignment.center,
-        child: HamishIconView(icon: icon, size: 24, color: AppColors.mosque),
-      ),
-      const SizedBox(width: 10),
-      Expanded(child: Text(title, style: _cardTitle())),
-      if (trailing != null) Flexible(child: trailing),
+      HamishIconView(icon: icon, size: 22, color: AppColors.goldDark),
+      const SizedBox(width: 8),
+      Expanded(child: Text(title, style: _label())),
     ],
   );
 }
 
-Widget _quietState(String text) => Text(text, style: _body());
+/// الخطوة التالية الواحدة أسفل بطاقة: سطر واضح بسهم،
+/// يفصله عن المعلومة فراغ وخط رقيق.
+Widget _nextStep(String text) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      const SizedBox(height: 16),
+      Divider(height: 1, color: AppColors.gold.withValues(alpha: 0.35)),
+      const SizedBox(height: 12),
+      Text('خطوتك التالية', style: _label()),
+      const SizedBox(height: 4),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontFamily: _plex,
+                fontSize: 15.5,
+                height: 1.65,
+                fontWeight: FontWeight.w800,
+                color: AppColors.mosqueDark,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          HamishIconView(
+            icon: HamishIcon.chevron,
+            size: 20,
+            color: AppColors.goldDark,
+          ),
+        ],
+      ),
+    ],
+  );
+}
 
-/// آية اليوم الدوّارة بالأيام من مستودع المصحف الحقيقي، في هامش
-/// مذهّب مزدوج الإطار. النص والمرجع يقرآن حرفياً من البذرة.
+/// آية اليوم: معلومة البطل الواحدة في الصفحة. النص كامل
+/// يلتف بلا حد أسطر وبلا قص، ومصدره تحته كاملاً.
 class AyahTodayCard extends StatefulWidget {
   const AyahTodayCard({super.key, this.repository, this.now});
 
@@ -178,95 +168,48 @@ class _AyahTodayCardState extends State<AyahTodayCard> {
                 : 'لحظة هادئة… نقرأ آية اليوم من المصحف.');
         final String ref = data == null
             ? 'آية اليوم من مصحفك'
-            : 'سورة ${data.$2.nameAr} · الآية ${_arabicNumber(data.$1.ayahNo)}';
+            : 'سورة ${data.$2.nameAr} · الآية '
+                '${ltrIsolate(_arabicNumber(data.$1.ayahNo))}';
         return Semantics(
           label: 'آية اليوم: $ayahText، $ref',
           child: ExcludeSemantics(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    AppColors.paperWarm,
-                    AppColors.mist.withValues(alpha: 0.55),
-                  ],
-                ),
-                border: Border.all(color: AppColors.gold, width: 1.8),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.goldDark.withValues(alpha: 0.18),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
+            child: _QuietCard(
+              child: Column(
+                children: <Widget>[
+                  _cardLabel(HamishIcon.star, 'آية اليوم'),
+                  const SizedBox(height: 14),
+                  AnimatedSwitcher(
+                    duration: HamishMotion.durationFor(
+                      context,
+                      const Duration(milliseconds: 520),
+                    ),
+                    switchInCurve: HamishMotion.curve,
+                    switchOutCurve: HamishMotion.curve,
+                    child: Text(
+                      ayahText,
+                      key: ValueKey<String>(ayahText),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: data == null ? _plex : _amiri,
+                        fontSize: data == null ? 17 : 30,
+                        height: data == null ? 1.8 : 2.0,
+                        color: AppColors.mosqueDark,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    ref,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: _plex,
+                      fontSize: 14.5,
+                      height: 1.7,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink.withValues(alpha: 0.74),
+                    ),
                   ),
                 ],
-              ),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  border:
-                      Border.all(color: AppColors.gold.withValues(alpha: 0.5)),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: <Widget>[
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      children: <Widget>[
-                        HamishIconView(
-                          icon: HamishIcon.star,
-                          size: 18,
-                          color: AppColors.goldDark,
-                        ),
-                        Text(
-                          'آية اليوم',
-                          style: TextStyle(
-                            fontFamily: _plex,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.goldDark,
-                          ),
-                        ),
-                        HamishIconView(
-                          icon: HamishIcon.star,
-                          size: 18,
-                          color: AppColors.goldDark,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 350),
-                      child: Text(
-                        ayahText,
-                        key: ValueKey<String>(ayahText),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: data == null ? _plex : _amiri,
-                          fontSize: data == null ? 17 : 34,
-                          height: data == null ? 1.8 : 1.95,
-                          color: AppColors.mosqueDark,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      ref,
-                      style: TextStyle(
-                        fontFamily: _plex,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink.withValues(alpha: 0.78),
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ),
@@ -276,8 +219,8 @@ class _AyahTodayCardState extends State<AyahTodayCard> {
   }
 }
 
-/// الصلاة القادمة الحقيقية من اختيار المواقيت المحفوظ (المدينة
-/// والطريقة وعامل العصر)، بعدّ متبقٍّ يتحدث كل دقيقة.
+/// الصلاة القادمة: اسمها ووقتها كبيرين، والمتبقي لها،
+/// وخطوة تالية واحدة. بقية المواقيت في باب المواقيت لا هنا.
 class NextPrayerCard extends StatefulWidget {
   const NextPrayerCard({super.key, this.citiesRepository, this.now});
 
@@ -335,17 +278,19 @@ class _NextPrayerCardState extends State<NextPrayerCard> {
   Widget build(BuildContext context) {
     final SavedPrayerChoice? choice = _choice;
     if (choice == null) {
-      return _MarginCard(
+      return _QuietCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            _cardHeading(HamishIcon.minaret, 'الصلاة القادمة'),
-            const SizedBox(height: 8),
-            _quietState(
+            _cardLabel(HamishIcon.minaret, 'الصلاة القادمة'),
+            const SizedBox(height: 10),
+            Text(
               _failed
-                  ? 'تعذّر حساب المواقيت على هاتفك الآن، افتح المواقيت للمحاولة.'
+                  ? 'تعذّر حساب المواقيت على هاتفك الآن.'
                   : 'لحظة هادئة… نحسب صلاتك القادمة لمدينتك.',
+              style: _body(),
             ),
+            if (_failed) _nextStep('افتح باب المواقيت'),
           ],
         ),
       );
@@ -365,79 +310,58 @@ class _NextPrayerCardState extends State<NextPrayerCard> {
     final PrayerEntry next = nextPrayerEntry(_now, today, tomorrow);
     final Duration remaining = next.at.difference(_now);
     final String remainingLabel = remaining.inHours > 0
-        ? 'بعد ${_arabicNumber(remaining.inHours)} ساعة و'
-            '${_arabicNumber(remaining.inMinutes % 60)} دقيقة'
-        : 'بعد ${_arabicNumber(remaining.inMinutes)} دقيقة';
-    return _MarginCard(
+        ? 'بعد ${ltrIsolate(_arabicNumber(remaining.inHours))} ساعة و'
+            '${ltrIsolate(_arabicNumber(remaining.inMinutes % 60))} دقيقة'
+        : 'بعد ${ltrIsolate(_arabicNumber(remaining.inMinutes))} دقيقة';
+    return _QuietCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          _cardHeading(
-            HamishIcon.minaret,
-            'الصلاة القادمة: ${next.name}',
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.mist,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.gold),
+          _cardLabel(HamishIcon.minaret, 'الصلاة القادمة'),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Text(
+                next.name,
+                style: TextStyle(
+                  fontFamily: _amiri,
+                  fontSize: 34,
+                  height: 1.45,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
               ),
-              child: Text(
-                remainingLabel,
-                textAlign: TextAlign.center,
+              // الوقت معزول الاتجاه فلا تنعكس أرقامه أبداً.
+              Text(
+                ltrIsolate(_arabicClock(next.at)),
                 style: TextStyle(
                   fontFamily: _plex,
-                  fontSize: 15,
+                  fontSize: 30,
+                  height: 1.45,
                   fontWeight: FontWeight.w800,
                   color: AppColors.mosqueDark,
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'يدخل وقتها ${_arabicClock(next.at)} في ${choice.city.nameAr} '
-            'بطريقة ${choice.method.nameAr}.',
-            style: _body(),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final PrayerEntry entry in today)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: entry.name == next.name && entry.at.day == _now.day
-                        ? AppColors.mosque
-                        : AppColors.mist.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.gold),
-                  ),
-                  child: Text(
-                    '${entry.name} ${_arabicClock(entry.at)}',
-                    style: TextStyle(
-                      fontFamily: _plex,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: entry.name == next.name && entry.at.day == _now.day
-                          ? AppColors.paper
-                          : AppColors.mosqueDark,
-                    ),
-                  ),
-                ),
             ],
           ),
+          const SizedBox(height: 6),
+          Text(
+            '$remainingLabel · ${choice.city.nameAr} بطريقة '
+            '${choice.method.nameAr}',
+            style: _muted(),
+          ),
+          _nextStep('تهيّأ لصلاة ${next.name} قبل وقتها'),
         ],
       ),
     );
   }
 }
 
-/// ورد اليوم الحقيقي: هدفه وإنجازه وحضور آخر ٢٨ يوماً من حالة
-/// الورد المحفوظة على الهاتف. النقر يفتح شاشة الورد عند تمرير
+/// ورد اليوم: إنجازه وهدفه وشريط رقيق وحضوره في سطر،
+/// وخطوة تالية واحدة تفتح الورد والختمة والحفظ عند تمرير
 /// [onTap]؛ بلا تمرير تبقى البطاقة عرضاً فقط بلا زر ميت.
 class WirdCard extends StatefulWidget {
   const WirdCard({super.key, this.onTap, this.repository, this.now});
@@ -467,58 +391,68 @@ class _WirdCardState extends State<WirdCard> {
             state?.daily.unit == WirdUnit.pages ? 'صفحة' : 'آية';
         final double progress = goal <= 0 ? 0 : (done / goal).clamp(0.0, 1.0);
         final int presence = state?.presenceCount(now) ?? 0;
+        final bool complete = state != null && goal > 0 && done >= goal;
         final String headline = state == null
             ? (snap.hasError
                 ? 'تعذّرت قراءة وردك المحفوظ الآن.'
                 : 'لحظة هادئة… نقرأ وردك المحفوظ.')
-            : done >= goal && goal > 0
+            : complete
                 ? 'أتممت ورد اليوم، تقبّل الله.'
-                : 'أنجزت ${_arabicNumber(done)} من ${_arabicNumber(goal)} $unit '
+                : 'أنجزت ${ltrIsolate(_arabicNumber(done))} من '
+                    '${ltrIsolate(_arabicNumber(goal))} $unit '
                     'في ورد اليوم.';
-        final Widget card = _MarginCard(
+        final Widget card = _QuietCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              _cardHeading(
-                HamishIcon.bookmark,
-                'ورد اليوم',
-                trailing: state == null
-                    ? null
-                    : Text(
+              Row(
+                children: <Widget>[
+                  Expanded(child: _cardLabel(HamishIcon.bookmark, 'ورد اليوم')),
+                  if (state != null)
+                    Text(
+                      ltrIsolate(
                         '${_arabicNumber((progress * 100).round())}٪',
-                        style: TextStyle(
-                          fontFamily: _plex,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.goldDark,
-                        ),
                       ),
+                      style: TextStyle(
+                        fontFamily: _plex,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.goldDark,
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(headline, style: _body()),
+              const SizedBox(height: 12),
+              Text(
+                headline,
+                style: TextStyle(
+                  fontFamily: _amiri,
+                  fontSize: 24,
+                  height: 1.7,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.mosqueDark,
+                ),
+              ),
               if (state != null) ...<Widget>[
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 Semantics(
-                  label:
-                      'تقدم الورد ${_arabicNumber((progress * 100).round())} '
-                      'بالمئة',
+                  label: 'تقدم الورد '
+                      '${_arabicNumber((progress * 100).round())} بالمئة',
                   child: Container(
-                    height: 12,
+                    height: 8,
                     decoration: BoxDecoration(
-                      color: AppColors.mist,
+                      color: AppColors.mist.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: AppColors.gold.withValues(alpha: 0.45),
-                      ),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: TweenAnimationBuilder<double>(
                         tween: Tween<double>(begin: 0, end: progress),
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 620),
-                        curve: Curves.easeInOutCubic,
+                        duration: HamishMotion.durationFor(
+                          context,
+                          const Duration(milliseconds: 900),
+                        ),
+                        curve: HamishMotion.curve,
                         builder: (BuildContext context, double value,
                             Widget? child) {
                           return Align(
@@ -543,38 +477,14 @@ class _WirdCardState extends State<WirdCard> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
-                  'حضرت ${_arabicNumber(presence)} من ٢٨ يوماً — حضورك '
-                  'الماضي محفوظ، وفوات يوم لا يصفّر شيئاً.',
+                  'حضرت ${ltrIsolate(_arabicNumber(presence))} من '
+                  '${ltrIsolate('٢٨')} يوماً، وفوات يوم لا يصفّر شيئاً.',
                   style: _muted(),
                 ),
-                const SizedBox(height: 8),
-                _PresenceGrid(presence: state.presenceLast28(now)),
               ],
-              if (widget.onTap != null) ...<Widget>[
-                const SizedBox(height: 12),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'افتح الورد والختمة والحفظ',
-                        style: TextStyle(
-                          fontFamily: _plex,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.goldDark,
-                        ),
-                      ),
-                    ),
-                    HamishIconView(
-                      icon: HamishIcon.chevron,
-                      size: 20,
-                      color: AppColors.goldDark,
-                    ),
-                  ],
-                ),
-              ],
+              if (widget.onTap != null) _nextStep('افتح الورد والختمة والحفظ'),
             ],
           ),
         );
@@ -591,7 +501,7 @@ class _WirdCardState extends State<WirdCard> {
               color: Colors.transparent,
               child: InkWell(
                 onTap: widget.onTap,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(24),
                 child: card,
               ),
             ),
@@ -602,68 +512,8 @@ class _WirdCardState extends State<WirdCard> {
   }
 }
 
-class _PresenceGrid extends StatelessWidget {
-  const _PresenceGrid({required this.presence});
-
-  /// حضور آخر ٢٨ يوماً من الأقدم إلى اليوم، من حالة الورد نفسها.
-  final List<bool> presence;
-
-  @override
-  Widget build(BuildContext context) {
-    final int done = presence.where((bool present) => present).length;
-    final double textScale = MediaQuery.textScalerOf(context).scale(1);
-    return Semantics(
-      label: 'شبكة حضور ٢٨ يوماً، حضرت ${_arabicNumber(done)} منها',
-      child: ExcludeSemantics(
-        child: GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: presence.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: textScale > 1.4 ? 4 : 7,
-            mainAxisSpacing: 7,
-            crossAxisSpacing: 7,
-          ),
-          itemBuilder: (BuildContext context, int index) {
-            final bool present = presence[index];
-            final bool isToday = index == presence.length - 1;
-            return Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: present ? AppColors.mosque : AppColors.mist,
-                border: Border.all(
-                  color: isToday ? AppColors.goldDark : AppColors.gold,
-                  width: isToday ? 3 : 2,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Text(
-                  _arabicNumber(index + 1),
-                  softWrap: false,
-                  style: TextStyle(
-                    fontFamily: _plex,
-                    fontSize: 14,
-                    fontWeight: present ? FontWeight.w800 : FontWeight.w600,
-                    color: present
-                        ? (AppColors.night
-                            ? AppColors.mosqueDark
-                            : Colors.white)
-                        : AppColors.ink.withValues(alpha: 0.78),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// آخر موضع قراءة محفوظ فعلاً في قاعدة المستخدم، باسمه من
-/// مستودع المصحف؛ وإن لم يحفظ موضع بعد فدعوة صادقة للبدء.
+/// آخر موضع قراءة محفوظ فعلاً، سطراً هادئاً واحداً بلا بطاقة
+/// تنافس الصلاة والورد؛ وإن لم يحفظ موضع بعد فدعوة للبدء.
 class LastPositionCard extends StatefulWidget {
   const LastPositionCard(
       {super.key, this.userRepository, this.quranRepository});
@@ -689,8 +539,10 @@ class _LastPositionCardState extends State<LastPositionCard> {
         widget.quranRepository ?? SqliteQuranRepository.app();
     final Ayah ayah = await quran.ayahById(last.ayahId);
     final Surah surah = await quran.surah(ayah.surahId);
-    return 'سورة ${surah.nameAr} — الآية ${_arabicNumber(ayah.ayahNo)}، '
-        'صفحة ${_arabicNumber(last.page ?? ayah.page)}. أكمل من حيث وقفت.';
+    return 'سورة ${surah.nameAr} — الآية '
+        '${ltrIsolate(_arabicNumber(ayah.ayahNo))}، صفحة '
+        '${ltrIsolate(_arabicNumber(last.page ?? ayah.page))}. '
+        'أكمل من حيث وقفت.';
   }
 
   @override
@@ -705,11 +557,12 @@ class _LastPositionCardState extends State<LastPositionCard> {
                 : snap.hasError
                     ? 'تعذّرت قراءة آخر موضع محفوظ الآن.'
                     : 'لحظة هادئة… نقرأ آخر موضع حفظته.');
-        return _MarginCard(
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              _cardHeading(HamishIcon.mushaf, 'أكمل من حيث وقفت'),
+              _cardLabel(HamishIcon.mushaf, 'أكمل من حيث وقفت'),
               const SizedBox(height: 8),
               Text(text, style: _body()),
             ],

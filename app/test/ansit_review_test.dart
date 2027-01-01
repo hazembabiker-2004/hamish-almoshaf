@@ -65,15 +65,20 @@ void main() {
   testWidgets('لقطة الودجتات — إعدادات هاتف', (tester) async {
     // قسم الودجتات نفسه مباشرة: تمرير الإعدادات الطويلة كان
     // يلتقط الأذونات والإشعارات لا الودجتات، فاللقطة الآن
-    // لمظهر Liquid وألوانه وأول ودجت بكل أحجامه فعلاً.
+    // لعناصر الشاشة الرئيسية وأول ودجت بكل أحجامه فعلاً،
+    // والتصاميم الخمسة داخل لوح ضغط المعاينة لا في المتن.
     await pumpScreen(
       tester,
       const SingleChildScrollView(child: WidgetsSection()),
       disableAnimations: true,
     );
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('مظهر الودجتات وألوانها'), findsOneWidget);
-    expect(find.text('زجاجي سائل'), findsOneWidget);
+    expect(find.text('عناصر الشاشة الرئيسية'), findsOneWidget);
+    expect(
+      find.textContaining('اضغط معاينة أي ودجت'),
+      findsOneWidget,
+    );
+    expect(find.text('زجاجي داكن'), findsNothing);
     await _golden(tester, 'widgets_phone');
   });
 
@@ -176,7 +181,7 @@ void main() {
     expect(find.text('الإخلاص'), findsOneWidget);
   });
 
-  testWidgets('الودجتات العشرة المعتمدة بمقاساتها وخطوة إضافة صادقة',
+  testWidgets('الودجتات الأحد عشر المعتمدة بمقاساتها وخطوة إضافة صادقة',
       (tester) async {
     await pumpScreen(
       tester,
@@ -187,6 +192,7 @@ void main() {
     for (final name in [
       'مواقيت الصلاة',
       'الصلاة القادمة: بطاقة مسجد',
+      'المسجد النبوي: الصلاة القادمة',
       'اليوم والصلاة: دائرية زجاجية',
       'التاريخ واليوم',
       'ورد وحضور',
@@ -199,9 +205,9 @@ void main() {
       expect(find.text(name), findsWidgets, reason: name);
     }
     // مقاسات النموذج الثلاثة مكتوبة لكل ودجت.
-    expect(find.text('٢×٢'), findsNWidgets(10));
-    expect(find.text('٤×٢'), findsNWidgets(10));
-    expect(find.text('٤×٤'), findsNWidgets(10));
+    expect(find.text('٢×٢'), findsNWidgets(11));
+    expect(find.text('٤×٢'), findsNWidgets(11));
+    expect(find.text('٤×٤'), findsNWidgets(11));
     // تبديل المقاس يبدّل محتوى المعاينة المكتوب.
     await tester.ensureVisible(find.text('٤×٤').first);
     await tester.pumpAndSettle();

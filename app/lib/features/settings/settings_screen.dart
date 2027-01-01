@@ -11,6 +11,7 @@ import 'package:hamish_almushaf/core/theme/app_motion.dart';
 import 'package:hamish_almushaf/core/widgets/hamish_icons.dart';
 import 'package:hamish_almushaf/features/casting/casting_section.dart';
 import 'package:hamish_almushaf/features/mushaf/widgets/hamish_margin.dart';
+import 'package:hamish_almushaf/features/reciters/widgets/download_all_surahs_card.dart';
 import 'package:hamish_almushaf/features/settings/permissions_platform.dart';
 import 'package:hamish_almushaf/features/settings/sources_screen.dart';
 import 'package:hamish_almushaf/features/settings/widgets/about_card.dart';
@@ -81,6 +82,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey<_FoldedSectionState> _focusKey =
       GlobalKey<_FoldedSectionState>();
   final GlobalKey<_FoldedSectionState> _castingKey =
+      GlobalKey<_FoldedSectionState>();
+  final GlobalKey<_FoldedSectionState> _downloadKey =
       GlobalKey<_FoldedSectionState>();
 
   bool get _hasEntries =>
@@ -302,10 +305,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'كل ما لا تحتاجه كل يوم، في مكان واحد هادئ: '
-                'الأذونات المشروحة، والإشعارات، وودجتات شاشتك، '
-                'والتركيز، والمظهر ولون التطبيق، وعن التطبيق '
-                'ومصادره وحقوقه ومطوره.',
+                'كل إعداداتك في مكان واحد هادئ. '
+                'اختر قسماً من الفهرس، أو افتحه من عنوانه.',
                 style: TextStyle(
                   fontFamily: 'IBMPlexSansArabic',
                   fontSize: 15,
@@ -333,13 +334,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 runSpacing: 8,
                 children: [
                   if (_hasEntries) _indexButton('أبواب أخرى', _entriesKey),
+                  _indexButton('تنزيل السور', _downloadKey),
                   _indexButton('الأذونات', _permissionsKey),
                   _indexButton('الإشعارات', _notificationsKey),
                   _indexButton('الودجتات', _widgetsKey),
                   _indexButton('الأجهزة والمزامنة', _castingKey),
                   _indexButton('التركيز', _focusKey),
                   _indexButton('المظهر ولون التطبيق', _appearanceKey),
-                  _indexButton('عن التطبيق والمطور', _aboutKey),
+                  _indexButton('عن التطبيق والمصادر والحقوق', _aboutKey),
                 ],
               ),
               const SizedBox(height: 18),
@@ -352,30 +354,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _entryCard(
                     icon: HamishIcon.star,
                     title: 'أسماء الله الحسنى والأدعية والرقية',
-                    description: 'الأسماء التسعة والتسعون بشرحها، '
-                        'وأدعية مأثورة ورقية شرعية.',
+                    description: 'الأسماء بشرحها، وأدعية ورقية شرعية.',
                     onTap: widget.onOpenNamesDuas!,
                   ),
                 if (widget.onOpenCalendar != null)
                   _entryCard(
                     icon: HamishIcon.lantern,
                     title: 'التقويم الهجري والمناسبات',
-                    description: 'شهرك الهجري ومناسباته، '
-                        'ومواضع الأيام الفاضلة.',
+                    description: 'شهرك الهجري ومناسباته والأيام الفاضلة.',
                     onTap: widget.onOpenCalendar!,
                   ),
                 if (widget.onOpenBackup != null)
                   _entryCard(
                     icon: HamishIcon.bookmark,
                     title: 'النسخ الاحتياطي',
-                    description: 'احفظ علاماتك ووردك وموضعك في ملف '
-                        'عندك، واستعده متى شئت.',
+                    description: 'احفظ علاماتك ووردك في ملف عندك.',
                     onTap: widget.onOpenBackup!,
                   ),
               ],
               _FoldedSection(
+                key: _downloadKey,
+                title: 'تنزيل السور',
+                hint: 'نزّل كل السور دفعة واحدة لتعمل بلا إنترنت.',
+                child: const DownloadAllSurahsCard(),
+              ),
+              _FoldedSection(
                 key: _permissionsKey,
                 title: 'الأذونات',
+                hint: 'ما يطلبه التطبيق من هاتفك، ولماذا.',
                 child: PermissionsSection(
                   gateway: widget.permissionsGateway,
                   deferLoad: true,
@@ -384,6 +390,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _FoldedSection(
                 key: _notificationsKey,
                 title: 'الإشعارات',
+                hint: 'الأذان والذكر والمواقيت والورد، بأوقات تختارها.',
                 child: NotificationsSection(
                   service: widget.notificationsService,
                   citiesRepository: widget.citiesRepository,
@@ -393,16 +400,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _FoldedSection(
                 key: _widgetsKey,
                 title: 'الودجتات على شاشتك',
+                hint: 'اضغط أي ودجت لتعديل تصميمه وخطه وألوانه.',
                 child: const WidgetsSection(deferLoad: true),
               ),
               _FoldedSection(
                 key: _castingKey,
                 title: 'الأجهزة والمزامنة',
+                hint: 'اعرض على شاشة أخرى وزامن أجهزتك.',
                 child: const CastingSection(),
               ),
               _FoldedSection(
                 key: _focusKey,
                 title: 'التركيز وحجب التطبيقات',
+                hint: 'وقت محمي لوردك، بلا مشتتات.',
                 child: const FocusSection(deferLoad: true),
               ),
               // كل الأقسام تظهر بالطريقة نفسها: عنوان مطوي
@@ -412,11 +422,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _FoldedSection(
                 key: _appearanceKey,
                 title: 'المظهر ولون التطبيق',
+                hint: 'فاتح أو ليلي، ولون التطبيق وخطوط الودجتات.',
                 child: const AppearanceSection(),
               ),
               _FoldedSection(
                 key: _aboutKey,
                 title: 'عن التطبيق والمطور',
+                hint: 'المصادر والرخص والحقوق كلها هنا.',
                 child: AboutCard(onOpenSources: () => _openSources(context)),
               ),
               const SizedBox(height: 22),
@@ -455,9 +467,14 @@ class _FoldedSection extends StatefulWidget {
     super.key,
     required this.title,
     required this.child,
+    this.hint,
   });
 
   final String title;
+
+  /// معلومة القسم وخطوته التالية في سطر واحد قصير كامل،
+  /// يظهر تحت العنوان وهو مطوي ومفتوح معاً.
+  final String? hint;
   final Widget child;
 
   @override
@@ -547,14 +564,32 @@ class _FoldedSectionState extends State<_FoldedSection>
                 child: Row(
                   children: <Widget>[
                     Expanded(
-                      child: Text(
-                        widget.title,
-                        style: TextStyle(
-                          fontFamily: 'IBMPlexSansArabic',
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.mosqueDark,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            widget.title,
+                            style: TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.mosqueDark,
+                            ),
+                          ),
+                          if (widget.hint != null) ...<Widget>[
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.hint!,
+                              style: TextStyle(
+                                fontFamily: 'IBMPlexSansArabic',
+                                fontSize: 14,
+                                height: 1.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.goldDark,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     AnimatedRotation(
